@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -60,6 +61,14 @@ fun SosScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val copiedToastMessage = stringResource(R.string.sos_coordinates_copied)
+    val shareMessage = stringResource(
+        R.string.sos_share_message,
+        state.decimalCoordinates.orEmpty(),
+        state.mapsLink.orEmpty(),
+        state.altitudeText.asString(),
+        state.nearestPisteText.asString()
+    )
+    val shareChooserTitle = stringResource(R.string.sos_share_chooser_title)
 
     Column(
         modifier = modifier
@@ -328,6 +337,35 @@ fun SosScreen(
                 )
             }
 
+            OutlinedButton(
+                onClick = { shareLocationMessage(context, shareMessage, shareChooserTitle) },
+                enabled = state.hasCoordinates,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = PisteLabDimens.GlovePrimaryButtonMinHeight),
+                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                border = BorderStroke(
+                    width = 2.dp,
+                    color = if (state.hasCoordinates) RescueRed else MaterialTheme.colorScheme.outline
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onBackground
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = null,
+                    tint = if (state.hasCoordinates) RescueRed else MaterialTheme.colorScheme.outline
+                )
+                Text(
+                    text = stringResource(R.string.sos_share_location),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 10.dp)
+                )
+            }
+
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = stringResource(R.string.sos_dialer_hint),
@@ -347,6 +385,21 @@ private fun openDialerSafely(context: Context, phoneNumber: String) {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     runCatching { context.startActivity(dialIntent) }
+}
+
+private fun shareLocationMessage(
+    context: Context,
+    message: String,
+    chooserTitle: String
+) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, message)
+    }
+    val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(chooser) }
 }
 
 private fun copyCoordinatesToClipboard(

@@ -83,6 +83,8 @@ data class LiveTelemetrySnapshot(
     val accumulatedSkinningDurationMs: Long = 0L,
     val currentVerticalSpeedMps: Float = 0f,
     val currentSlopeDeg: Float = 0f,
+    /** Wall-clock time when the current [activityState] began (drives the queue timer). */
+    val activityStateSinceMs: Long? = null,
     val runCount: Int = 0,
     val lastCompletedRun: CompletedRunSummary? = null,
     val latestLatitude: Double? = null,
@@ -515,6 +517,11 @@ class TrackingSessionController @Inject constructor(
                 hasValidGpsFix = true,
                 horizontalAccuracyMeters = persistedPoint.horizontalAccuracyMeters,
                 activityState = displayState,
+                activityStateSinceMs = if (it.activityState != displayState || it.activityStateSinceMs == null) {
+                    System.currentTimeMillis()
+                } else {
+                    it.activityStateSinceMs
+                },
                 currentSpeedMps = persistedPoint.speedMps,
                 maxSpeedMps = nextMaxSpeed,
                 currentAltitudeMeters = persistedPoint.fusedAltitudeMeters,

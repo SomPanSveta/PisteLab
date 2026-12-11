@@ -3,6 +3,15 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.4.0] - 2026-12-11
+
+### Added
+- **Context-aware live HUD (`LiveTrackingScreen`):** While skiing the HUD shows only the giant speed, vertical descent and clean distance; on the lift it switches to a last-run recap card (`Run #4`: distance, max speed, descent, with a `PR!` / `Best today` badge); in a lift queue it shows a running queue timer plus the recap. Ski-touring, paused and idle keep the full overview.
+- **Escalating glove haptics:** Long-Press Stop and Pocket-Lock unlock now emit progressively longer and stronger pulses at 25 / 50 / 75 % of the hold (`HoldHapticRamp`), before the strong confirmation pattern. Start, pause and volume-key double-press keep their short confirmation pulse.
+- **Misfire-proof SOS button:** the dock SOS now needs a 0.5 s hold (with fill indicator and strong confirmation haptic), has extra spacing from Pause / Stop, shows a hint when tapped too briefly, and still activates in one step for TalkBack / switch access.
+- **Share my location (`SosScreen`):** one button sends a prefilled message (GPS decimal coordinates, maps link, elevation in metres and nearest cached piste) via the system share sheet to SMS, WhatsApp, etc.
+- Full 10-language translations and `ContextualHudTest` unit tests.
+
 ## [0.3.1] - 2026-12-11
 
 ### Fixed

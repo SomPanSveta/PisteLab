@@ -528,4 +528,12 @@
     <string name="post_session_summary_subtitle">雪質を記録するか、そのまま滑走データの詳細を確認できます。</string>
     <string name="post_session_snow_prompt">雪質コンディション（任意）</string>
     <string name="post_session_action_done">完了</string>
+    <string name="hud_lift_no_run_yet">リフトを楽しんで – 最初の滑走後、ここに直近の滑走が表示されます。</string>
+    <string name="hud_badge_personal_record">自己ベスト!</string>
+    <string name="hud_badge_day_best">本日最高</string>
+    <string name="hud_queue_title">リフト待ち</string>
+    <string name="tracking_sos_hold_hint">SOSを0.5秒長押し</string>
+    <string name="sos_share_location">現在地を共有</string>
+    <string name="sos_share_message">SOS – ゲレンデで助けが必要です!\nGPS: %1$s\n地図: %2$s\n標高: %3$s\n最寄りのコース: %4$s</string>
+    <string name="sos_share_chooser_title">現在地を共有する方法…</string>
 </resources>

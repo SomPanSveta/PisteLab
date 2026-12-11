@@ -557,4 +557,12 @@
     <string name="post_session_summary_subtitle">Tag today\'s snow conditions or jump straight into your day analysis.</string>
     <string name="post_session_snow_prompt">Snow conditions (optional)</string>
     <string name="post_session_action_done">Done</string>
+    <string name="hud_lift_no_run_yet">Enjoy the ride – your last run will show up here after your first descent.</string>
+    <string name="hud_badge_personal_record">PR!</string>
+    <string name="hud_badge_day_best">Best today</string>
+    <string name="hud_queue_title">Waiting in queue</string>
+    <string name="tracking_sos_hold_hint">Hold SOS for half a second</string>
+    <string name="sos_share_location">Share my location</string>
+    <string name="sos_share_message">SOS – I need help on the slopes!\nGPS: %1$s\nMap: %2$s\nElevation: %3$s\nNearest piste: %4$s</string>
+    <string name="sos_share_chooser_title">Share location via…</string>
 </resources>

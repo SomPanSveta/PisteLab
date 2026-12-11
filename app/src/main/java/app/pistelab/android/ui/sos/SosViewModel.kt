@@ -42,6 +42,8 @@ data class SosUiState(
     val hasCoordinates: Boolean = false,
     val decimalCoordinates: String? = null,
     val dmsCoordinates: String? = null,
+    /** Universal `https://maps.google.com/?q=lat,lon` link included in the share message. */
+    val mapsLink: String? = null,
     val altitudeText: UiText = UiText.StringResource(R.string.sos_coordinates_unavailable),
     val accuracyBadgeText: UiText? = null,
     val nearestPisteText: UiText = UiText.StringResource(R.string.sos_nearest_piste_none),
@@ -141,6 +143,7 @@ class SosViewModel @Inject constructor(
             hasCoordinates = hasCoords,
             decimalCoordinates = ddText,
             dmsCoordinates = dmsText,
+            mapsLink = if (hasCoords) buildMapsLink(lat!!, lon!!) else null,
             altitudeText = if (hasCoords || altMeters != null) {
                 altitudeUi
             } else {
@@ -261,3 +264,7 @@ class SosViewModel @Inject constructor(
         }.getOrNull()
     }
 }
+
+/** Locale-independent maps link (always dot decimals) for SMS / WhatsApp sharing. */
+internal fun buildMapsLink(latitude: Double, longitude: Double): String =
+    String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", latitude, longitude)

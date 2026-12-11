@@ -538,4 +538,12 @@
     <string name="post_session_summary_subtitle">Seleziona le condizioni della neve o apri subito l\'analisi della giornata.</string>
     <string name="post_session_snow_prompt">Condizioni neve (opzionale)</string>
     <string name="post_session_action_done">Fatto</string>
+    <string name="hud_lift_no_run_yet">Goditi la salita – l\'ultima discesa apparirà qui dopo la prima.</string>
+    <string name="hud_badge_personal_record">Record!</string>
+    <string name="hud_badge_day_best">Migliore di oggi</string>
+    <string name="hud_queue_title">In coda all\'impianto</string>
+    <string name="tracking_sos_hold_hint">Tieni premuto SOS per mezzo secondo</string>
+    <string name="sos_share_location">Condividi la posizione</string>
+    <string name="sos_share_message">SOS – ho bisogno di aiuto sulle piste!\nGPS: %1$s\nMappa: %2$s\nAltitudine: %3$s\nPista più vicina: %4$s</string>
+    <string name="sos_share_chooser_title">Condividi la posizione tramite…</string>
 </resources>

@@ -538,4 +538,12 @@
     <string name="post_session_summary_subtitle">Etiqueta el estado de la nieve o abre directamente el análisis de tu jornada.</string>
     <string name="post_session_snow_prompt">Estado de la nieve (opcional)</string>
     <string name="post_session_action_done">Listo</string>
+    <string name="hud_lift_no_run_yet">Disfruta del trayecto – tu última bajada aparecerá aquí tras la primera.</string>
+    <string name="hud_badge_personal_record">¡Récord!</string>
+    <string name="hud_badge_day_best">Mejor de hoy</string>
+    <string name="hud_queue_title">Esperando en la cola</string>
+    <string name="tracking_sos_hold_hint">Mantén SOS medio segundo</string>
+    <string name="sos_share_location">Compartir mi ubicación</string>
+    <string name="sos_share_message">SOS – ¡necesito ayuda en la pista!\nGPS: %1$s\nMapa: %2$s\nAltitud: %3$s\nPista más cercana: %4$s</string>
+    <string name="sos_share_chooser_title">Compartir ubicación mediante…</string>
 </resources>

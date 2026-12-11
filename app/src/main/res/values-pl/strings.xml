@@ -543,4 +543,12 @@
     <string name="post_session_summary_subtitle">Oznacz warunki śniegowe jednym dotknięciem lub przejdź do analizy dnia.</string>
     <string name="post_session_snow_prompt">Warunki śniegowe (opcjonalnie)</string>
     <string name="post_session_action_done">Gotowe</string>
+    <string name="hud_lift_no_run_yet">Ciesz się jazdą – ostatni zjazd pojawi się tutaj po pierwszym zjeździe.</string>
+    <string name="hud_badge_personal_record">PR!</string>
+    <string name="hud_badge_day_best">Najlepszy dziś</string>
+    <string name="hud_queue_title">Czekanie w kolejce</string>
+    <string name="tracking_sos_hold_hint">Przytrzymaj SOS pół sekundy</string>
+    <string name="sos_share_location">Udostępnij lokalizację</string>
+    <string name="sos_share_message">SOS – potrzebuję pomocy na stoku!\nGPS: %1$s\nMapa: %2$s\nWysokość: %3$s\nNajbliższa trasa: %4$s</string>
+    <string name="sos_share_chooser_title">Udostępnij lokalizację przez…</string>
 </resources>

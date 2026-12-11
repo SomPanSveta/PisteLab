@@ -117,6 +117,9 @@ data class LiveTrackingUiState(
     val runCountNumber: Int = 0,
     val runCountText: UiText = UiText.pluralResource(R.plurals.runs_count, 0, 0),
     val lastCompletedRunText: UiText? = null,
+    val hudContext: HudContext = HudContext.OVERVIEW,
+    val queueElapsedText: String = "00:00",
+    val lastRunCard: LastRunCardUi? = null,
     val liveUserLocation: LiveUserLocationMarker? = null,
     val liveTrackPoints: List<TrackPoint> = emptyList(),
     val liveReferenceMaxSpeedMps: Float = 12f,
@@ -175,8 +178,10 @@ class LiveTrackingViewModel @Inject constructor(
     private val mapCameraCenterFlow = MutableStateFlow<Pair<Double, Double>?>(null)
     private val previewLocationFixFlow = MutableStateFlow<RawLocationFix?>(null)
     private val throttledMapPointsFlow = MutableStateFlow<List<TrackPoint>>(emptyList())
+    private val historicalMaxRunSpeedFlow = MutableStateFlow(0f)
 
     init {
+        loadHistoricalMaxRunSpeed()
         observePassivePreviewLocationWhileIdleAndResumed()
         observeThrottledLiveMapPointsWhileResumed()
         observeSessionStatusToResetPocketLock()
@@ -213,7 +218,8 @@ class LiveTrackingViewModel @Inject constructor(
     private data class ExternalMetaSlice(
         val gears: List<SkiGear>,
         val offlineState: OfflineDownloadProgressState,
-        val pendingSummarySession: app.pistelab.android.domain.model.SkiSession?
+        val pendingSummarySession: app.pistelab.android.domain.model.SkiSession?,
+        val historicalMaxRunSpeedMps: Float
     )
 
     private val localControlsFlow = combine(
@@ -281,12 +287,14 @@ class LiveTrackingViewModel @Inject constructor(
     private val externalMetaFlow: Flow<ExternalMetaSlice> = combine(
         gearRepository.gearItems,
         resortOfflineManager.downloadState,
-        pendingSummarySessionFlow
-    ) { gears, offlineState, pendingSummarySession ->
+        pendingSummarySessionFlow,
+        historicalMaxRunSpeedFlow
+    ) { gears, offlineState, pendingSummarySession, historicalMax ->
         ExternalMetaSlice(
             gears = gears,
             offlineState = offlineState,
-            pendingSummarySession = pendingSummarySession
+            pendingSummarySession = pendingSummarySession,
+            historicalMaxRunSpeedMps = historicalMax
         )
     }
 
@@ -541,6 +549,43 @@ class LiveTrackingViewModel @Inject constructor(
             }
         }
 
+        val hudContextValue = HudContextResolver.resolve(
+            status = snap.status,
+            activityState = snap.activityState,
+            mode = effectiveMode
+        )
+        val queueElapsedMs = if (snap.activityState == ActivityState.QUEUE) {
+            snap.activityStateSinceMs?.let { (local.nowEpochMs - it).coerceAtLeast(0L) } ?: 0L
+        } else {
+            0L
+        }
+        val lastRunCardUi = snap.lastCompletedRun?.let { run ->
+            LastRunCardUi(
+                title = UiText.StringResource(
+                    resId = R.string.detail_run_default_title,
+                    args = listOf(run.runNumber)
+                ),
+                distance = UnitFormatter.formatDistance(
+                    meters = run.distanceMeters,
+                    preference = measurement
+                ),
+                maxSpeed = UnitFormatter.formatDetailSpeed(
+                    speedMps = run.maxSpeedMps,
+                    preference = measurement
+                ),
+                verticalDrop = UnitFormatter.formatAltitude(
+                    meters = run.verticalDropMeters,
+                    preference = measurement
+                ),
+                badge = RunBadgeResolver.resolve(
+                    runMaxSpeedMps = run.maxSpeedMps,
+                    dayMaxSpeedMps = snap.maxSpeedMps,
+                    historicalMaxSpeedMps = ext.historicalMaxRunSpeedMps,
+                    runNumber = run.runNumber
+                )
+            )
+        }
+
         LiveTrackingUiState(
             lifecycleStatus = snap.status,
             viewMode = if (isIdle) ActiveTrackingViewMode.HUD else local.viewMode,
@@ -606,6 +651,9 @@ class LiveTrackingViewModel @Inject constructor(
                 snap.runCount
             ),
             lastCompletedRunText = lastRunBanner,
+            hudContext = hudContextValue,
+            queueElapsedText = formatLiveClock(queueElapsedMs),
+            lastRunCard = lastRunCardUi,
             liveUserLocation = liveUserMarker,
             liveTrackPoints = if (isIdle) emptyList() else local.mapPoints,
             liveReferenceMaxSpeedMps = snap.maxSpeedMps.coerceAtLeast(12f),
@@ -621,6 +669,14 @@ class LiveTrackingViewModel @Inject constructor(
             hasBarometerSensor = hasHardwareBarometer
         )
     )
+
+    private fun loadHistoricalMaxRunSpeed() {
+        viewModelScope.launch {
+            runCatching {
+                skiSessionRepository.getAllValidSkiRuns().maxOfOrNull { it.maxSpeedMps } ?: 0f
+            }.onSuccess { historicalMaxRunSpeedFlow.value = it }
+        }
+    }
 
     fun hasLocationPermission(): Boolean {
         val granted = trackingController.hasLocationPermission()
@@ -677,6 +733,7 @@ class LiveTrackingViewModel @Inject constructor(
 
     fun onStartConfirmedWithPermissions() {
         hasLocationPermissionFlow.value = true
+        loadHistoricalMaxRunSpeed()
         val currentState = uiState.value
         val started = trackingController.startTrackingService(
             simulation = false,

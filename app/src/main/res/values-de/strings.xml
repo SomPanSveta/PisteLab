@@ -533,4 +533,12 @@
     <string name="post_session_summary_subtitle">Markiere die Schneebedingungen oder öffne direkt deine Tagesanalyse.</string>
     <string name="post_session_snow_prompt">Schneebedingungen (optional)</string>
     <string name="post_session_action_done">Fertig</string>
+    <string name="hud_lift_no_run_yet">Genieße die Fahrt – deine letzte Abfahrt erscheint hier nach der ersten Abfahrt.</string>
+    <string name="hud_badge_personal_record">PR!</string>
+    <string name="hud_badge_day_best">Bestwert heute</string>
+    <string name="hud_queue_title">Warten in der Schlange</string>
+    <string name="tracking_sos_hold_hint">SOS eine halbe Sekunde halten</string>
+    <string name="sos_share_location">Standort teilen</string>
+    <string name="sos_share_message">SOS – ich brauche Hilfe auf der Piste!\nGPS: %1$s\nKarte: %2$s\nHöhe: %3$s\nNächste Piste: %4$s</string>
+    <string name="sos_share_chooser_title">Standort teilen über…</string>
 </resources>

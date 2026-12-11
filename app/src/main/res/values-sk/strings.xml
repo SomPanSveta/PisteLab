@@ -543,4 +543,12 @@
     <string name="post_session_summary_subtitle">Označ dnešný sneh jedným ťuknutím alebo otvor detail a Ski kartu.</string>
     <string name="post_session_snow_prompt">Podmienky snehu (voliteľné)</string>
     <string name="post_session_action_done">Hotovo</string>
+    <string name="hud_lift_no_run_yet">Užite si jazdu – posledný zjazd sa tu zobrazí po prvom zjazde.</string>
+    <string name="hud_badge_personal_record">PR!</string>
+    <string name="hud_badge_day_best">Najlepší dnes</string>
+    <string name="hud_queue_title">Čakanie v rade</string>
+    <string name="tracking_sos_hold_hint">Podrž SOS pol sekundy</string>
+    <string name="sos_share_location">Zdieľať moju polohu</string>
+    <string name="sos_share_message">SOS – potrebujem pomoc na svahu!\nGPS: %1$s\nMapa: %2$s\nNadmorská výška: %3$s\nNajbližšia zjazdovka: %4$s</string>
+    <string name="sos_share_chooser_title">Zdieľať polohu cez…</string>
 </resources>

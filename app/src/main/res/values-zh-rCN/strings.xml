@@ -528,4 +528,12 @@
     <string name="post_session_summary_subtitle">一键标记今日雪况，或直接查看详细分析与滑雪卡片。</string>
     <string name="post_session_snow_prompt">雪况标签（可选）</string>
     <string name="post_session_action_done">完成</string>
+    <string name="hud_lift_no_run_yet">享受缆车时光 – 首次滑行后，上一次滑行将显示在这里。</string>
+    <string name="hud_badge_personal_record">新纪录!</string>
+    <string name="hud_badge_day_best">今日最佳</string>
+    <string name="hud_queue_title">缆车排队中</string>
+    <string name="tracking_sos_hold_hint">长按 SOS 半秒</string>
+    <string name="sos_share_location">分享我的位置</string>
+    <string name="sos_share_message">SOS – 我在雪道上需要帮助!\nGPS: %1$s\n地图: %2$s\n海拔: %3$s\n最近雪道: %4$s</string>
+    <string name="sos_share_chooser_title">通过以下方式分享位置…</string>
 </resources>

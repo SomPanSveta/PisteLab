@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -101,6 +102,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1018,7 +1020,7 @@ private fun OfflineResortDownloadPill(
 }
 
 @Composable
-private fun ActiveHudBody(state: LiveTrackingUiState) {
+internal fun OverviewHudBody(state: LiveTrackingUiState) {
     val dash = stringResource(R.string.value_placeholder_dash)
     val telemetryType = LocalTelemetryTypography.current
     val columns = rememberAdaptiveKpiColumns(preferredColumns = 3)
@@ -1641,10 +1643,7 @@ private fun LongPressUnlockButton(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
-                        val midpointJob = scope.launch {
-                            delay(600L)
-                            GloveHapticsHelper.tickHoldMidpoint(context)
-                        }
+                        val midpointJob = scope.launchHoldHapticRamp(context, 1_200L)
                         val animJob = scope.launch {
                             holdProgress.snapTo(0f)
                             holdProgress.animateTo(
@@ -1861,26 +1860,98 @@ private fun BottomGloveControlDock(
             }
         }
 
-        // Right side: Prominent RescueRed SOS button
-        Surface(
-            onClick = onSosClick,
-            modifier = Modifier
-                .width(sideSize)
-                .height(sideSize)
-                .semantics { contentDescription = sosDesc },
-            shape = RoundedCornerShape(18.dp),
-            color = RescueRed
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.tracking_sos_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = OnRescueRed,
-                    maxLines = 1
-                )
+        // Right side: SOS needs a deliberate 0.5 s hold + extra gap from Pause / Stop (anti-misfire)
+        Spacer(modifier = Modifier.width(6.dp))
+        HoldToSosButton(
+            size = sideSize,
+            label = stringResource(R.string.tracking_sos_label),
+            contentDescriptionText = sosDesc,
+            hintText = stringResource(R.string.tracking_sos_hold_hint),
+            onConfirmed = onSosClick
+        )
+    }
+}
+
+/** Hold duration that separates a deliberate SOS press from an accidental glove touch. */
+private const val SOS_HOLD_MILLIS = 500
+
+@Composable
+private fun HoldToSosButton(
+    size: androidx.compose.ui.unit.Dp,
+    label: String,
+    contentDescriptionText: String,
+    hintText: String,
+    onConfirmed: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val holdProgress = remember { Animatable(0f) }
+    val shape = RoundedCornerShape(18.dp)
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(shape)
+            .background(RescueRed.copy(alpha = 0.55f))
+            .border(2.dp, RescueRed, shape)
+            .semantics {
+                role = Role.Button
+                contentDescription = contentDescriptionText
+                // TalkBack / switch access activate in one step without the hold gesture
+                onClick {
+                    onConfirmed()
+                    true
+                }
             }
-        }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        val animJob = scope.launch {
+                            holdProgress.snapTo(0f)
+                            holdProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(
+                                    durationMillis = SOS_HOLD_MILLIS,
+                                    easing = LinearEasing
+                                )
+                            )
+                            GloveHapticsHelper.confirmStrongDoublePulse(context)
+                            onConfirmed()
+                        }
+                        val released = tryAwaitRelease()
+                        if (!released || holdProgress.value < 1f) {
+                            animJob.cancel()
+                            if (released) {
+                                Toast.makeText(context, hintText, Toast.LENGTH_SHORT).show()
+                            }
+                            scope.launch {
+                                holdProgress.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(durationMillis = 140)
+                                )
+                            }
+                        } else {
+                            scope.launch { holdProgress.snapTo(0f) }
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .fillMaxHeight(fraction = holdProgress.value)
+                .background(RescueRed)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = OnRescueRed,
+            maxLines = 1
+        )
     }
 }
 
@@ -1944,10 +2015,7 @@ private fun LongPressStopButton(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
-                        val midpointJob = scope.launch {
-                            delay(750L)
-                            GloveHapticsHelper.tickHoldMidpoint(context)
-                        }
+                        val midpointJob = scope.launchHoldHapticRamp(context, 1_500L)
                         val animJob = scope.launch {
                             holdProgress.snapTo(0f)
                             holdProgress.animateTo(
