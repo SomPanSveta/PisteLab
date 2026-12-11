@@ -547,4 +547,11 @@
     <string name="settings_theme_light">Hell</string>
     <string name="settings_theme_hint">Hell ist bei direkter Sonne besser lesbar, Dunkel (OLED) spart Akku.</string>
     <string name="sos_fix_age_format">Letzte Position vor %1$s</string>
+    <string name="chart_scrub_single_format">%1$s • %2$s</string>
+    <string name="detail_runs_mode_full_format">Ganze Abfahrten (%1$d)</string>
+    <string name="detail_runs_mode_segments_format">Nach Abschnitten (%1$d)</string>
+    <plurals name="detail_run_segments_count">
+        <item quantity="one">%1$d Abschnitt</item>
+        <item quantity="other">%1$d Abschnitte</item>
+    </plurals>
 </resources>

@@ -254,6 +254,7 @@ fun SkiMapCard(
     modifier: Modifier = Modifier,
     mapHeight: Dp = 280.dp,
     highlightedSegmentId: String? = null,
+    highlightedSegmentIds: Set<String> = emptySet(),
     highlightedRunNumber: Int? = null,
     onClearHighlightedRun: (() -> Unit)? = null,
     trimPreviewWindow: TrimPreviewWindow? = null,
@@ -310,12 +311,13 @@ fun SkiMapCard(
                         referenceMaxSpeedMps = referenceMaxSpeedMps,
                         hideLifts = hideLifts,
                         highlightedSegmentId = highlightedSegmentId,
+                        highlightedSegmentIds = highlightedSegmentIds,
                         trimPreviewWindow = trimPreviewWindow,
                         recenterTrigger = recenterTrigger,
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    if (highlightedSegmentId != null &&
+                    if ((highlightedSegmentId != null || highlightedSegmentIds.isNotEmpty()) &&
                         highlightedRunNumber != null &&
                         onClearHighlightedRun != null
                     ) {
@@ -383,6 +385,7 @@ fun SkiMapCard(
             hideLifts = hideLifts,
             onToggleHideLifts = onToggleHideLifts,
             highlightedSegmentId = highlightedSegmentId,
+            highlightedSegmentIds = highlightedSegmentIds,
             highlightedRunNumber = highlightedRunNumber,
             onClearHighlightedRun = onClearHighlightedRun,
             trimPreviewWindow = trimPreviewWindow,
@@ -404,6 +407,7 @@ fun SkiMapFullscreenDialog(
     onToggleHideLifts: (() -> Unit)?,
     onDismiss: () -> Unit,
     highlightedSegmentId: String? = null,
+    highlightedSegmentIds: Set<String> = emptySet(),
     highlightedRunNumber: Int? = null,
     onClearHighlightedRun: (() -> Unit)? = null,
     trimPreviewWindow: TrimPreviewWindow? = null,
@@ -433,6 +437,7 @@ fun SkiMapFullscreenDialog(
                 referenceMaxSpeedMps = referenceMaxSpeedMps,
                 hideLifts = hideLifts,
                 highlightedSegmentId = highlightedSegmentId,
+                highlightedSegmentIds = highlightedSegmentIds,
                 trimPreviewWindow = trimPreviewWindow,
                 recenterTrigger = recenterTrigger,
                 liveUserLocation = liveUserLocation,
@@ -448,7 +453,7 @@ fun SkiMapFullscreenDialog(
             )
 
             // Top-start: highlighted run chip if active
-            if (highlightedSegmentId != null &&
+            if ((highlightedSegmentId != null || highlightedSegmentIds.isNotEmpty()) &&
                 highlightedRunNumber != null &&
                 onClearHighlightedRun != null
             ) {
@@ -1284,6 +1289,7 @@ fun SkiMapView(
     hideLifts: Boolean,
     modifier: Modifier = Modifier,
     highlightedSegmentId: String? = null,
+    highlightedSegmentIds: Set<String> = emptySet(),
     trimPreviewWindow: TrimPreviewWindow? = null,
     recenterTrigger: Int = 0,
     liveUserLocation: LiveUserLocationMarker? = null,
@@ -1425,7 +1431,7 @@ fun SkiMapView(
     var styleReadyEpoch by remember { mutableIntStateOf(0) }
     var appliedStyleSignature by remember { mutableStateOf<String?>(null) }
     var initialCameraFitted by remember { mutableStateOf(false) }
-    var lastAppliedHighlightId by remember { mutableStateOf<String?>(null) }
+    var lastAppliedHighlightIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var lastAppliedRecenter by remember { mutableIntStateOf(0) }
     var lastApplied3dPitch by remember { mutableStateOf<Boolean?>(null) }
 
@@ -1455,13 +1461,21 @@ fun SkiMapView(
         }
     }
 
+    val effectiveHighlightIds = remember(highlightedSegmentId, highlightedSegmentIds) {
+        when {
+            highlightedSegmentIds.isNotEmpty() -> highlightedSegmentIds
+            highlightedSegmentId != null -> setOf(highlightedSegmentId)
+            else -> emptySet()
+        }
+    }
+
     // Build GeoJSON track layers off the main thread
     var builtLayers by remember { mutableStateOf<BuiltSkiMapLayers?>(null) }
     LaunchedEffect(
         allPoints,
         segments,
         referenceMaxSpeedMps,
-        highlightedSegmentId,
+        effectiveHighlightIds,
         trimPreviewWindow,
         includeFinishMarker
     ) {
@@ -1470,7 +1484,7 @@ fun SkiMapView(
                 allPoints = allPoints,
                 segments = segments,
                 referenceMaxSpeedMps = referenceMaxSpeedMps,
-                highlightedSegmentId = highlightedSegmentId,
+                highlightedSegmentIds = effectiveHighlightIds,
                 trimPreviewWindow = trimPreviewWindow,
                 includeFinishMarker = includeFinishMarker
             )
@@ -1643,7 +1657,7 @@ fun SkiMapView(
                 ?.setGeoJson(layers.endMarkerCollection)
         }
 
-        val highlightChanged = lastAppliedHighlightId != highlightedSegmentId
+        val highlightChanged = lastAppliedHighlightIds != effectiveHighlightIds
         val recenterRequested = lastAppliedRecenter != recenterTrigger
 
         if (!followUserLocation && layers.cameraTargetPoints.isNotEmpty()) {
@@ -1659,7 +1673,7 @@ fun SkiMapView(
                     animate = animate
                 )
                 initialCameraFitted = true
-                lastAppliedHighlightId = highlightedSegmentId
+                lastAppliedHighlightIds = effectiveHighlightIds
                 lastAppliedRecenter = recenterTrigger
             }
         }

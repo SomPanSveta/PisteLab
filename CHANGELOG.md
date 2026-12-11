@@ -3,6 +3,17 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.6.0] - 2026-12-11
+
+### Added
+- **Interactive Chart Series Checkboxes (`ElevationSpeedProfileChart`):**
+  - Added compact toggleable checkboxes (`Elevation` / `Speed`) directly in the header of both the Day Profile chart (*By Time* / *By Distance*) and individual Run Profile charts so skiers can inspect a single curve without visual clutter.
+  - Dynamically hides unused Y-axis labels, scrub marker dots, and scrub readout values while guaranteeing at least one data series remains active.
+- **Full Top-to-Bottom Runs Mode (`RunGroupingEngine`, `SessionDetailScreen`, `SkiMapView`):**
+  - Added pure-Kotlin `RunGroupingEngine` that merges consecutive `SKIING` segments across multiple pistes and brief mid-run pauses into continuous top-to-bottom descents (splitting only on real lift/skinning ascents `>= 25 m`, long lodge breaks `>= 15 min`, or missed-lift altitude jumps `>= 40 m`).
+  - Added a 2-way `Full runs (N)` / `By segments (M)` switcher at the top of the `Runs` tab in `SessionDetailScreen`, displaying traversed piste chains (e.g. `1a → 2 → 5`), combined vertical/distance/speed/turn metrics, and multi-segment highlighting on MapLibre (`SkiMapTrackBuilder` / `SkiMapView`).
+  - Added full 10-language localization parity (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and JUnit 5 unit tests (`RunGroupingEngineTest`).
+
 ## [0.5.6] - 2026-12-11
 
 ### Fixed

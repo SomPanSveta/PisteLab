@@ -63,6 +63,7 @@ object SkiMapTrackBuilder {
         segments: List<SessionSegment>,
         referenceMaxSpeedMps: Float,
         highlightedSegmentId: String? = null,
+        highlightedSegmentIds: Set<String> = emptySet(),
         trimPreviewWindow: TrimPreviewWindow? = null,
         includeFinishMarker: Boolean = true
     ): BuiltSkiMapLayers {
@@ -118,7 +119,14 @@ object SkiMapTrackBuilder {
         val skinningFeatures = ArrayList<Feature>()
         val dimmedSkiFeatures = ArrayList<Feature>()
         val activeSkiFeatures = ArrayList<Feature>()
-        var highlightedRunPoints: List<TrackPoint>? = null
+        val effectiveHighlightedIds = if (highlightedSegmentIds.isNotEmpty()) {
+            highlightedSegmentIds
+        } else if (highlightedSegmentId != null) {
+            setOf(highlightedSegmentId)
+        } else {
+            emptySet()
+        }
+        val highlightedRunPoints = ArrayList<TrackPoint>()
 
         val skiSegments = segments.filter { it.type == SegmentType.SKIING }
         val liftSegments = segments.filter { it.type == SegmentType.LIFT }
@@ -165,11 +173,11 @@ object SkiMapTrackBuilder {
                 )
                 if (pts.size < 2) continue
 
-                val isHighlighted = highlightedSegmentId != null && skiSeg.id == highlightedSegmentId
+                val isHighlighted = effectiveHighlightedIds.isNotEmpty() && skiSeg.id in effectiveHighlightedIds
                 if (isHighlighted) {
-                    highlightedRunPoints = pts
+                    highlightedRunPoints.addAll(pts)
                 }
-                val targetList = if (highlightedSegmentId == null || isHighlighted) {
+                val targetList = if (effectiveHighlightedIds.isEmpty() || isHighlighted) {
                     activeSkiFeatures
                 } else {
                     dimmedSkiFeatures
@@ -219,7 +227,7 @@ object SkiMapTrackBuilder {
             }
         }
 
-        val markerSource = highlightedRunPoints ?: activePoints
+        val markerSource = highlightedRunPoints.takeIf { it.isNotEmpty() } ?: activePoints
         val startMarkers = ArrayList<Feature>(1)
         val endMarkers = ArrayList<Feature>(1)
         if (markerSource.isNotEmpty()) {
@@ -236,7 +244,7 @@ object SkiMapTrackBuilder {
         }
 
         val cameraTarget = when {
-            highlightedRunPoints != null -> highlightedRunPoints
+            highlightedRunPoints.size >= 2 -> highlightedRunPoints
             trimPreviewWindow != null -> sortedPoints
             activePoints.isNotEmpty() -> activePoints
             else -> sortedPoints

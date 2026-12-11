@@ -552,4 +552,12 @@
     <string name="settings_theme_light">Chiaro</string>
     <string name="settings_theme_hint">Il tema chiaro si legge meglio sotto il sole, lo scuro OLED risparmia batteria.</string>
     <string name="sos_fix_age_format">Ultima posizione %1$s fa</string>
+    <string name="chart_scrub_single_format">%1$s • %2$s</string>
+    <string name="detail_runs_mode_full_format">Discese intere (%1$d)</string>
+    <string name="detail_runs_mode_segments_format">Per tratti (%1$d)</string>
+    <plurals name="detail_run_segments_count">
+        <item quantity="one">%1$d tratto</item>
+        <item quantity="many">%1$d tratti</item>
+        <item quantity="other">%1$d tratti</item>
+    </plurals>
 </resources>

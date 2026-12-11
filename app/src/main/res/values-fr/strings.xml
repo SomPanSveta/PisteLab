@@ -552,4 +552,12 @@
     <string name="settings_theme_light">Clair</string>
     <string name="settings_theme_hint">Le mode clair est plus lisible en plein soleil, le sombre OLED économise la batterie.</string>
     <string name="sos_fix_age_format">Dernière position il y a %1$s</string>
+    <string name="chart_scrub_single_format">%1$s • %2$s</string>
+    <string name="detail_runs_mode_full_format">Descentes (%1$d)</string>
+    <string name="detail_runs_mode_segments_format">Par tronçons (%1$d)</string>
+    <plurals name="detail_run_segments_count">
+        <item quantity="one">%1$d tronçon</item>
+        <item quantity="many">%1$d tronçons</item>
+        <item quantity="other">%1$d tronçons</item>
+    </plurals>
 </resources>

@@ -557,4 +557,13 @@
     <string name="settings_theme_light">Světlý</string>
     <string name="settings_theme_hint">Světlý režim je čitelnější na přímém slunci, tmavý OLED šetří baterii.</string>
     <string name="sos_fix_age_format">Poslední poloha před %1$s</string>
+    <string name="chart_scrub_single_format">%1$s • %2$s</string>
+    <string name="detail_runs_mode_full_format">Celé sjezdy (%1$d)</string>
+    <string name="detail_runs_mode_segments_format">Podle úseků (%1$d)</string>
+    <plurals name="detail_run_segments_count">
+        <item quantity="one">%1$d úsek</item>
+        <item quantity="few">%1$d úseky</item>
+        <item quantity="many">%1$d úseku</item>
+        <item quantity="other">%1$d úseků</item>
+    </plurals>
 </resources>

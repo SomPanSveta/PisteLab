@@ -402,6 +402,17 @@ fun SessionDetailScreen(
                             }
 
                             DetailSectionTab.RUNS -> {
+                                if (state.segmentRunCount > 0) {
+                                    item(key = "runs_grouping_mode_switcher") {
+                                        RunGroupingModeSwitcher(
+                                            selectedMode = state.runGroupingMode,
+                                            fullDescentCount = state.fullDescentCount,
+                                            segmentRunCount = state.segmentRunCount,
+                                            onSelectMode = viewModel::onRunGroupingModeChanged,
+                                            modifier = Modifier.padding(horizontal = hPad)
+                                        )
+                                    }
+                                }
                                 if (state.runs.isEmpty()) {
                                     item(key = "runs_empty") {
                                         BentoCard(modifier = Modifier.padding(horizontal = hPad)) {
@@ -437,10 +448,10 @@ fun SessionDetailScreen(
                                                 viewModel.onHighlightRunOnMap(run.segmentId)
                                             },
                                             onCompareGhostClick = {
-                                                onOpenRunCompare(state.sessionId, run.segmentId, "")
+                                                onOpenRunCompare(state.sessionId, run.compareSegmentId, "")
                                             },
                                             onCompareWithPrClick = { prSegId ->
-                                                onOpenRunCompare(state.sessionId, run.segmentId, prSegId)
+                                                onOpenRunCompare(state.sessionId, run.compareSegmentId, prSegId)
                                             },
                                             onScrubSampleChanged = { sample ->
                                                 if (sample != null && state.highlightedSegmentId != run.segmentId) {
@@ -480,7 +491,7 @@ fun SessionDetailScreen(
                                     )
                                 }
 
-                                val primaryRunId = state.runs.firstOrNull()?.segmentId
+                                val primaryRunId = state.runs.firstOrNull()?.compareSegmentId
                                 if (primaryRunId != null) {
                                     item(key = "analytics_ghost_cta") {
                                         GhostCompareEntryBentoCard(
@@ -522,6 +533,7 @@ fun SessionDetailScreen(
             hideLifts = state.hideLifts,
             onToggleHideLifts = viewModel::onToggleHideLifts,
             highlightedSegmentId = state.highlightedSegmentId,
+            highlightedSegmentIds = state.highlightedSegmentIds,
             highlightedRunNumber = state.highlightedRunNumber,
             onClearHighlightedRun = viewModel::onClearHighlightedRun,
             replayCursor = state.replayCursor,
@@ -680,6 +692,7 @@ private fun EdgeToEdgeHeroMapHeader(
                 referenceMaxSpeedMps = state.rawMaxSpeedMps,
                 hideLifts = state.hideLifts,
                 highlightedSegmentId = state.highlightedSegmentId,
+                highlightedSegmentIds = state.highlightedSegmentIds,
                 recenterTrigger = recenterTrigger,
                 replayCursor = state.replayCursor,
                 modifier = Modifier.fillMaxSize()
@@ -807,7 +820,9 @@ private fun EdgeToEdgeHeroMapHeader(
                     .padding(start = 12.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (state.highlightedSegmentId != null && state.highlightedRunNumber != null) {
+                if ((state.highlightedSegmentId != null || state.highlightedSegmentIds.isNotEmpty()) &&
+                    state.highlightedRunNumber != null
+                ) {
                     HighlightedRunPill(
                         runNumber = state.highlightedRunNumber,
                         onClear = onClearHighlightedRun
@@ -1836,6 +1851,54 @@ private fun OverviewBottomActionRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RunGroupingModeSwitcher(
+    selectedMode: RunGroupingMode,
+    fullDescentCount: Int,
+    segmentRunCount: Int,
+    onSelectMode: (RunGroupingMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val options = listOf(
+        RunGroupingMode.FULL_DESCENTS to stringResource(
+            R.string.detail_runs_mode_full_format,
+            fullDescentCount
+        ),
+        RunGroupingMode.BY_SEGMENT to stringResource(
+            R.string.detail_runs_mode_segments_format,
+            segmentRunCount
+        )
+    )
+
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (mode, label) ->
+            val selected = selectedMode == mode
+            SegmentedButton(
+                selected = selected,
+                onClick = { onSelectMode(mode) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                icon = {},
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = GlacierCyan,
+                    activeContentColor = OnGlacierCyan,
+                    inactiveContainerColor = SurfaceCard,
+                    inactiveContentColor = MaterialTheme.colorScheme.onSurface,
+                    activeBorderColor = GlacierCyan,
+                    inactiveBorderColor = BorderSubtle
+                )
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ExpandableRunCard(
     run: RunDetailItemUi,
@@ -1883,6 +1946,15 @@ private fun ExpandableRunCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (run.routeSummaryText != null) {
+                            Text(
+                                text = run.routeSummaryText.asString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)

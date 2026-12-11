@@ -31,6 +31,7 @@ import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator.DayEfficiencyBreakdown
 import app.pistelab.android.domain.engine.PisteLeaderboardCalculator
+import app.pistelab.android.domain.engine.RunGroupingEngine
 import app.pistelab.android.domain.export.EncodedGpxPayload
 import app.pistelab.android.domain.export.GpxExportMode
 import app.pistelab.android.domain.export.GpxGenerator
@@ -87,6 +88,11 @@ enum class DetailSectionTab {
     ANALYTICS
 }
 
+enum class RunGroupingMode {
+    FULL_DESCENTS,
+    BY_SEGMENT
+}
+
 enum class StravaWebDialogPhase {
     PRE_LAUNCH_GUIDE,
     AWAITING_CONFIRMATION
@@ -128,8 +134,11 @@ data class PistePrBadgeUi(
 @Immutable
 data class RunDetailItemUi(
     val segmentId: String,
+    val compareSegmentId: String = segmentId,
+    val mapHighlightSegmentIds: Set<String> = setOf(segmentId),
     val runNumber: Int,
     val title: UiText,
+    val routeSummaryText: UiText? = null,
     val pisteSpec: PisteVisualSpec?,
     val prBadge: PistePrBadgeUi? = null,
     val startTimeEpochMs: Long,
@@ -181,7 +190,11 @@ data class SessionDetailUiState(
     val trackSilhouette: TrackSilhouetteUi? = null,
     val expandedRunSegmentId: String? = null,
     val highlightedSegmentId: String? = null,
+    val highlightedSegmentIds: Set<String> = emptySet(),
     val highlightedRunNumber: Int? = null,
+    val runGroupingMode: RunGroupingMode = RunGroupingMode.FULL_DESCENTS,
+    val fullDescentCount: Int = 0,
+    val segmentRunCount: Int = 0,
     val cleanSkiDistance: FormattedQuantity = UnitFormatter.formatDistance(0.0, MeasurementSystem.METRIC),
     val liftDistanceText: UiText = UiText.DynamicString(""),
     val verticalDrop: FormattedQuantity = UnitFormatter.formatAltitude(0.0, MeasurementSystem.METRIC),
@@ -271,6 +284,7 @@ private sealed interface PendingSafGpxOperation {
 
 private data class LocalDetailControls(
     val selectedTab: DetailSectionTab = DetailSectionTab.OVERVIEW,
+    val runGroupingMode: RunGroupingMode = RunGroupingMode.FULL_DESCENTS,
     val showRenameDialog: Boolean = false,
     val showDeleteDialog: Boolean = false,
     val hideLifts: Boolean = false,
@@ -472,6 +486,8 @@ class SessionDetailViewModel @Inject constructor(
 
             RunDetailItemUi(
                 segmentId = seg.id,
+                compareSegmentId = seg.id,
+                mapHighlightSegmentIds = setOf(seg.id),
                 runNumber = runNum,
                 title = runTitle,
                 pisteSpec = pisteSpec,
@@ -520,6 +536,118 @@ class SessionDetailViewModel @Inject constructor(
             )
         }
 
+        val combinedRuns = RunGroupingEngine.groupIntoFullDescents(segments)
+        val fullDescentItems = combinedRuns.map { combined ->
+            val runTitle = if (combined.pisteNames.size == 1) {
+                UiText.StringResource(
+                    resId = R.string.detail_run_named_title,
+                    args = listOf(combined.runNumber, combined.pisteNames.first())
+                )
+            } else {
+                UiText.StringResource(
+                    resId = R.string.detail_run_default_title,
+                    args = listOf(combined.runNumber)
+                )
+            }
+
+            val routeSummary = when {
+                combined.pisteNames.size >= 2 -> UiText.DynamicString(
+                    combined.pisteNames.joinToString(" → ")
+                )
+                combined.constituentSegments.size >= 2 -> UiText.pluralResource(
+                    resId = R.plurals.detail_run_segments_count,
+                    quantity = combined.constituentSegments.size,
+                    combined.constituentSegments.size
+                )
+                else -> null
+            }
+
+            val pisteSpec = combined.dominantPisteDifficulty?.takeIf { it.isNotBlank() }?.let { rawTag ->
+                PisteDifficultyMapper.map(
+                    rawOsmTag = rawTag,
+                    schemePreference = prefs.pisteColorScheme,
+                    latitude = firstPt?.latitude,
+                    longitude = firstPt?.longitude
+                )
+            }
+
+            val singleUnderlyingPr = if (combined.constituentSegments.size == 1) {
+                runItems.firstOrNull { it.segmentId == combined.primarySegmentId }?.prBadge
+            } else {
+                null
+            }
+
+            val runPts = activePoints.filter {
+                it.timestampEpochMs in combined.startTimeEpochMs..combined.endTimeEpochMs
+            }
+
+            val runTurns = combined.turnCount?.takeIf { it > 0 }
+            val runLeft = combined.leftTurnCount
+            val runRight = combined.rightTurnCount
+            val leftFrac = if (runTurns != null && runLeft != null && runTurns > 0) {
+                (runLeft.toFloat() / runTurns.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0.5f
+            }
+
+            RunDetailItemUi(
+                segmentId = combined.id,
+                compareSegmentId = combined.primarySegmentId,
+                mapHighlightSegmentIds = combined.segmentIds.toSet(),
+                runNumber = combined.runNumber,
+                title = runTitle,
+                routeSummaryText = routeSummary,
+                pisteSpec = pisteSpec,
+                prBadge = singleUnderlyingPr,
+                startTimeEpochMs = combined.startTimeEpochMs,
+                endTimeEpochMs = combined.endTimeEpochMs,
+                netDurationText = UnitFormatter.formatDuration(combined.netDurationMs),
+                distance = UnitFormatter.formatDistance(
+                    meters = combined.distanceMeters,
+                    preference = measurement,
+                    allowSubKilometerMeters = true
+                ),
+                verticalDrop = UnitFormatter.formatAltitude(
+                    meters = combined.elevationLossMeters,
+                    preference = measurement
+                ),
+                startAltitude = combined.startAltitudeMeters?.let {
+                    UnitFormatter.formatAltitude(it, measurement)
+                },
+                endAltitude = combined.endAltitudeMeters?.let {
+                    UnitFormatter.formatAltitude(it, measurement)
+                },
+                maxSpeed = UnitFormatter.formatDetailSpeed(combined.maxSpeedMps, measurement),
+                avgSpeed = UnitFormatter.formatDetailSpeed(combined.avgSpeedMps, measurement),
+                avgSlope = UnitFormatter.formatSlope(combined.avgSlopeDeg, slopeUnit),
+                maxSlope = UnitFormatter.formatSlope(combined.maxSlopeDeg, slopeUnit),
+                profileSamples = buildProfileSamples(
+                    points = runPts,
+                    segments = combined.constituentSegments,
+                    maxSamples = 120
+                ),
+                turnCount = runTurns,
+                turnCountText = runTurns?.let {
+                    UiText.pluralResource(R.plurals.turns_count, it, it)
+                },
+                leftTurnCount = runLeft,
+                rightTurnCount = runRight,
+                turnSymmetryPct = combined.turnSymmetryPct?.roundToInt(),
+                leftTurnFraction = leftFrac,
+                avgTurnDurationFormatted = combined.avgTurnDurationSec?.let {
+                    UnitFormatter.formatDecimal(it.toDouble(), fractionDigits = 1)
+                },
+                maxLateralGFormatted = combined.maxLateralG?.takeIf { it > 0.05f }?.let {
+                    UnitFormatter.formatDecimal(it.toDouble(), fractionDigits = 2)
+                }
+            )
+        }
+
+        val displayedRuns = when (controls.runGroupingMode) {
+            RunGroupingMode.FULL_DESCENTS -> fullDescentItems
+            RunGroupingMode.BY_SEGMENT -> runItems
+        }
+
         val difficultyItems = buildDifficultyBreakdown(
             easyMeters = session.easyDistanceMeters,
             intermediateMeters = session.intermediateDistanceMeters,
@@ -558,9 +686,10 @@ class SessionDetailViewModel @Inject constructor(
             )
         }
 
-        val highlightedRunNumber = runItems
+        val highlightedRunItem = displayedRuns
             .firstOrNull { it.segmentId == controls.highlightedSegmentId }
-            ?.runNumber
+        val highlightedSegmentIds = highlightedRunItem?.mapHighlightSegmentIds ?: emptySet()
+        val highlightedRunNumber = highlightedRunItem?.runNumber
 
         val altitudeRangeText = if (activePoints.isNotEmpty()) {
             val minAltUi = UnitFormatter.formatAltitude(
@@ -676,7 +805,11 @@ class SessionDetailViewModel @Inject constructor(
             trackSilhouette = silhouetteUi,
             expandedRunSegmentId = controls.expandedRunSegmentId,
             highlightedSegmentId = controls.highlightedSegmentId,
+            highlightedSegmentIds = highlightedSegmentIds,
             highlightedRunNumber = highlightedRunNumber,
+            runGroupingMode = controls.runGroupingMode,
+            fullDescentCount = fullDescentItems.size,
+            segmentRunCount = runItems.size,
             cleanSkiDistance = UnitFormatter.formatDistance(
                 meters = session.skiDistanceMeters,
                 preference = measurement
@@ -768,7 +901,7 @@ class SessionDetailViewModel @Inject constructor(
                 segments = segments,
                 maxSamples = 220
             ),
-            runs = runItems,
+            runs = displayedRuns,
             showExportSheet = controls.showExportSheet,
             showSkiCardDialog = controls.showSkiCardDialog,
             selectedExportMode = effectiveExportMode,
@@ -805,6 +938,20 @@ class SessionDetailViewModel @Inject constructor(
 
     fun onSelectTab(tab: DetailSectionTab) {
         localControls.update { it.copy(selectedTab = tab) }
+    }
+
+    fun onRunGroupingModeChanged(mode: RunGroupingMode) {
+        localControls.update { current ->
+            if (current.runGroupingMode == mode) {
+                current
+            } else {
+                current.copy(
+                    runGroupingMode = mode,
+                    expandedRunSegmentId = null,
+                    highlightedSegmentId = null
+                )
+            }
+        }
     }
 
     fun onOpenRenameDialog() {

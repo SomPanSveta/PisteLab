@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -37,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -266,6 +268,8 @@ private fun ElevationSpeedProfileChartContent(
 
     var scrubFraction by remember(samples, axisMode) { mutableStateOf<Float?>(null) }
     var isReplaying by remember(samples, axisMode) { mutableStateOf(false) }
+    var showElevation by rememberSaveable { mutableStateOf(true) }
+    var showSpeed by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(isReplaying, samples, axisMode) {
         if (!isReplaying) return@LaunchedEffect
@@ -356,16 +360,28 @@ private fun ElevationSpeedProfileChartContent(
             )
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LegendSwatch(
-                    color = AlpineGreen,
-                    label = stringResource(R.string.chart_legend_elevation)
+                SeriesToggleCheckbox(
+                    checked = showElevation,
+                    accentColor = AlpineGreen,
+                    label = stringResource(R.string.chart_legend_elevation),
+                    onToggle = {
+                        if (!showElevation || showSpeed) {
+                            showElevation = !showElevation
+                        }
+                    }
                 )
-                LegendSwatch(
-                    color = GlacierCyan,
-                    label = stringResource(R.string.chart_legend_speed)
+                SeriesToggleCheckbox(
+                    checked = showSpeed,
+                    accentColor = GlacierCyan,
+                    label = stringResource(R.string.chart_legend_speed),
+                    onToggle = {
+                        if (!showSpeed || showElevation) {
+                            showSpeed = !showSpeed
+                        }
+                    }
                 )
             }
         }
@@ -492,10 +508,33 @@ private fun ElevationSpeedProfileChartContent(
             val isInCarZone = carSegmentStartEpochMs != null &&
                 scrubbedSample.timestampEpochMs >= carSegmentStartEpochMs
 
+            val readoutText = when {
+                showElevation && showSpeed -> stringResource(
+                    R.string.chart_scrub_readout_format,
+                    xText,
+                    altText,
+                    spdText
+                )
+                showElevation -> stringResource(
+                    R.string.chart_scrub_single_format,
+                    xText,
+                    altText
+                )
+                else -> stringResource(
+                    R.string.chart_scrub_single_format,
+                    xText,
+                    spdText
+                )
+            }
+
             Text(
-                text = stringResource(R.string.chart_scrub_readout_format, xText, altText, spdText),
+                text = readoutText,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (isInCarZone) RescueRed else GlacierCyan,
+                color = when {
+                    isInCarZone && showSpeed -> RescueRed
+                    showSpeed -> GlacierCyan
+                    else -> AlpineGreen
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -641,7 +680,7 @@ private fun ElevationSpeedProfileChartContent(
                     )
                 }
 
-                if (carX != null && overallMaxSpeedMps > skiPeakSpeedMps * 1.05f) {
+                if (showSpeed && carX != null && overallMaxSpeedMps > skiPeakSpeedMps * 1.05f) {
                     val skiPeakY = h - ((skiPeakSpeedMps / overallMaxSpeedMps).coerceIn(0f, 1f) * h * 0.88f + h * 0.04f)
                     drawLine(
                         color = pal.glacierCyan.copy(alpha = 0.45f),
@@ -704,48 +743,52 @@ private fun ElevationSpeedProfileChartContent(
                     }
                 }
 
-                drawPath(
-                    path = elevFillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            pal.alpineGreen.copy(alpha = 0.24f),
-                            pal.idleSlate.copy(alpha = 0.03f)
-                        ),
-                        startY = 0f,
-                        endY = h
-                    )
-                )
-
-                drawPath(
-                    path = elevStrokePath,
-                    color = pal.alpineGreen.copy(alpha = 0.78f),
-                    style = Stroke(
-                        width = 1.6.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
-                )
-
-                drawPath(
-                    path = skiSpeedPath,
-                    color = pal.glacierCyan,
-                    style = Stroke(
-                        width = 2.2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
-                )
-
-                if (startedCarPath) {
+                if (showElevation) {
                     drawPath(
-                        path = carSpeedPath,
-                        color = pal.rescueRed,
+                        path = elevFillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                pal.alpineGreen.copy(alpha = 0.24f),
+                                pal.idleSlate.copy(alpha = 0.03f)
+                            ),
+                            startY = 0f,
+                            endY = h
+                        )
+                    )
+
+                    drawPath(
+                        path = elevStrokePath,
+                        color = pal.alpineGreen.copy(alpha = 0.78f),
+                        style = Stroke(
+                            width = 1.6.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                }
+
+                if (showSpeed) {
+                    drawPath(
+                        path = skiSpeedPath,
+                        color = pal.glacierCyan,
                         style = Stroke(
                             width = 2.2.dp.toPx(),
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round
                         )
                     )
+
+                    if (startedCarPath) {
+                        drawPath(
+                            path = carSpeedPath,
+                            color = pal.rescueRed,
+                            style = Stroke(
+                                width = 2.2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                    }
                 }
 
                 val activeSample = scrubbedSample
@@ -767,46 +810,54 @@ private fun ElevationSpeedProfileChartContent(
                         end = Offset(activeX, h),
                         strokeWidth = 1.2.dp.toPx()
                     )
-                    drawCircle(
-                        color = pal.alpineGreen,
-                        radius = 4.2.dp.toPx(),
-                        center = Offset(activeX, activeAltY)
-                    )
-                    drawCircle(
-                        color = if (activeIsCar) pal.rescueRed else pal.glacierCyan,
-                        radius = 5.dp.toPx(),
-                        center = Offset(activeX, activeSpdY)
-                    )
+                    if (showElevation) {
+                        drawCircle(
+                            color = pal.alpineGreen,
+                            radius = 4.2.dp.toPx(),
+                            center = Offset(activeX, activeAltY)
+                        )
+                    }
+                    if (showSpeed) {
+                        drawCircle(
+                            color = if (activeIsCar) pal.rescueRed else pal.glacierCyan,
+                            radius = 5.dp.toPx(),
+                            center = Offset(activeX, activeSpdY)
+                        )
+                    }
                 }
             }
 
-            Text(
-                text = maxAltText,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-            Text(
-                text = minAltText,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-            Text(
-                text = topSpeedLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = GlacierCyan,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+            if (showElevation) {
+                Text(
+                    text = maxAltText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = minAltText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            if (showSpeed) {
+                Text(
+                    text = topSpeedLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GlacierCyan,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
 
             if (carStartFraction != null) {
                 Surface(
@@ -830,27 +881,55 @@ private fun ElevationSpeedProfileChartContent(
 }
 
 @Composable
-private fun LegendSwatch(
-    color: Color,
-    label: String
+private fun SeriesToggleCheckbox(
+    checked: Boolean,
+    accentColor: Color,
+    label: String,
+    onToggle: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    Surface(
+        onClick = onToggle,
+        shape = RoundedCornerShape(10.dp),
+        color = if (checked) accentColor.copy(alpha = 0.14f) else SurfaceElevated,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (checked) accentColor.copy(alpha = 0.7f) else BorderSubtle
+        )
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(RoundedCornerShape(3.5.dp))
+                    .background(if (checked) accentColor else Color.Transparent)
+                    .border(
+                        width = 1.2.dp,
+                        color = if (checked) accentColor else TextMuted,
+                        shape = RoundedCornerShape(3.5.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (checked) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = null,
+                        tint = OnGlacierCyan,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (checked) MaterialTheme.colorScheme.onSurface else TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

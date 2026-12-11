@@ -542,4 +542,10 @@
     <string name="settings_theme_light">ライト</string>
     <string name="settings_theme_hint">ライトは直射日光下で見やすく、ダーク（OLED）はバッテリーを節約します。</string>
     <string name="sos_fix_age_format">最終測位: %1$s前</string>
+    <string name="chart_scrub_single_format">%1$s • %2$s</string>
+    <string name="detail_runs_mode_full_format">連続滑走 (%1$d)</string>
+    <string name="detail_runs_mode_segments_format">区間別 (%1$d)</string>
+    <plurals name="detail_run_segments_count">
+        <item quantity="other">%1$d区間</item>
+    </plurals>
 </resources>
