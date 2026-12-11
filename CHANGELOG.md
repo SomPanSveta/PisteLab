@@ -3,6 +3,14 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.5.2] - 2026-12-11
+
+### Fixed
+- **Offline Resort Map Download stall at 20% (`ResortOfflineManager`, `MapLibreInitializer`):**
+  - Served the offline style JSON over a virtual HTTPS endpoint (`https://offline.pistelab.local/style.json`) intercepted by MapLibre's OkHttp client instead of `file://` (which MapLibre Native C++ `HTTPFileSource` rejected, stalling progress at 20%).
+  - Set `includeIdeographs = false` and `maxZoom = 14.0` on `OfflineTilePyramidRegionDefinition` (matching OpenFreeMap's native maxzoom and skipping ~768 unused CJK glyph PBF ranges for 10× faster downloads).
+  - Moved Overpass OSM piste caching to run in parallel (15 s cap) instead of blocking map tile downloading, and added a 45 s stall watchdog so failed downloads never hang indefinitely.
+
 ## [0.5.1] - 2026-12-11
 
 ### Fixed

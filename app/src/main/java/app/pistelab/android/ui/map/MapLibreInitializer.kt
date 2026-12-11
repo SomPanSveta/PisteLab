@@ -16,8 +16,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.Cache
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
 
@@ -36,8 +39,19 @@ object MapLibreInitializer {
     private const val KEY_PITCH_3D_ENABLED = "pitch_3d_enabled"
     private const val HTTP_CACHE_SIZE_BYTES = 64L * 1024L * 1024L
 
+    const val OFFLINE_STYLE_VIRTUAL_HOST = "offline.pistelab.local"
+    const val OFFLINE_STYLE_VIRTUAL_URL = "https://offline.pistelab.local/style.json"
+    const val OFFLINE_STYLE_FILENAME = "pistelab_offline_ski_style.json"
+
     @Volatile
     private var initialized = false
+
+    @Volatile
+    private var latestOfflineStyleJson: String? = null
+
+    fun registerOfflineStyleJson(styleJson: String) {
+        latestOfflineStyleJson = styleJson
+    }
 
     @Volatile
     private var pmTilesClient: PmTilesClient? = null
@@ -77,6 +91,31 @@ object MapLibreInitializer {
             .cache(Cache(httpCacheDir, HTTP_CACHE_SIZE_BYTES))
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(16, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val req = chain.request()
+                if (req.url.host.equals(OFFLINE_STYLE_VIRTUAL_HOST, ignoreCase = true)) {
+                    val bodyJson = latestOfflineStyleJson
+                        ?: runCatching {
+                            File(appCtx.filesDir, OFFLINE_STYLE_FILENAME)
+                                .takeIf { it.exists() }
+                                ?.readText(Charsets.UTF_8)
+                        }.getOrNull()
+                        ?: SkiMapStyleBuilder.buildStyleJson(
+                            baseStyle = _selectedBaseStyle.value,
+                            skiPmTilesUrl = "",
+                            includeFairUseRestrictedRasterOverlays = false
+                        )
+                    return@addInterceptor Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .header("Cache-Control", "no-store")
+                        .body(bodyJson.toResponseBody("application/json; charset=utf-8".toMediaType()))
+                        .build()
+                }
+                chain.proceed(req)
+            }
             .addInterceptor(PmTilesInterceptor { pmTilesClient })
             .addInterceptor { chain ->
                 val original = chain.request()

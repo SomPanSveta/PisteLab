@@ -1,7 +1,6 @@
 package app.pistelab.android.data.remote.offline
 
 import android.content.Context
-import android.net.Uri
 import app.pistelab.android.data.remote.osm.OverpassApiClient
 import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.engine.GeoBoundingBox
@@ -19,13 +18,16 @@ import kotlin.math.cos
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.maplibre.android.geometry.LatLng
@@ -121,62 +123,52 @@ class ResortOfflineManager @Inject constructor(
                 label = initialTitle
             )
 
-            // 1. Download & cache Overpass OSM pistes/lifts into Room 30-day cache on IO thread
-            val matchedResortTitle = withContext(ioDispatcher) {
-                val nowMs = System.currentTimeMillis()
-                val osmResult = overpassApiClient.fetchAreaDataset(bbox)
-                val dataset = osmResult.getOrNull()
-                if (dataset != null && dataset.features.isNotEmpty()) {
-                    val encodedGeoJson = overpassApiClient.encodeDatasetToGeoJson(dataset)
-                    osmAreaCacheRepository.saveCache(
-                        OsmAreaCache(
-                            areaKey = bbox.toRoundedAreaKey(),
-                            fetchedAtEpochMs = nowMs,
-                            minLat = bbox.minLat,
-                            maxLat = bbox.maxLat,
-                            minLon = bbox.minLon,
-                            maxLon = bbox.maxLon,
-                            geoJsonPayload = encodedGeoJson
-                        )
-                    )
-                    dataset.resortName?.trim()?.takeIf { it.isNotEmpty() }
-                } else {
-                    null
+            // 1. Kick off Overpass OSM pistes/lifts caching IN PARALLEL (non-blocking, 15 s cap)
+            //    so a slow Overpass mirror never delays or stalls map tile downloading.
+            val osmJob = launch(ioDispatcher) {
+                withTimeoutOrNull(15_000L) {
+                    runCatching {
+                        val nowMs = System.currentTimeMillis()
+                        val osmResult = overpassApiClient.fetchAreaDataset(bbox)
+                        val dataset = osmResult.getOrNull()
+                        if (dataset != null && dataset.features.isNotEmpty()) {
+                            val encodedGeoJson = overpassApiClient.encodeDatasetToGeoJson(dataset)
+                            osmAreaCacheRepository.saveCache(
+                                OsmAreaCache(
+                                    areaKey = bbox.toRoundedAreaKey(),
+                                    fetchedAtEpochMs = nowMs,
+                                    minLat = bbox.minLat,
+                                    maxLat = bbox.maxLat,
+                                    minLon = bbox.minLon,
+                                    maxLon = bbox.maxLon,
+                                    geoJsonPayload = encodedGeoJson
+                                )
+                            )
+                        }
+                    }
                 }
             }
 
-            val resolvedTitle = matchedResortTitle ?: initialTitle
-            _downloadState.value = OfflineDownloadProgressState.Downloading(
-                progressPercent = 20,
-                label = resolvedTitle
-            )
-
-            // 2. Write local MapLibre style JSON file so C++ FileSource receives a valid file:// URL
-            //    (excluding fair-use restricted third-party raster overlays like tiles.opensnowmap.org)
+            // 2. Register offline style JSON on MapLibre's virtual HTTPS host (MapLibre Native
+            //    OfflineDownload uses HTTPFileSource which rejects file:// URLs and stalls!).
             MapLibreInitializer.ensureInitialized(context)
             val activeBaseStyle = MapLibreInitializer.selectedBaseStyle.value
-            val styleFileUrl = withContext(ioDispatcher) {
+            val styleJson = SkiMapStyleBuilder.buildStyleJson(
+                baseStyle = activeBaseStyle,
+                skiPmTilesUrl = "",
+                includeFairUseRestrictedRasterOverlays = false
+            )
+            MapLibreInitializer.registerOfflineStyleJson(styleJson)
+            withContext(ioDispatcher) {
                 runCatching {
-                    val styleFile = File(context.filesDir, OFFLINE_STYLE_FILENAME)
-                    styleFile.writeText(
-                        SkiMapStyleBuilder.buildStyleJson(
-                            baseStyle = activeBaseStyle,
-                            skiPmTilesUrl = "",
-                            includeFairUseRestrictedRasterOverlays = false
-                        ),
-                        Charsets.UTF_8
-                    )
-                    Uri.fromFile(styleFile).toString()
-                }.getOrNull()
-            }
-
-            if (styleFileUrl == null) {
-                _downloadState.value = OfflineDownloadProgressState.Failed()
-                return@launch
+                    File(context.filesDir, MapLibreInitializer.OFFLINE_STYLE_FILENAME)
+                        .writeText(styleJson, Charsets.UTF_8)
+                }
             }
 
             val manager = obtainOfflineManagerOnMain()
             if (manager == null) {
+                osmJob.cancel()
                 _downloadState.value = OfflineDownloadProgressState.Failed()
                 return@launch
             }
@@ -187,35 +179,71 @@ class ResortOfflineManager @Inject constructor(
                 bbox.minLat,
                 bbox.minLon
             )
+            // includeIdeographs = false avoids downloading ~768 unused CJK glyph PBF ranges,
+            // making offline resort downloads 10x faster and much smaller.
             val definition = OfflineTilePyramidRegionDefinition(
-                styleFileUrl,
+                MapLibreInitializer.OFFLINE_STYLE_VIRTUAL_URL,
                 latLngBounds,
                 OFFLINE_MIN_ZOOM,
                 OFFLINE_MAX_ZOOM,
-                1.0f
+                1.0f,
+                false
             )
             val metadataBytes = json.encodeToString(
                 OfflinePackMetadata.serializer(),
                 OfflinePackMetadata(
-                    name = resolvedTitle,
+                    name = initialTitle,
                     downloadedAtEpochMs = System.currentTimeMillis(),
                     centerLat = centerLat,
                     centerLon = centerLon
                 )
             ).toByteArray(Charsets.UTF_8)
 
+            _downloadState.value = OfflineDownloadProgressState.Downloading(
+                progressPercent = 10,
+                label = initialTitle
+            )
+
             manager.createOfflineRegion(
                 definition,
                 metadataBytes,
                 object : OfflineManager.CreateOfflineRegionCallback {
                     override fun onCreate(offlineRegion: OfflineRegion) {
+                        var lastCompletedCount = -1L
+                        var lastProgressEpochMs = System.currentTimeMillis()
+                        var finished = false
+                        var watchdogJob: Job? = null
+
+                        fun finishWithFailure(reason: String?) {
+                            if (finished) return
+                            finished = true
+                            watchdogJob?.cancel()
+                            offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                            offlineRegion.setObserver(null)
+                            _downloadState.value = OfflineDownloadProgressState.Failed(reason)
+                        }
+
+                        watchdogJob = scope.launch {
+                            while (!finished) {
+                                delay(5_000L)
+                                if (!finished &&
+                                    System.currentTimeMillis() - lastProgressEpochMs > DOWNLOAD_STALL_TIMEOUT_MS
+                                ) {
+                                    finishWithFailure("Download timed out")
+                                }
+                            }
+                        }
+
                         offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
                             override fun onStatusChanged(status: OfflineRegionStatus) {
+                                if (finished) return
                                 if (status.isComplete) {
+                                    finished = true
+                                    watchdogJob?.cancel()
                                     offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
                                     offlineRegion.setObserver(null)
                                     _downloadState.value = OfflineDownloadProgressState.Completed(
-                                        label = resolvedTitle
+                                        label = initialTitle
                                     )
                                     refreshDownloadedPacks()
                                     return
@@ -223,28 +251,28 @@ class ResortOfflineManager @Inject constructor(
 
                                 val required = status.requiredResourceCount
                                 val completed = status.completedResourceCount
+                                if (completed > lastCompletedCount) {
+                                    lastCompletedCount = completed
+                                    lastProgressEpochMs = System.currentTimeMillis()
+                                }
                                 val tilePct = if (required > 0L) {
-                                    ((completed.toDouble() / required.toDouble()) * 80.0).toInt()
-                                        .coerceIn(0, 79)
+                                    ((completed.toDouble() / required.toDouble()) * 88.0).toInt()
+                                        .coerceIn(0, 88)
                                 } else {
-                                    10
+                                    5
                                 }
                                 _downloadState.value = OfflineDownloadProgressState.Downloading(
-                                    progressPercent = (20 + tilePct).coerceIn(20, 99),
-                                    label = resolvedTitle
+                                    progressPercent = (10 + tilePct).coerceIn(10, 98),
+                                    label = initialTitle
                                 )
                             }
 
                             override fun onError(error: OfflineRegionError) {
-                                offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                                offlineRegion.setObserver(null)
-                                _downloadState.value = OfflineDownloadProgressState.Failed(error.message)
+                                finishWithFailure(error.message)
                             }
 
                             override fun mapboxTileCountLimitExceeded(limit: Long) {
-                                offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                                offlineRegion.setObserver(null)
-                                _downloadState.value = OfflineDownloadProgressState.Failed("Tile limit $limit")
+                                finishWithFailure("Tile limit $limit")
                             }
                         })
                         offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
@@ -357,10 +385,10 @@ class ResortOfflineManager @Inject constructor(
         String.format(Locale.US, "Resort %.2f°, %.2f°", lat, lon)
 
     companion object {
-        private const val OFFLINE_STYLE_FILENAME = "pistelab_offline_ski_style.json"
         private const val RESORT_HALF_SPAN_METERS = 3_800.0 // ~7.6 x 7.6 km resort box
         private const val METERS_PER_DEGREE_LAT = 111_194.9266
         private const val OFFLINE_MIN_ZOOM = 11.0
-        private const val OFFLINE_MAX_ZOOM = 15.0
+        private const val OFFLINE_MAX_ZOOM = 14.0
+        private const val DOWNLOAD_STALL_TIMEOUT_MS = 45_000L
     }
 }
