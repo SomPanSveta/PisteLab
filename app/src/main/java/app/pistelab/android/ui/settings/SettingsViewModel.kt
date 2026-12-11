@@ -18,6 +18,7 @@ import app.pistelab.android.data.sensor.TtsAvailability
 import app.pistelab.android.data.sensor.VoiceAnnouncer
 import app.pistelab.android.domain.engine.GearServiceCalculator
 import app.pistelab.android.domain.model.DisplayFontScale
+import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.domain.model.GearCategory
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
@@ -92,6 +93,7 @@ data class SettingsUiState(
     val slopeUnit: SlopeUnit = SlopeUnit.DEGREES,
     val pisteColorScheme: PisteColorScheme = PisteColorScheme.AUTO_BY_GPS,
     val displayFontScale: DisplayFontScale = DisplayFontScale.MEDIUM,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val previewSpeed: FormattedQuantity = UnitFormatter.formatDetailSpeed(17.28f, MeasurementSystem.METRIC),
     val previewDistance: FormattedQuantity = UnitFormatter.formatDistance(2_480.0, MeasurementSystem.METRIC),
     val previewDrop: FormattedQuantity = UnitFormatter.formatAltitude(501.0, MeasurementSystem.METRIC),
@@ -338,6 +340,7 @@ class SettingsViewModel @Inject constructor(
             slopeUnit = prefs.slopeUnit,
             pisteColorScheme = prefs.pisteColorScheme,
             displayFontScale = prefs.displayFontScale,
+            themeMode = prefs.themeMode,
             previewSpeed = UnitFormatter.formatDetailSpeed(17.28f, measurement),
             previewDistance = UnitFormatter.formatDistance(2_480.0, measurement),
             previewDrop = UnitFormatter.formatAltitude(501.0, measurement),
@@ -408,6 +411,12 @@ class SettingsViewModel @Inject constructor(
     fun onSelectPisteColorScheme(scheme: PisteColorScheme) {
         viewModelScope.launch {
             userPreferencesRepository.setPisteColorScheme(scheme)
+        }
+    }
+
+    fun onSelectThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            userPreferencesRepository.setThemeMode(mode)
         }
     }
 

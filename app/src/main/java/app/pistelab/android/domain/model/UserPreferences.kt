@@ -35,11 +35,19 @@ enum class DisplayFontScale {
     LARGE
 }
 
+/** App appearance: follow the phone setting, or force the OLED dark / snow light theme. */
+enum class ThemeMode {
+    SYSTEM,
+    DARK,
+    LIGHT
+}
+
 data class UserPreferences(
     val measurementSystem: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
     val slopeUnit: SlopeUnit = SlopeUnit.DEGREES,
     val pisteColorScheme: PisteColorScheme = PisteColorScheme.AUTO_BY_GPS,
     val displayFontScale: DisplayFontScale = DisplayFontScale.MEDIUM,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val ttsEnabled: Boolean = true,
     val ttsFallbackToEnglish: Boolean = false,
     val stravaAlwaysEnglish: Boolean = false,

@@ -1,6 +1,7 @@
 package app.pistelab.android.domain.repository
 
 import app.pistelab.android.domain.model.DisplayFontScale
+import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
 import app.pistelab.android.domain.model.SlopeUnit
@@ -18,6 +19,7 @@ interface UserPreferencesRepository {
     suspend fun setPisteColorScheme(scheme: PisteColorScheme)
 
     suspend fun setDisplayFontScale(scale: DisplayFontScale)
+    suspend fun setThemeMode(mode: ThemeMode) = Unit
 
     suspend fun setTtsEnabled(enabled: Boolean)
 

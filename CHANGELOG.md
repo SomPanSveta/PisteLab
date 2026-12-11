@@ -3,6 +3,13 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.5.0] - 2026-12-11
+
+### Added
+- **Light mode & Appearance setting:** new Settings → Appearance card with **System default / Dark (OLED) / Light** (default: System). The choice applies instantly without restart and also drives the status/navigation bar style and launch window background. The light "snow" palette uses darkened accents (cyan, green, amber, violet, red) so they keep readable contrast on white surfaces in bright sun; the OLED dark theme is unchanged.
+- **Semantic palette:** all theme colours now come from `PisteLabPalette` (`DarkPalette` / `LightPalette`) via a composition local; map overlay controls and the live map HUD pill stay dark on any map style (`ForceDarkPalette`); "black" pistes swap to a dark variant on light surfaces.
+- `ThemePaletteTest` verifies WCAG contrast of text, accent and on-accent colours in both palettes. New strings in all 10 languages.
+
 ## [0.4.1] - 2026-12-11
 
 ### Changed

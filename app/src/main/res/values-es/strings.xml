@@ -546,4 +546,9 @@
     <string name="sos_share_location">Compartir mi ubicación</string>
     <string name="sos_share_message">SOS – ¡necesito ayuda en la pista!\nGPS: %1$s\nMapa: %2$s\nAltitud: %3$s\nPista más cercana: %4$s</string>
     <string name="sos_share_chooser_title">Compartir ubicación mediante…</string>
+    <string name="settings_theme_title">Apariencia</string>
+    <string name="settings_theme_system">Según el sistema</string>
+    <string name="settings_theme_dark">Oscuro (OLED)</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_hint">El modo claro se lee mejor a pleno sol; el oscuro OLED ahorra batería.</string>
 </resources>

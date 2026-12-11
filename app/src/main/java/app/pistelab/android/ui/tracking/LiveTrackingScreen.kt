@@ -153,6 +153,8 @@ import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextSecondary
 import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
+import app.pistelab.android.ui.theme.ForceDarkPalette
+import app.pistelab.android.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -613,7 +615,7 @@ private fun PreStartModeAndGearBar(
                     Text(
                         text = selectedGearName,
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.width(88.dp)
@@ -963,11 +965,20 @@ private fun OfflineResortDownloadPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    ForceDarkPalette { OfflineResortDownloadPillContent(ui, onClick, modifier) }
+}
+
+@Composable
+private fun OfflineResortDownloadPillContent(
+    ui: OfflineResortButtonUi,
+    onClick: () -> Unit,
+    modifier: Modifier
+) {
     val borderColor = when {
         ui.isCompleted -> AlpineGreen
         ui.isFailed -> RescueRed
         ui.isDownloading -> GlacierCyan
-        else -> Color.White.copy(alpha = 0.22f)
+        else -> TextPrimary.copy(alpha = 0.22f)
     }
 
     Surface(
@@ -1011,7 +1022,7 @@ private fun OfflineResortDownloadPill(
             Text(
                 text = ui.label.asString(),
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+                color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1034,7 +1045,7 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
     val slopeValueColor = when (state.avalancheSlopeTier) {
         AvalancheSlopeTier.CRITICAL_OVER_35 -> RescueRed
         AvalancheSlopeTier.CAUTION_30_TO_35 -> SignalAmber
-        AvalancheSlopeTier.NORMAL -> Color.White
+        AvalancheSlopeTier.NORMAL -> TextPrimary
     }
 
     Column(
@@ -1074,7 +1085,7 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
                             }
                         ),
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1402,13 +1413,14 @@ private fun ActiveLiveMapBody(
         )
 
         // Floating dark translucent HUD pill at top of live map (Speed + State + Clean km / Ascent)
+        ForceDarkPalette {
         Surface(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(10.dp),
             shape = RoundedCornerShape(24.dp),
             color = OledBlack.copy(alpha = 0.84f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+            border = BorderStroke(1.dp, TextPrimary.copy(alpha = 0.16f))
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1439,10 +1451,11 @@ private fun ActiveLiveMapBody(
                         state.skiDistance.toUiText().asString()
                     },
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
+                    color = TextPrimary,
                     maxLines = 1
                 )
             }
+        }
         }
 
         // Bottom-start discreet map attribution icon (ⓘ)
@@ -1536,7 +1549,7 @@ private fun PocketTouchLockOverlay(
                         text = state.elapsedClockText,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = TextPrimary
                     )
                     ActivityStateBadge(
                         lifecycleStatus = state.lifecycleStatus,
@@ -1555,7 +1568,7 @@ private fun PocketTouchLockOverlay(
                     Text(
                         text = if (state.hasValidGpsFix) state.currentSpeed.numericText else dash,
                         style = telemetryType.heroLiveSpeed,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1
                     )
                     if (state.hasValidGpsFix) {
@@ -1597,7 +1610,7 @@ private fun PocketTouchLockOverlay(
                         Text(
                             text = state.verticalDrop.toUiText().asString(),
                             style = telemetryType.heroKpiValue,
-                            color = Color.White,
+                            color = TextPrimary,
                             maxLines = 1
                         )
                         Text(
@@ -1696,7 +1709,7 @@ private fun LongPressUnlockButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
+                color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 8.dp)
@@ -1808,7 +1821,7 @@ private fun BottomGloveControlDock(
                                     Icons.Outlined.Pause
                                 },
                                 contentDescription = null,
-                                tint = if (isPaused) GlacierCyan else Color.White,
+                                tint = if (isPaused) GlacierCyan else TextPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
@@ -1820,7 +1833,7 @@ private fun BottomGloveControlDock(
                                     }
                                 ),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (isPaused) GlacierCyan else Color.White,
+                                color = if (isPaused) GlacierCyan else TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(start = 4.dp)
@@ -1964,13 +1977,13 @@ private fun ActivityStateBadge(
     val (bgColor, fgColor) = when (lifecycleStatus) {
         RecordingLifecycleStatus.IDLE_READY,
         RecordingLifecycleStatus.PAUSED,
-        RecordingLifecycleStatus.SAVING -> IdleSlate.copy(alpha = 0.24f) to Color.White
+        RecordingLifecycleStatus.SAVING -> IdleSlate.copy(alpha = 0.24f) to TextPrimary
         RecordingLifecycleStatus.RECORDING -> when (activityState) {
             ActivityState.SKIING -> GlacierCyan to OnGlacierCyan
             ActivityState.SKINNING -> AlpineGreen to OnAlpineGreen
             ActivityState.LIFT -> SignalAmber to OnSignalAmber
             ActivityState.QUEUE -> QueueViolet to OnQueueViolet
-            ActivityState.IDLE, ActivityState.UNKNOWN -> IdleSlate.copy(alpha = 0.28f) to Color.White
+            ActivityState.IDLE, ActivityState.UNKNOWN -> IdleSlate.copy(alpha = 0.28f) to TextPrimary
         }
     }
 
@@ -2131,7 +2144,7 @@ private fun PreStartGearPickerSheet(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (isSelected) GlacierCyan else Color.White,
+                    color = if (isSelected) GlacierCyan else TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -2340,7 +2353,7 @@ private fun PostSessionSummaryAndSnowSheet(
                     },
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = SurfaceCard,
-                        labelColor = Color.White,
+                        labelColor = TextPrimary,
                         selectedContainerColor = GlacierCyan.copy(alpha = 0.2f),
                         selectedLabelColor = GlacierCyan
                     ),
@@ -2362,7 +2375,7 @@ private fun PostSessionSummaryAndSnowSheet(
                 shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GlacierCyan,
-                    contentColor = Color(0xFF00141A)
+                    contentColor = OnGlacierCyan
                 )
             ) {
                 Text(

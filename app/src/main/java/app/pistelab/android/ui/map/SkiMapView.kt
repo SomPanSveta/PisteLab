@@ -129,6 +129,10 @@ import app.pistelab.android.ui.theme.SpeedGradientSlow
 import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextSecondary
+import app.pistelab.android.ui.i18n.adaptPisteColorForSurface
+import app.pistelab.android.ui.theme.LocalPisteLabPalette
+import app.pistelab.android.ui.theme.ForceDarkPalette
+import app.pistelab.android.ui.theme.TextPrimary
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -529,6 +533,13 @@ fun SkiMapFullscreenDialog(
 fun MapPitchToggleButton(
     modifier: Modifier = Modifier
 ) {
+    ForceDarkPalette { MapPitchToggleButtonContent(modifier) }
+}
+
+@Composable
+private fun MapPitchToggleButtonContent(
+    modifier: Modifier
+) {
     val context = LocalContext.current
     remember(context) {
         MapLibreInitializer.ensureInitialized(context)
@@ -536,7 +547,7 @@ fun MapPitchToggleButton(
     }
     val is3dEnabled by MapLibreInitializer.is3dPitchEnabled.collectAsStateWithLifecycle()
     val bgColor = if (is3dEnabled) GlacierCyan else OledBlack.copy(alpha = 0.72f)
-    val fgColor = if (is3dEnabled) OnGlacierCyan else Color.White
+    val fgColor = if (is3dEnabled) OnGlacierCyan else TextPrimary
     val a11yDesc = stringResource(R.string.map_action_toggle_3d)
 
     Surface(
@@ -548,7 +559,7 @@ fun MapPitchToggleButton(
         color = bgColor,
         border = BorderStroke(
             width = 1.dp,
-            color = if (is3dEnabled) GlacierCyan else Color.White.copy(alpha = 0.18f)
+            color = if (is3dEnabled) GlacierCyan else TextPrimary.copy(alpha = 0.18f)
         )
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -571,21 +582,23 @@ fun MapAttributionButton(
 ) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
 
+    ForceDarkPalette {
     Surface(
         onClick = { showDialog = true },
         modifier = modifier.size(28.dp),
         shape = CircleShape,
         color = OledBlack.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+        border = BorderStroke(1.dp, TextPrimary.copy(alpha = 0.16f))
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = stringResource(R.string.map_action_attribution),
-                tint = Color.White.copy(alpha = 0.85f),
+                tint = TextPrimary.copy(alpha = 0.85f),
                 modifier = Modifier.size(16.dp)
             )
         }
+    }
     }
 
     if (showDialog) {
@@ -659,7 +672,7 @@ private fun SkiMapAttributionDialog(
                         Text(
                             text = stringResource(R.string.map_attribution_dialog_title),
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
+                            color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -703,7 +716,7 @@ private fun SkiMapAttributionDialog(
                             Text(
                                 text = stringResource(entry.labelRes),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.White,
+                                color = TextPrimary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -839,7 +852,7 @@ private fun SkiMapBasemapPickerDialog(
                         Text(
                             text = stringResource(R.string.map_basemap_picker_title),
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
+                            color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -920,13 +933,13 @@ private fun BasemapVisualPreviewCard(
                         .padding(6.dp)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(OledBlack.copy(alpha = 0.55f)),
+                        .background(Color.Black.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = item.icon,
                         contentDescription = null,
-                        tint = if (isSelected) GlacierCyan else Color.White,
+                        tint = if (isSelected) Color(0xFF00E5FF) else Color.White,
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -937,13 +950,13 @@ private fun BasemapVisualPreviewCard(
                             .padding(6.dp)
                             .size(22.dp)
                             .clip(CircleShape)
-                            .background(OledBlack.copy(alpha = 0.72f)),
+                            .background(Color.Black.copy(alpha = 0.72f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = GlacierCyan,
+                            tint = Color(0xFF00E5FF),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -960,7 +973,7 @@ private fun BasemapVisualPreviewCard(
                     text = stringResource(item.titleRes),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isSelected) GlacierCyan else Color.White,
+                    color = if (isSelected) GlacierCyan else TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1068,7 +1081,7 @@ private fun BasemapVisualSwatch(
         }
         drawPath(
             path = redPiste,
-            color = if (style == SkiMapBaseStyle.DARK_OLED) GlacierCyan else Color(0xFFEF4444),
+            color = if (style == SkiMapBaseStyle.DARK_OLED) Color(0xFF00E5FF) else Color(0xFFEF4444),
             style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
         )
 
@@ -1091,6 +1104,25 @@ fun FloatingMapCircleButton(
     modifier: Modifier = Modifier,
     isActive: Boolean = false
 ) {
+    ForceDarkPalette {
+        FloatingMapCircleButtonContent(
+            icon = icon,
+            contentDescription = contentDescription,
+            onClick = onClick,
+            modifier = modifier,
+            isActive = isActive
+        )
+    }
+}
+
+@Composable
+private fun FloatingMapCircleButtonContent(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    isActive: Boolean
+) {
     val bgColor = if (isActive) {
         GlacierCyan
     } else {
@@ -1099,7 +1131,7 @@ fun FloatingMapCircleButton(
     val fgColor = if (isActive) {
         OnGlacierCyan
     } else {
-        Color.White
+        TextPrimary
     }
 
     Surface(
@@ -1108,7 +1140,7 @@ fun FloatingMapCircleButton(
         color = bgColor,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isActive) GlacierCyan else Color.White.copy(alpha = 0.18f)
+            color = if (isActive) GlacierCyan else TextPrimary.copy(alpha = 0.18f)
         )
     ) {
         IconButton(
@@ -1132,6 +1164,15 @@ fun HighlightedRunPill(
     runNumber: Int,
     onClear: () -> Unit,
     modifier: Modifier = Modifier
+) {
+    ForceDarkPalette { HighlightedRunPillContent(runNumber, onClear, modifier) }
+}
+
+@Composable
+private fun HighlightedRunPillContent(
+    runNumber: Int,
+    onClear: () -> Unit,
+    modifier: Modifier
 ) {
     Surface(
         onClick = onClear,
@@ -1166,11 +1207,18 @@ fun HighlightedRunPill(
 fun SkiMapOverlayLegendPill(
     modifier: Modifier = Modifier
 ) {
+    ForceDarkPalette { SkiMapOverlayLegendPillContent(modifier) }
+}
+
+@Composable
+private fun SkiMapOverlayLegendPillContent(
+    modifier: Modifier
+) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = OledBlack.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+        border = BorderStroke(1.dp, TextPrimary.copy(alpha = 0.14f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1180,7 +1228,7 @@ fun SkiMapOverlayLegendPill(
             Text(
                 text = stringResource(R.string.map_legend_slow),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.85f),
+                color = TextPrimary.copy(alpha = 0.85f),
                 maxLines = 1
             )
             Box(
@@ -1202,7 +1250,7 @@ fun SkiMapOverlayLegendPill(
             Text(
                 text = stringResource(R.string.map_legend_peak),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.85f),
+                color = TextPrimary.copy(alpha = 0.85f),
                 maxLines = 1
             )
             Canvas(modifier = Modifier.size(width = 16.dp, height = 5.dp)) {
@@ -1218,7 +1266,7 @@ fun SkiMapOverlayLegendPill(
             Text(
                 text = stringResource(R.string.map_legend_lift),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.85f),
+                color = TextPrimary.copy(alpha = 0.85f),
                 maxLines = 1
             )
         }
@@ -1748,7 +1796,7 @@ fun SkiMapView(
             onDismissRequest = { inspectedFeature = null },
             sheetState = sheetState,
             containerColor = SurfaceElevated,
-            contentColor = Color.White
+            contentColor = TextPrimary
         ) {
             SkiFeatureDetailSheet(feature = currentInspected)
         }
@@ -1846,7 +1894,7 @@ private fun SkiFeatureDetailSheet(
                                 text = feature.title.asString(),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = TextPrimary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1862,13 +1910,16 @@ private fun SkiFeatureDetailSheet(
                                 color = feature.visualSpec.fillColor.copy(alpha = 0.22f),
                                 border = BorderStroke(
                                     width = 1.dp,
-                                    color = feature.visualSpec.strokeColor ?: feature.visualSpec.chartColor
+                                    color = adaptPisteColorForSurface(
+                                        feature.visualSpec.strokeColor ?: feature.visualSpec.chartColor,
+                                        LocalPisteLabPalette.current.isDark
+                                    )
                                 )
                             ) {
                                 Text(
                                     text = feature.visualSpec.label.asString(),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White,
+                                    color = TextPrimary,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                                     maxLines = 1
                                 )
@@ -1977,7 +2028,7 @@ private fun SkiFeatureDetailSheet(
                             text = feature.title.asString(),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = TextPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2074,7 +2125,7 @@ private fun FeatureMetadataRow(
         Text(
             text = value,
             style = MaterialTheme.typography.labelLarge,
-            color = Color.White,
+            color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

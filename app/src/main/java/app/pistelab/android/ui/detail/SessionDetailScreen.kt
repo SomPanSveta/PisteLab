@@ -165,6 +165,9 @@ import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextSecondary
 import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
+import app.pistelab.android.ui.i18n.adaptPisteColorForSurface
+import app.pistelab.android.ui.theme.LocalPisteLabPalette
+import app.pistelab.android.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -505,7 +508,7 @@ fun SessionDetailScreen(
             Snackbar(
                 snackbarData = snackbarData,
                 containerColor = SurfaceElevated,
-                contentColor = Color.White,
+                contentColor = TextPrimary,
                 actionColor = GlacierCyan
             )
         }
@@ -973,7 +976,7 @@ private fun ThinWeatherAndSnowPillBar(
                     Text(
                         text = tempPair,
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1
                     )
 
@@ -1169,7 +1172,7 @@ private fun HeroDayKpiBentoStrip(
         val slopeValueColor = when (state.avalancheSlopeTier) {
             AvalancheSlopeTier.CRITICAL_OVER_35 -> RescueRed
             AvalancheSlopeTier.CAUTION_30_TO_35 -> SignalAmber
-            AvalancheSlopeTier.NORMAL -> Color.White
+            AvalancheSlopeTier.NORMAL -> TextPrimary
         }
 
         // Secondary 4-stat compact strip: Runs • Ski Time • Avg Speed • Max Slope
@@ -1276,7 +1279,7 @@ private fun HeroDayKpiBentoStrip(
                             }
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1321,7 +1324,7 @@ private fun SlimCarDriveTrimBanner(
                 Text(
                     text = stringResource(R.string.detail_car_trim_slim_format, suggestedTimeText),
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White,
+                    color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1693,7 +1696,12 @@ private fun CompactOsmBentoCard(
                             modifier = Modifier
                                 .weight(item.fraction.coerceAtLeast(0.02f))
                                 .fillMaxHeight()
-                                .background(item.visualSpec.chartColor)
+                                .background(
+                                    adaptPisteColorForSurface(
+                                        item.visualSpec.chartColor,
+                                        LocalPisteLabPalette.current.isDark
+                                    )
+                                )
                         )
                     }
                 }
@@ -1780,13 +1788,13 @@ private fun OverviewBottomActionRow(
             Icon(
                 imageVector = Icons.Outlined.ContentCut,
                 contentDescription = null,
-                tint = Color.White,
+                tint = TextPrimary,
                 modifier = Modifier.size(18.dp)
             )
             Text(
                 text = stringResource(R.string.detail_action_trim_short),
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
+                color = TextPrimary,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -1928,7 +1936,7 @@ private fun ExpandableRunCard(
                             ),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            color = TextPrimary,
                             maxLines = 1
                         )
                         Text(
@@ -2091,12 +2099,12 @@ private fun ExpandableRunCard(
                             Icon(
                                 imageVector = Icons.Outlined.CenterFocusStrong,
                                 contentDescription = null,
-                                tint = if (isHighlightedOnMap) GlacierCyan else Color.White,
+                                tint = if (isHighlightedOnMap) GlacierCyan else TextPrimary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = stringResource(R.string.detail_action_on_map_short),
-                                color = if (isHighlightedOnMap) GlacierCyan else Color.White,
+                                color = if (isHighlightedOnMap) GlacierCyan else TextPrimary,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -2206,7 +2214,7 @@ private fun GhostCompareEntryBentoCard(
                     Text(
                         text = stringResource(R.string.compare_screen_title),
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2463,7 +2471,7 @@ private fun PisteBadgeDot(
             Text(
                 text = runNumber.toString(),
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
+                color = TextPrimary,
                 maxLines = 1
             )
         } else {
@@ -3036,12 +3044,12 @@ private fun DetailExportBottomSheet(
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = Color.White
+                            color = TextPrimary
                         )
                         Text(
                             text = stringResource(R.string.export_gpx_generating),
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 10.dp)
@@ -3050,13 +3058,13 @@ private fun DetailExportBottomSheet(
                         Icon(
                             imageVector = Icons.Outlined.IosShare,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = TextPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = stringResource(R.string.export_action_share_gpx),
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 8.dp)
@@ -3144,7 +3152,7 @@ private fun StravaWebUploadGuideDialog(
                 Text(
                     text = stringResource(R.string.export_strava_web_dialog_title),
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
+                    color = TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -3219,17 +3227,17 @@ private fun StravaWebUploadGuideDialog(
                             Text(
                                 text = stringResource(R.string.export_strava_web_step_1),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
+                                color = TextPrimary
                             )
                             Text(
                                 text = stringResource(R.string.export_strava_web_step_2),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
+                                color = TextPrimary
                             )
                             Text(
                                 text = stringResource(R.string.export_strava_web_step_3),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
+                                color = TextPrimary
                             )
                         }
 

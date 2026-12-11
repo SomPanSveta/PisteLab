@@ -73,6 +73,7 @@ import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.PisteLabDimens
 import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.TextSecondary
+import app.pistelab.android.ui.theme.TextPrimary
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -228,7 +229,7 @@ fun SkiCardShareDialog(
                         text = stringResource(R.string.skicard_studio_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -237,7 +238,7 @@ fun SkiCardShareDialog(
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.detail_back_desc),
-                            tint = Color.White
+                            tint = TextPrimary
                         )
                     }
                 }
@@ -259,7 +260,7 @@ fun SkiCardShareDialog(
                                 activeContainerColor = GlacierCyan,
                                 activeContentColor = OnGlacierCyan,
                                 inactiveContainerColor = SurfaceCard,
-                                inactiveContentColor = Color.White,
+                                inactiveContentColor = TextPrimary,
                                 activeBorderColor = GlacierCyan,
                                 inactiveBorderColor = BorderSubtle
                             )
@@ -297,7 +298,7 @@ fun SkiCardShareDialog(
                         )
                         Text(
                             text = stringResource(R.string.skicard_bg_pure_oled),
-                            color = if (isPureOled) GlacierCyan else Color.White,
+                            color = if (isPureOled) GlacierCyan else TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 6.dp)
@@ -326,7 +327,7 @@ fun SkiCardShareDialog(
                         )
                         Text(
                             text = stringResource(R.string.skicard_bg_custom_photo),
-                            color = if (!isPureOled) GlacierCyan else Color.White,
+                            color = if (!isPureOled) GlacierCyan else TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 6.dp)

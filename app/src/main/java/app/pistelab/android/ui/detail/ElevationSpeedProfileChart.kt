@@ -79,6 +79,8 @@ import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextMuted
 import app.pistelab.android.ui.theme.TextSecondary
+import app.pistelab.android.ui.theme.TextPrimary
+import app.pistelab.android.ui.theme.LocalPisteLabPalette
 import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.delay
@@ -542,6 +544,7 @@ private fun ElevationSpeedProfileChartContent(
                 }
             }
 
+            val pal = LocalPisteLabPalette.current
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -562,9 +565,9 @@ private fun ElevationSpeedProfileChartContent(
                         bandEndIdx++
                     }
                     val bandColor = when (bandState) {
-                        ActivityState.SKIING -> GlacierCyan.copy(alpha = 0.07f)
-                        ActivityState.SKINNING -> AlpineGreen.copy(alpha = 0.07f)
-                        ActivityState.LIFT -> SignalAmber.copy(alpha = 0.06f)
+                        ActivityState.SKIING -> pal.glacierCyan.copy(alpha = 0.07f)
+                        ActivityState.SKINNING -> pal.alpineGreen.copy(alpha = 0.07f)
+                        ActivityState.LIFT -> pal.signalAmber.copy(alpha = 0.06f)
                         else -> null
                     }
                     if (bandColor != null) {
@@ -599,9 +602,9 @@ private fun ElevationSpeedProfileChartContent(
                         val segW = (x1 - x0).coerceAtLeast(2.dp.toPx())
                         drawRect(
                             color = if (tier == AvalancheSlopeTier.CRITICAL_OVER_35) {
-                                RescueRed.copy(alpha = 0.88f)
+                                pal.rescueRed.copy(alpha = 0.88f)
                             } else {
-                                SignalAmber.copy(alpha = 0.80f)
+                                pal.signalAmber.copy(alpha = 0.80f)
                             },
                             topLeft = Offset(x0, 0f),
                             size = Size(segW, topBarHeight)
@@ -613,12 +616,12 @@ private fun ElevationSpeedProfileChartContent(
                 val carX = carStartFraction?.let { it * w }
                 if (carX != null) {
                     drawRect(
-                        color = RescueRed.copy(alpha = 0.15f),
+                        color = pal.rescueRed.copy(alpha = 0.15f),
                         topLeft = Offset(carX, 0f),
                         size = Size((w - carX).coerceAtLeast(0f), h)
                     )
                     drawLine(
-                        color = RescueRed.copy(alpha = 0.85f),
+                        color = pal.rescueRed.copy(alpha = 0.85f),
                         start = Offset(carX, 0f),
                         end = Offset(carX, h),
                         strokeWidth = 1.4.dp.toPx(),
@@ -630,7 +633,7 @@ private fun ElevationSpeedProfileChartContent(
                 for (step in 0..2) {
                     val y = h * (step / 2f)
                     drawLine(
-                        color = TextMuted.copy(alpha = 0.24f),
+                        color = pal.textMuted.copy(alpha = 0.24f),
                         start = Offset(0f, y),
                         end = Offset(w, y),
                         strokeWidth = 1.dp.toPx(),
@@ -641,7 +644,7 @@ private fun ElevationSpeedProfileChartContent(
                 if (carX != null && overallMaxSpeedMps > skiPeakSpeedMps * 1.05f) {
                     val skiPeakY = h - ((skiPeakSpeedMps / overallMaxSpeedMps).coerceIn(0f, 1f) * h * 0.88f + h * 0.04f)
                     drawLine(
-                        color = GlacierCyan.copy(alpha = 0.45f),
+                        color = pal.glacierCyan.copy(alpha = 0.45f),
                         start = Offset(0f, skiPeakY),
                         end = Offset(carX, skiPeakY),
                         strokeWidth = 1.dp.toPx(),
@@ -705,8 +708,8 @@ private fun ElevationSpeedProfileChartContent(
                     path = elevFillPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            AlpineGreen.copy(alpha = 0.24f),
-                            IdleSlate.copy(alpha = 0.03f)
+                            pal.alpineGreen.copy(alpha = 0.24f),
+                            pal.idleSlate.copy(alpha = 0.03f)
                         ),
                         startY = 0f,
                         endY = h
@@ -715,7 +718,7 @@ private fun ElevationSpeedProfileChartContent(
 
                 drawPath(
                     path = elevStrokePath,
-                    color = AlpineGreen.copy(alpha = 0.78f),
+                    color = pal.alpineGreen.copy(alpha = 0.78f),
                     style = Stroke(
                         width = 1.6.dp.toPx(),
                         cap = StrokeCap.Round,
@@ -725,7 +728,7 @@ private fun ElevationSpeedProfileChartContent(
 
                 drawPath(
                     path = skiSpeedPath,
-                    color = GlacierCyan,
+                    color = pal.glacierCyan,
                     style = Stroke(
                         width = 2.2.dp.toPx(),
                         cap = StrokeCap.Round,
@@ -736,7 +739,7 @@ private fun ElevationSpeedProfileChartContent(
                 if (startedCarPath) {
                     drawPath(
                         path = carSpeedPath,
-                        color = RescueRed,
+                        color = pal.rescueRed,
                         style = Stroke(
                             width = 2.2.dp.toPx(),
                             cap = StrokeCap.Round,
@@ -759,18 +762,18 @@ private fun ElevationSpeedProfileChartContent(
                         activeSample.timestampEpochMs >= carSegmentStartEpochMs
 
                     drawLine(
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = pal.textPrimary.copy(alpha = 0.55f),
                         start = Offset(activeX, 0f),
                         end = Offset(activeX, h),
                         strokeWidth = 1.2.dp.toPx()
                     )
                     drawCircle(
-                        color = AlpineGreen,
+                        color = pal.alpineGreen,
                         radius = 4.2.dp.toPx(),
                         center = Offset(activeX, activeAltY)
                     )
                     drawCircle(
-                        color = if (activeIsCar) RescueRed else GlacierCyan,
+                        color = if (activeIsCar) pal.rescueRed else pal.glacierCyan,
                         radius = 5.dp.toPx(),
                         center = Offset(activeX, activeSpdY)
                     )
@@ -816,7 +819,7 @@ private fun ElevationSpeedProfileChartContent(
                     Text(
                         text = stringResource(R.string.chart_car_segment_badge),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )

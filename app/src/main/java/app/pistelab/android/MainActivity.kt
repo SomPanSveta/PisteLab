@@ -2,6 +2,7 @@ package app.pistelab.android
 
 import android.content.Intent
 import android.graphics.Color
+import androidx.core.graphics.drawable.toDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -9,7 +10,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -21,7 +24,10 @@ import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.ui.navigation.PisteLabAppScaffold
+import app.pistelab.android.ui.theme.DarkPalette
+import app.pistelab.android.ui.theme.LightPalette
 import app.pistelab.android.ui.theme.PisteLabTheme
+import app.pistelab.android.ui.theme.rememberIsDarkTheme
 import app.pistelab.android.ui.tracking.GloveHapticsHelper
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -68,7 +74,22 @@ class MainActivity : AppCompatActivity() {
             val prefs by userPreferencesRepository.userPreferences.collectAsStateWithLifecycle(
                 initialValue = UserPreferences()
             )
-            PisteLabTheme(displayFontScale = prefs.displayFontScale) {
+            val darkTheme = rememberIsDarkTheme(prefs.themeMode)
+            DisposableEffect(darkTheme) {
+                val palette = if (darkTheme) DarkPalette else LightPalette
+                val barStyle = if (darkTheme) {
+                    SystemBarStyle.dark(Color.BLACK)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                window.setBackgroundDrawable(palette.background.toArgb().toDrawable())
+                onDispose { }
+            }
+            PisteLabTheme(
+                displayFontScale = prefs.displayFontScale,
+                themeMode = prefs.themeMode
+            ) {
                 PisteLabAppScaffold(
                     openSosEvents = openSosChannel.receiveAsFlow()
                 )

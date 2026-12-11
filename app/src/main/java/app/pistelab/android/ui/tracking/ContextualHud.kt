@@ -52,6 +52,7 @@ import app.pistelab.android.ui.theme.QueueViolet
 import app.pistelab.android.ui.theme.RescueRed
 import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
+import app.pistelab.android.ui.theme.TextPrimary
 
 /** Which telemetry layout the live HUD shows for the current moment of the ski day. */
 enum class HudContext {
@@ -504,7 +505,7 @@ private fun CriticalSlopeBanner() {
             Text(
                 text = stringResource(R.string.avalanche_slope_warning_critical),
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
+                color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

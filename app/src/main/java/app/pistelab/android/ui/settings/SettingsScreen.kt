@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
 import app.pistelab.android.domain.model.DisplayFontScale
+import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.domain.model.GearCategory
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
@@ -111,6 +112,7 @@ import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextSecondary
 import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
+import app.pistelab.android.ui.theme.TextPrimary
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -215,6 +217,30 @@ fun SettingsScreen(
                 label = stringResource(R.string.settings_units_imperial),
                 selected = state.measurementSystem == MeasurementSystem.IMPERIAL,
                 onClick = { viewModel.onSelectMeasurementSystem(MeasurementSystem.IMPERIAL) }
+            )
+        }
+
+        // Appearance: System | Dark | Light
+        SettingsSectionCard(title = stringResource(R.string.settings_theme_title)) {
+            SettingsRadioRow(
+                label = stringResource(R.string.settings_theme_system),
+                selected = state.themeMode == ThemeMode.SYSTEM,
+                onClick = { viewModel.onSelectThemeMode(ThemeMode.SYSTEM) }
+            )
+            SettingsRadioRow(
+                label = stringResource(R.string.settings_theme_dark),
+                selected = state.themeMode == ThemeMode.DARK,
+                onClick = { viewModel.onSelectThemeMode(ThemeMode.DARK) }
+            )
+            SettingsRadioRow(
+                label = stringResource(R.string.settings_theme_light),
+                selected = state.themeMode == ThemeMode.LIGHT,
+                onClick = { viewModel.onSelectThemeMode(ThemeMode.LIGHT) }
+            )
+            Text(
+                text = stringResource(R.string.settings_theme_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
@@ -718,7 +744,7 @@ private fun GearLockerItemBlock(
                             item.name
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -787,7 +813,7 @@ private fun GearLockerItemBlock(
                 Text(
                     text = item.wearProgressText.asString(),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (item.isServiceDue) RescueRed else Color.White,
+                    color = if (item.isServiceDue) RescueRed else TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -876,7 +902,7 @@ private fun GearEditorDialog(
                 text = stringResource(
                     if (draft.id == null) R.string.gear_dialog_add_title else R.string.gear_dialog_edit_title
                 ),
-                color = Color.White
+                color = TextPrimary
             )
         },
         text = {
@@ -1034,7 +1060,7 @@ private fun OfflineResortPacksSectionCard(
                             Text(
                                 text = pack.name,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
+                                color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

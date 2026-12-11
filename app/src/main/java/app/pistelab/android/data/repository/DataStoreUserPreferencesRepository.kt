@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.pistelab.android.domain.model.DisplayFontScale
+import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
 import app.pistelab.android.domain.model.SlopeUnit
@@ -50,6 +51,10 @@ class DataStoreUserPreferencesRepository @Inject constructor(
                     raw = prefs[Keys.DISPLAY_FONT_SCALE],
                     defaultValue = DisplayFontScale.MEDIUM
                 ),
+                themeMode = parseEnum(
+                    raw = prefs[Keys.THEME_MODE],
+                    defaultValue = ThemeMode.SYSTEM
+                ),
                 ttsEnabled = prefs[Keys.TTS_ENABLED] ?: true,
                 ttsFallbackToEnglish = prefs[Keys.TTS_FALLBACK_ENGLISH] ?: false,
                 stravaAlwaysEnglish = prefs[Keys.STRAVA_ALWAYS_ENGLISH] ?: false,
@@ -79,6 +84,12 @@ class DataStoreUserPreferencesRepository @Inject constructor(
     override suspend fun setDisplayFontScale(scale: DisplayFontScale) {
         dataStore.edit { prefs ->
             prefs[Keys.DISPLAY_FONT_SCALE] = scale.name
+        }
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
         }
     }
 
@@ -122,6 +133,7 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         val SLOPE_UNIT = stringPreferencesKey("slope_unit")
         val PISTE_COLOR_SCHEME = stringPreferencesKey("piste_color_scheme")
         val DISPLAY_FONT_SCALE = stringPreferencesKey("display_font_scale")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val TTS_ENABLED = booleanPreferencesKey("tts_enabled")
         val TTS_FALLBACK_ENGLISH = booleanPreferencesKey("tts_fallback_english")
         val STRAVA_ALWAYS_ENGLISH = booleanPreferencesKey("strava_always_english")

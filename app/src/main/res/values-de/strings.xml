@@ -541,4 +541,9 @@
     <string name="sos_share_location">Standort teilen</string>
     <string name="sos_share_message">SOS – ich brauche Hilfe auf der Piste!\nGPS: %1$s\nKarte: %2$s\nHöhe: %3$s\nNächste Piste: %4$s</string>
     <string name="sos_share_chooser_title">Standort teilen über…</string>
+    <string name="settings_theme_title">Darstellung</string>
+    <string name="settings_theme_system">Wie System</string>
+    <string name="settings_theme_dark">Dunkel (OLED)</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_hint">Hell ist bei direkter Sonne besser lesbar, Dunkel (OLED) spart Akku.</string>
 </resources>

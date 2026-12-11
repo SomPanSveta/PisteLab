@@ -71,6 +71,8 @@ import app.pistelab.android.ui.theme.PisteLabDimens
 import app.pistelab.android.ui.theme.RescueRed
 import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.SurfaceElevated
+import app.pistelab.android.ui.theme.TextPrimary
+import app.pistelab.android.ui.theme.LocalPisteLabPalette
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -558,6 +560,7 @@ private fun GhostElevationOverlayChartCard(
                         )
                     }
             ) {
+                val pal = LocalPisteLabPalette.current
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -574,7 +577,7 @@ private fun GhostElevationOverlayChartCard(
                     for (gridRow in 1..3) {
                         val y = h * (gridRow / 4f)
                         drawLine(
-                            color = BorderSubtle,
+                            color = pal.borderSubtle,
                             start = Offset(0f, y),
                             end = Offset(w, y),
                             strokeWidth = 1.dp.toPx(),
@@ -601,9 +604,9 @@ private fun GhostElevationOverlayChartCard(
 
                         val avgDiff = ((s0.speedAMps - s0.speedBMps) + (s1.speedAMps - s1.speedBMps)) * 0.5f
                         val fillTint = if (avgDiff >= 0f) {
-                            AlpineGreen.copy(alpha = 0.24f)
+                            pal.alpineGreen.copy(alpha = 0.24f)
                         } else {
-                            RescueRed.copy(alpha = 0.24f)
+                            pal.rescueRed.copy(alpha = 0.24f)
                         }
 
                         val quadPath = Path().apply {
@@ -633,7 +636,7 @@ private fun GhostElevationOverlayChartCard(
 
                     drawPath(
                         path = pathB,
-                        color = SignalAmber,
+                        color = pal.signalAmber,
                         style = Stroke(
                             width = 2.2.dp.toPx(),
                             cap = StrokeCap.Round,
@@ -642,7 +645,7 @@ private fun GhostElevationOverlayChartCard(
                     )
                     drawPath(
                         path = pathA,
-                        color = GlacierCyan,
+                        color = pal.glacierCyan,
                         style = Stroke(
                             width = 2.6.dp.toPx(),
                             cap = StrokeCap.Round,
@@ -658,18 +661,18 @@ private fun GhostElevationOverlayChartCard(
                         val selYB = yForSpeed(selSample.speedBMps)
 
                         drawLine(
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = pal.textPrimary.copy(alpha = 0.65f),
                             start = Offset(selX, 0f),
                             end = Offset(selX, h),
                             strokeWidth = 1.2.dp.toPx()
                         )
                         drawCircle(
-                            color = SignalAmber,
+                            color = pal.signalAmber,
                             radius = 4.5.dp.toPx(),
                             center = Offset(selX, selYB)
                         )
                         drawCircle(
-                            color = GlacierCyan,
+                            color = pal.glacierCyan,
                             radius = 5.dp.toPx(),
                             center = Offset(selX, selYA)
                         )

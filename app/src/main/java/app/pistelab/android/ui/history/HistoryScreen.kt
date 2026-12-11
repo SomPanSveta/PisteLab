@@ -91,6 +91,7 @@ import app.pistelab.android.ui.theme.TextMuted
 import app.pistelab.android.ui.theme.TextPrimary
 import app.pistelab.android.ui.theme.TextSecondary
 import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
+import app.pistelab.android.ui.theme.LocalPisteLabPalette
 
 @Composable
 fun HistoryScreen(
@@ -313,7 +314,7 @@ fun HistoryScreen(
             Snackbar(
                 snackbarData = snackbarData,
                 containerColor = SurfaceElevated,
-                contentColor = Color.White,
+                contentColor = TextPrimary,
                 actionColor = GlacierCyan
             )
         }
@@ -874,6 +875,7 @@ private fun SpeedGradientTrackSilhouette(
                 }
             }
 
+            val pal = LocalPisteLabPalette.current
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -887,7 +889,7 @@ private fun SpeedGradientTrackSilhouette(
                 // Contrast dark casing so crossing segments stay crisp
                 for ((seg, _) in coloredSegments) {
                     drawLine(
-                        color = OledBlack,
+                        color = pal.background,
                         start = Offset(seg.start.x * w, seg.start.y * h),
                         end = Offset(seg.end.x * w, seg.end.y * h),
                         strokeWidth = casingPx,
@@ -911,12 +913,12 @@ private fun SpeedGradientTrackSilhouette(
                 if (firstPt != null) {
                     val startOffset = Offset(firstPt.x * w, firstPt.y * h)
                     drawCircle(
-                        color = OledBlack,
+                        color = pal.background,
                         radius = 3.5.dp.toPx(),
                         center = startOffset
                     )
                     drawCircle(
-                        color = AlpineGreen,
+                        color = pal.alpineGreen,
                         radius = 2.3.dp.toPx(),
                         center = startOffset
                     )
@@ -924,12 +926,12 @@ private fun SpeedGradientTrackSilhouette(
                 if (lastPt != null) {
                     val endOffset = Offset(lastPt.x * w, lastPt.y * h)
                     drawCircle(
-                        color = TextPrimary,
+                        color = pal.textPrimary,
                         radius = 3.5.dp.toPx(),
                         center = endOffset
                     )
                     drawCircle(
-                        color = RescueRed,
+                        color = pal.rescueRed,
                         radius = 2.1.dp.toPx(),
                         center = endOffset
                     )
@@ -1062,7 +1064,7 @@ private fun HistoryFiltersAndCompareRow(
 
 private fun parseRgbHexColor(hex: String): Color {
     val clean = hex.trim().removePrefix("#")
-    if (clean.length != 6) return GlacierCyan
-    val rgb = clean.toLongOrNull(16) ?: return GlacierCyan
+    if (clean.length != 6) return Color(0xFF00E5FF)
+    val rgb = clean.toLongOrNull(16) ?: return Color(0xFF00E5FF)
     return Color(0xFF000000L or rgb)
 }

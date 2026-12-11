@@ -551,4 +551,9 @@
     <string name="sos_share_location">Sdílet moji polohu</string>
     <string name="sos_share_message">SOS – potřebuji pomoc na svahu!\nGPS: %1$s\nMapa: %2$s\nNadmořská výška: %3$s\nNejbližší sjezdovka: %4$s</string>
     <string name="sos_share_chooser_title">Sdílet polohu přes…</string>
+    <string name="settings_theme_title">Vzhled</string>
+    <string name="settings_theme_system">Podle systému</string>
+    <string name="settings_theme_dark">Tmavý (OLED)</string>
+    <string name="settings_theme_light">Světlý</string>
+    <string name="settings_theme_hint">Světlý režim je čitelnější na přímém slunci, tmavý OLED šetří baterii.</string>
 </resources>
