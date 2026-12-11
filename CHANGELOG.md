@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.2.0] - 2026-12-11
+
+### Added
+- **Automated GitHub Releases CI/CD (`.github/workflows/release-apk.yml`):** Automatically runs JUnit 5 unit tests, builds and signs `PisteLab-v<version>-release.apk` and `PisteLab-v<version>-debug.apk`, extracts release notes from `CHANGELOG.md`, and publishes them to GitHub Releases on every `v*` tag push (and supports manual `workflow_dispatch` runs).
+
 ## [0.1.0] - 2026-12-11
 
 ### Added
