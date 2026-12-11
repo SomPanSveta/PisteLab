@@ -1,0 +1,40 @@
+# Gradle & build outputs
+.gradle/
+build/
+**/build/
+
+# Local machine configuration
+local.properties
+
+# IntelliJ IDEA / Android Studio
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+captures/
+output.json
+
+# Native build directories
+.externalNativeBuild/
+.cxx/
+
+# Signing keys & secrets
+*.jks
+*.keystore
+google-services.json
+
+# APK / AAB artifacts
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# PMTiles build working files & generated archives
+tools/ski-tiles/.work/
+tools/ski-tiles/*.pmtiles
+tools/ski-tiles/*.mbtiles
+
+# OS-specific files
+.DS_Store
+Thumbs.db

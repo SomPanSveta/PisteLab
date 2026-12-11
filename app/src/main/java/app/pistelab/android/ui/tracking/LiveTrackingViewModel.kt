@@ -1,0 +1,746 @@
+package app.pistelab.android.ui.tracking
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.pistelab.android.R
+import app.pistelab.android.data.remote.offline.OfflineDownloadProgressState
+import app.pistelab.android.data.remote.offline.ResortOfflineManager
+import app.pistelab.android.data.sensor.BarometerDataSource
+import app.pistelab.android.data.sensor.GpsSignalQuality
+import app.pistelab.android.data.sensor.LocationDataSource
+import app.pistelab.android.data.sensor.RawLocationFix
+import app.pistelab.android.data.sensor.RecordingLifecycleStatus
+import app.pistelab.android.data.sensor.TrackingSessionController
+import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
+import app.pistelab.android.domain.engine.AvalancheSlopeTier
+import app.pistelab.android.domain.engine.GeoMath
+import app.pistelab.android.domain.model.ActivityState
+import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.model.SkiGear
+import app.pistelab.android.domain.model.SkiMode
+import app.pistelab.android.domain.model.SlopeUnit
+import app.pistelab.android.domain.model.SnowCondition
+import app.pistelab.android.domain.model.TrackPoint
+import app.pistelab.android.domain.repository.GearRepository
+import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.ui.i18n.FormattedQuantity
+import app.pistelab.android.ui.i18n.UiText
+import app.pistelab.android.ui.i18n.UnitFormatter
+import app.pistelab.android.ui.map.LiveUserLocationMarker
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
+import javax.inject.Inject
+import kotlin.math.roundToInt
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class ActiveTrackingViewMode {
+    HUD,
+    MAP
+}
+
+@Immutable
+data class SnowConditionOptionUi(
+    val condition: SnowCondition,
+    val label: UiText
+)
+
+@Immutable
+data class OfflineResortButtonUi(
+    val isDownloading: Boolean = false,
+    val isCompleted: Boolean = false,
+    val isFailed: Boolean = false,
+    val progressPercent: Int = 0,
+    val label: UiText = UiText.StringResource(R.string.offline_map_download_action)
+)
+
+@Immutable
+data class LiveTrackingUiState(
+    val lifecycleStatus: RecordingLifecycleStatus = RecordingLifecycleStatus.IDLE_READY,
+    val viewMode: ActiveTrackingViewMode = ActiveTrackingViewMode.HUD,
+    val selectedSkiMode: SkiMode = SkiMode.ALPINE,
+    val availableGears: List<SkiGear> = emptyList(),
+    val selectedGearId: String? = null,
+    val selectedGearName: String? = null,
+    val isPocketLocked: Boolean = false,
+    val offlineResortUi: OfflineResortButtonUi = OfflineResortButtonUi(),
+    val activityState: ActivityState = ActivityState.UNKNOWN,
+    val stateBadgeText: UiText = UiText.StringResource(R.string.state_badge_ready),
+    val statusSubtitle: UiText = UiText.StringResource(R.string.tracking_status_ready),
+    val isSimulation: Boolean = false,
+    val hasLocationPermission: Boolean = false,
+    val hasBarometerSensor: Boolean = false,
+    val hasValidGpsFix: Boolean = false,
+    val hasValidAltitudeFix: Boolean = false,
+    val gpsQuality: GpsSignalQuality = GpsSignalQuality.SEARCHING,
+    val sensorPillText: UiText = UiText.StringResource(R.string.gps_quality_searching),
+    val gpsAccuracyText: UiText? = null,
+    val elapsedClockText: String = "00:00",
+    val activeSkiTimeText: UiText = UnitFormatter.formatDuration(0L),
+    val totalElapsedTimeText: UiText = UnitFormatter.formatDuration(0L),
+    val ttsEnabled: Boolean = true,
+    val showPermissionPrompt: Boolean = false,
+    val currentSpeed: FormattedQuantity = UnitFormatter.formatLiveSpeed(0f, MeasurementSystem.METRIC),
+    val maxSpeed: FormattedQuantity = UnitFormatter.formatDetailSpeed(0f, MeasurementSystem.METRIC),
+    val altitude: FormattedQuantity = UnitFormatter.formatAltitude(0.0, MeasurementSystem.METRIC),
+    val verticalDrop: FormattedQuantity = UnitFormatter.formatAltitude(0.0, MeasurementSystem.METRIC),
+    val totalAscent: FormattedQuantity = UnitFormatter.formatAltitude(0.0, MeasurementSystem.METRIC),
+    val liveVam: FormattedQuantity = UnitFormatter.formatVam(0.0, MeasurementSystem.METRIC),
+    val skiDistance: FormattedQuantity = UnitFormatter.formatDistance(0.0, MeasurementSystem.METRIC),
+    val slope: FormattedQuantity = UnitFormatter.formatSlope(0f, SlopeUnit.DEGREES),
+    val avalancheSlopeTier: AvalancheSlopeTier = AvalancheSlopeTier.NORMAL,
+    val runCountNumber: Int = 0,
+    val runCountText: UiText = UiText.pluralResource(R.plurals.runs_count, 0, 0),
+    val lastCompletedRunText: UiText? = null,
+    val liveUserLocation: LiveUserLocationMarker? = null,
+    val liveTrackPoints: List<TrackPoint> = emptyList(),
+    val liveReferenceMaxSpeedMps: Float = 12f,
+    val showSnowConditionSheet: Boolean = false,
+    val recentlySavedSessionId: String? = null,
+    val snowConditionOptions: List<SnowConditionOptionUi> = DEFAULT_SNOW_OPTIONS
+) {
+    companion object {
+        val DEFAULT_SNOW_OPTIONS: List<SnowConditionOptionUi> = listOf(
+            SnowConditionOptionUi(
+                SnowCondition.CORDUROY,
+                UiText.StringResource(R.string.snow_condition_corduroy)
+            ),
+            SnowConditionOptionUi(
+                SnowCondition.ICE,
+                UiText.StringResource(R.string.snow_condition_ice)
+            ),
+            SnowConditionOptionUi(
+                SnowCondition.POWDER,
+                UiText.StringResource(R.string.snow_condition_powder)
+            ),
+            SnowConditionOptionUi(
+                SnowCondition.CHOPPY,
+                UiText.StringResource(R.string.snow_condition_choppy)
+            ),
+            SnowConditionOptionUi(
+                SnowCondition.SLUSH,
+                UiText.StringResource(R.string.snow_condition_slush)
+            )
+        )
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class LiveTrackingViewModel @Inject constructor(
+    private val trackingController: TrackingSessionController,
+    private val locationDataSource: LocationDataSource,
+    barometerDataSource: BarometerDataSource,
+    private val userPreferencesRepository: UserPreferencesRepository,
+    gearRepository: GearRepository,
+    private val resortOfflineManager: ResortOfflineManager
+) : ViewModel() {
+
+    private val hasHardwareBarometer = barometerDataSource.isBarometerAvailable
+
+    private val isScreenResumedFlow = MutableStateFlow(false)
+    private val hasLocationPermissionFlow = MutableStateFlow(locationDataSource.hasLocationPermission())
+    private val showPermissionBannerFlow = MutableStateFlow(false)
+    private val viewModeFlow = MutableStateFlow(ActiveTrackingViewMode.HUD)
+    private val selectedModeFlow = MutableStateFlow(SkiMode.ALPINE)
+    private val selectedGearIdOverrideFlow = MutableStateFlow<String?>(null)
+    private val isPocketLockedFlow = MutableStateFlow(false)
+    private val mapCameraCenterFlow = MutableStateFlow<Pair<Double, Double>?>(null)
+    private val previewLocationFixFlow = MutableStateFlow<RawLocationFix?>(null)
+    private val throttledMapPointsFlow = MutableStateFlow<List<TrackPoint>>(emptyList())
+
+    init {
+        observePassivePreviewLocationWhileIdleAndResumed()
+        observeThrottledLiveMapPointsWhileResumed()
+        observeSessionStatusToResetPocketLock()
+    }
+
+    private val elapsedClockTickFlow: Flow<Long> = trackingController.snapshot
+        .flatMapLatest { snap ->
+            if (snap.status == RecordingLifecycleStatus.RECORDING ||
+                snap.status == RecordingLifecycleStatus.PAUSED
+            ) {
+                flow {
+                    while (true) {
+                        emit(System.currentTimeMillis())
+                        delay(1_000L)
+                    }
+                }
+            } else {
+                flow { emit(System.currentTimeMillis()) }
+            }
+        }
+
+    private data class LocalUiSlice(
+        val hasPermission: Boolean,
+        val showPermissionBanner: Boolean,
+        val viewMode: ActiveTrackingViewMode,
+        val selectedMode: SkiMode,
+        val selectedGearOverrideId: String?,
+        val isPocketLocked: Boolean,
+        val previewFix: RawLocationFix?,
+        val mapPoints: List<TrackPoint>,
+        val nowEpochMs: Long
+    )
+
+    private data class ExternalMetaSlice(
+        val gears: List<SkiGear>,
+        val offlineState: OfflineDownloadProgressState
+    )
+
+    private val localControlsFlow = combine(
+        hasLocationPermissionFlow,
+        showPermissionBannerFlow,
+        viewModeFlow,
+        selectedModeFlow,
+        selectedGearIdOverrideFlow
+    ) { hasPerm, showPerm, mode, skiMode, gearOverride ->
+        LocalControlsTuple(hasPerm, showPerm, mode, skiMode, gearOverride)
+    }
+
+    private data class LocalControlsTuple(
+        val hasPermission: Boolean,
+        val showPermissionBanner: Boolean,
+        val viewMode: ActiveTrackingViewMode,
+        val selectedMode: SkiMode,
+        val selectedGearOverrideId: String?
+    )
+
+    private val localTelemetryFlow = combine(
+        isPocketLockedFlow,
+        previewLocationFixFlow,
+        throttledMapPointsFlow,
+        elapsedClockTickFlow
+    ) { pocketLocked, previewFix, mapPts, nowMs ->
+        LocalTelemetryTuple(pocketLocked, previewFix, mapPts, nowMs)
+    }
+
+    private data class LocalTelemetryTuple(
+        val isPocketLocked: Boolean,
+        val previewFix: RawLocationFix?,
+        val mapPoints: List<TrackPoint>,
+        val nowEpochMs: Long
+    )
+
+    private val localUiSliceFlow: Flow<LocalUiSlice> = combine(
+        localControlsFlow,
+        localTelemetryFlow
+    ) { ctrl, tel ->
+        LocalUiSlice(
+            hasPermission = ctrl.hasPermission,
+            showPermissionBanner = ctrl.showPermissionBanner,
+            viewMode = ctrl.viewMode,
+            selectedMode = ctrl.selectedMode,
+            selectedGearOverrideId = ctrl.selectedGearOverrideId,
+            isPocketLocked = tel.isPocketLocked,
+            previewFix = tel.previewFix,
+            mapPoints = tel.mapPoints,
+            nowEpochMs = tel.nowEpochMs
+        )
+    }
+
+    private val externalMetaFlow: Flow<ExternalMetaSlice> = combine(
+        gearRepository.gearItems,
+        resortOfflineManager.downloadState
+    ) { gears, offlineState ->
+        ExternalMetaSlice(gears = gears, offlineState = offlineState)
+    }
+
+    val uiState: StateFlow<LiveTrackingUiState> = combine(
+        trackingController.snapshot,
+        userPreferencesRepository.userPreferences,
+        localUiSliceFlow,
+        externalMetaFlow
+    ) { snap, prefs, local, ext ->
+        val measurement = prefs.measurementSystem
+        val isIdle = snap.status == RecordingLifecycleStatus.IDLE_READY
+        val hasBaro = hasHardwareBarometer || snap.isSimulation
+        val effectiveMode = if (isIdle) local.selectedMode else snap.activeMode
+
+        val activeGear = if (isIdle) {
+            ext.gears.firstOrNull { it.id == local.selectedGearOverrideId }
+                ?: ext.gears.firstOrNull { it.isDefault }
+                ?: ext.gears.firstOrNull()
+        } else {
+            ext.gears.firstOrNull { it.id == snap.activeGearId }
+        }
+
+        val offlineButtonUi = when (val dl = ext.offlineState) {
+            OfflineDownloadProgressState.Idle -> OfflineResortButtonUi(
+                label = UiText.StringResource(R.string.offline_map_download_action)
+            )
+            is OfflineDownloadProgressState.Downloading -> OfflineResortButtonUi(
+                isDownloading = true,
+                progressPercent = dl.progressPercent,
+                label = UiText.StringResource(
+                    R.string.offline_map_downloading_pct,
+                    listOf(dl.progressPercent)
+                )
+            )
+            is OfflineDownloadProgressState.Completed -> OfflineResortButtonUi(
+                isCompleted = true,
+                progressPercent = 100,
+                label = UiText.StringResource(R.string.offline_map_completed_short)
+            )
+            is OfflineDownloadProgressState.Failed -> OfflineResortButtonUi(
+                isFailed = true,
+                label = UiText.StringResource(R.string.offline_map_failed_short)
+            )
+        }
+
+        val stateBadgeRes = when (snap.status) {
+            RecordingLifecycleStatus.IDLE_READY -> R.string.state_badge_ready
+            RecordingLifecycleStatus.PAUSED -> R.string.state_badge_paused
+            RecordingLifecycleStatus.SAVING -> R.string.state_badge_saving
+            RecordingLifecycleStatus.RECORDING -> when (snap.activityState) {
+                ActivityState.SKIING -> R.string.state_badge_skiing
+                ActivityState.SKINNING -> R.string.state_badge_skinning
+                ActivityState.LIFT -> R.string.state_badge_lift
+                ActivityState.QUEUE -> R.string.state_badge_queue
+                ActivityState.IDLE -> R.string.state_badge_idle
+                ActivityState.UNKNOWN -> R.string.state_badge_ready
+            }
+        }
+
+        val subtitleRes = when (snap.status) {
+            RecordingLifecycleStatus.IDLE_READY -> R.string.tracking_status_ready
+            RecordingLifecycleStatus.RECORDING -> R.string.tracking_status_recording
+            RecordingLifecycleStatus.PAUSED -> R.string.tracking_status_paused
+            RecordingLifecycleStatus.SAVING -> R.string.tracking_status_saving
+        }
+
+        val effectivePreviewFix = if (isIdle) local.previewFix else null
+        val effectiveHasFix = if (isIdle) {
+            effectivePreviewFix != null
+        } else {
+            snap.hasValidGpsFix
+        }
+        val effectiveHasAltitude = if (isIdle) {
+            effectivePreviewFix?.hasAltitude == true
+        } else {
+            snap.currentAltitudeMeters != null
+        }
+
+        val effectiveAccuracyMeters: Float? = if (isIdle) {
+            effectivePreviewFix?.horizontalAccuracyMeters
+        } else {
+            snap.horizontalAccuracyMeters
+        }
+
+        val effectiveGpsQuality = when {
+            snap.isSimulation -> GpsSignalQuality.SIMULATED
+            !local.hasPermission || !effectiveHasFix -> GpsSignalQuality.SEARCHING
+            effectiveAccuracyMeters != null && effectiveAccuracyMeters <= 10f -> GpsSignalQuality.EXCELLENT
+            effectiveAccuracyMeters != null && effectiveAccuracyMeters <= 22f -> GpsSignalQuality.GOOD
+            else -> GpsSignalQuality.POOR
+        }
+
+        val sensorPillUi = when (effectiveGpsQuality) {
+            GpsSignalQuality.EXCELLENT -> UiText.StringResource(R.string.gps_quality_excellent)
+            GpsSignalQuality.GOOD -> UiText.StringResource(R.string.gps_quality_good)
+            GpsSignalQuality.POOR -> UiText.StringResource(R.string.gps_quality_poor)
+            GpsSignalQuality.SIMULATED -> UiText.StringResource(R.string.gps_quality_simulated)
+            GpsSignalQuality.SEARCHING -> UiText.StringResource(R.string.gps_quality_searching)
+        }
+
+        val accuracyUi = effectiveAccuracyMeters?.let { acc ->
+            UiText.StringResource(
+                resId = R.string.sos_accuracy_format,
+                args = listOf(acc.roundToInt().coerceAtLeast(1))
+            )
+        }
+
+        val totalElapsedMs = if (!isIdle && snap.sessionStartTimeEpochMs != null) {
+            (local.nowEpochMs - snap.sessionStartTimeEpochMs).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+
+        val liveUserMarker: LiveUserLocationMarker? = if (isIdle) {
+            effectivePreviewFix?.let { fix ->
+                LiveUserLocationMarker(
+                    latitude = fix.latitude,
+                    longitude = fix.longitude,
+                    horizontalAccuracyMeters = fix.horizontalAccuracyMeters,
+                    bearingDeg = fix.bearingDeg,
+                    isMoving = fix.hasSpeed && fix.speedMps >= 0.9f
+                )
+            }
+        } else if (snap.latestLatitude != null && snap.latestLongitude != null) {
+            LiveUserLocationMarker(
+                latitude = snap.latestLatitude,
+                longitude = snap.latestLongitude,
+                horizontalAccuracyMeters = snap.horizontalAccuracyMeters,
+                bearingDeg = snap.latestBearingDeg,
+                isMoving = snap.currentSpeedMps >= 0.9f
+            )
+        } else {
+            null
+        }
+
+        val lastRunBanner = snap.lastCompletedRun?.let { run ->
+            val distUi = UnitFormatter.formatDistance(
+                meters = run.distanceMeters,
+                preference = measurement
+            ).toUiText()
+            val maxSpdUi = UnitFormatter.formatLiveSpeed(
+                speedMps = run.maxSpeedMps,
+                preference = measurement
+            ).toUiText()
+            val dropUi = UnitFormatter.formatAltitude(
+                meters = run.verticalDropMeters,
+                preference = measurement
+            ).toUiText()
+            UiText.StringResource(
+                resId = R.string.tracking_last_run_banner,
+                args = listOf(run.runNumber, distUi, maxSpdUi, dropUi)
+            )
+        }
+
+        val effectiveAltMeters = if (isIdle) {
+            effectivePreviewFix?.gpsAltitudeMeters ?: 0.0
+        } else {
+            snap.currentAltitudeMeters ?: 0.0
+        }
+        val effectiveSpeedMps = if (isIdle) {
+            effectivePreviewFix?.speedMps ?: 0f
+        } else {
+            snap.currentSpeedMps
+        }
+        val minLiveSlopeSpeedMps = if (snap.activityState == ActivityState.SKINNING) 0.40f else 1.20f
+        val effectiveLiveSlopeDeg = if (
+            isIdle ||
+            snap.status == RecordingLifecycleStatus.PAUSED ||
+            snap.activityState == ActivityState.IDLE ||
+            snap.activityState == ActivityState.QUEUE ||
+            effectiveSpeedMps < minLiveSlopeSpeedMps
+        ) {
+            0f
+        } else {
+            snap.currentSlopeDeg
+        }
+
+        val liveVamMetersPerHour = when {
+            isIdle -> 0.0
+            snap.activityState == ActivityState.SKINNING &&
+                snap.accumulatedSkinningDurationMs >= 20_000L &&
+                snap.totalAscentMeters >= 3.0 -> {
+                AvalancheSlopeClassifier.computeVamMetersPerHour(
+                    elevationGainMeters = snap.totalAscentMeters,
+                    durationMs = snap.accumulatedSkinningDurationMs
+                )
+            }
+            snap.activityState == ActivityState.SKINNING && snap.currentVerticalSpeedMps > 0.04f -> {
+                AvalancheSlopeClassifier.computeInstantVamMetersPerHour(snap.currentVerticalSpeedMps)
+            }
+            snap.accumulatedSkinningDurationMs > 0L && snap.totalAscentMeters > 0.0 -> {
+                AvalancheSlopeClassifier.computeVamMetersPerHour(
+                    elevationGainMeters = snap.totalAscentMeters,
+                    durationMs = snap.accumulatedSkinningDurationMs
+                )
+            }
+            else -> 0.0
+        }
+
+        val avalancheTier = if (!isIdle && effectiveHasFix) {
+            AvalancheSlopeClassifier.classify(effectiveLiveSlopeDeg)
+        } else {
+            AvalancheSlopeTier.NORMAL
+        }
+
+        LiveTrackingUiState(
+            lifecycleStatus = snap.status,
+            viewMode = if (isIdle) ActiveTrackingViewMode.HUD else local.viewMode,
+            selectedSkiMode = effectiveMode,
+            availableGears = ext.gears,
+            selectedGearId = activeGear?.id,
+            selectedGearName = activeGear?.name,
+            isPocketLocked = !isIdle && local.isPocketLocked,
+            offlineResortUi = offlineButtonUi,
+            activityState = snap.activityState,
+            stateBadgeText = UiText.StringResource(stateBadgeRes),
+            statusSubtitle = UiText.StringResource(subtitleRes),
+            isSimulation = snap.isSimulation,
+            hasLocationPermission = local.hasPermission,
+            hasBarometerSensor = hasBaro,
+            hasValidGpsFix = effectiveHasFix,
+            hasValidAltitudeFix = effectiveHasAltitude,
+            gpsQuality = effectiveGpsQuality,
+            sensorPillText = sensorPillUi,
+            gpsAccuracyText = accuracyUi,
+            elapsedClockText = formatLiveClock(totalElapsedMs),
+            activeSkiTimeText = UnitFormatter.formatDuration(snap.accumulatedSkiDurationMs),
+            totalElapsedTimeText = UnitFormatter.formatDuration(totalElapsedMs),
+            ttsEnabled = prefs.ttsEnabled,
+            showPermissionPrompt = local.showPermissionBanner && !local.hasPermission,
+            currentSpeed = UnitFormatter.formatLiveSpeed(
+                speedMps = effectiveSpeedMps,
+                preference = measurement
+            ),
+            maxSpeed = UnitFormatter.formatDetailSpeed(
+                speedMps = snap.maxSpeedMps,
+                preference = measurement
+            ),
+            altitude = UnitFormatter.formatAltitude(
+                meters = effectiveAltMeters,
+                preference = measurement
+            ),
+            verticalDrop = UnitFormatter.formatAltitude(
+                meters = snap.totalDescentMeters,
+                preference = measurement
+            ),
+            totalAscent = UnitFormatter.formatAltitude(
+                meters = snap.totalAscentMeters,
+                preference = measurement
+            ),
+            liveVam = UnitFormatter.formatVam(
+                vamMetersPerHour = liveVamMetersPerHour,
+                preference = measurement
+            ),
+            skiDistance = UnitFormatter.formatDistance(
+                meters = snap.skiDistanceMeters,
+                preference = measurement
+            ),
+            slope = UnitFormatter.formatSlope(
+                slopeDegrees = effectiveLiveSlopeDeg,
+                slopeUnit = prefs.slopeUnit
+            ),
+            avalancheSlopeTier = avalancheTier,
+            runCountNumber = snap.runCount,
+            runCountText = UiText.pluralResource(
+                R.plurals.runs_count,
+                snap.runCount,
+                snap.runCount
+            ),
+            lastCompletedRunText = lastRunBanner,
+            liveUserLocation = liveUserMarker,
+            liveTrackPoints = if (isIdle) emptyList() else local.mapPoints,
+            liveReferenceMaxSpeedMps = snap.maxSpeedMps.coerceAtLeast(12f),
+            showSnowConditionSheet = snap.pendingSnowTagSessionId != null,
+            recentlySavedSessionId = snap.recentlySavedSessionId
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = LiveTrackingUiState(
+            hasLocationPermission = hasLocationPermissionFlow.value,
+            hasBarometerSensor = hasHardwareBarometer
+        )
+    )
+
+    fun hasLocationPermission(): Boolean {
+        val granted = trackingController.hasLocationPermission()
+        hasLocationPermissionFlow.value = granted
+        if (granted) {
+            showPermissionBannerFlow.value = false
+        }
+        return granted
+    }
+
+    fun onScreenResumedChanged(isResumed: Boolean) {
+        if (isResumed) {
+            hasLocationPermission()
+        } else {
+            resortOfflineManager.clearTransientDownloadBanner()
+        }
+        isScreenResumedFlow.value = isResumed
+    }
+
+    fun onLocationPermissionGrantedForPreview() {
+        hasLocationPermissionFlow.value = true
+        showPermissionBannerFlow.value = false
+    }
+
+    fun onSelectViewMode(mode: ActiveTrackingViewMode) {
+        viewModeFlow.value = mode
+    }
+
+    fun onSelectSkiMode(mode: SkiMode) {
+        selectedModeFlow.value = mode
+    }
+
+    fun onSelectGear(gearId: String?) {
+        selectedGearIdOverrideFlow.value = gearId
+    }
+
+    fun onSetPocketLocked(locked: Boolean) {
+        isPocketLockedFlow.value = locked
+    }
+
+    fun onMapCameraCenterChanged(latitude: Double, longitude: Double) {
+        mapCameraCenterFlow.value = latitude to longitude
+    }
+
+    fun onDownloadOfflineAreaClicked() {
+        val target = mapCameraCenterFlow.value
+            ?: uiState.value.liveUserLocation?.let { it.latitude to it.longitude }
+            ?: (DEFAULT_ALPINE_CENTER_LAT to DEFAULT_ALPINE_CENTER_LON)
+        resortOfflineManager.downloadAreaAround(
+            centerLat = target.first,
+            centerLon = target.second
+        )
+    }
+
+    fun onStartConfirmedWithPermissions() {
+        hasLocationPermissionFlow.value = true
+        val currentState = uiState.value
+        val started = trackingController.startTrackingService(
+            simulation = false,
+            mode = currentState.selectedSkiMode,
+            gearId = currentState.selectedGearId
+        )
+        showPermissionBannerFlow.value = !started
+    }
+
+    fun onPermissionsDenied() {
+        hasLocationPermissionFlow.value = false
+        showPermissionBannerFlow.value = true
+    }
+
+    fun onPauseClicked() {
+        trackingController.pauseTrackingService()
+    }
+
+    fun onResumeClicked() {
+        trackingController.resumeTrackingService()
+    }
+
+    fun onLongPressStopConfirmed() {
+        isPocketLockedFlow.value = false
+        trackingController.stopTrackingService()
+        viewModeFlow.value = ActiveTrackingViewMode.HUD
+    }
+
+    fun onToggleTts() {
+        val nextValue = !uiState.value.ttsEnabled
+        viewModelScope.launch {
+            userPreferencesRepository.setTtsEnabled(nextValue)
+        }
+    }
+
+    fun onSelectSnowCondition(condition: SnowCondition) {
+        trackingController.selectPostSessionSnowCondition(condition)
+    }
+
+    fun onSkipSnowCondition() {
+        trackingController.dismissSnowConditionPrompt()
+    }
+
+    fun onDismissSavedSessionBanner() {
+        trackingController.dismissRecentlySavedSessionBanner()
+    }
+
+    private fun observeSessionStatusToResetPocketLock() {
+        viewModelScope.launch {
+            trackingController.snapshot.collect { snap ->
+                if (snap.status == RecordingLifecycleStatus.IDLE_READY ||
+                    snap.status == RecordingLifecycleStatus.SAVING
+                ) {
+                    isPocketLockedFlow.value = false
+                }
+            }
+        }
+    }
+
+    private fun observePassivePreviewLocationWhileIdleAndResumed() {
+        viewModelScope.launch {
+            combine(
+                isScreenResumedFlow,
+                hasLocationPermissionFlow,
+                trackingController.snapshot
+            ) { resumed, hasPerm, snap ->
+                resumed && hasPerm && snap.status == RecordingLifecycleStatus.IDLE_READY
+            }
+                .distinctUntilChanged()
+                .flatMapLatest { shouldCollectPreview ->
+                    if (shouldCollectPreview) {
+                        locationDataSource.observeForegroundPreviewLocations()
+                    } else {
+                        emptyFlow()
+                    }
+                }
+                .collect { fix ->
+                    previewLocationFixFlow.value = fix
+                }
+        }
+    }
+
+    private fun observeThrottledLiveMapPointsWhileResumed() {
+        viewModelScope.launch {
+            var lastEmitTimeMs = 0L
+            var lastEmittedPoint: TrackPoint? = null
+
+            combine(
+                isScreenResumedFlow,
+                trackingController.liveTrackPoints
+            ) { resumed, pts ->
+                resumed to pts
+            }.collect { (resumed, pts) ->
+                if (pts.isEmpty()) {
+                    lastEmitTimeMs = 0L
+                    lastEmittedPoint = null
+                    throttledMapPointsFlow.value = emptyList()
+                    return@collect
+                }
+                if (!resumed) {
+                    return@collect
+                }
+
+                val nowMs = System.currentTimeMillis()
+                val newest = pts.last()
+                val prev = lastEmittedPoint
+                val movedMeters = if (prev != null) {
+                    GeoMath.haversineDistanceMeters(
+                        prev.latitude,
+                        prev.longitude,
+                        newest.latitude,
+                        newest.longitude
+                    )
+                } else {
+                    Double.POSITIVE_INFINITY
+                }
+
+                if (prev == null ||
+                    nowMs - lastEmitTimeMs >= LIVE_MAP_THROTTLE_MS ||
+                    movedMeters >= LIVE_MAP_MIN_DISPLACEMENT_METERS ||
+                    throttledMapPointsFlow.value.isEmpty()
+                ) {
+                    lastEmitTimeMs = nowMs
+                    lastEmittedPoint = newest
+                    throttledMapPointsFlow.value = pts
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val LIVE_MAP_THROTTLE_MS = 1_500L
+        private const val LIVE_MAP_MIN_DISPLACEMENT_METERS = 3.0
+        private const val DEFAULT_ALPINE_CENTER_LAT = 48.9432
+        private const val DEFAULT_ALPINE_CENTER_LON = 19.5912
+
+        internal fun formatLiveClock(elapsedMs: Long): String {
+            val totalSec = (elapsedMs.coerceAtLeast(0L) / 1_000L).toInt()
+            val hours = totalSec / 3_600
+            val minutes = (totalSec % 3_600) / 60
+            val seconds = totalSec % 60
+            return if (hours > 0) {
+                String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+            } else {
+                String.format(Locale.US, "%02d:%02d", minutes, seconds)
+            }
+        }
+    }
+}

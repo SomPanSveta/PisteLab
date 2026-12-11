@@ -1,0 +1,31 @@
+package app.pistelab.android.domain.repository
+
+import app.pistelab.android.domain.model.DisplayFontScale
+import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.model.PisteColorScheme
+import app.pistelab.android.domain.model.SlopeUnit
+import app.pistelab.android.domain.model.UserPreferences
+import kotlinx.coroutines.flow.Flow
+
+interface UserPreferencesRepository {
+
+    val userPreferences: Flow<UserPreferences>
+
+    suspend fun setMeasurementSystem(system: MeasurementSystem)
+
+    suspend fun setSlopeUnit(unit: SlopeUnit)
+
+    suspend fun setPisteColorScheme(scheme: PisteColorScheme)
+
+    suspend fun setDisplayFontScale(scale: DisplayFontScale)
+
+    suspend fun setTtsEnabled(enabled: Boolean)
+
+    suspend fun setTtsFallbackToEnglish(enabled: Boolean)
+
+    suspend fun setStravaAlwaysEnglish(enabled: Boolean)
+
+    suspend fun setStravaWebSkipGuide(enabled: Boolean) = Unit
+
+    suspend fun setVolumeKeysPauseResume(enabled: Boolean) = Unit
+}

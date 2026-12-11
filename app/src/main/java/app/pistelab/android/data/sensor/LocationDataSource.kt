@@ -1,0 +1,205 @@
+package app.pistelab.android.data.sensor
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+data class RawLocationFix(
+    val timestampEpochMs: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val gpsAltitudeMeters: Double,
+    val horizontalAccuracyMeters: Float,
+    val speedMps: Float,
+    val bearingDeg: Float,
+    val hasAltitude: Boolean = true,
+    val hasSpeed: Boolean = true
+)
+
+/**
+ * Adaptive GPS sampling tiers per `docs/PRD.md`:
+ * - `SKIING`: 1000 ms (1 Hz high-resolution descent tracking)
+ * - `LIFT`: 2000 ms (0.5 Hz steady chairlift/gondola ascent)
+ * - `LONG_IDLE`: 5000 ms (0.2 Hz power-saving mode after > 2 minutes in IDLE)
+ */
+enum class LocationSamplingMode(
+    val intervalMs: Long,
+    val minUpdateIntervalMs: Long
+) {
+    SKIING(intervalMs = 1_000L, minUpdateIntervalMs = 500L),
+    LIFT(intervalMs = 2_000L, minUpdateIntervalMs = 1_000L),
+    LONG_IDLE(intervalMs = 5_000L, minUpdateIntervalMs = 2_500L)
+}
+
+@Singleton
+class LocationDataSource @Inject constructor(
+    @param:ApplicationContext private val context: Context
+) {
+
+    private val fusedClient: FusedLocationProviderClient by lazy {
+        LocationServices.getFusedLocationProviderClient(context)
+    }
+
+    fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeAdaptiveLocations(
+        samplingModeFlow: Flow<LocationSamplingMode>
+    ): Flow<RawLocationFix> {
+        if (!hasLocationPermission()) return emptyFlow()
+        return samplingModeFlow
+            .distinctUntilChanged()
+            .flatMapLatest { mode -> observeLocationsForMode(mode) }
+    }
+
+    /**
+     * Gentle foreground-only location stream used while `LiveTrackingScreen` is `RESUMED` before
+     * recording starts: immediately emits `lastLocation` so the map centers right away, then listens
+     * at a battery-friendly 3-second / 2.5-meter cadence and unregisters on pause/stop.
+     */
+    @SuppressLint("MissingPermission")
+    fun observeForegroundPreviewLocations(): Flow<RawLocationFix> = callbackFlow {
+        if (!hasLocationPermission()) {
+            close()
+            return@callbackFlow
+        }
+
+        launch {
+            getCurrentOrLastLocation()?.let { initial ->
+                trySend(initial)
+            }
+        }
+
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3_000L)
+            .setMinUpdateIntervalMillis(1_500L)
+            .setMinUpdateDistanceMeters(2.5f)
+            .setWaitForAccurateLocation(false)
+            .build()
+
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                result.lastLocation?.let { loc ->
+                    trySend(loc.toRawLocationFix())
+                }
+            }
+        }
+
+        try {
+            fusedClient.requestLocationUpdates(
+                request,
+                callback,
+                Looper.getMainLooper()
+            )
+        } catch (_: SecurityException) {
+            close()
+            return@callbackFlow
+        }
+
+        awaitClose {
+            runCatching { fusedClient.removeLocationUpdates(callback) }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    suspend fun getCurrentOrLastLocation(): RawLocationFix? {
+        if (!hasLocationPermission()) return null
+        return try {
+            val last = runCatching { fusedClient.lastLocation.await() }.getOrNull()
+            if (last != null) {
+                return last.toRawLocationFix()
+            }
+            val tokenSource = CancellationTokenSource()
+            val fresh = runCatching {
+                fusedClient.getCurrentLocation(
+                    Priority.PRIORITY_HIGH_ACCURACY,
+                    tokenSource.token
+                ).await()
+            }.getOrNull()
+            fresh?.toRawLocationFix()
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun observeLocationsForMode(mode: LocationSamplingMode): Flow<RawLocationFix> =
+        callbackFlow {
+            if (!hasLocationPermission()) {
+                close()
+                return@callbackFlow
+            }
+
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, mode.intervalMs)
+                .setMinUpdateIntervalMillis(mode.minUpdateIntervalMs)
+                .setWaitForAccurateLocation(false)
+                .build()
+
+            val callback = object : LocationCallback() {
+                override fun onLocationResult(result: LocationResult) {
+                    for (location in result.locations) {
+                        trySend(location.toRawLocationFix())
+                    }
+                }
+            }
+
+            try {
+                fusedClient.requestLocationUpdates(
+                    request,
+                    callback,
+                    Looper.getMainLooper()
+                )
+            } catch (_: SecurityException) {
+                close()
+                return@callbackFlow
+            }
+
+            awaitClose {
+                runCatching { fusedClient.removeLocationUpdates(callback) }
+            }
+        }
+
+    private fun Location.toRawLocationFix(): RawLocationFix = RawLocationFix(
+        timestampEpochMs = if (time > 0L) time else System.currentTimeMillis(),
+        latitude = latitude,
+        longitude = longitude,
+        gpsAltitudeMeters = if (hasAltitude()) altitude else 0.0,
+        horizontalAccuracyMeters = if (hasAccuracy()) accuracy else 25.0f,
+        speedMps = if (hasSpeed()) speed.coerceAtLeast(0f) else 0f,
+        bearingDeg = if (hasBearing()) bearing else 0f,
+        hasAltitude = hasAltitude(),
+        hasSpeed = hasSpeed()
+    )
+}

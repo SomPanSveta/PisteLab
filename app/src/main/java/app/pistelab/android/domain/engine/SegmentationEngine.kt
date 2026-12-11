@@ -1,0 +1,1097 @@
+package app.pistelab.android.domain.engine
+
+import app.pistelab.android.domain.model.ActivityState
+import app.pistelab.android.domain.model.SegmentType
+import app.pistelab.android.domain.model.SessionSegment
+import app.pistelab.android.domain.model.SkiMode
+import app.pistelab.android.domain.model.TrackPoint
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Pure-Kotlin 4-state segmentation engine (`SKIING`, `LIFT`, `QUEUE`, `IDLE`) implementing
+ * `docs/SEGMENTATION_ENGINE.md` Sections 2, 3, and 6:
+ *
+ * - **Real-time state machine:** 10-second sliding window (min. 5 points) with explicit hysteresis
+ *   (`IDLE >= 10 s`, `LIFT >= 8 s`, `SKIING >= 5 s`).
+ * - **Post-processing pipeline:**
+ *   1. Forgotten car-drive detection (`hSpeed > 18 m/s`, `abs(slopeDeg) < 4°`, `> 60 s` -> `suggestedTrimEndTimeMs`).
+ *   2. Stopped lift merge (`LIFT + IDLE < 120 s + LIFT`).
+ *   3. Short uphill crest absorption inside a ski run (`< 15 m` vertical gain OR `< 15 s`).
+ *   4. Short mid-run pause merge (`SKIING + IDLE < 45 s + SKIING`), recording `pausedDurationMs` so
+ *      pause time is excluded from net ski duration and average speed.
+ *   5. Valid ski run minimum threshold (`elevationLoss >= 25 m` AND `distance >= 150 m`).
+ *   6. Lift queue classification (`IDLE` before `LIFT` within `<= 100 m` radius, `20 s .. 40 min`,
+ *      creeping `0.05..0.8 m/s` or standing in `<= 60 m` boarding zone -> `QUEUE`).
+ */
+class SegmentationEngine(
+    private val config: Config = Config(),
+    private val metricsCalculator: MetricsCalculator = MetricsCalculator()
+) {
+
+    data class Config(
+        // Sliding window parameters
+        val slidingWindowMs: Long = 10_000L,
+        val minWindowPoints: Int = 5,
+
+        // Real-time hysteresis durations
+        val idleHysteresisMs: Long = 10_000L,
+        val liftHysteresisMs: Long = 8_000L,
+        val skinningHysteresisMs: Long = 10_000L,
+        val skiingHysteresisMs: Long = 5_000L,
+
+        // State thresholds (SI: m/s, meters)
+        val idleMaxHorizSpeedMps: Double = 0.8,
+        val idleMaxAbsVertSpeedMps: Double = 0.15,
+
+        val liftMinVertSpeedMps: Double = 0.35,
+        val liftMinHorizSpeedMps: Double = 1.2,
+        val liftMaxHorizSpeedMps: Double = 8.5,
+        val liftMinDeltaAltMeters: Double = 5.0,
+
+        val skinningMinVertSpeedMps: Double = 0.07,
+        val skinningMinHorizSpeedMps: Double = 0.30,
+        val skinningMaxHorizSpeedMps: Double = 2.35,
+        val skinningMinDeltaAltMeters: Double = 2.0,
+        val maxSkinningPauseMergeMs: Long = 120_000L,
+
+        val skiDescentMaxVertSpeedMps: Double = -0.40,
+        val skiDescentMinHorizSpeedMps: Double = 1.8,
+        val skiTraverseMinHorizSpeedMps: Double = 4.5,
+        val skiTraverseMaxVertSpeedMps: Double = 0.15,
+
+        // Post-processing rules
+        val maxLiftStopMergeMs: Long = 120_000L,
+        val maxSkiPauseMergeMs: Long = 45_000L,
+        val maxShortUphillGainMeters: Double = 15.0,
+        val maxShortUphillDurationMs: Long = 15_000L,
+        val minValidRunElevationLossMeters: Double = 25.0,
+        val minValidRunDistanceMeters: Double = 150.0,
+
+        // Queue detection parameters
+        val queueMaxRadiusFromLiftStartMeters: Double = 100.0,
+        val queueBoardingZoneRadiusMeters: Double = 60.0,
+        val queueMinDurationMs: Long = 20_000L,
+        val queueMaxDurationMs: Long = 40L * 60_000L,
+        val maxStaticBoardingWaitMs: Long = 15L * 60_000L,
+        val queueMinCreepSpeedMps: Double = 0.05,
+        val queueMaxCreepSpeedMps: Double = 0.80,
+
+        // Forgotten car-drive auto-trim warning
+        val carMinHorizSpeedMps: Double = 18.0,
+        val carMaxAbsSlopeDeg: Float = 4.0f,
+        val carMinDurationMs: Long = 60_000L,
+        val carLaunchBacktrackMaxSpeedMps: Float = 2.2f
+    )
+
+    data class WindowMetrics(
+        val startEpochMs: Long,
+        val endEpochMs: Long,
+        val pointCount: Int,
+        val deltaAltMeters: Double,
+        val verticalSpeedMps: Double,
+        val horizontalSpeedMps: Double,
+        val horizontalDistanceMeters: Double,
+        val slopeDeg: Float
+    )
+
+    data class SegmentationAnalysis(
+        val segments: List<SessionSegment>,
+        val classifiedPoints: List<TrackPoint>,
+        val suggestedTrimEndTimeMs: Long?
+    )
+
+    private val realtimeWindow = ArrayDeque<TrackPoint>()
+    private var confirmedState: ActivityState = ActivityState.UNKNOWN
+    private var candidateState: ActivityState? = null
+    private var candidateSinceEpochMs: Long = 0L
+
+    val currentState: ActivityState
+        get() = confirmedState
+
+    fun resetRealTime() {
+        realtimeWindow.clear()
+        confirmedState = ActivityState.UNKNOWN
+        candidateState = null
+        candidateSinceEpochMs = 0L
+    }
+
+    /**
+     * Processes a single filtered [TrackPoint] in real time and returns the current hysteresis-stabilized
+     * [ActivityState] (`SKIING`, `LIFT`, `IDLE`, or `UNKNOWN` during initial warm-up).
+     */
+    fun processRealTimePoint(
+        point: TrackPoint,
+        mode: SkiMode = SkiMode.ALPINE
+    ): ActivityState {
+        realtimeWindow.addLast(point)
+        while (realtimeWindow.size > 1 &&
+            point.timestampEpochMs - realtimeWindow.first().timestampEpochMs > config.slidingWindowMs
+        ) {
+            realtimeWindow.removeFirst()
+        }
+
+        val metrics = computeWindowMetrics(realtimeWindow) ?: return confirmedState
+        val rawTarget = evaluateWindowTargetState(metrics, mode)
+
+        if (rawTarget == null || rawTarget == confirmedState) {
+            candidateState = null
+            candidateSinceEpochMs = 0L
+            return confirmedState
+        }
+
+        // Guard direct SKIING -> LIFT transitions against short uphill crests (< 15 m and < 15 s)
+        if (confirmedState == ActivityState.SKIING &&
+            rawTarget == ActivityState.LIFT &&
+            metrics.deltaAltMeters < config.maxShortUphillGainMeters
+        ) {
+            val activeDuration = if (candidateState == ActivityState.LIFT) {
+                point.timestampEpochMs - candidateSinceEpochMs
+            } else {
+                0L
+            }
+            if (activeDuration < config.maxShortUphillDurationMs) {
+                if (candidateState != ActivityState.LIFT) {
+                    candidateState = ActivityState.LIFT
+                    candidateSinceEpochMs = point.timestampEpochMs
+                }
+                return confirmedState
+            }
+        }
+
+        if (candidateState != rawTarget) {
+            candidateState = rawTarget
+            candidateSinceEpochMs = if (rawTarget == ActivityState.IDLE) {
+                findTrailingIdleOnsetEpochMs(realtimeWindow, point.timestampEpochMs)
+            } else {
+                findTrailingMotionOnsetEpochMs(realtimeWindow, rawTarget, point.timestampEpochMs)
+            }
+        }
+
+        val requiredHysteresisMs = when (rawTarget) {
+            ActivityState.IDLE -> config.idleHysteresisMs
+            ActivityState.LIFT -> config.liftHysteresisMs
+            ActivityState.SKINNING -> config.skinningHysteresisMs
+            ActivityState.SKIING -> config.skiingHysteresisMs
+            else -> 0L
+        }
+
+        if (point.timestampEpochMs - candidateSinceEpochMs >= requiredHysteresisMs) {
+            confirmedState = rawTarget
+            candidateState = null
+            candidateSinceEpochMs = 0L
+        }
+
+        return confirmedState
+    }
+
+    /**
+     * Executes full batch classification and the 7-stage post-processing pipeline on filtered
+     * [TrackPoint]s for a session.
+     */
+    fun analyze(
+        points: List<TrackPoint>,
+        sessionId: String,
+        mode: SkiMode = SkiMode.ALPINE
+    ): SegmentationAnalysis {
+        if (points.isEmpty()) {
+            return SegmentationAnalysis(
+                segments = emptyList(),
+                classifiedPoints = emptyList(),
+                suggestedTrimEndTimeMs = null
+            )
+        }
+
+        val orderedPoints = if (isOrderedByTimestamp(points)) {
+            points
+        } else {
+            points.sortedBy { it.timestampEpochMs }
+        }
+
+        // Stage 1: Detect forgotten car drive at high speed on flat terrain (> 18 m/s, |slope| < 4°, > 60 s)
+        val suggestedTrimEndMs = detectCarDriveSuggestedTrimEnd(orderedPoints)
+
+        // Initial pass: run real-time hysteresis classifier with exact onset boundary back-dating
+        val pointStates = classifyPointStatesWithOnsetAlignment(orderedPoints, mode)
+
+        // Build contiguous raw intervals
+        var intervals = buildInitialIntervals(pointStates)
+
+        // Stage 2: Merge stopped lift (LIFT + IDLE < 120 s + LIFT) & short skinning breathers
+        intervals = mergeStoppedLifts(intervals, orderedPoints)
+        intervals = mergeShortSkinningPauses(intervals, orderedPoints)
+
+        // Stage 3: Absorb short uphill rollers inside ski runs (< 15 m OR < 15 s)
+        intervals = absorbShortUphillsInSkiing(intervals, orderedPoints)
+
+        // Stage 4: Merge short mid-run ski pauses (SKIING + IDLE < 45 s + SKIING), tracking pausedIntervals
+        intervals = mergeShortSkiPauses(intervals, orderedPoints)
+
+        // Stage 5: Enforce minimum valid ski run criteria (elevationLoss >= 25 m AND distance >= 150 m)
+        intervals = filterInvalidShortSkiRuns(intervals, orderedPoints, sessionId)
+
+        // Stage 6: Detect lift queues (IDLE immediately preceding LIFT within <= 100 m radius -> QUEUE)
+        intervals = detectLiftQueues(intervals, orderedPoints)
+
+        // Final consolidation of any adjacent identical non-SKIING intervals without pauses
+        intervals = coalesceAdjacentIdenticalIntervals(intervals)
+
+        // Stage 7: Assign sequential orderIndex, runNumber (1..R for SKIING), and compute final SI metrics
+        val finalSegments = ArrayList<SessionSegment>(intervals.size)
+        val updatedPoints = orderedPoints.toMutableList()
+        var currentRunNumber = 0
+
+        for ((orderIdx, interval) in intervals.withIndex()) {
+            val segmentId = "$sessionId-seg-${orderIdx + 1}"
+            val runNum = if (interval.type == SegmentType.SKIING) {
+                currentRunNumber += 1
+                currentRunNumber
+            } else {
+                null
+            }
+
+            val slice = orderedPoints.subList(interval.startIdx, interval.endIdx + 1)
+            val segment = metricsCalculator.calculateSegment(
+                id = segmentId,
+                sessionId = sessionId,
+                orderIndex = orderIdx,
+                runNumber = runNum,
+                type = interval.type,
+                points = slice,
+                pausedIntervals = interval.pausedIntervals
+            )
+            finalSegments.add(segment)
+
+            val activityState = interval.type.toActivityState()
+            for (ptIdx in interval.startIdx..interval.endIdx) {
+                val pt = updatedPoints[ptIdx]
+                val isInsideMergedPause = interval.type == SegmentType.SKIING &&
+                    interval.pausedIntervals.any {
+                        pt.timestampEpochMs in it.startEpochMs..it.endEpochMs
+                    }
+                updatedPoints[ptIdx] = pt.copy(
+                    rawState = if (isInsideMergedPause) ActivityState.IDLE else activityState,
+                    segmentId = segmentId
+                )
+            }
+        }
+
+        return SegmentationAnalysis(
+            segments = finalSegments,
+            classifiedPoints = updatedPoints,
+            suggestedTrimEndTimeMs = suggestedTrimEndMs
+        )
+    }
+
+    private data class MutableInterval(
+        val type: SegmentType,
+        val startIdx: Int,
+        val endIdx: Int,
+        val pausedIntervals: List<MetricsCalculator.PauseInterval> = emptyList()
+    ) {
+        fun durationMs(points: List<TrackPoint>): Long =
+            (points[endIdx].timestampEpochMs - points[startIdx].timestampEpochMs).coerceAtLeast(0L)
+    }
+
+    private fun classifyPointStatesWithOnsetAlignment(
+        points: List<TrackPoint>,
+        mode: SkiMode
+    ): Array<SegmentType> {
+        val n = points.size
+        val assigned = Array(n) { SegmentType.IDLE }
+        if (n < config.minWindowPoints) return assigned
+
+        val window = ArrayDeque<TrackPoint>()
+        var currentConfirmed: ActivityState = ActivityState.UNKNOWN
+        var pendingTarget: ActivityState? = null
+        var pendingSinceEpochMs = 0L
+        var pendingOnsetIndex = 0
+
+        for (idx in points.indices) {
+            val point = points[idx]
+            window.addLast(point)
+            while (window.size > 1 &&
+                point.timestampEpochMs - window.first().timestampEpochMs > config.slidingWindowMs
+            ) {
+                window.removeFirst()
+            }
+
+            if (currentConfirmed != ActivityState.UNKNOWN) {
+                assigned[idx] = currentConfirmed.toSegmentType()
+            }
+
+            val metrics = computeWindowMetrics(window) ?: continue
+            val rawTarget = evaluateWindowTargetState(metrics, mode)
+
+            if (rawTarget == null || rawTarget == currentConfirmed) {
+                pendingTarget = null
+                pendingSinceEpochMs = 0L
+                continue
+            }
+
+            // Short uphill guard while actively skiing
+            if (currentConfirmed == ActivityState.SKIING &&
+                rawTarget == ActivityState.LIFT &&
+                metrics.deltaAltMeters < config.maxShortUphillGainMeters
+            ) {
+                val elapsed = if (pendingTarget == ActivityState.LIFT) {
+                    point.timestampEpochMs - pendingSinceEpochMs
+                } else {
+                    0L
+                }
+                if (elapsed < config.maxShortUphillDurationMs) {
+                    if (pendingTarget != ActivityState.LIFT) {
+                        pendingTarget = ActivityState.LIFT
+                        pendingSinceEpochMs = point.timestampEpochMs
+                        pendingOnsetIndex = findOnsetIndexInPoints(points, idx, rawTarget)
+                    }
+                    continue
+                }
+            }
+
+            if (pendingTarget != rawTarget) {
+                pendingTarget = rawTarget
+                pendingOnsetIndex = findOnsetIndexInPoints(points, idx, rawTarget)
+                pendingSinceEpochMs = points[pendingOnsetIndex].timestampEpochMs
+            }
+
+            val requiredHysteresisMs = when (rawTarget) {
+                ActivityState.IDLE -> config.idleHysteresisMs
+                ActivityState.LIFT -> config.liftHysteresisMs
+                ActivityState.SKIING -> config.skiingHysteresisMs
+                else -> 0L
+            }
+
+            if (point.timestampEpochMs - pendingSinceEpochMs >= requiredHysteresisMs) {
+                val fillFrom = if (currentConfirmed == ActivityState.UNKNOWN) {
+                    0
+                } else {
+                    pendingOnsetIndex.coerceIn(0, idx)
+                }
+                val newSegType = rawTarget.toSegmentType()
+                for (fillIdx in fillFrom..idx) {
+                    assigned[fillIdx] = newSegType
+                }
+                currentConfirmed = rawTarget
+                pendingTarget = null
+                pendingSinceEpochMs = 0L
+            }
+        }
+
+        return assigned
+    }
+
+    private fun findOnsetIndexInPoints(
+        points: List<TrackPoint>,
+        currentIndex: Int,
+        target: ActivityState
+    ): Int {
+        val currentEpoch = points[currentIndex].timestampEpochMs
+        val earliestLookbackTime = currentEpoch - config.slidingWindowMs
+        var onsetIdx = currentIndex
+
+        for (i in currentIndex downTo 1) {
+            val pt = points[i]
+            if (pt.timestampEpochMs < earliestLookbackTime) break
+
+            val matchesPointKinematics = when (target) {
+                ActivityState.IDLE -> {
+                    pt.speedMps < config.idleMaxHorizSpeedMps &&
+                        abs(pt.verticalSpeedMps) < config.idleMaxAbsVertSpeedMps * 2.0
+                }
+                ActivityState.LIFT -> {
+                    pt.verticalSpeedMps > 0.20f &&
+                        pt.speedMps >= 0.9f &&
+                        pt.speedMps <= config.liftMaxHorizSpeedMps.toFloat() + 1.0f
+                }
+                ActivityState.SKINNING -> {
+                    pt.verticalSpeedMps > 0.04f &&
+                        pt.speedMps >= 0.20f &&
+                        pt.speedMps <= config.skinningMaxHorizSpeedMps.toFloat() + 0.5f
+                }
+                ActivityState.SKIING -> {
+                    (pt.verticalSpeedMps < -0.25f && pt.speedMps >= 1.5f) ||
+                        (pt.speedMps >= 4.0f && pt.verticalSpeedMps <= 0.25f)
+                }
+                else -> false
+            }
+
+            if (matchesPointKinematics) {
+                onsetIdx = i
+            } else {
+                break
+            }
+        }
+        // Include the boundary anchor sample immediately preceding the kinematic jump when starting motion
+        if (target != ActivityState.IDLE && onsetIdx > 0) {
+            val prevPt = points[onsetIdx - 1]
+            if (points[onsetIdx].timestampEpochMs - prevPt.timestampEpochMs <= 2_000L &&
+                prevPt.speedMps < config.idleMaxHorizSpeedMps
+            ) {
+                return onsetIdx
+            }
+        }
+        return onsetIdx
+    }
+
+    private fun findTrailingIdleOnsetEpochMs(
+        window: ArrayDeque<TrackPoint>,
+        fallbackMs: Long
+    ): Long {
+        val list = window.toList()
+        var onset = fallbackMs
+        for (i in list.indices.reversed()) {
+            val pt = list[i]
+            if (pt.speedMps < config.idleMaxHorizSpeedMps &&
+                abs(pt.verticalSpeedMps) < config.idleMaxAbsVertSpeedMps * 2.0
+            ) {
+                onset = pt.timestampEpochMs
+            } else {
+                break
+            }
+        }
+        return onset
+    }
+
+    private fun findTrailingMotionOnsetEpochMs(
+        window: ArrayDeque<TrackPoint>,
+        target: ActivityState,
+        fallbackMs: Long
+    ): Long {
+        val list = window.toList()
+        var onset = fallbackMs
+        for (i in list.indices.reversed()) {
+            val pt = list[i]
+            val matches = when (target) {
+                ActivityState.LIFT -> pt.verticalSpeedMps > 0.20f && pt.speedMps >= 0.9f
+                ActivityState.SKINNING -> pt.verticalSpeedMps > 0.04f && pt.speedMps >= 0.20f
+                ActivityState.SKIING ->
+                    (pt.verticalSpeedMps < -0.25f && pt.speedMps >= 1.5f) ||
+                        (pt.speedMps >= 4.0f && pt.verticalSpeedMps <= 0.25f)
+                else -> false
+            }
+            if (matches) {
+                onset = pt.timestampEpochMs
+            } else {
+                break
+            }
+        }
+        return onset
+    }
+
+    private fun computeWindowMetrics(window: Collection<TrackPoint>): WindowMetrics? {
+        if (window.size < config.minWindowPoints) return null
+        val first = window.first()
+        val last = window.last()
+        val dtSec = (last.timestampEpochMs - first.timestampEpochMs) / 1_000.0
+        if (dtSec <= 0.0) return null
+
+        val deltaAlt = last.fusedAltitudeMeters - first.fusedAltitudeMeters
+        val vSpeed = deltaAlt / dtSec
+
+        var pathHorizMeters = 0.0
+        var speedSum = 0.0
+        var prev: TrackPoint? = null
+        for (pt in window) {
+            speedSum += pt.speedMps.toDouble()
+            val p = prev
+            if (p != null) {
+                pathHorizMeters += GeoMath.haversineDistanceMeters(
+                    p.latitude,
+                    p.longitude,
+                    pt.latitude,
+                    pt.longitude
+                )
+            }
+            prev = pt
+        }
+
+        val netDisplacementMeters = GeoMath.haversineDistanceMeters(
+            first.latitude,
+            first.longitude,
+            last.latitude,
+            last.longitude
+        )
+        val pathSpeedMps = pathHorizMeters / dtSec
+        val netSpeedMps = netDisplacementMeters / dtSec
+        val avgReportedSpeedMps = speedSum / window.size.toDouble()
+
+        // Suppress random stationary GPS coordinate wander while preserving full carving speed
+        val hSpeed = if (avgReportedSpeedMps > 0.0) {
+            min(max(pathSpeedMps, avgReportedSpeedMps), max(avgReportedSpeedMps, netSpeedMps))
+        } else {
+            netSpeedMps
+        }
+
+        val effectiveHorizForSlope = max(netDisplacementMeters, hSpeed * dtSec)
+        val slopeDeg = GeoMath.slopeDegrees(deltaAlt, effectiveHorizForSlope)
+
+        return WindowMetrics(
+            startEpochMs = first.timestampEpochMs,
+            endEpochMs = last.timestampEpochMs,
+            pointCount = window.size,
+            deltaAltMeters = deltaAlt,
+            verticalSpeedMps = vSpeed,
+            horizontalSpeedMps = hSpeed,
+            horizontalDistanceMeters = effectiveHorizForSlope,
+            slopeDeg = slopeDeg
+        )
+    }
+
+    private fun evaluateWindowTargetState(
+        metrics: WindowMetrics,
+        mode: SkiMode = SkiMode.ALPINE
+    ): ActivityState? {
+        val hSpeed = metrics.horizontalSpeedMps
+        val vSpeed = metrics.verticalSpeedMps
+        val deltaAlt = metrics.deltaAltMeters
+
+        if (mode == SkiMode.SKITOUR) {
+            if (vSpeed >= config.skinningMinVertSpeedMps &&
+                hSpeed in config.skinningMinHorizSpeedMps..config.skinningMaxHorizSpeedMps &&
+                deltaAlt >= config.skinningMinDeltaAltMeters
+            ) {
+                return ActivityState.SKINNING
+            }
+            // Fast cable car / chairlift access in skitour mode (> 2.35 m/s) still classifies as LIFT
+            if (vSpeed > config.liftMinVertSpeedMps &&
+                hSpeed > config.skinningMaxHorizSpeedMps &&
+                hSpeed <= config.liftMaxHorizSpeedMps &&
+                deltaAlt > config.liftMinDeltaAltMeters
+            ) {
+                return ActivityState.LIFT
+            }
+        }
+
+        return when {
+            hSpeed < config.idleMaxHorizSpeedMps &&
+                abs(vSpeed) < config.idleMaxAbsVertSpeedMps -> ActivityState.IDLE
+
+            vSpeed > config.liftMinVertSpeedMps &&
+                hSpeed >= config.liftMinHorizSpeedMps &&
+                hSpeed <= config.liftMaxHorizSpeedMps &&
+                deltaAlt > config.liftMinDeltaAltMeters -> ActivityState.LIFT
+
+            (vSpeed < config.skiDescentMaxVertSpeedMps &&
+                hSpeed > config.skiDescentMinHorizSpeedMps) ||
+                (hSpeed > config.skiTraverseMinHorizSpeedMps &&
+                    vSpeed <= config.skiTraverseMaxVertSpeedMps) -> ActivityState.SKIING
+
+            else -> null
+        }
+    }
+
+    private fun buildInitialIntervals(states: Array<SegmentType>): List<MutableInterval> {
+        if (states.isEmpty()) return emptyList()
+        val result = ArrayList<MutableInterval>()
+        var start = 0
+        var currentType = states[0]
+
+        for (i in 1 until states.size) {
+            if (states[i] != currentType) {
+                result.add(MutableInterval(type = currentType, startIdx = start, endIdx = i - 1))
+                start = i
+                currentType = states[i]
+            }
+        }
+        result.add(MutableInterval(type = currentType, startIdx = start, endIdx = states.lastIndex))
+        return result
+    }
+
+    private fun mergeStoppedLifts(
+        intervals: List<MutableInterval>,
+        points: List<TrackPoint>
+    ): List<MutableInterval> {
+        var current = intervals.toMutableList()
+        var mergedAny = true
+        while (mergedAny) {
+            mergedAny = false
+            val next = ArrayList<MutableInterval>(current.size)
+            var i = 0
+            while (i < current.size) {
+                if (i + 2 < current.size &&
+                    current[i].type == SegmentType.LIFT &&
+                    current[i + 1].type == SegmentType.IDLE &&
+                    current[i + 2].type == SegmentType.LIFT
+                ) {
+                    val stopSpanMs = points[current[i + 2].startIdx].timestampEpochMs -
+                        points[current[i].endIdx].timestampEpochMs
+                    if (stopSpanMs < config.maxLiftStopMergeMs) {
+                        next.add(
+                            MutableInterval(
+                                type = SegmentType.LIFT,
+                                startIdx = current[i].startIdx,
+                                endIdx = current[i + 2].endIdx
+                            )
+                        )
+                        i += 3
+                        mergedAny = true
+                        continue
+                    }
+                }
+                next.add(current[i])
+                i += 1
+            }
+            current = next
+        }
+        return current
+    }
+
+    private fun mergeShortSkinningPauses(
+        intervals: List<MutableInterval>,
+        points: List<TrackPoint>
+    ): List<MutableInterval> {
+        var current = intervals.toMutableList()
+        var mergedAny = true
+        while (mergedAny) {
+            mergedAny = false
+            val next = ArrayList<MutableInterval>(current.size)
+            var i = 0
+            while (i < current.size) {
+                if (i + 2 < current.size &&
+                    current[i].type == SegmentType.SKINNING &&
+                    current[i + 1].type == SegmentType.IDLE &&
+                    current[i + 2].type == SegmentType.SKINNING
+                ) {
+                    val idleInterval = current[i + 1]
+                    val pauseStartMs = points[idleInterval.startIdx].timestampEpochMs
+                    val pauseEndMs = points[current[i + 2].startIdx].timestampEpochMs
+                    val stopSpanMs = (pauseEndMs - pauseStartMs).coerceAtLeast(0L)
+                    if (stopSpanMs < config.maxSkinningPauseMergeMs) {
+                        val combinedPauses = current[i].pausedIntervals +
+                            MetricsCalculator.PauseInterval(pauseStartMs, pauseEndMs) +
+                            current[i + 2].pausedIntervals
+                        next.add(
+                            MutableInterval(
+                                type = SegmentType.SKINNING,
+                                startIdx = current[i].startIdx,
+                                endIdx = current[i + 2].endIdx,
+                                pausedIntervals = combinedPauses
+                            )
+                        )
+                        i += 3
+                        mergedAny = true
+                        continue
+                    }
+                }
+                next.add(current[i])
+                i += 1
+            }
+            current = next
+        }
+        return current
+    }
+
+    private fun absorbShortUphillsInSkiing(
+        intervals: List<MutableInterval>,
+        points: List<TrackPoint>
+    ): List<MutableInterval> {
+        var current = intervals.toMutableList()
+        var mergedAny = true
+        while (mergedAny) {
+            mergedAny = false
+            val next = ArrayList<MutableInterval>(current.size)
+            var i = 0
+            while (i < current.size) {
+                if (i + 2 < current.size &&
+                    current[i].type == SegmentType.SKIING &&
+                    current[i + 1].type == SegmentType.LIFT &&
+                    current[i + 2].type == SegmentType.SKIING
+                ) {
+                    val mid = current[i + 1]
+                    val midDurationMs = points[current[i + 2].startIdx].timestampEpochMs -
+                        points[current[i].endIdx].timestampEpochMs
+                    val midSlice = points.subList(mid.startIdx, mid.endIdx + 1)
+                    val gain = (midSlice.maxOf { it.fusedAltitudeMeters } -
+                        midSlice.minOf { it.fusedAltitudeMeters }).coerceAtLeast(0.0)
+
+                    if (gain < config.maxShortUphillGainMeters ||
+                        midDurationMs < config.maxShortUphillDurationMs
+                    ) {
+                        next.add(
+                            MutableInterval(
+                                type = SegmentType.SKIING,
+                                startIdx = current[i].startIdx,
+                                endIdx = current[i + 2].endIdx,
+                                pausedIntervals = current[i].pausedIntervals +
+                                    current[i + 2].pausedIntervals
+                            )
+                        )
+                        i += 3
+                        mergedAny = true
+                        continue
+                    }
+                }
+                next.add(current[i])
+                i += 1
+            }
+            current = next
+        }
+        return current
+    }
+
+    private fun mergeShortSkiPauses(
+        intervals: List<MutableInterval>,
+        points: List<TrackPoint>
+    ): List<MutableInterval> {
+        var current = intervals.toMutableList()
+        var mergedAny = true
+        while (mergedAny) {
+            mergedAny = false
+            val next = ArrayList<MutableInterval>(current.size)
+            var i = 0
+            while (i < current.size) {
+                if (i + 2 < current.size &&
+                    current[i].type == SegmentType.SKIING &&
+                    current[i + 1].type == SegmentType.IDLE &&
+                    current[i + 2].type == SegmentType.SKIING
+                ) {
+                    val idleInterval = current[i + 1]
+                    val pauseStartMs = points[idleInterval.startIdx].timestampEpochMs
+                    val pauseEndMs = points[current[i + 2].startIdx].timestampEpochMs
+                    val pauseDurationMs = (pauseEndMs - pauseStartMs).coerceAtLeast(0L)
+
+                    if (pauseDurationMs < config.maxSkiPauseMergeMs) {
+                        val combinedPauses = current[i].pausedIntervals +
+                            MetricsCalculator.PauseInterval(pauseStartMs, pauseEndMs) +
+                            current[i + 2].pausedIntervals
+                        next.add(
+                            MutableInterval(
+                                type = SegmentType.SKIING,
+                                startIdx = current[i].startIdx,
+                                endIdx = current[i + 2].endIdx,
+                                pausedIntervals = combinedPauses
+                            )
+                        )
+                        i += 3
+                        mergedAny = true
+                        continue
+                    }
+                }
+                next.add(current[i])
+                i += 1
+            }
+            current = next
+        }
+        return current
+    }
+
+    private fun filterInvalidShortSkiRuns(
+        intervals: List<MutableInterval>,
+        points: List<TrackPoint>,
+        sessionId: String
+    ): List<MutableInterval> {
+        return intervals.mapIndexed { idx, interval ->
+            if (interval.type != SegmentType.SKIING) {
+                interval
+            } else {
+                val slice = points.subList(interval.startIdx, interval.endIdx + 1)
+                val probe = metricsCalculator.calculateSegment(
+                    id = "$sessionId-probe-$idx",
+                    sessionId = sessionId,
+                    orderIndex = idx,
+                    runNumber = 1,
+                    type = SegmentType.SKIING,
+                    points = slice,
+                    pausedIntervals = interval.pausedIntervals
+                )
+                val isValidRun = probe.elevationLossMeters >= config.minValidRunElevationLossMeters &&
+                    probe.distanceMeters >= config.minValidRunDistanceMeters
+                if (isValidRun) {
+                    interval
+                } else {
+                    MutableInterval(
+                        type = SegmentType.IDLE,
+                        startIdx = interval.startIdx,
+                        endIdx = interval.endIdx
+                    )
+                }
+            }
+        }.let(::coalesceAdjacentIdenticalIntervals)
+    }
+
+    private fun detectLiftQueues(
+        intervals: List<MutableInterval>,
+        points: List<TrackPoint>
+    ): List<MutableInterval> {
+        val result = ArrayList<MutableInterval>(intervals.size + 2)
+
+        for (i in intervals.indices) {
+            val current = intervals[i]
+            val following = intervals.getOrNull(i + 1)
+
+            if (current.type != SegmentType.IDLE || following?.type != SegmentType.LIFT) {
+                result.add(current)
+                continue
+            }
+
+            val liftStartPoint = points[following.startIdx]
+
+            // 1. Test if the entire IDLE interval qualifies as a lift queue
+            if (isValidQueueSlice(
+                    points = points,
+                    startIdx = current.startIdx,
+                    endIdx = current.endIdx,
+                    liftBoardEpochMs = liftStartPoint.timestampEpochMs,
+                    liftStartPoint = liftStartPoint
+                )
+            ) {
+                result.add(current.copy(type = SegmentType.QUEUE))
+                continue
+            }
+
+            // 2. Otherwise check if the user walked from a lodge (> 100 m or > 15 min static)
+            //    into the lift queue zone (<= 100 m) for the trailing 20 s .. 40 min before boarding.
+            val trailingQueueStartIdx = findTrailingQueueStartIndex(
+                points = points,
+                idleStartIdx = current.startIdx,
+                idleEndIdx = current.endIdx,
+                liftStartPoint = liftStartPoint
+            )
+
+            if (trailingQueueStartIdx != null && trailingQueueStartIdx > current.startIdx) {
+                result.add(
+                    MutableInterval(
+                        type = SegmentType.IDLE,
+                        startIdx = current.startIdx,
+                        endIdx = trailingQueueStartIdx - 1
+                    )
+                )
+                result.add(
+                    MutableInterval(
+                        type = SegmentType.QUEUE,
+                        startIdx = trailingQueueStartIdx,
+                        endIdx = current.endIdx
+                    )
+                )
+            } else {
+                result.add(current)
+            }
+        }
+
+        return result
+    }
+
+    private fun findTrailingQueueStartIndex(
+        points: List<TrackPoint>,
+        idleStartIdx: Int,
+        idleEndIdx: Int,
+        liftStartPoint: TrackPoint
+    ): Int? {
+        var earliestInRadiusIdx: Int? = null
+        for (idx in idleEndIdx downTo (idleStartIdx + 1)) {
+            val dist = GeoMath.haversineDistanceMeters(
+                points[idx].latitude,
+                points[idx].longitude,
+                liftStartPoint.latitude,
+                liftStartPoint.longitude
+            )
+            val spanMs = liftStartPoint.timestampEpochMs - points[idx].timestampEpochMs
+            if (dist <= config.queueMaxRadiusFromLiftStartMeters &&
+                spanMs <= config.queueMaxDurationMs
+            ) {
+                earliestInRadiusIdx = idx
+            } else {
+                break
+            }
+        }
+
+        val candidateStart = earliestInRadiusIdx ?: return null
+        return if (isValidQueueSlice(
+                points = points,
+                startIdx = candidateStart,
+                endIdx = idleEndIdx,
+                liftBoardEpochMs = liftStartPoint.timestampEpochMs,
+                liftStartPoint = liftStartPoint
+            )
+        ) {
+            candidateStart
+        } else {
+            null
+        }
+    }
+
+    private fun isValidQueueSlice(
+        points: List<TrackPoint>,
+        startIdx: Int,
+        endIdx: Int,
+        liftBoardEpochMs: Long,
+        liftStartPoint: TrackPoint
+    ): Boolean {
+        if (endIdx <= startIdx) return false
+        val durationMs = (liftBoardEpochMs - points[startIdx].timestampEpochMs).coerceAtLeast(0L)
+        if (durationMs < config.queueMinDurationMs || durationMs > config.queueMaxDurationMs) {
+            return false
+        }
+
+        var maxDistToLift = 0.0
+        var pathMeters = 0.0
+        for (idx in startIdx..endIdx) {
+            val pt = points[idx]
+            val distToLift = GeoMath.haversineDistanceMeters(
+                pt.latitude,
+                pt.longitude,
+                liftStartPoint.latitude,
+                liftStartPoint.longitude
+            )
+            if (distToLift > config.queueMaxRadiusFromLiftStartMeters) {
+                return false
+            }
+            if (distToLift > maxDistToLift) {
+                maxDistToLift = distToLift
+            }
+            if (idx > startIdx) {
+                val prev = points[idx - 1]
+                pathMeters += GeoMath.haversineDistanceMeters(
+                    prev.latitude,
+                    prev.longitude,
+                    pt.latitude,
+                    pt.longitude
+                )
+            }
+        }
+
+        val sliceSpanSec = ((points[endIdx].timestampEpochMs - points[startIdx].timestampEpochMs)
+            .coerceAtLeast(1_000L)) / 1_000.0
+        val avgSpeedMps = pathMeters / sliceSpanSec
+
+        val startDistToLift = GeoMath.haversineDistanceMeters(
+            points[startIdx].latitude,
+            points[startIdx].longitude,
+            liftStartPoint.latitude,
+            liftStartPoint.longitude
+        )
+        val endDistToLift = GeoMath.haversineDistanceMeters(
+            points[endIdx].latitude,
+            points[endIdx].longitude,
+            liftStartPoint.latitude,
+            liftStartPoint.longitude
+        )
+
+        val isCreepingTowardLift = avgSpeedMps in config.queueMinCreepSpeedMps..config.queueMaxCreepSpeedMps &&
+            endDistToLift <= startDistToLift + 10.0
+
+        val isInBoardingZone = maxDistToLift <= config.queueBoardingZoneRadiusMeters
+
+        // Section 6.3: Static stays > 15 min without moving forward toward the turnstile remain IDLE (lodge)
+        if (durationMs > config.maxStaticBoardingWaitMs) {
+            val progressedTowardTurnstile = isCreepingTowardLift &&
+                (startDistToLift - endDistToLift) >= 8.0
+            return progressedTowardTurnstile
+        }
+
+        return isCreepingTowardLift || isInBoardingZone
+    }
+
+    private fun coalesceAdjacentIdenticalIntervals(
+        intervals: List<MutableInterval>
+    ): List<MutableInterval> {
+        if (intervals.size < 2) return intervals
+        val merged = ArrayList<MutableInterval>(intervals.size)
+        for (interval in intervals) {
+            val last = merged.lastOrNull()
+            if (last != null &&
+                last.type == interval.type &&
+                last.type != SegmentType.SKIING
+            ) {
+                merged[merged.lastIndex] = last.copy(
+                    endIdx = interval.endIdx,
+                    pausedIntervals = last.pausedIntervals + interval.pausedIntervals
+                )
+            } else {
+                merged.add(interval)
+            }
+        }
+        return merged
+    }
+
+    /**
+     * Detects a forgotten recording while driving away by car (`hSpeed > 18 m/s` and
+     * `abs(slopeDeg) < 4°` sustained for `> 60 s`) and backtracks to the exact pre-launch timestamp
+     * so trimming completely removes the car ride including initial acceleration.
+     */
+    private fun detectCarDriveSuggestedTrimEnd(points: List<TrackPoint>): Long? {
+        if (points.size < config.minWindowPoints) return null
+
+        val window = ArrayDeque<TrackPoint>()
+        var carStreakStartEpochMs: Long? = null
+        var carStreakWindowFirstIdx: Int = -1
+        var leftIdx = 0
+
+        for (rightIdx in points.indices) {
+            val pt = points[rightIdx]
+            window.addLast(pt)
+            while (window.size > 1 &&
+                pt.timestampEpochMs - window.first().timestampEpochMs > config.slidingWindowMs
+            ) {
+                window.removeFirst()
+                leftIdx += 1
+            }
+
+            val metrics = computeWindowMetrics(window) ?: continue
+            val isCarWindow = metrics.horizontalSpeedMps > config.carMinHorizSpeedMps &&
+                abs(metrics.slopeDeg) < config.carMaxAbsSlopeDeg
+
+            if (isCarWindow) {
+                if (carStreakStartEpochMs == null) {
+                    carStreakStartEpochMs = metrics.startEpochMs
+                    carStreakWindowFirstIdx = leftIdx
+                }
+                val streakDurationMs = pt.timestampEpochMs - carStreakStartEpochMs
+                if (streakDurationMs > config.carMinDurationMs) {
+                    val launchPreIndex = backtrackCarLaunchPreIndex(
+                        points = points,
+                        carWindowStartIndex = carStreakWindowFirstIdx
+                    )
+                    return points[launchPreIndex].timestampEpochMs
+                }
+            } else {
+                carStreakStartEpochMs = null
+                carStreakWindowFirstIdx = -1
+            }
+        }
+
+        return null
+    }
+
+    private fun backtrackCarLaunchPreIndex(
+        points: List<TrackPoint>,
+        carWindowStartIndex: Int
+    ): Int {
+        var idx = carWindowStartIndex.coerceIn(0, points.lastIndex)
+        while (idx > 0) {
+            val pt = points[idx]
+            if (pt.speedMps <= config.carLaunchBacktrackMaxSpeedMps) {
+                return idx
+            }
+            idx -= 1
+        }
+        return 0
+    }
+
+    private fun isOrderedByTimestamp(points: List<TrackPoint>): Boolean {
+        for (i in 1 until points.size) {
+            if (points[i].timestampEpochMs < points[i - 1].timestampEpochMs) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun ActivityState.toSegmentType(): SegmentType = when (this) {
+        ActivityState.SKIING -> SegmentType.SKIING
+        ActivityState.LIFT -> SegmentType.LIFT
+        ActivityState.SKINNING -> SegmentType.SKINNING
+        ActivityState.QUEUE -> SegmentType.QUEUE
+        ActivityState.IDLE, ActivityState.UNKNOWN -> SegmentType.IDLE
+    }
+
+    private fun SegmentType.toActivityState(): ActivityState = when (this) {
+        SegmentType.SKIING -> ActivityState.SKIING
+        SegmentType.LIFT -> ActivityState.LIFT
+        SegmentType.SKINNING -> ActivityState.SKINNING
+        SegmentType.QUEUE -> ActivityState.QUEUE
+        SegmentType.IDLE -> ActivityState.IDLE
+    }
+}

@@ -1,0 +1,131 @@
+package app.pistelab.android.data.repository
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import app.pistelab.android.domain.model.DisplayFontScale
+import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.model.PisteColorScheme
+import app.pistelab.android.domain.model.SlopeUnit
+import app.pistelab.android.domain.model.UserPreferences
+import app.pistelab.android.domain.repository.UserPreferencesRepository
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+
+@Singleton
+class DataStoreUserPreferencesRepository @Inject constructor(
+    private val dataStore: DataStore<Preferences>
+) : UserPreferencesRepository {
+
+    override val userPreferences: Flow<UserPreferences> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
+            UserPreferences(
+                measurementSystem = parseEnum(
+                    raw = prefs[Keys.MEASUREMENT_SYSTEM],
+                    defaultValue = MeasurementSystem.SYSTEM_DEFAULT
+                ),
+                slopeUnit = parseEnum(
+                    raw = prefs[Keys.SLOPE_UNIT],
+                    defaultValue = SlopeUnit.DEGREES
+                ),
+                pisteColorScheme = parseEnum(
+                    raw = prefs[Keys.PISTE_COLOR_SCHEME],
+                    defaultValue = PisteColorScheme.AUTO_BY_GPS
+                ),
+                displayFontScale = parseEnum(
+                    raw = prefs[Keys.DISPLAY_FONT_SCALE],
+                    defaultValue = DisplayFontScale.MEDIUM
+                ),
+                ttsEnabled = prefs[Keys.TTS_ENABLED] ?: true,
+                ttsFallbackToEnglish = prefs[Keys.TTS_FALLBACK_ENGLISH] ?: false,
+                stravaAlwaysEnglish = prefs[Keys.STRAVA_ALWAYS_ENGLISH] ?: false,
+                stravaWebSkipGuide = prefs[Keys.STRAVA_WEB_SKIP_GUIDE] ?: false,
+                volumeKeysPauseResume = prefs[Keys.VOLUME_KEYS_PAUSE_RESUME] ?: false
+            )
+        }
+
+    override suspend fun setMeasurementSystem(system: MeasurementSystem) {
+        dataStore.edit { prefs ->
+            prefs[Keys.MEASUREMENT_SYSTEM] = system.name
+        }
+    }
+
+    override suspend fun setSlopeUnit(unit: SlopeUnit) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SLOPE_UNIT] = unit.name
+        }
+    }
+
+    override suspend fun setPisteColorScheme(scheme: PisteColorScheme) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PISTE_COLOR_SCHEME] = scheme.name
+        }
+    }
+
+    override suspend fun setDisplayFontScale(scale: DisplayFontScale) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DISPLAY_FONT_SCALE] = scale.name
+        }
+    }
+
+    override suspend fun setTtsEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.TTS_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setTtsFallbackToEnglish(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.TTS_FALLBACK_ENGLISH] = enabled
+        }
+    }
+
+    override suspend fun setStravaAlwaysEnglish(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.STRAVA_ALWAYS_ENGLISH] = enabled
+        }
+    }
+
+    override suspend fun setStravaWebSkipGuide(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.STRAVA_WEB_SKIP_GUIDE] = enabled
+        }
+    }
+
+    override suspend fun setVolumeKeysPauseResume(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.VOLUME_KEYS_PAUSE_RESUME] = enabled
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> parseEnum(raw: String?, defaultValue: T): T {
+        if (raw.isNullOrBlank()) return defaultValue
+        return enumValues<T>().firstOrNull { it.name == raw } ?: defaultValue
+    }
+
+    private object Keys {
+        val MEASUREMENT_SYSTEM = stringPreferencesKey("measurement_system")
+        val SLOPE_UNIT = stringPreferencesKey("slope_unit")
+        val PISTE_COLOR_SCHEME = stringPreferencesKey("piste_color_scheme")
+        val DISPLAY_FONT_SCALE = stringPreferencesKey("display_font_scale")
+        val TTS_ENABLED = booleanPreferencesKey("tts_enabled")
+        val TTS_FALLBACK_ENGLISH = booleanPreferencesKey("tts_fallback_english")
+        val STRAVA_ALWAYS_ENGLISH = booleanPreferencesKey("strava_always_english")
+        val STRAVA_WEB_SKIP_GUIDE = booleanPreferencesKey("strava_web_skip_guide")
+        val VOLUME_KEYS_PAUSE_RESUME = booleanPreferencesKey("volume_keys_pause_resume")
+    }
+}

@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to **PisteLab** are documented in this file.
+This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
+
+## [0.1.0] - 2026-12-11
+
+### Added
+- **Core Architecture & Room Database (Milestone 1):** Native Android Gradle Kotlin DSL project (`app.pistelab.android`, `minSdk = 26`, `targetSdk = 35`), Jetpack Compose Material 3 OLED Dark theme, Hilt DI, Room DB (`version = 1`), DataStore Preferences, and Per-App Language infrastructure (`res/xml/locales_config.xml`, `UiText`, `UnitFormatter`, `PisteDifficultyMapper`).
+- **Pure-Kotlin Telemetry & Segmentation Engine (Milestone 2):** `ElevationFilter` (barometer + GPS complementary fusion, calibrated rolling slope filter), `SegmentationEngine` (`SKIING`, `LIFT`, `QUEUE`, `IDLE`, `SKINNING`, car-drive detection), `MetricsCalculator`, `TrimProcessor`, and `SyntheticSkiDayGenerator` JUnit 5 test suite.
+- **Live Tracking, Voice TTS, Offline SOS & Weather (Milestone 3):** Adaptive `TrackingForegroundService`, glove-ready `LiveTrackingScreen` with Long-Press Stop, `VoiceAnnouncer` (per-app locale TTS + AudioFocus ducking), offline `EmergencyResolver` + `SosScreen`, Open-Meteo weather snapshot, snow condition tags, "Apex Carve" adaptive launcher icon, and `debug`-only 10× ski day simulator.
+- **Interactive Maps, Session Detail, Trim & History (Milestone 4):** MapLibre Native integration, `SessionDetailScreen` with elevation/speed profile chart, interactive `TrimSessionScreen`, and `HistoryScreen` with winter season statistics and gradient track silhouettes.
+- **GPX 1.1 Export/Import & Strava Integration (Milestones 5 & 6.11):** `GpxGenerator` (GPX 1.1 with Strava `<type>2</type>` / `<type>3</type>` and 25 MB `.gpx.gz` compression), streaming SAX `GpxParser` (compatible with Ski Tracks, Garmin, Suunto, Strava, Apple Watch), `PublicGpxExporter` (`Downloads/PisteLab/` via MediaStore + SAF fallback), free assisted Strava Web Upload via Chrome Custom Tabs, and optional Strava OAuth 2.0 API upload (`/oauth/revoke` 2026 endpoint + Android Keystore AES-256-GCM token storage).
+- **Pro Analytics & Sport UI Polish (Milestones 6, 6.8, 6.9):** Overpass API OSM piste & lift map-matching with 30-day local cache, `GhostComparator` + `RunCompareScreen`, `TurnAnalyzer` + `ImuDataSource` (carved turns, L/R symmetry, lateral G), Bento OLED UI redesign, `DisplayFontScale` (`S`/`M`/`L`), Ski Tour mode (VAM, avalanche slope warnings), Pocket Touch Lock, volume-key pause/resume, Ski Card Studio, Gear Locker, and offline resort pack downloads.
+- **Full 10-Language Localization (Milestone 6.5):** 100% key and CLDR `<plurals>` parity across `en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, and `zh-CN`, enforced by `LocalizationIntegrityTest`.
+- **Production Vector & 3D Ski Map Engine (Milestone 6.10):** Custom OpenFreeMap winter vector styles (`WINTER_LIGHT` / `WINTER_DARK`), AWS Terrarium `raster-dem` hillshade relief, `2D / 3D` (`0°` ↔ `52°`) camera pitch toggle, pure-Kotlin PMTiles v3 HTTP `Range` reader (`PmTilesClient` + `PmTilesInterceptor`) with OpenSnowMap + local OSM GeoJSON fallback, Tap-to-Inspect piste & lift bottom sheet (`SkiFeatureInspector`), mandatory `ⓘ` map attribution dialog, and reproducible `tools/ski-tiles/` PMTiles build scripts.
+
+### Fixed
+- **Android GPX Import (`GpxParser`):** Replaced DOM `DocumentBuilderFactory` (`isXIncludeAware = false` threw `UnsupportedOperationException` on Android Harmony XML) with streaming `SAXParserFactory` + UTF-8 BOM stripping.
+- **Overpass OSM Matching (`OverpassApiClient` & `OsmPisteMatchingService`):** Simplified Overpass QL to fast strict-bbox `out body geom;` (`Locale.US` decimal dots, `[timeout:25];`), updated mirrors (`overpass-api.de`, `overpass.private.coffee`, `maps.mail.ru`), detected HTML HTTP 200 runtime errors, and separated `NoInternet`, `RateLimited`, `ServerOverloaded`, `BadRequest`, `ParseError`, and `ServerError` states with debug details in `BuildConfig.DEBUG`.

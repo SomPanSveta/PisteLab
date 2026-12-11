@@ -1,0 +1,863 @@
+package app.pistelab.android.ui.history
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DownhillSkiing
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Terrain
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pistelab.android.R
+import app.pistelab.android.ui.components.BentoCard
+import app.pistelab.android.ui.components.BentoHairlineDivider
+import app.pistelab.android.ui.components.BentoKpiMetric
+import app.pistelab.android.ui.components.DeleteSessionConfirmDialog
+import app.pistelab.android.ui.components.RenameSessionDialog
+import app.pistelab.android.ui.i18n.asString
+import app.pistelab.android.ui.settings.launchStravaCustomTab
+import app.pistelab.android.ui.theme.AlpineGreen
+import app.pistelab.android.ui.theme.BorderSubtle
+import app.pistelab.android.ui.theme.GlacierCyan
+import app.pistelab.android.ui.theme.LocalTelemetryTypography
+import app.pistelab.android.ui.theme.OledBlack
+import app.pistelab.android.ui.theme.OnGlacierCyan
+import app.pistelab.android.ui.theme.PisteLabDimens
+import app.pistelab.android.ui.theme.RescueRed
+import app.pistelab.android.ui.theme.SignalAmber
+import app.pistelab.android.ui.theme.SurfaceElevated
+import app.pistelab.android.ui.theme.TextMuted
+import app.pistelab.android.ui.theme.TextPrimary
+import app.pistelab.android.ui.theme.TextSecondary
+import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
+
+@Composable
+fun HistoryScreen(
+    modifier: Modifier = Modifier,
+    onOpenSessionDetail: (String) -> Unit = {},
+    viewModel: HistoryViewModel = hiltViewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val gpxFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onImportGpxUri(uri)
+        }
+    }
+
+    val launchGpxPicker = {
+        if (!state.isImportingGpx) {
+            gpxFilePickerLauncher.launch(arrayOf("*/*"))
+        }
+    }
+
+    LaunchedEffect(viewModel, context) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is HistoryEvent.OpenImportedSessionDetail -> {
+                    onOpenSessionDetail(event.sessionId)
+                }
+                is HistoryEvent.ShowSnackbar -> {
+                    snackbarHostState.showSnackbar(event.message.asString(context))
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(OledBlack)
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = PisteLabDimens.ScreenHorizontalPadding,
+                end = PisteLabDimens.ScreenHorizontalPadding,
+                top = PisteLabDimens.ScreenVerticalPadding,
+                bottom = 28.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(PisteLabDimens.CardSpacing)
+        ) {
+            item(key = "history_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = state.title.asString(),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = state.totalSessionsText.asString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Surface(
+                        onClick = launchGpxPicker,
+                        shape = RoundedCornerShape(18.dp),
+                        color = SurfaceElevated,
+                        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.7f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (state.isImportingGpx) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(15.dp),
+                                    strokeWidth = 2.dp,
+                                    color = GlacierCyan
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.FileOpen,
+                                    contentDescription = null,
+                                    tint = GlacierCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = stringResource(
+                                    if (state.isImportingGpx) {
+                                        R.string.gpx_import_in_progress
+                                    } else {
+                                        R.string.gpx_import_action
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = GlacierCyan,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "season_stats_card") {
+                SeasonStatsBentoCard(
+                    stats = state.seasonStats,
+                    seasonOptions = state.seasonOptions,
+                    onSelectSeason = { viewModel.onSelectSeason(it) }
+                )
+            }
+
+            if (state.sessions.isEmpty()) {
+                item(key = "empty_state") {
+                    BentoCard(
+                        modifier = Modifier.padding(top = 4.dp),
+                        contentPadding = PaddingValues(24.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = state.emptyTitle.asString(),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = state.emptySubtitle.asString(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            OutlinedButton(
+                                onClick = launchGpxPicker,
+                                enabled = !state.isImportingGpx,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, GlacierCyan)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.FileOpen,
+                                    contentDescription = null,
+                                    tint = GlacierCyan,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.gpx_import_action),
+                                    color = GlacierCyan,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(start = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(items = state.sessions, key = { it.id }) { item ->
+                    HistorySessionBentoCard(
+                        item = item,
+                        onClick = { onOpenSessionDetail(item.id) },
+                        onOpenStravaClick = { url -> launchStravaCustomTab(context, url) },
+                        onRenameClick = { viewModel.onRequestRenameSession(item.id) },
+                        onDeleteClick = { viewModel.onRequestDeleteSession(item.id) }
+                    )
+                }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+        ) { snackbarData ->
+            Snackbar(
+                snackbarData = snackbarData,
+                containerColor = SurfaceElevated,
+                contentColor = Color.White,
+                actionColor = GlacierCyan
+            )
+        }
+    }
+
+    val pendingRename = state.pendingRenameSession
+    if (pendingRename != null) {
+        RenameSessionDialog(
+            initialTitle = pendingRename.rawTitle,
+            onConfirm = viewModel::onConfirmRenameSession,
+            onDismiss = viewModel::onDismissRenameDialog
+        )
+    }
+
+    val pendingDelete = state.pendingDeleteSession
+    if (pendingDelete != null) {
+        DeleteSessionConfirmDialog(
+            sessionTitle = pendingDelete.rawTitle,
+            sessionDate = pendingDelete.dateText,
+            onConfirmDelete = viewModel::onConfirmDeleteSession,
+            onDismiss = viewModel::onDismissDeleteDialog
+        )
+    }
+}
+
+@Composable
+private fun SeasonStatsBentoCard(
+    stats: SeasonStatsCardUi,
+    seasonOptions: List<SeasonOptionUi>,
+    onSelectSeason: (app.pistelab.android.domain.engine.WinterSeason?) -> Unit
+) {
+    val telemetryType = LocalTelemetryTypography.current
+
+    BentoCard {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stats.cardTitle.asString(),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = GlacierCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (seasonOptions.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(
+                            items = seasonOptions,
+                            key = { it.season?.startYear?.toString() ?: "all" }
+                        ) { option ->
+                            FilterChip(
+                                selected = option.isSelected,
+                                onClick = { onSelectSeason(option.season) },
+                                label = {
+                                    Text(
+                                        text = option.label.asString(),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = SurfaceElevated,
+                                    labelColor = TextSecondary,
+                                    selectedContainerColor = GlacierCyan,
+                                    selectedLabelColor = OnGlacierCyan
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = option.isSelected,
+                                    borderColor = BorderSubtle,
+                                    selectedBorderColor = GlacierCyan
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2 dominant side-by-side Hero KPIs (Season Clean Distance | Total Vertical Drop)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                BentoKpiMetric(
+                    label = stringResource(R.string.history_season_metric_distance),
+                    valueText = stats.totalCleanDistance.numericText,
+                    unitText = stringResource(stats.totalCleanDistance.unitResId),
+                    accentColor = GlacierCyan,
+                    valueColor = GlacierCyan,
+                    valueStyle = telemetryType.heroKpiValue,
+                    modifier = Modifier.weight(1f)
+                )
+                BentoKpiMetric(
+                    label = stringResource(R.string.history_season_metric_descent),
+                    valueText = stats.totalVerticalDrop.numericText,
+                    unitText = stringResource(stats.totalVerticalDrop.unitResId),
+                    accentColor = AlpineGreen,
+                    valueColor = TextPrimary,
+                    valueStyle = telemetryType.heroKpiValue,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            BentoHairlineDivider()
+
+            // 4 compact icon-accented values without nested boxes
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CompactSeasonStatItem(
+                    icon = Icons.Outlined.CalendarToday,
+                    accentColor = GlacierCyan,
+                    label = stringResource(R.string.history_season_metric_days),
+                    value = stats.skiDaysText.asString(),
+                    modifier = Modifier.weight(1f)
+                )
+                CompactSeasonStatItem(
+                    icon = Icons.Outlined.DownhillSkiing,
+                    accentColor = SignalAmber,
+                    label = stringResource(R.string.history_season_metric_runs),
+                    value = stats.totalRunsText.asString(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CompactSeasonStatItem(
+                    icon = Icons.Outlined.Speed,
+                    accentColor = GlacierCyan,
+                    label = stringResource(R.string.history_season_record_max_speed),
+                    value = stats.maxSpeedRecord.toUiText().asString(),
+                    modifier = Modifier.weight(1f)
+                )
+                CompactSeasonStatItem(
+                    icon = Icons.Outlined.EmojiEvents,
+                    accentColor = AlpineGreen,
+                    label = stringResource(R.string.history_season_record_longest_day),
+                    value = stats.longestDayRecord.toUiText().asString(),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactSeasonStatItem(
+    icon: ImageVector,
+    accentColor: Color,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val telemetryType = LocalTelemetryTypography.current
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(16.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = telemetryType.kpiLabel,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = telemetryType.secondaryKpiValue,
+                color = TextPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistorySessionBentoCard(
+    item: HistorySessionItemUi,
+    onClick: () -> Unit,
+    onOpenStravaClick: (String) -> Unit,
+    onRenameClick: () -> Unit,
+    onDeleteClick: () -> Unit
+) {
+    val telemetryType = LocalTelemetryTypography.current
+    val columns = rememberAdaptiveKpiColumns()
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    BentoCard(onClick = onClick) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = item.title.asString(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (!item.resortSubtitle.isNullOrBlank()) {
+                        Text(
+                            text = item.resortSubtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GlacierCyan,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Text(
+                        text = item.dateText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = SurfaceElevated,
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (item.snowConditionLabel != null) {
+                                        Icons.Outlined.AcUnit
+                                    } else {
+                                        Icons.Outlined.DownhillSkiing
+                                    },
+                                    contentDescription = null,
+                                    tint = if (item.snowConditionLabel != null) GlacierCyan else SignalAmber,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = item.runsAndSnowChipText.asString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (item.isUploadedToStrava && item.stravaTargetUrl != null) {
+                            Surface(
+                                onClick = { onOpenStravaClick(item.stravaTargetUrl) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = AlpineGreen.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, AlpineGreen)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CheckCircle,
+                                        contentDescription = null,
+                                        tint = AlpineGreen,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.strava_uploaded_badge_short),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AlpineGreen,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Speed-gradient GPS track mini-silhouette (Compose Canvas, zero MapLibre overhead)
+                SpeedGradientTrackSilhouette(
+                    silhouette = item.silhouette,
+                    modifier = Modifier
+                        .width(96.dp)
+                        .height(70.dp)
+                )
+
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = stringResource(R.string.session_more_options_desc),
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = SurfaceElevated
+                    ) {
+                        if (item.isUploadedToStrava && item.stravaTargetUrl != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(
+                                            if (item.isDirectStravaActivity) {
+                                                R.string.export_strava_open_activity
+                                            } else {
+                                                R.string.export_strava_open_training_profile
+                                            }
+                                        ),
+                                        color = AlpineGreen
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                        contentDescription = null,
+                                        tint = AlpineGreen
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onOpenStravaClick(item.stravaTargetUrl)
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.session_action_rename),
+                                    color = TextPrimary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = null,
+                                    tint = GlacierCyan
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onRenameClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.session_action_delete),
+                                    color = RescueRed
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = RescueRed
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDeleteClick()
+                            }
+                        )
+                    }
+                }
+            }
+
+            BentoHairlineDivider()
+
+            // 3 dominant 1-line KPIs (Skiing | Drop | Max) respecting DisplayFontScale
+            if (columns >= 3) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BentoKpiMetric(
+                        label = stringResource(R.string.history_card_kpi_skiing),
+                        valueText = item.cleanDistance.numericText,
+                        unitText = stringResource(item.cleanDistance.unitResId),
+                        accentColor = GlacierCyan,
+                        valueColor = GlacierCyan,
+                        valueStyle = telemetryType.bentoKpiValue,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoKpiMetric(
+                        label = stringResource(R.string.history_card_kpi_drop),
+                        valueText = item.verticalDrop.numericText,
+                        unitText = stringResource(item.verticalDrop.unitResId),
+                        accentColor = AlpineGreen,
+                        valueStyle = telemetryType.bentoKpiValue,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoKpiMetric(
+                        label = stringResource(R.string.history_card_kpi_max),
+                        valueText = item.maxSpeed.numericText,
+                        unitText = stringResource(item.maxSpeed.unitResId),
+                        accentColor = SignalAmber,
+                        valueStyle = telemetryType.bentoKpiValue,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        BentoKpiMetric(
+                            label = stringResource(R.string.history_card_kpi_skiing),
+                            valueText = item.cleanDistance.numericText,
+                            unitText = stringResource(item.cleanDistance.unitResId),
+                            accentColor = GlacierCyan,
+                            valueColor = GlacierCyan,
+                            valueStyle = telemetryType.bentoKpiValue,
+                            modifier = Modifier.weight(1f)
+                        )
+                        BentoKpiMetric(
+                            label = stringResource(R.string.history_card_kpi_drop),
+                            valueText = item.verticalDrop.numericText,
+                            unitText = stringResource(item.verticalDrop.unitResId),
+                            accentColor = AlpineGreen,
+                            valueStyle = telemetryType.bentoKpiValue,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    BentoKpiMetric(
+                        label = stringResource(R.string.history_card_kpi_max),
+                        valueText = item.maxSpeed.numericText,
+                        unitText = stringResource(item.maxSpeed.unitResId),
+                        accentColor = SignalAmber,
+                        valueStyle = telemetryType.bentoKpiValue
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedGradientTrackSilhouette(
+    silhouette: TrackSilhouetteUi?,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(14.dp)
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(OledBlack)
+            .border(1.dp, BorderSubtle, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (silhouette == null || silhouette.segments.isEmpty()) {
+            Icon(
+                imageVector = Icons.Outlined.Terrain,
+                contentDescription = null,
+                tint = TextMuted.copy(alpha = 0.5f),
+                modifier = Modifier.size(24.dp)
+            )
+        } else {
+            val coloredSegments = remember(silhouette) {
+                silhouette.segments.map { seg ->
+                    seg to parseRgbHexColor(seg.colorHex)
+                }
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(9.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val strokePx = 2.4.dp.toPx()
+                val casingPx = 4.2.dp.toPx()
+
+                // Contrast dark casing so crossing segments stay crisp
+                for ((seg, _) in coloredSegments) {
+                    drawLine(
+                        color = OledBlack,
+                        start = Offset(seg.start.x * w, seg.start.y * h),
+                        end = Offset(seg.end.x * w, seg.end.y * h),
+                        strokeWidth = casingPx,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // 4-stop speed-gradient track silhouette (#00E5FF -> #22E58A -> #FFB300 -> #FF2E54)
+                for ((seg, segColor) in coloredSegments) {
+                    drawLine(
+                        color = segColor,
+                        start = Offset(seg.start.x * w, seg.start.y * h),
+                        end = Offset(seg.end.x * w, seg.end.y * h),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                val firstPt = silhouette.vertices.firstOrNull()
+                val lastPt = silhouette.vertices.lastOrNull()
+                if (firstPt != null) {
+                    val startOffset = Offset(firstPt.x * w, firstPt.y * h)
+                    drawCircle(
+                        color = OledBlack,
+                        radius = 3.5.dp.toPx(),
+                        center = startOffset
+                    )
+                    drawCircle(
+                        color = AlpineGreen,
+                        radius = 2.3.dp.toPx(),
+                        center = startOffset
+                    )
+                }
+                if (lastPt != null) {
+                    val endOffset = Offset(lastPt.x * w, lastPt.y * h)
+                    drawCircle(
+                        color = TextPrimary,
+                        radius = 3.5.dp.toPx(),
+                        center = endOffset
+                    )
+                    drawCircle(
+                        color = RescueRed,
+                        radius = 2.1.dp.toPx(),
+                        center = endOffset
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun parseRgbHexColor(hex: String): Color {
+    val clean = hex.trim().removePrefix("#")
+    if (clean.length != 6) return GlacierCyan
+    val rgb = clean.toLongOrNull(16) ?: return GlacierCyan
+    return Color(0xFF000000L or rgb)
+}

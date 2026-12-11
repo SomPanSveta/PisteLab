@@ -1,0 +1,552 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name" translatable="false">PisteLab</string>
+    <!-- Native language names for per-app language selector -->
+    <string name="language_name_en" translatable="false">English</string>
+    <string name="language_name_sk" translatable="false">Slovenčina</string>
+    <string name="language_name_cs" translatable="false">Čeština</string>
+    <string name="language_name_pl" translatable="false">Polski</string>
+    <string name="language_name_de" translatable="false">Deutsch</string>
+    <string name="language_name_fr" translatable="false">Français</string>
+    <string name="language_name_it" translatable="false">Italiano</string>
+    <string name="language_name_es" translatable="false">Español</string>
+    <string name="language_name_ja" translatable="false">日本語</string>
+    <string name="language_name_zh_cn" translatable="false">简体中文</string>
+    <!-- Bottom navigation -->
+    <string name="nav_live_tracking">Track</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+    <!-- Live Tracking screen & state badges -->
+    <string name="tracking_status_ready">Ready for the slopes</string>
+    <string name="tracking_status_recording">Recording active session</string>
+    <string name="tracking_status_paused">Session paused</string>
+    <string name="tracking_status_saving">Finalizing ski day…</string>
+    <string name="state_badge_ready">READY</string>
+    <string name="state_badge_skiing">SKIING</string>
+    <string name="state_badge_lift">ON LIFT</string>
+    <string name="state_badge_queue">LIFT QUEUE</string>
+    <string name="state_badge_idle">BREAK</string>
+    <string name="state_badge_paused">PAUSED</string>
+    <string name="state_badge_saving">SAVING</string>
+    <string name="state_badge_sim_tag">SIM 10×</string>
+    <!-- GPS quality indicator -->
+    <string name="gps_quality_excellent">GPS Strong</string>
+    <string name="gps_quality_good">GPS Good</string>
+    <string name="gps_quality_poor">GPS Weak</string>
+    <string name="gps_quality_searching">GPS Searching…</string>
+    <string name="gps_quality_simulated">GPS Simulated</string>
+    <!-- Telemetry metric labels & actions -->
+    <string name="tracking_metric_speed">Speed</string>
+    <string name="tracking_metric_max_speed">Max speed</string>
+    <string name="tracking_metric_altitude">Altitude</string>
+    <string name="tracking_metric_vertical_drop">Vertical drop</string>
+    <string name="tracking_metric_slope">Slope</string>
+    <string name="tracking_action_start">Start Ski Session</string>
+    <string name="tracking_action_pause">Pause</string>
+    <string name="tracking_action_resume">Resume</string>
+    <string name="tracking_action_hold_to_stop">Hold to Finish</string>
+    <string name="tracking_last_run_banner" tools:ignore="PluralsCandidate">Run #%1$d • %2$s • max %3$s • ↓ %4$s</string>
+    <string name="tracking_default_session_title">Ski Day</string>
+    <string name="tracking_simulated_session_title">Simulated Chopok Day</string>
+    <string name="tracking_sos_label">SOS</string>
+    <string name="tracking_sos_content_description">Emergency Mountain Rescue SOS</string>
+    <string name="tracking_tts_toggle_description">Voice run summary</string>
+    <!-- Permissions prompt -->
+    <string name="tracking_permission_required_title">Location permission required</string>
+    <string name="tracking_permission_required_body">Grant precise location access so PisteLab can record ski runs, speed, and elevation.</string>
+    <string name="tracking_permission_grant_action">Grant Permission</string>
+    <string name="tracking_permission_open_settings">App Settings</string>
+    <!-- Persistent Foreground Notification -->
+    <string name="notif_channel_tracking_name">Live Ski Tracking</string>
+    <string name="notif_channel_tracking_desc">Displays active ski state, last run stats, and quick SOS access.</string>
+    <string name="notif_title_active">%1$s • %2$s • ↓ %3$s</string>
+    <string name="notif_body_waiting_first_run">Recording active ski session</string>
+    <string name="notif_body_last_run" tools:ignore="PluralsCandidate">Last run #%1$d: %2$s, max %3$s, drop %4$s</string>
+    <string name="notif_action_sos">SOS Rescue</string>
+    <string name="notif_action_pause">Pause</string>
+    <string name="notif_action_resume">Resume</string>
+    <!-- Post-session Snow Condition picker & saved transition -->
+    <string name="snow_sheet_title">How was the snow today?</string>
+    <string name="snow_sheet_subtitle">Tap once to tag snow conditions on your saved ski day.</string>
+    <string name="snow_condition_corduroy">Corduroy / Groomed</string>
+    <string name="snow_condition_ice">Ice / Hardpack</string>
+    <string name="snow_condition_powder">Fresh Powder</string>
+    <string name="snow_condition_choppy">Choppy / Moguls</string>
+    <string name="snow_condition_slush">Wet / Spring Slush</string>
+    <string name="snow_sheet_skip">Skip</string>
+    <string name="tracking_saved_banner_title">Ski day saved</string>
+    <string name="tracking_saved_banner_action">View Day Detail</string>
+    <string name="tracking_saved_banner_dismiss_desc">Dismiss saved notification</string>
+    <!-- SOS Emergency screen -->
+    <string name="sos_screen_title">Mountain Rescue SOS</string>
+    <string name="sos_back_button_desc">Back</string>
+    <string name="sos_coordinates_title">GPS Coordinates</string>
+    <string name="sos_coordinates_decimal_label">Decimal (DD)</string>
+    <string name="sos_coordinates_dms_label">Degrees Minutes Seconds (DMS)</string>
+    <string name="sos_coordinates_unavailable">Acquiring GPS fix…</string>
+    <string name="sos_copy_coordinates">Copy GPS</string>
+    <string name="sos_coordinates_copied">GPS coordinates copied</string>
+    <string name="sos_altitude_label">Elevation</string>
+    <string name="sos_accuracy_format" tools:ignore="PluralsCandidate">±%1$d m GPS</string>
+    <string name="sos_nearest_piste_label">Nearest piste / lift</string>
+    <string name="sos_nearest_piste_none">No cached piste nearby</string>
+    <string name="sos_call_primary_format">%1$s • %2$s</string>
+    <string name="sos_call_secondary_format">Emergency %1$s</string>
+    <string name="sos_dialer_hint">Opens phone dialer pre-filled with rescue number</string>
+    <!-- History screen & season stats -->
+    <string name="history_screen_title">Ski History</string>
+    <string name="history_empty_title">No recorded ski days yet</string>
+    <string name="history_empty_subtitle">Recorded sessions, pistes, and turn analytics will appear here.</string>
+    <string name="history_season_card_title">Season %1$s</string>
+    <string name="history_season_all">All Seasons</string>
+    <string name="history_season_card_all_title">All-Time Summary</string>
+    <string name="history_season_metric_days">Ski days</string>
+    <string name="history_season_metric_distance">Clean distance</string>
+    <string name="history_season_metric_descent">Total drop</string>
+    <string name="history_season_metric_runs">Total runs</string>
+    <string name="history_season_record_max_speed">Top speed</string>
+    <string name="history_season_record_longest_day">Longest day</string>
+    <string name="history_delete_dialog_title">Delete ski day?</string>
+    <string name="history_delete_dialog_body">Permanently remove \"%1$s\" (%2$s) and all recorded telemetry from this device?</string>
+    <string name="history_delete_confirm">Delete</string>
+    <string name="history_delete_cancel">Cancel</string>
+    <!-- MapLibre ski map controls & legend -->
+    <string name="map_action_hide_lifts">Hide lifts</string>
+    <string name="map_action_center_route">Center route</string>
+    <string name="map_action_clear_run_focus" tools:ignore="PluralsCandidate">Run #%1$d focused • Show all</string>
+    <string name="map_legend_slow">Slow</string>
+    <string name="map_legend_peak">Peak</string>
+    <string name="map_legend_lift">Lift</string>
+    <string name="map_empty_no_coordinates">No GPS track points recorded</string>
+    <!-- Session Detail screen -->
+    <string name="detail_screen_fallback_title">Session Detail</string>
+    <string name="detail_not_found">Session not found</string>
+    <string name="detail_back_desc">Back</string>
+    <string name="detail_time_range_format">%1$s • %2$s – %3$s</string>
+    <string name="detail_trimmed_badge">Trimmed</string>
+    <string name="detail_metric_clean_distance">Clean ski distance</string>
+    <string name="detail_metric_lift_distance_sub">Lifts: %1$s</string>
+    <string name="detail_metric_vertical_drop">Vertical drop</string>
+    <string name="detail_metric_altitude_range_sub">%1$s – %2$s</string>
+    <string name="detail_metric_max_speed">Max ski speed</string>
+    <string name="detail_metric_avg_speed">Avg ski speed</string>
+    <string name="detail_metric_slope_pair_format">%1$s / %2$s</string>
+    <string name="detail_metric_valid_runs">Valid runs</string>
+    <string name="detail_efficiency_title">Day Efficiency</string>
+    <string name="detail_efficiency_ski_share_format" tools:ignore="PluralsCandidate">%1$d%% active skiing</string>
+    <string name="detail_time_skiing">Skiing</string>
+    <string name="detail_time_lift">Lift</string>
+    <string name="detail_time_queue">Queue</string>
+    <string name="detail_time_idle">Break</string>
+    <string name="detail_time_percent_format" tools:ignore="PluralsCandidate">%1$s (%2$d%%)</string>
+    <string name="detail_snow_untagged">Add snow tag</string>
+    <string name="detail_snow_clear_action">Clear tag</string>
+    <!-- WMO weather descriptions -->
+    <string name="wmo_weather_clear">Clear sky</string>
+    <string name="wmo_weather_partly_cloudy">Partly cloudy</string>
+    <string name="wmo_weather_overcast">Overcast</string>
+    <string name="wmo_weather_fog">Mountain fog</string>
+    <string name="wmo_weather_drizzle_rain">Rain / Freezing rain</string>
+    <string name="wmo_weather_snow_light">Light snowfall</string>
+    <string name="wmo_weather_snow_moderate">Snowfall</string>
+    <string name="wmo_weather_snow_heavy">Heavy snowfall</string>
+    <string name="wmo_weather_snow_showers">Snow showers</string>
+    <string name="wmo_weather_thunderstorm">Alpine storm</string>
+    <string name="wmo_weather_unknown">Mountain conditions</string>
+    <!-- Elevation & Speed profile chart -->
+    <string name="chart_profile_title">Elevation &amp; Speed Profile</string>
+    <string name="chart_run_profile_title">Run Profile</string>
+    <string name="chart_legend_elevation">Elevation</string>
+    <string name="chart_legend_speed">Speed</string>
+    <string name="chart_axis_time">By time</string>
+    <string name="chart_axis_distance">By distance</string>
+    <string name="chart_scrub_hint">Drag across chart to inspect point telemetry</string>
+    <string name="chart_scrub_readout_format">%1$s • ↑ %2$s • %3$s</string>
+    <!-- Expandable ski runs list -->
+    <string name="detail_runs_empty">No valid ski runs (min. 25 m drop and 150 m length) in this time window.</string>
+    <string name="detail_run_default_title" tools:ignore="PluralsCandidate">Run #%1$d</string>
+    <string name="detail_run_named_title" tools:ignore="PluralsCandidate">Run #%1$d – %2$s</string>
+    <string name="detail_run_time_span">%1$s – %2$s (%3$s net)</string>
+    <string name="detail_run_altitude_span">%1$s → %2$s</string>
+    <string name="detail_run_metric_duration">Net duration</string>
+    <string name="detail_run_metric_altitudes">Start → Finish</string>
+    <string name="detail_run_metric_speed_max_avg">Max / Avg speed</string>
+    <string name="detail_run_metric_slope_avg_max">Avg / Max slope</string>
+    <!-- Trim Session screen -->
+    <string name="trim_screen_title">Trim Recording</string>
+    <string name="trim_range_card_title">Active Time Window</string>
+    <string name="trim_start_label">Start</string>
+    <string name="trim_end_label">End</string>
+    <string name="trim_selected_duration_format">Selected window: %1$s</string>
+    <string name="trim_action_apply_suggested">Apply suggested trim (%1$s)</string>
+    <string name="trim_action_reset_original">Reset original recording</string>
+    <string name="trim_preview_section_title">Live Recalculated Metrics</string>
+    <string name="trim_recalculating_badge">Recalculating…</string>
+    <string name="trim_non_destructive_note">Non-destructive trim: original GPS &amp; barometer points stay intact so you can restore the full day anytime.</string>
+    <string name="trim_action_save">Save Trim</string>
+    <!-- Plurals -->
+    <plurals name="runs_count">
+        <item quantity="one">%1$d run</item>
+        <item quantity="other">%1$d runs</item>
+    </plurals>
+    <plurals name="turns_count">
+        <item quantity="one">%1$d turn</item>
+        <item quantity="other">%1$d turns</item>
+    </plurals>
+    <plurals name="sessions_count">
+        <item quantity="one">%1$d ski day</item>
+        <item quantity="other">%1$d ski days</item>
+    </plurals>
+    <!-- Settings screen -->
+    <string name="settings_screen_title">Settings</string>
+    <string name="settings_section_language_units">Language &amp; Units</string>
+    <string name="settings_app_language">App language</string>
+    <string name="settings_language_system_default">System default</string>
+    <string name="settings_measurement_system">Units</string>
+    <string name="settings_units_system_default">System default</string>
+    <string name="settings_units_metric">Metric (km, m, km/h, °C)</string>
+    <string name="settings_units_imperial">Imperial (mi, ft, mph, °F)</string>
+    <string name="settings_slope_unit">Slope format</string>
+    <string name="settings_slope_degrees">Degrees (°)</string>
+    <string name="settings_slope_percent">Grade (%)</string>
+    <string name="settings_piste_color_scheme">Piste difficulty signs</string>
+    <string name="settings_piste_scheme_auto">Automatic by GPS</string>
+    <string name="settings_piste_scheme_europe">Europe (Blue / Red / Black)</string>
+    <string name="settings_piste_scheme_north_america">North America (Green / Blue / Diamond)</string>
+    <string name="settings_piste_scheme_japan">Japan (Green / Red / Black)</string>
+    <string name="settings_section_audio_integrations">Audio &amp; Integrations</string>
+    <string name="settings_tts_summary">Voice run announcements</string>
+    <string name="settings_tts_fallback_english">Fallback to English voice if language pack is missing</string>
+    <string name="settings_tts_missing_voice_warning">Voice data for the selected language is missing on this device.</string>
+    <string name="settings_tts_install_voice_button">Install voice data</string>
+    <string name="settings_section_strava">Strava</string>
+    <string name="settings_strava_status_connected_named">Connected as %1$s</string>
+    <string name="settings_strava_status_connected">Connected to Strava</string>
+    <string name="settings_strava_status_disconnected">Not connected</string>
+    <string name="settings_strava_connect_action">Sign in to Strava</string>
+    <string name="settings_strava_disconnect_action">Disconnect account</string>
+    <string name="settings_strava_connecting">Completing Strava authorization…</string>
+    <string name="settings_strava_disconnecting">Disconnecting Strava account…</string>
+    <string name="settings_strava_missing_keys_note">Tap Connect with Strava to enter your Strava API Client ID &amp; Client Secret once.</string>
+    <string name="settings_strava_error_access_denied">Strava authorization was cancelled.</string>
+    <string name="settings_strava_error_missing_scope">Please keep \"Upload your activities\" permission enabled on Strava.</string>
+    <string name="settings_strava_error_state_mismatch">Security verification failed (state mismatch). Please try connecting again.</string>
+    <string name="settings_strava_error_offline">No internet connection. Check your network and try again.</string>
+    <string name="settings_strava_error_unauthorized">Strava authorization failed or expired. Please reconnect your account.</string>
+    <string name="settings_strava_error_server">Strava server returned an error. Please try again later.</string>
+    <string name="settings_strava_always_english">Always export Strava description in English</string>
+    <string name="settings_section_developer_debug">Developer / Debug</string>
+    <string name="settings_debug_simulate_ski_day">Simulate ski day (10× faster)</string>
+    <string name="settings_debug_simulate_subtitle">Feeds synthetic Chopok queue, lift, ski run, and TTS announcements into Foreground Service.</string>
+    <!-- Units & value formatting -->
+    <string name="unit_km">km</string>
+    <string name="unit_m">m</string>
+    <string name="unit_mi">mi</string>
+    <string name="unit_ft">ft</string>
+    <string name="unit_kmh">km/h</string>
+    <string name="unit_mph">mph</string>
+    <string name="unit_celsius">°C</string>
+    <string name="unit_fahrenheit">°F</string>
+    <string name="unit_degrees">°</string>
+    <string name="unit_percent">%</string>
+    <string name="format_value_with_unit">%1$s %2$s</string>
+    <string name="format_value_compact_unit">%1$s%2$s</string>
+    <string name="format_sos_altitude_dual">%1$s %2$s (%3$s %4$s)</string>
+    <string name="format_duration_hours_minutes" tools:ignore="PluralsCandidate">%1$dh %2$02dm</string>
+    <string name="format_duration_minutes_seconds" tools:ignore="PluralsCandidate">%1$dm %2$02ds</string>
+    <string name="format_duration_seconds" tools:ignore="PluralsCandidate">%1$ds</string>
+    <!-- Piste difficulties -->
+    <string name="piste_difficulty_novice">Novice</string>
+    <string name="piste_difficulty_easy">Easy</string>
+    <string name="piste_difficulty_intermediate">Intermediate</string>
+    <string name="piste_difficulty_advanced">Advanced</string>
+    <string name="piste_difficulty_expert">Expert</string>
+    <string name="piste_difficulty_freeride">Freeride</string>
+    <string name="piste_difficulty_unknown">Unclassified</string>
+    <!-- Spoken TTS templates (full unit words, never abbreviated; %1$d is ordinal run index) -->
+    <string name="tts_run_summary_metric" tools:ignore="PluralsCandidate">Run %1$d complete. %2$s kilometers, top speed %3$d kilometers per hour, vertical drop %4$d meters.</string>
+    <string name="tts_run_summary_imperial" tools:ignore="PluralsCandidate">Run %1$d complete. %2$s miles, top speed %3$d miles per hour, vertical drop %4$d feet.</string>
+    <!-- GPX 1.1 Export & Strava Upload bottom sheet -->
+    <string name="export_sheet_title">Export &amp; Strava</string>
+    <string name="export_mode_section_label">Track scope</string>
+    <string name="export_mode_full_day_title">Full day</string>
+    <string name="export_mode_full_day_subtitle">Complete chronological track including lifts and breaks</string>
+    <string name="export_mode_skiing_only_title">Clean ski runs only</string>
+    <string name="export_mode_skiing_only_subtitle">Valid ski runs in separate track segments without lift lines</string>
+    <string name="export_mode_skiing_only_empty_hint">No valid ski runs available in this session for runs-only export.</string>
+    <string name="export_gpx_card_title">GPX 1.1 File</string>
+    <string name="export_gpx_card_subtitle">Barometric fused elevation (&lt;ele&gt;) and UTC timestamps</string>
+    <string name="export_action_share_gpx">Share GPX file</string>
+    <string name="export_gpx_generating">Generating GPX…</string>
+    <string name="export_gpx_chooser_title">Share GPX track</string>
+    <string name="export_strava_card_title">Strava (Alpine Ski)</string>
+    <string name="export_strava_uploaded_status">Uploaded to Strava</string>
+    <string name="export_strava_open_activity">Open on Strava</string>
+    <string name="export_strava_not_connected_hint">Direct 1-tap API upload is optional and requires developer API keys from a paid Strava account (Settings → Strava).</string>
+    <string name="export_action_upload_strava">Direct upload via Strava API</string>
+    <string name="export_strava_progress_generating">Preparing GPX track…</string>
+    <string name="export_strava_progress_uploading">Uploading GPX to Strava…</string>
+    <string name="export_strava_progress_polling" tools:ignore="PluralsCandidate">Processing on Strava (%1$d/%2$d)…</string>
+    <string name="export_error_empty_track">No GPS track points available in the selected export mode.</string>
+    <string name="export_error_duplicate">This ski session is already uploaded on Strava.</string>
+    <string name="export_error_offline">No internet connection. Try again when back online.</string>
+    <string name="export_error_unauthorized">Strava session expired or was revoked. Please reconnect in Settings.</string>
+    <string name="export_error_rate_limited">Strava API rate limit reached. Please wait a few minutes and try again.</string>
+    <string name="export_error_timeout">Strava is still processing the upload. Check your Strava profile in a moment.</string>
+    <string name="export_error_processing_failed">Strava could not process this GPX upload.</string>
+    <string name="export_error_processing_failed_detail">Strava error: %1$s</string>
+    <!-- Strava localized activity description lines -->
+    <string name="strava_desc_line_ski_distance">Ski distance: %1$s</string>
+    <string name="strava_desc_line_vertical_drop">Vertical drop: %1$s</string>
+    <string name="strava_desc_line_runs">Valid runs: %1$s</string>
+    <string name="strava_desc_line_speed">Ski speed: max %1$s • avg %2$s</string>
+    <string name="strava_desc_line_lifts_queues">Lifts: %1$s • Lift queues: %2$s</string>
+    <string name="strava_desc_line_snow">Snow conditions: %1$s</string>
+    <string name="strava_desc_footer">Recorded with PisteLab</string>
+    <!-- Milestone 6: OSM Piste Matching, Difficulty Breakdown & Turn Technique -->
+    <string name="detail_osm_match_action">Match pistes (OSM)</string>
+    <string name="detail_osm_matching_progress">Matching OpenStreetMap pistes &amp; lifts…</string>
+    <string name="detail_osm_match_success" tools:ignore="PluralsCandidate">Matched pistes: %1$d • lifts: %2$d</string>
+    <string name="detail_osm_match_offline">Offline – unable to download resort pistes right now.</string>
+    <string name="detail_difficulty_card_title">Distance by Difficulty</string>
+    <string name="detail_lifts_matched_label">Lifts: %1$s</string>
+    <string name="detail_metric_total_turns">Carved turns</string>
+    <string name="detail_metric_max_g_sub">Peak %1$s G</string>
+    <string name="detail_turns_section_title">Turn Technique</string>
+    <string name="detail_turns_symmetry_value_format" tools:ignore="PluralsCandidate">L/R symmetry: %1$d%%</string>
+    <string name="detail_turns_lr_split_format" tools:ignore="PluralsCandidate">L %1$d • R %2$d</string>
+    <string name="detail_turns_avg_duration_label">Avg turn duration</string>
+    <string name="detail_turns_avg_duration_value">%1$s s</string>
+    <string name="detail_turns_max_g_label">Peak lateral G</string>
+    <string name="detail_turns_max_g_value">%1$s G</string>
+    <!-- Milestone 6: Ghost Overlay Run Comparison screen -->
+    <string name="compare_screen_title">Ghost Run Comparison</string>
+    <string name="compare_back_desc">Back</string>
+    <string name="compare_run_a_badge">RUN A</string>
+    <string name="compare_run_b_badge">RUN B</string>
+    <string name="compare_select_run_placeholder">Select run to compare</string>
+    <string name="compare_run_card_subtitle">%1$s • %2$s • ↓ %3$s • max %4$s</string>
+    <string name="compare_picker_title_a">Select Run A</string>
+    <string name="compare_picker_title_b">Select Run B</string>
+    <string name="compare_tier_same_piste">Same piste</string>
+    <string name="compare_tier_overlap">Shared elevation</string>
+    <string name="compare_tier_other">Other run</string>
+    <string name="compare_not_enough_runs">Record at least two valid ski runs to compare them in Ghost Overlay.</string>
+    <string name="compare_insufficient_overlap_title">No shared elevation interval</string>
+    <string name="compare_insufficient_overlap_body">Selected runs do not overlap by at least 5 vertical meters.</string>
+    <string name="compare_verdict_title">Shared Elevation Verdict</string>
+    <string name="compare_verdict_a_faster">Run A faster by %1$s s</string>
+    <string name="compare_verdict_b_faster">Run A slower by %1$s s</string>
+    <string name="compare_verdict_tie">Exact tie (%1$s s)</string>
+    <string name="compare_shared_drop_format">Shared drop: %1$s (%2$s → %3$s)</string>
+    <string name="compare_max_speed_advantage_a">Peak speed edge A: +%1$s</string>
+    <string name="compare_max_speed_advantage_b">Peak speed edge B: +%1$s</string>
+    <string name="compare_chart_title">Speed by Elevation (5 m Grid)</string>
+    <string name="compare_chart_legend_faster">A faster</string>
+    <string name="compare_chart_legend_slower">A slower</string>
+    <string name="compare_chart_scrub_hint">Drag across elevation profile to inspect split delta</string>
+    <string name="compare_chart_scrub_readout">↑ %1$s • A %2$s • B %3$s • Δt %4$s s</string>
+    <string name="value_placeholder_dash" translatable="false">—</string>
+    <!-- Milestone 6.9: Bento Sport UI, DisplayFontScale & Live Map -->
+    <string name="settings_font_scale_title">Display &amp; Data Size</string>
+    <string name="settings_font_scale_small">Compact</string>
+    <string name="settings_font_scale_medium">Standard</string>
+    <string name="settings_font_scale_large">Large</string>
+    <string name="settings_font_scale_preview_label">LIVE TELEMETRY PREVIEW</string>
+    <string name="map_basemap_picker_title">Basemap</string>
+    <string name="map_style_winter_light">Winter Vector (Light)</string>
+    <string name="map_style_winter_light_desc">OpenFreeMap snow terrain with 3D hillshade &amp; summits</string>
+    <string name="map_style_winter_dark">Winter Vector (OLED Dark)</string>
+    <string name="map_style_winter_dark_desc">Dark vector mountain relief with high-contrast pistes</string>
+    <string name="map_style_light">Light Ski Map</string>
+    <string name="map_style_light_desc">Clean terrain with high-contrast ski pistes</string>
+    <string name="map_style_satellite">Satellite</string>
+    <string name="map_style_satellite_desc">Aerial mountain imagery with ski pistes</string>
+    <string name="map_style_osm">Classic OpenStreetMap</string>
+    <string name="map_style_osm_desc">Mountain huts, trails, and detailed OSM roads</string>
+    <string name="map_style_dark">Dark OLED</string>
+    <string name="map_style_dark_desc">Low-glare dark canvas for night skiing</string>
+    <string name="map_action_fullscreen">Fullscreen map</string>
+    <string name="map_action_exit_fullscreen">Exit fullscreen</string>
+    <string name="map_action_follow_me">Follow my location</string>
+    <string name="tracking_mode_hud">HUD</string>
+    <string name="tracking_mode_map">Map</string>
+    <string name="tracking_prestart_gps_accuracy">GPS accuracy</string>
+    <string name="tracking_active_time_split_format">Ski %1$s • Total %2$s</string>
+    <string name="chart_ski_max_speed_format">Ski max %1$s</string>
+    <string name="chart_car_segment_badge">Vehicle</string>
+    <string name="session_more_options_desc">Session options</string>
+    <string name="session_action_rename">Rename session</string>
+    <string name="session_action_delete">Delete session</string>
+    <string name="session_rename_dialog_title">Rename ski day</string>
+    <string name="session_rename_field_label">Title</string>
+    <string name="session_rename_confirm">Save</string>
+    <string name="session_rename_saved_snackbar">Session renamed</string>
+    <string name="detail_car_trim_slim_format">Vehicle detected after %1$s</string>
+    <string name="detail_action_trim_short">Trim</string>
+    <string name="detail_action_export_short">Export</string>
+    <string name="detail_action_on_map_short">On map</string>
+    <string name="detail_action_compare_short">Compare</string>
+    <string name="detail_tab_overview">Overview</string>
+    <string name="detail_tab_runs_format" tools:ignore="PluralsCandidate">Runs (%1$d)</string>
+    <string name="detail_tab_analytics">Analytics</string>
+    <string name="detail_osm_cta_slim">Identify pistes &amp; difficulty colors (OSM)</string>
+    <string name="detail_osm_match_no_pistes">No mapped OpenStreetMap pistes matched this track.</string>
+    <string name="detail_osm_match_timeout">OpenStreetMap server is busy or timed out. Please try again.</string>
+    <string name="detail_osm_match_rate_limited">OpenStreetMap rate limit reached (HTTP 429). Please wait a minute and try again.</string>
+    <string name="detail_osm_match_bad_request">OpenStreetMap rejected the map query (HTTP 400).</string>
+    <string name="detail_osm_match_parse_error">Received an invalid response from OpenStreetMap. Please try again.</string>
+    <string name="detail_osm_match_server_error">OpenStreetMap server is temporarily unavailable. Please try again later.</string>
+    <string name="detail_osm_debug_error_format" translatable="false">%1$s (%2$s)</string>
+    <string name="detail_osm_match_empty">No valid ski runs or lifts to match in this session.</string>
+    <string name="detail_run_header_dist_drop_format">%1$s • -%2$s</string>
+    <string name="detail_run_header_max_speed_format">Max %1$s</string>
+    <string name="history_card_kpi_skiing">Skiing</string>
+    <string name="history_card_kpi_drop">Drop</string>
+    <string name="history_card_kpi_max">Max</string>
+    <string name="history_runs_snow_chip_format">%1$s • %2$s</string>
+    <string name="strava_callback_domain_literal" translatable="false">pistelab.app</string>
+    <string name="strava_action_edit_api_keys">API keys</string>
+    <string name="strava_setup_dialog_title">Strava API Setup</string>
+    <string name="strava_setup_dialog_subtitle">In Strava API settings, set Authorization Callback Domain to pistelab.app, then paste your Client ID and Client Secret.</string>
+    <string name="strava_setup_open_portal">Open Strava API settings</string>
+    <string name="strava_setup_callback_domain_label">Authorization Callback Domain (tap to copy)</string>
+    <string name="strava_setup_copy_domain_desc">Copy callback domain</string>
+    <string name="strava_setup_client_id_label">Client ID</string>
+    <string name="strava_setup_client_secret_label">Client Secret</string>
+    <string name="strava_setup_toggle_secret_desc">Show or hide Client Secret</string>
+    <string name="strava_setup_save_and_connect">Save &amp; Connect</string>
+    <string name="strava_setup_clear_keys">Clear saved API keys</string>
+    <string name="unit_mh">m/h</string>
+    <string name="unit_fth">ft/h</string>
+    <string name="state_badge_skinning">Skinning</string>
+    <string name="ski_mode_alpine">Alpine</string>
+    <string name="ski_mode_skitour">Ski Tour</string>
+    <string name="skitour_metric_ascent">Ascent</string>
+    <string name="skitour_metric_vam">VAM</string>
+    <string name="avalanche_slope_warning_caution">Steep terrain 30°+ — check snowpack</string>
+    <string name="avalanche_slope_warning_critical">Avalanche terrain &gt;35° — high risk zone</string>
+    <string name="pocket_lock_action">Lock screen for pocket</string>
+    <string name="pocket_lock_active_badge">Pocket Touch Lock</string>
+    <string name="pocket_lock_hold_to_unlock">Hold to unlock</string>
+    <string name="settings_volume_keys_pause_resume">Pause / Resume with double volume press</string>
+    <string name="settings_volume_keys_pause_resume_hint">Quickly press Volume Up or Down twice during recording to pause or resume with gloves on.</string>
+    <string name="offline_map_download_action">Save offline</string>
+    <string name="offline_map_downloading_pct" tools:ignore="PluralsCandidate">Offline %1$d%%</string>
+    <string name="offline_map_completed_short">Saved offline</string>
+    <string name="offline_map_failed_short">Offline retry</string>
+    <string name="offline_section_title">Offline Resort Maps</string>
+    <string name="offline_settings_empty_hint">No offline resort packs yet. Tap Save offline on the pre-start map to cache ski pistes and topo tiles.</string>
+    <string name="replay_action_play">Replay</string>
+    <string name="replay_action_pause">Pause</string>
+    <string name="replay_action_clear">Clear replay cursor</string>
+    <string name="piste_pr_badge_solo">PR #1</string>
+    <string name="piste_pr_badge_first_format" tools:ignore="PluralsCandidate">PR #1 of %1$d</string>
+    <string name="piste_pr_badge_rank_delta_format" tools:ignore="PluralsCandidate">#%1$d of %2$d • +%3$s s</string>
+    <string name="piste_pr_action_compare_with_pr">Compare against Piste PR (Ghost)</string>
+    <string name="gpx_import_action">Import GPX</string>
+    <string name="gpx_import_in_progress">Importing…</string>
+    <string name="gpx_import_error_too_large">GPX file is too large (max 35 MB).</string>
+    <string name="gpx_import_error_invalid">Invalid GPX file or not enough GPS track points.</string>
+    <string name="gpx_import_error_read">Could not read the selected GPX file.</string>
+    <string name="skicard_sheet_card_title">Ski Card (Story &amp; Photo)</string>
+    <string name="skicard_sheet_card_subtitle">Generate a high-contrast OLED telemetry card or overlay your track on a slope photo.</string>
+    <string name="skicard_action_open_studio">Create Ski Card</string>
+    <string name="skicard_studio_title">Ski Card Studio</string>
+    <string name="skicard_format_story">Story 9:16</string>
+    <string name="skicard_format_post">Post 4:5</string>
+    <string name="skicard_bg_pure_oled">Pure OLED</string>
+    <string name="skicard_bg_custom_photo">Slope Photo</string>
+    <string name="skicard_action_share">Share Ski Card</string>
+    <string name="skicard_share_chooser_title">Share Ski Card</string>
+    <string name="gear_section_title">Ski Gear &amp; Service</string>
+    <string name="gear_empty_subtitle">Add your skis to track kilometers skied and wax/edge service intervals (default 600 km, customizable).</string>
+    <string name="gear_add_action">Add skis</string>
+    <string name="gear_assign_action">Assign skis</string>
+    <string name="gear_picker_sheet_title">Select skis</string>
+    <string name="gear_default_badge">Default</string>
+    <string name="gear_record_service_action">Log service</string>
+    <string name="gear_service_progress_format">%1$s / %2$s since service</string>
+    <string name="gear_total_usage_format">Total %1$s • %2$s</string>
+    <string name="gear_service_soon_warning">Wax &amp; edge service approaching</string>
+    <string name="gear_service_due_warning">Service due — wax &amp; edge tune recommended</string>
+    <string name="gear_dialog_add_title">Add skis</string>
+    <string name="gear_dialog_edit_title">Edit skis</string>
+    <string name="gear_field_name_label">Ski model (e.g. Atomic Redster G9)</string>
+    <string name="gear_field_length_cm_label">Length (cm)</string>
+    <string name="gear_field_service_interval_format">Service interval (%1$s)</string>
+    <string name="gear_field_default_switch">Use by default for new sessions</string>
+    <string name="gear_category_alpine">Piste / Race</string>
+    <string name="gear_category_all_mountain">All-Mountain</string>
+    <string name="gear_category_freeride">Freeride</string>
+    <string name="gear_category_skitour">Ski Tour</string>
+    <string name="dialog_action_save">Save</string>
+    <string name="dialog_action_cancel">Cancel</string>
+    <!-- Milestone 6.11: Free Assisted Strava Web GPX Upload & Public Downloads Export -->
+    <string name="strava_uploaded_badge_short">Strava ✓</string>
+    <string name="settings_strava_web_mode_title">Web Upload (Free – No API keys)</string>
+    <string name="settings_strava_web_mode_desc">Works immediately from any ski day detail: saves GPX to Downloads/PisteLab, copies your day summary, and opens Strava Web Upload.</string>
+    <string name="settings_strava_api_mode_title">Direct Strava API</string>
+    <string name="settings_strava_api_mode_desc">Optional 1-tap background upload. Requires Client ID &amp; Client Secret from a paid Strava account.</string>
+    <string name="settings_strava_api_authorize_action">Authorize Strava API (OAuth)</string>
+    <string name="settings_strava_web_skip_guide">Open Strava directly on Web Upload (skip guide)</string>
+    <string name="export_action_upload_strava_web">Upload to Strava (Web – Free)</string>
+    <string name="export_action_reupload_strava_web">Upload again to Strava (Web)</string>
+    <string name="export_strava_open_training_profile">Open my Strava activities</string>
+    <string name="export_action_save_downloads">Save GPX to Downloads/PisteLab</string>
+    <string name="export_downloads_saved_format">Saved: %1$s</string>
+    <string name="export_downloads_save_failed">Could not save GPX file to Downloads.</string>
+    <string name="export_error_payload_too_large">GPX track exceeds Strava\'s 25 MB upload limit even after compression.</string>
+    <string name="export_strava_web_dialog_title">Ready for Strava Web Upload</string>
+    <string name="export_strava_web_saved_check_format">File saved: %1$s</string>
+    <string name="export_strava_web_copied_check">Day summary copied to clipboard</string>
+    <string name="export_strava_web_step_1">1. Select the file from Downloads/PisteLab</string>
+    <string name="export_strava_web_step_2">2. Paste the day summary from clipboard</string>
+    <string name="export_strava_web_step_3">3. Save your activity on Strava</string>
+    <string name="export_strava_web_skip_next_time">Open Strava directly next time</string>
+    <string name="export_strava_web_open_uploader">Open Strava Upload</string>
+    <string name="export_strava_web_return_prompt">Finished uploading on Strava? Mark this ski day as uploaded in your history.</string>
+    <string name="export_strava_web_mark_uploaded">Mark as uploaded to Strava</string>
+    <string name="export_strava_marked_uploaded_snackbar">Marked as uploaded to Strava</string>
+    <!-- Milestone 6.10: Production Vector & 3D Ski Map Engine, Tap-to-Inspect & Attribution -->
+    <string name="map_pitch_2d_label" translatable="false">2D</string>
+    <string name="map_pitch_3d_label" translatable="false">3D</string>
+    <string name="map_action_toggle_3d">Toggle 2D / 3D terrain view</string>
+    <string name="map_action_attribution">Map attribution &amp; licenses</string>
+    <string name="map_attribution_dialog_title">Map Data &amp; Licenses</string>
+    <string name="map_attribution_dialog_subtitle">Tap any data provider to open its license terms in your browser.</string>
+    <string name="map_attribution_osm" translatable="false">© OpenStreetMap contributors (ODbL)</string>
+    <string name="map_attribution_openfreemap" translatable="false">© OpenFreeMap</string>
+    <string name="map_attribution_openskidata" translatable="false">© OpenSkiData / OpenSnowMap (CC-BY-SA)</string>
+    <string name="map_attribution_terrarium" translatable="false">Elevation data: AWS Terrain Tiles (Mapzen Terrarium)</string>
+    <string name="map_attribution_carto" translatable="false">© CARTO</string>
+    <string name="map_feature_unnamed_piste">Unnamed piste</string>
+    <string name="map_feature_unnamed_lift">Ski lift</string>
+    <string name="map_feature_piste_type_label">Trail type</string>
+    <string name="map_feature_piste_type_downhill">Alpine downhill</string>
+    <string name="map_feature_piste_type_freeride">Freeride / Ungroomed</string>
+    <string name="map_feature_piste_type_skitour">Ski touring</string>
+    <string name="map_feature_lift_type_label">Lift type</string>
+    <string name="map_feature_lift_cable_car">Cable car</string>
+    <string name="map_feature_lift_gondola">Gondola</string>
+    <string name="map_feature_lift_chair_lift">Chairlift</string>
+    <string name="map_feature_lift_mixed_lift">Hybrid lift</string>
+    <string name="map_feature_lift_t_bar">T-bar lift</string>
+    <string name="map_feature_lift_platter">Platter lift</string>
+    <string name="map_feature_lift_drag_lift">Surface drag lift</string>
+    <string name="map_feature_lift_magic_carpet">Magic carpet</string>
+    <string name="map_feature_lift_funicular">Funicular</string>
+    <string name="map_feature_length_label">Length</string>
+    <string name="map_feature_capacity_label">Capacity</string>
+    <string name="map_feature_capacity_format" tools:ignore="PluralsCandidate">%1$d pers./h</string>
+    <string name="map_feature_day_stats_title">Your stats today</string>
+    <string name="map_feature_your_max_speed_label">Your top speed</string>
+    <plurals name="map_feature_piste_runs_today">
+        <item quantity="one">Skied %1$d time</item>
+        <item quantity="other">Skied %1$d times</item>
+    </plurals>
+    <plurals name="map_feature_lift_rides_today">
+        <item quantity="one">%1$d ride</item>
+        <item quantity="other">%1$d rides</item>
+    </plurals>
+</resources>

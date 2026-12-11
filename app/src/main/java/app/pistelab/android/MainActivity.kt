@@ -1,0 +1,131 @@
+package app.pistelab.android
+
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.pistelab.android.data.remote.strava.StravaAuthManager
+import app.pistelab.android.data.sensor.RecordingLifecycleStatus
+import app.pistelab.android.data.sensor.TrackingNotificationHelper
+import app.pistelab.android.data.sensor.TrackingSessionController
+import app.pistelab.android.domain.model.UserPreferences
+import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.ui.navigation.PisteLabAppScaffold
+import app.pistelab.android.ui.theme.PisteLabTheme
+import app.pistelab.android.ui.tracking.GloveHapticsHelper
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+
+@AndroidEntryPoint
+class MainActivity : AppCompatActivity() {
+
+    @Inject
+    lateinit var stravaAuthManager: StravaAuthManager
+
+    @Inject
+    lateinit var userPreferencesRepository: UserPreferencesRepository
+
+    @Inject
+    lateinit var trackingSessionController: TrackingSessionController
+
+    private val openSosChannel = Channel<Unit>(capacity = Channel.BUFFERED)
+
+    @Volatile
+    private var volumeKeysPauseResumeEnabled: Boolean = false
+    private var lastVolumeKeyCode: Int = 0
+    private var lastVolumeKeyDownElapsedMs: Long = 0L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.BLACK),
+            navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
+        )
+        super.onCreate(savedInstanceState)
+        handleIncomingIntent(intent)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.CREATED) {
+                userPreferencesRepository.userPreferences.collect { prefs ->
+                    volumeKeysPauseResumeEnabled = prefs.volumeKeysPauseResume
+                }
+            }
+        }
+
+        setContent {
+            val prefs by userPreferencesRepository.userPreferences.collectAsStateWithLifecycle(
+                initialValue = UserPreferences()
+            )
+            PisteLabTheme(displayFontScale = prefs.displayFontScale) {
+                PisteLabAppScaffold(
+                    openSosEvents = openSosChannel.receiveAsFlow()
+                )
+            }
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val status = trackingSessionController.snapshot.value.status
+            val isActiveSession = status == RecordingLifecycleStatus.RECORDING ||
+                status == RecordingLifecycleStatus.PAUSED
+            if (volumeKeysPauseResumeEnabled && isActiveSession && (event?.repeatCount ?: 0) == 0) {
+                val nowElapsed = SystemClock.elapsedRealtime()
+                if (lastVolumeKeyCode == keyCode &&
+                    nowElapsed - lastVolumeKeyDownElapsedMs in 40L..DOUBLE_VOLUME_PRESS_WINDOW_MS
+                ) {
+                    lastVolumeKeyDownElapsedMs = 0L
+                    lastVolumeKeyCode = 0
+                    if (trackingSessionController.togglePauseResume()) {
+                        GloveHapticsHelper.confirmStrongDoublePulse(this)
+                        return true
+                    }
+                } else {
+                    lastVolumeKeyCode = keyCode
+                    lastVolumeKeyDownElapsedMs = nowElapsed
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+
+        val uri = intent.data
+        if (uri != null && stravaAuthManager.isStravaCallbackUri(uri)) {
+            // Clear consumed single-use OAuth redirect URI so screen rotation never replays it.
+            intent.data = null
+            stravaAuthManager.onOAuthRedirectUri(uri)
+            return
+        }
+
+        val hasSosExtra = intent.getBooleanExtra(TrackingNotificationHelper.EXTRA_OPEN_SOS, false)
+        val isSosDeepLink = uri?.toString()?.startsWith("pistelab://sos") == true
+        if (hasSosExtra || isSosDeepLink) {
+            openSosChannel.trySend(Unit)
+        }
+    }
+
+    companion object {
+        private const val DOUBLE_VOLUME_PRESS_WINDOW_MS = 450L
+    }
+}
