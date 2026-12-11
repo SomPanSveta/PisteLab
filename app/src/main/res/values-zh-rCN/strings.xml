@@ -541,4 +541,5 @@
     <string name="settings_theme_dark">深色（OLED）</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_hint">浅色在强烈阳光下更易阅读，深色（OLED）更省电。</string>
+    <string name="sos_fix_age_format">上次定位：%1$s前</string>
 </resources>

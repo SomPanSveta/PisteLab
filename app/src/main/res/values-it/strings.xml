@@ -551,4 +551,5 @@
     <string name="settings_theme_dark">Scuro (OLED)</string>
     <string name="settings_theme_light">Chiaro</string>
     <string name="settings_theme_hint">Il tema chiaro si legge meglio sotto il sole, lo scuro OLED risparmia batteria.</string>
+    <string name="sos_fix_age_format">Ultima posizione %1$s fa</string>
 </resources>

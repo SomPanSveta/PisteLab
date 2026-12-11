@@ -251,15 +251,25 @@ class OsmPisteMatchingService @Inject constructor(
         val resolvedResortName = matchResult.updatedSession.resortName?.takeIf { it.isNotBlank() }
             ?: resolveLocalityNameSafely(midPoint.latitude, midPoint.longitude)
 
-        skiSessionRepository.saveOsmMatchResult(
-            sessionId = session.id,
-            resortName = resolvedResortName,
-            easyDistanceMeters = matchResult.updatedSession.easyDistanceMeters,
-            intermediateDistanceMeters = matchResult.updatedSession.intermediateDistanceMeters,
-            advancedDistanceMeters = matchResult.updatedSession.advancedDistanceMeters,
-            freerideDistanceMeters = matchResult.updatedSession.freerideDistanceMeters,
-            segmentUpdates = matchResult.segmentUpdates
-        )
+        if (matchResult.hasReclassifiedSegments) {
+            skiSessionRepository.upsertSession(
+                matchResult.updatedSession.copy(resortName = resolvedResortName)
+            )
+            skiSessionRepository.replaceSegmentsForSession(
+                sessionId = session.id,
+                segments = matchResult.updatedSegments
+            )
+        } else {
+            skiSessionRepository.saveOsmMatchResult(
+                sessionId = session.id,
+                resortName = resolvedResortName,
+                easyDistanceMeters = matchResult.updatedSession.easyDistanceMeters,
+                intermediateDistanceMeters = matchResult.updatedSession.intermediateDistanceMeters,
+                advancedDistanceMeters = matchResult.updatedSession.advancedDistanceMeters,
+                freerideDistanceMeters = matchResult.updatedSession.freerideDistanceMeters,
+                segmentUpdates = matchResult.segmentUpdates
+            )
+        }
 
         // Automatically replace generic default title ("Ski Day") with discovered resort name,
         // without ever overwriting a user-customized title or explicit GPX track title.

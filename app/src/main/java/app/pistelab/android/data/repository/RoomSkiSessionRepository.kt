@@ -14,9 +14,11 @@ import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @Singleton
@@ -52,20 +54,55 @@ class RoomSkiSessionRepository @Inject constructor(
         skiSessionDao.updateSessionTitle(sessionId = sessionId, title = sanitized)
     }
 
+    private val silhouetteCache = ConcurrentHashMap<String, List<SessionSilhouetteSample>>()
+
     override fun observeAllSessionSilhouettePoints(): Flow<Map<String, List<SessionSilhouetteSample>>> =
-        trackPointDao.observeAllSilhouettePoints().map { tuples ->
-            val grouped = LinkedHashMap<String, MutableList<SessionSilhouetteSample>>()
-            for (tuple in tuples) {
-                grouped.getOrPut(tuple.sessionId) { ArrayList() }.add(
-                    SessionSilhouetteSample(
-                        latitude = tuple.latitude,
-                        longitude = tuple.longitude,
-                        speedMps = tuple.speedMps
-                    )
-                )
+        skiSessionDao.observeAllSessions()
+            .map { sessions ->
+                sessions
+                    .filter { !it.isRecording }
+                    .map { "${it.id}:${it.trimStartTimeMs}:${it.trimEndTimeMs}" to it.id }
             }
-            grouped
+            .distinctUntilChanged()
+            .map { completedKeys ->
+                val activeCacheKeys = completedKeys.mapTo(HashSet()) { it.first }
+                silhouetteCache.keys.retainAll(activeCacheKeys)
+
+                val result = LinkedHashMap<String, List<SessionSilhouetteSample>>(completedKeys.size)
+                for ((cacheKey, sessionId) in completedKeys) {
+                    val cached = silhouetteCache[cacheKey]
+                    val samples = if (cached != null) {
+                        cached
+                    } else {
+                        val raw = trackPointDao.getSilhouettePointsForSession(sessionId)
+                        val decimated = decimateSilhouettePoints(raw, maxPoints = 72)
+                        silhouetteCache[cacheKey] = decimated
+                        decimated
+                    }
+                    if (samples.isNotEmpty()) {
+                        result[sessionId] = samples
+                    }
+                }
+                result
+            }
+
+    private fun decimateSilhouettePoints(
+        tuples: List<app.pistelab.android.data.local.dao.SessionSilhouettePointTuple>,
+        maxPoints: Int
+    ): List<SessionSilhouetteSample> {
+        if (tuples.isEmpty()) return emptyList()
+        if (tuples.size <= maxPoints) {
+            return tuples.map {
+                SessionSilhouetteSample(it.latitude, it.longitude, it.speedMps)
+            }
         }
+        val step = (tuples.size - 1).toDouble() / (maxPoints - 1).toDouble()
+        return List(maxPoints) { i ->
+            val idx = (i * step).toInt().coerceIn(0, tuples.lastIndex)
+            val t = tuples[idx]
+            SessionSilhouetteSample(t.latitude, t.longitude, t.speedMps)
+        }
+    }
 
     override suspend fun updateSnowCondition(sessionId: String, snowCondition: SnowCondition?) {
         skiSessionDao.updateSnowConditionTag(sessionId, snowCondition?.dbValue)
@@ -222,7 +259,6 @@ class RoomSkiSessionRepository @Inject constructor(
         segmentUpdates: List<SegmentOsmMatchUpdate>
     ) {
         database.withTransaction {
-            val existing = skiSessionDao.getSessionById(sessionId)
             val matchedResort = resortName?.trim()?.takeIf { it.isNotEmpty() }
 
             skiSessionDao.updateOsmMatchingSummary(
@@ -233,9 +269,8 @@ class RoomSkiSessionRepository @Inject constructor(
                 advancedDistanceMeters = advancedDistanceMeters,
                 freerideDistanceMeters = freerideDistanceMeters
             )
-            if (existing != null && existing.resortName.isNullOrBlank() && matchedResort != null) {
-                skiSessionDao.updateSessionTitle(sessionId = sessionId, title = matchedResort)
-            }
+            // Never unconditionally overwrite user-renamed session titles here;
+            // OsmPisteMatchingService safely renames only generic default "Ski Day" titles.
             segmentUpdates.forEach { update ->
                 sessionSegmentDao.updateSegmentOsmMatch(
                     segmentId = update.segmentId,

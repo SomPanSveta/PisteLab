@@ -546,4 +546,5 @@
     <string name="settings_theme_dark">Dunkel (OLED)</string>
     <string name="settings_theme_light">Hell</string>
     <string name="settings_theme_hint">Hell ist bei direkter Sonne besser lesbar, Dunkel (OLED) spart Akku.</string>
+    <string name="sos_fix_age_format">Letzte Position vor %1$s</string>
 </resources>

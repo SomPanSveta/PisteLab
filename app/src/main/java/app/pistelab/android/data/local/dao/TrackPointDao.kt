@@ -30,10 +30,11 @@ interface TrackPointDao {
         """
         SELECT sessionId, latitude, longitude, speedMps
         FROM track_points
-        ORDER BY sessionId, timestampEpochMs ASC
+        WHERE sessionId = :sessionId
+        ORDER BY timestampEpochMs ASC
         """
     )
-    fun observeAllSilhouettePoints(): Flow<List<SessionSilhouettePointTuple>>
+    suspend fun getSilhouettePointsForSession(sessionId: String): List<SessionSilhouettePointTuple>
 
     @Query("SELECT * FROM track_points WHERE sessionId = :sessionId ORDER BY timestampEpochMs ASC")
     suspend fun getTrackPointsForSession(sessionId: String): List<TrackPointEntity>

@@ -80,7 +80,7 @@ object EmergencyResolver {
      * neighbors (IT, PL, FR, DE).
      */
     private val PRIORITY_EUROPEAN_POLYGONS: List<CountryPolygon> = listOf(
-        // Switzerland (separates Zermatt CH from Cervinia IT and Chamonix FR, and Engadin CH from Livigno IT)
+        // Switzerland (separates Zermatt CH from Cervinia IT, Chamonix FR, Engadin CH from Livigno IT & Ischgl AT)
         CountryPolygon.of(
             "CH",
             46.20 to 5.95,
@@ -93,18 +93,24 @@ object EmergencyResolver {
             46.30 to 10.05,
             46.62 to 10.08,
             46.62 to 10.48,
-            47.00 to 10.48,
+            46.94 to 10.45,
+            46.96 to 10.34,
+            46.86 to 10.08,
+            47.05 to 9.85,
+            47.27 to 9.53,
             47.53 to 9.60,
             47.78 to 8.58,
             47.58 to 7.58,
             47.45 to 6.95,
             46.50 to 6.05
         ),
-        // Austria (follows Brenner / Alpine Main Ridge separating Tyrol AT from South Tyrol / Dolomites IT)
+        // Austria (follows Alpine Main Ridge vs IT and Allgäu wedge south of Oberstdorf DE)
         CountryPolygon.of(
             "AT",
             47.53 to 9.60,
-            46.88 to 10.05,
+            47.27 to 9.53,
+            47.05 to 9.85,
+            46.86 to 10.08,
             46.86 to 10.48,
             46.90 to 11.10,
             47.00 to 11.50,
@@ -124,7 +130,12 @@ object EmergencyResolver {
             47.82 to 12.95,
             47.70 to 12.15,
             47.42 to 11.25,
-            47.57 to 10.60
+            47.57 to 10.60,
+            47.48 to 10.45,
+            47.30 to 10.28,
+            47.34 to 10.15,
+            47.46 to 10.05,
+            47.53 to 9.75
         ),
         // Slovakia (follows High/Western Tatras ridge separating Jasná/Tatry SK from Zakopane PL)
         CountryPolygon.of(
@@ -196,11 +207,14 @@ object EmergencyResolver {
             49.15 to 18.80,
             49.15 to 21.50
         ),
-        // Italy (evaluated after CH, AT, SI; covers Dolomites, South Tyrol, Livigno, Aosta, Apennines)
+        // Italy (evaluated after CH, AT, SI; respects Graian Alps ridge east of Val d'Isère / Tignes FR)
         CountryPolygon.of(
             "IT",
-            45.79 to 6.90,
-            45.05 to 6.62,
+            45.83 to 6.86,
+            45.68 to 6.88,
+            45.45 to 7.12,
+            45.25 to 6.93,
+            44.93 to 6.72,
             44.05 to 7.50,
             43.78 to 7.52,
             37.90 to 12.40,
@@ -213,13 +227,18 @@ object EmergencyResolver {
             46.55 to 10.05,
             45.95 to 7.75
         ),
-        // France (evaluated after CH and IT; covers French Alps, Chamonix, Pyrenees)
+        // France (evaluated after CH and IT; covers French Alps including Val d'Isère, Chamonix, Pyrenees)
         CountryPolygon.of(
             "FR",
             42.35 to -1.80,
             42.42 to 3.18,
             43.78 to 7.52,
-            45.05 to 6.62,
+            44.05 to 7.50,
+            44.93 to 6.72,
+            45.25 to 6.93,
+            45.45 to 7.12,
+            45.68 to 6.88,
+            45.83 to 6.86,
             46.05 to 7.05,
             47.60 to 7.60,
             49.00 to 8.25,

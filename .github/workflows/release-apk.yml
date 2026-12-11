@@ -59,24 +59,18 @@ jobs:
         env:
           CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
-          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
-          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
         run: ./gradlew testDebugUnitTest --no-daemon --console=plain
 
       - name: Assemble Debug APK
         env:
           CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
-          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
-          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
         run: ./gradlew assembleDebug --no-daemon --console=plain
 
       - name: Assemble Release APK
         env:
           CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
-          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
-          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
         run: ./gradlew assembleRelease --no-daemon --console=plain
 
       - name: Sign & package release and debug APKs
@@ -121,6 +115,7 @@ jobs:
               "$ALIGNED_RELEASE"
             rm -f release.keystore
           else
+            echo "::warning title=Ephemeral Release Signing Key::ANDROID_KEYSTORE_BASE64 secret is not configured. Release APKs signed with an ephemeral key cannot be installed over previous versions without uninstalling first."
             echo "No release keystore secret configured — signing with CI installable keystore..."
             keytool -genkeypair -v \
               -keystore ci-install.keystore \

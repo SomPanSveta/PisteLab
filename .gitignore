@@ -29,6 +29,7 @@ google-services.json
 *.ap_
 *.aab
 *.dex
+*.idsig
 
 # PMTiles build working files & generated archives
 tools/ski-tiles/.work/

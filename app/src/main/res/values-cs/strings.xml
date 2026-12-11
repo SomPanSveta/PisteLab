@@ -556,4 +556,5 @@
     <string name="settings_theme_dark">Tmavý (OLED)</string>
     <string name="settings_theme_light">Světlý</string>
     <string name="settings_theme_hint">Světlý režim je čitelnější na přímém slunci, tmavý OLED šetří baterii.</string>
+    <string name="sos_fix_age_format">Poslední poloha před %1$s</string>
 </resources>

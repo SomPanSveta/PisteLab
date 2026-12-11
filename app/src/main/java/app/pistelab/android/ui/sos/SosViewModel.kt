@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
 import app.pistelab.android.data.sensor.LocationDataSource
+import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.domain.engine.EmergencyResolver
 import app.pistelab.android.domain.engine.GeoMath
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
@@ -46,6 +48,7 @@ data class SosUiState(
     val mapsLink: String? = null,
     val altitudeText: UiText = UiText.StringResource(R.string.sos_coordinates_unavailable),
     val accuracyBadgeText: UiText? = null,
+    val fixAgeText: UiText? = null,
     val nearestPisteText: UiText = UiText.StringResource(R.string.sos_nearest_piste_none),
     val primaryRescueNumber: String = EmergencyResolver.DEFAULT_CONTACT.primaryNumber,
     val primaryCallLabel: UiText = UiText.StringResource(
@@ -77,6 +80,7 @@ class SosViewModel @Inject constructor(
         val longitude: Double? = null,
         val altitudeMeters: Double? = null,
         val accuracyMeters: Float? = null,
+        val timestampEpochMs: Long? = null,
         val geocodedIsoCountry: String? = null,
         val nearestCachedFeatureName: String? = null
     )
@@ -88,10 +92,39 @@ class SosViewModel @Inject constructor(
         userPreferencesRepository.userPreferences,
         fallbackFixFlow
     ) { snapshot, prefs, fallback ->
-        val lat = snapshot.latestLatitude ?: fallback.latitude
-        val lon = snapshot.latestLongitude ?: fallback.longitude
-        val altMeters = snapshot.currentAltitudeMeters ?: fallback.altitudeMeters
-        val accuracy = snapshot.horizontalAccuracyMeters ?: fallback.accuracyMeters
+        // When actively recording, prefer live tracking stream; when paused or idle, prefer fresh SOS GPS fix
+        val isActivelyRecording = snapshot.status == RecordingLifecycleStatus.RECORDING
+        val lat = if (isActivelyRecording) {
+            snapshot.latestLatitude ?: fallback.latitude
+        } else {
+            fallback.latitude ?: snapshot.latestLatitude
+        }
+        val lon = if (isActivelyRecording) {
+            snapshot.latestLongitude ?: fallback.longitude
+        } else {
+            fallback.longitude ?: snapshot.latestLongitude
+        }
+        val altMeters = if (isActivelyRecording) {
+            snapshot.currentAltitudeMeters ?: fallback.altitudeMeters
+        } else {
+            fallback.altitudeMeters ?: snapshot.currentAltitudeMeters
+        }
+        val accuracy = if (isActivelyRecording) {
+            snapshot.horizontalAccuracyMeters ?: fallback.accuracyMeters
+        } else {
+            fallback.accuracyMeters ?: snapshot.horizontalAccuracyMeters
+        }
+        val fixAgeMs = if (isActivelyRecording) {
+            null
+        } else {
+            fallback.timestampEpochMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
+        }
+        val fixAgeUi = fixAgeMs?.takeIf { it >= 60_000L }?.let { ageMs ->
+            UiText.StringResource(
+                resId = R.string.sos_fix_age_format,
+                args = listOf(UnitFormatter.formatDuration(ageMs))
+            )
+        }
 
         val contact = EmergencyResolver.resolve(
             latitude = lat,
@@ -150,6 +183,7 @@ class SosViewModel @Inject constructor(
                 UiText.StringResource(R.string.sos_coordinates_unavailable)
             },
             accuracyBadgeText = accuracyUi,
+            fixAgeText = fixAgeUi,
             nearestPisteText = nearestFeatureUi,
             primaryRescueNumber = contact.primaryNumber,
             primaryCallLabel = UiText.StringResource(
@@ -174,28 +208,47 @@ class SosViewModel @Inject constructor(
 
     fun refreshImmediateContext() {
         viewModelScope.launch {
-            val fix = locationDataSource.getCurrentOrLastLocation()
-            val lat = fix?.latitude
-            val lon = fix?.longitude
-
-            if (fix != null) {
-                fallbackFixFlow.value = fallbackFixFlow.value.copy(
-                    latitude = fix.latitude,
-                    longitude = fix.longitude,
-                    altitudeMeters = fix.gpsAltitudeMeters,
-                    accuracyMeters = fix.horizontalAccuracyMeters
-                )
+            // 1. Seed quickly with last known location so SOS is never blank, then fetch a fresh fix
+            val initialFix = locationDataSource.getCurrentOrLastLocation()
+            if (initialFix != null) {
+                applyFix(initialFix)
             }
 
-            if (lat != null && lon != null) {
-                val cachedFeature = lookupNearestCachedPisteName(lat, lon)
-                val geocodedIso = lookupOnlineGeocoderIso(lat, lon)
+            val freshFix = withTimeoutOrNull(5_000L) {
+                locationDataSource.getFreshCurrentLocation()
+            }
+            val effectiveFix = freshFix ?: initialFix ?: return@launch
+            if (freshFix != null) {
+                applyFix(freshFix)
+            }
+
+            val lat = effectiveFix.latitude
+            val lon = effectiveFix.longitude
+
+            // 2. Publish offline cached piste IMMEDIATELY — never block behind online Geocoder!
+            val cachedFeature = lookupNearestCachedPisteName(lat, lon)
+            fallbackFixFlow.value = fallbackFixFlow.value.copy(
+                nearestCachedFeatureName = cachedFeature
+            )
+
+            // 3. Best-effort online country code with strict 3 s timeout
+            val geocodedIso = lookupOnlineGeocoderIso(lat, lon)
+            if (geocodedIso != null) {
                 fallbackFixFlow.value = fallbackFixFlow.value.copy(
-                    nearestCachedFeatureName = cachedFeature,
                     geocodedIsoCountry = geocodedIso
                 )
             }
         }
+    }
+
+    private fun applyFix(fix: app.pistelab.android.data.sensor.RawLocationFix) {
+        fallbackFixFlow.value = fallbackFixFlow.value.copy(
+            latitude = fix.latitude,
+            longitude = fix.longitude,
+            altitudeMeters = if (fix.hasAltitude) fix.gpsAltitudeMeters else fallbackFixFlow.value.altitudeMeters,
+            accuracyMeters = fix.horizontalAccuracyMeters,
+            timestampEpochMs = fix.timestampEpochMs
+        )
     }
 
     private suspend fun lookupNearestCachedPisteName(
@@ -248,20 +301,22 @@ class SosViewModel @Inject constructor(
         longitude: Double
     ): String? = withContext(Dispatchers.IO) {
         if (!Geocoder.isPresent()) return@withContext null
-        runCatching {
-            val geocoder = Geocoder(appContext, Locale.US)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                suspendCancellableCoroutine { continuation ->
-                    geocoder.getFromLocation(latitude, longitude, 1) { addresses ->
-                        if (continuation.isActive) {
-                            continuation.resume(addresses.firstOrNull()?.countryCode)
+        withTimeoutOrNull(3_000L) {
+            runCatching {
+                val geocoder = Geocoder(appContext, Locale.US)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    suspendCancellableCoroutine { continuation ->
+                        geocoder.getFromLocation(latitude, longitude, 1) { addresses ->
+                            if (continuation.isActive) {
+                                continuation.resume(addresses.firstOrNull()?.countryCode)
+                            }
                         }
                     }
+                } else {
+                    geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()?.countryCode
                 }
-            } else {
-                geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()?.countryCode
-            }
-        }.getOrNull()
+            }.getOrNull()
+        }
     }
 }
 

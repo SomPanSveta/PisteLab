@@ -34,6 +34,10 @@ class SegmentationEngine(
         // Sliding window parameters
         val slidingWindowMs: Long = 10_000L,
         val minWindowPoints: Int = 5,
+        /** Minimum time span (sec) for sparse GPS cadences (e.g. 5 s LONG_IDLE or 3–5 s GPX). */
+        val sparseMinWindowSpanSec: Double = 4.0,
+        /** Timestamp gap above which a manual pause or GPS dropout splits segments cleanly. */
+        val maxRecordingGapSplitMs: Long = 30_000L,
 
         // Real-time hysteresis durations
         val idleHysteresisMs: Long = 10_000L,
@@ -47,7 +51,7 @@ class SegmentationEngine(
 
         val liftMinVertSpeedMps: Double = 0.35,
         val liftMinHorizSpeedMps: Double = 1.2,
-        val liftMaxHorizSpeedMps: Double = 8.5,
+        val liftMaxHorizSpeedMps: Double = 13.5, // ~48.6 km/h (covers fast 3S gondolas & cable cars)
         val liftMinDeltaAltMeters: Double = 5.0,
 
         val skinningMinVertSpeedMps: Double = 0.07,
@@ -125,8 +129,18 @@ class SegmentationEngine(
         point: TrackPoint,
         mode: SkiMode = SkiMode.ALPINE
     ): ActivityState {
+        // Clear sliding window across manual pauses / long GPS dropouts so pre- and post-pause never mix
+        val lastInWindow = realtimeWindow.lastOrNull()
+        if (lastInWindow != null &&
+            point.timestampEpochMs - lastInWindow.timestampEpochMs > config.maxRecordingGapSplitMs
+        ) {
+            realtimeWindow.clear()
+            candidateState = null
+            candidateSinceEpochMs = 0L
+        }
+
         realtimeWindow.addLast(point)
-        while (realtimeWindow.size > 1 &&
+        while (realtimeWindow.size > 2 &&
             point.timestampEpochMs - realtimeWindow.first().timestampEpochMs > config.slidingWindowMs
         ) {
             realtimeWindow.removeFirst()
@@ -215,8 +229,8 @@ class SegmentationEngine(
         // Initial pass: run real-time hysteresis classifier with exact onset boundary back-dating
         val pointStates = classifyPointStatesWithOnsetAlignment(orderedPoints, mode)
 
-        // Build contiguous raw intervals
-        var intervals = buildInitialIntervals(pointStates)
+        // Build contiguous raw intervals (splitting across manual pauses / > 30 s GPS gaps)
+        var intervals = buildInitialIntervals(pointStates, orderedPoints)
 
         // Stage 2: Merge stopped lift (LIFT + IDLE < 120 s + LIFT) & short skinning breathers
         intervals = mergeStoppedLifts(intervals, orderedPoints)
@@ -300,18 +314,30 @@ class SegmentationEngine(
     ): Array<SegmentType> {
         val n = points.size
         val assigned = Array(n) { SegmentType.IDLE }
-        if (n < config.minWindowPoints) return assigned
+        if (n < 2) return assigned
 
         val window = ArrayDeque<TrackPoint>()
         var currentConfirmed: ActivityState = ActivityState.UNKNOWN
+        var blockStartIdx = 0
         var pendingTarget: ActivityState? = null
         var pendingSinceEpochMs = 0L
         var pendingOnsetIndex = 0
 
         for (idx in points.indices) {
             val point = points[idx]
+            val prevInWindow = window.lastOrNull()
+            if (prevInWindow != null &&
+                point.timestampEpochMs - prevInWindow.timestampEpochMs > config.maxRecordingGapSplitMs
+            ) {
+                // Manual pause / long gap: reset window & pending transition cleanly
+                window.clear()
+                currentConfirmed = ActivityState.UNKNOWN
+                blockStartIdx = idx
+                pendingTarget = null
+                pendingSinceEpochMs = 0L
+            }
             window.addLast(point)
-            while (window.size > 1 &&
+            while (window.size > 2 &&
                 point.timestampEpochMs - window.first().timestampEpochMs > config.slidingWindowMs
             ) {
                 window.removeFirst()
@@ -365,9 +391,9 @@ class SegmentationEngine(
 
             if (point.timestampEpochMs - pendingSinceEpochMs >= requiredHysteresisMs) {
                 val fillFrom = if (currentConfirmed == ActivityState.UNKNOWN) {
-                    0
+                    blockStartIdx
                 } else {
-                    pendingOnsetIndex.coerceIn(0, idx)
+                    pendingOnsetIndex.coerceIn(blockStartIdx, idx)
                 }
                 val newSegType = rawTarget.toSegmentType()
                 for (fillIdx in fillFrom..idx) {
@@ -481,11 +507,15 @@ class SegmentationEngine(
     }
 
     private fun computeWindowMetrics(window: Collection<TrackPoint>): WindowMetrics? {
-        if (window.size < config.minWindowPoints) return null
+        if (window.size < 2) return null
         val first = window.first()
         val last = window.last()
         val dtSec = (last.timestampEpochMs - first.timestampEpochMs) / 1_000.0
         if (dtSec <= 0.0) return null
+        // Allow sparse GPS cadences (e.g. 5 s LONG_IDLE or 3–5 s GPX) once the window spans >= 4 s
+        val hasEnoughPoints = window.size >= config.minWindowPoints ||
+            dtSec >= config.sparseMinWindowSpanSec
+        if (!hasEnoughPoints) return null
 
         val deltaAlt = last.fusedAltitudeMeters - first.fusedAltitudeMeters
         val vSpeed = deltaAlt / dtSec
@@ -582,14 +612,18 @@ class SegmentationEngine(
         }
     }
 
-    private fun buildInitialIntervals(states: Array<SegmentType>): List<MutableInterval> {
+    private fun buildInitialIntervals(
+        states: Array<SegmentType>,
+        points: List<TrackPoint>
+    ): List<MutableInterval> {
         if (states.isEmpty()) return emptyList()
         val result = ArrayList<MutableInterval>()
         var start = 0
         var currentType = states[0]
 
         for (i in 1 until states.size) {
-            if (states[i] != currentType) {
+            val gapMs = points[i].timestampEpochMs - points[i - 1].timestampEpochMs
+            if (states[i] != currentType || gapMs > config.maxRecordingGapSplitMs) {
                 result.add(MutableInterval(type = currentType, startIdx = start, endIdx = i - 1))
                 start = i
                 currentType = states[i]
@@ -1012,7 +1046,7 @@ class SegmentationEngine(
      * so trimming completely removes the car ride including initial acceleration.
      */
     private fun detectCarDriveSuggestedTrimEnd(points: List<TrackPoint>): Long? {
-        if (points.size < config.minWindowPoints) return null
+        if (points.size < 2) return null
 
         val window = ArrayDeque<TrackPoint>()
         var carStreakStartEpochMs: Long? = null
@@ -1022,7 +1056,7 @@ class SegmentationEngine(
         for (rightIdx in points.indices) {
             val pt = points[rightIdx]
             window.addLast(pt)
-            while (window.size > 1 &&
+            while (window.size > 2 &&
                 pt.timestampEpochMs - window.first().timestampEpochMs > config.slidingWindowMs
             ) {
                 window.removeFirst()

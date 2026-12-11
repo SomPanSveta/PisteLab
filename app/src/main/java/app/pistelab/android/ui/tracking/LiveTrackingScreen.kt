@@ -195,8 +195,7 @@ fun LiveTrackingScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grantMap ->
         val fineGranted = grantMap[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        val coarseGranted = grantMap[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (fineGranted || coarseGranted || viewModel.hasLocationPermission()) {
+        if (fineGranted || viewModel.hasFineLocationPermission()) {
             GloveHapticsHelper.tickAction(context)
             viewModel.onStartConfirmedWithPermissions()
         } else {
@@ -227,7 +226,7 @@ fun LiveTrackingScreen(
     }
 
     val requestStartWithPermissions = {
-        if (viewModel.hasLocationPermission()) {
+        if (viewModel.hasFineLocationPermission()) {
             GloveHapticsHelper.tickAction(context)
             viewModel.onStartConfirmedWithPermissions()
         } else {

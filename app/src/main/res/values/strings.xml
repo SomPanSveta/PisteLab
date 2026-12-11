@@ -570,4 +570,5 @@
     <string name="settings_theme_dark">Dark (OLED)</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_hint">Light reads better in direct sun; dark OLED saves battery.</string>
+    <string name="sos_fix_age_format">Last fix: %1$s ago</string>
 </resources>

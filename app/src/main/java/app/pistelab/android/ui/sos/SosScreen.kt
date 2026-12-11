@@ -148,6 +148,16 @@ fun SosScreen(
                     }
 
                     if (state.hasCoordinates) {
+                        val fixAgeUi = state.fixAgeText
+                        if (fixAgeUi != null) {
+                            Text(
+                                text = fixAgeUi.asString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.sos_coordinates_decimal_label),
                             style = MaterialTheme.typography.labelMedium,

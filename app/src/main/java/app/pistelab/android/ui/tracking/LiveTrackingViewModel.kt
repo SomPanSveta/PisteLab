@@ -610,7 +610,7 @@ class LiveTrackingViewModel @Inject constructor(
             activeSkiTimeText = UnitFormatter.formatDuration(snap.accumulatedSkiDurationMs),
             totalElapsedTimeText = UnitFormatter.formatDuration(totalElapsedMs),
             ttsEnabled = prefs.ttsEnabled,
-            showPermissionPrompt = local.showPermissionBanner && !local.hasPermission,
+            showPermissionPrompt = local.showPermissionBanner && !trackingController.hasFineLocationPermission(),
             currentSpeed = UnitFormatter.formatLiveSpeed(
                 speedMps = effectiveSpeedMps,
                 preference = measurement
@@ -681,10 +681,19 @@ class LiveTrackingViewModel @Inject constructor(
     fun hasLocationPermission(): Boolean {
         val granted = trackingController.hasLocationPermission()
         hasLocationPermissionFlow.value = granted
-        if (granted) {
+        if (granted && trackingController.hasFineLocationPermission()) {
             showPermissionBannerFlow.value = false
         }
         return granted
+    }
+
+    fun hasFineLocationPermission(): Boolean {
+        val fine = trackingController.hasFineLocationPermission()
+        hasLocationPermissionFlow.value = trackingController.hasLocationPermission()
+        if (fine) {
+            showPermissionBannerFlow.value = false
+        }
+        return fine
     }
 
     fun onScreenResumedChanged(isResumed: Boolean) {
@@ -744,7 +753,7 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     fun onPermissionsDenied() {
-        hasLocationPermissionFlow.value = false
+        hasLocationPermissionFlow.value = trackingController.hasLocationPermission()
         showPermissionBannerFlow.value = true
     }
 

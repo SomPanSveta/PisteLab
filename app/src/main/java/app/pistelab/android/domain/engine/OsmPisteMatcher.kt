@@ -70,7 +70,8 @@ data class OsmMatchResult(
     val updatedSegments: List<SessionSegment>,
     val segmentUpdates: List<SegmentOsmMatchUpdate>,
     val matchedSkiRunCount: Int,
-    val matchedLiftCount: Int
+    val matchedLiftCount: Int,
+    val hasReclassifiedSegments: Boolean = false
 )
 
 /**
@@ -88,6 +89,8 @@ class OsmPisteMatcher(
         val pisteMaxDistanceMeters: Double = 35.0,
         val aerialwayMaxDistanceMeters: Double = 25.0,
         val minHitShare: Double = 0.40,
+        val downhillLiftMinHitShare: Double = 0.60,
+        val downhillLiftMaxSpeedMps: Float = 14.0f,
         val boundingBoxBufferMeters: Double = 300.0
     )
 
@@ -143,8 +146,9 @@ class OsmPisteMatcher(
         val updates = ArrayList<SegmentOsmMatchUpdate>(segments.size)
         var matchedRuns = 0
         var matchedLifts = 0
+        var hasReclassifiedSegments = false
 
-        val updatedSegments = segments.sortedBy { it.orderIndex }.map { segment ->
+        val rawUpdatedSegments = segments.sortedBy { it.orderIndex }.map { segment ->
             val segPoints = selectPointsForSegment(activePoints, segment, segmentById)
             val sampledPoints = samplePointsEveryNth(segPoints, config.sampleStride)
 
@@ -172,19 +176,50 @@ class OsmPisteMatcher(
                             pisteDifficulty = normalizedDifficulty
                         )
                     } else {
-                        updates.add(
-                            SegmentOsmMatchUpdate(
-                                segmentId = segment.id,
+                        // Check if this descent followed a gondola / cable car (downhill lift ride)
+                        val downhillLift = if (segment.maxSpeedMps <= config.downhillLiftMaxSpeedMps) {
+                            findBestMatchingFeature(
+                                sampledPoints = sampledPoints,
+                                candidates = aerialwayFeatures,
+                                toleranceMeters = config.aerialwayMaxDistanceMeters,
+                                minHitShareOverride = config.downhillLiftMinHitShare
+                            )
+                        } else {
+                            null
+                        }
+                        if (downhillLift != null) {
+                            hasReclassifiedSegments = true
+                            matchedLifts += 1
+                            updates.add(
+                                SegmentOsmMatchUpdate(
+                                    segmentId = segment.id,
+                                    osmFeatureId = downhillLift.osmFeatureId,
+                                    featureName = downhillLift.displayName,
+                                    pisteDifficulty = null
+                                )
+                            )
+                            segment.copy(
+                                type = SegmentType.LIFT,
+                                runNumber = null,
+                                osmFeatureId = downhillLift.osmFeatureId,
+                                featureName = downhillLift.displayName,
+                                pisteDifficulty = null
+                            )
+                        } else {
+                            updates.add(
+                                SegmentOsmMatchUpdate(
+                                    segmentId = segment.id,
+                                    osmFeatureId = null,
+                                    featureName = null,
+                                    pisteDifficulty = RAW_DIFFICULTY_FREERIDE
+                                )
+                            )
+                            segment.copy(
                                 osmFeatureId = null,
                                 featureName = null,
                                 pisteDifficulty = RAW_DIFFICULTY_FREERIDE
                             )
-                        )
-                        segment.copy(
-                            osmFeatureId = null,
-                            featureName = null,
-                            pisteDifficulty = RAW_DIFFICULTY_FREERIDE
-                        )
+                        }
                     }
                 }
 
@@ -230,6 +265,21 @@ class OsmPisteMatcher(
             }
         }
 
+        // Renumber valid SKIING runs cleanly if any downhill gondola ride was reclassified to LIFT
+        var runCounter = 0
+        val updatedSegments = if (hasReclassifiedSegments) {
+            rawUpdatedSegments.map { seg ->
+                if (seg.type == SegmentType.SKIING && seg.runNumber != null) {
+                    runCounter += 1
+                    seg.copy(runNumber = runCounter)
+                } else {
+                    seg
+                }
+            }
+        } else {
+            rawUpdatedSegments
+        }
+
         var easyMeters = 0.0
         var intermediateMeters = 0.0
         var advancedMeters = 0.0
@@ -248,7 +298,18 @@ class OsmPisteMatcher(
         val resolvedResortName = session.resortName?.takeIf { it.isNotBlank() }
             ?: dataset.resortName?.takeIf { it.isNotBlank() }
 
-        val updatedSession = session.copy(
+        val baseSessionForOutput = if (hasReclassifiedSegments) {
+            MetricsCalculator().aggregateSession(
+                baseSession = session,
+                points = activePoints,
+                segments = updatedSegments,
+                suggestedTrimEndTimeMs = session.suggestedTrimEndTimeMs
+            )
+        } else {
+            session
+        }
+
+        val updatedSession = baseSessionForOutput.copy(
             resortName = resolvedResortName,
             easyDistanceMeters = easyMeters,
             intermediateDistanceMeters = intermediateMeters,
@@ -261,14 +322,16 @@ class OsmPisteMatcher(
             updatedSegments = updatedSegments,
             segmentUpdates = updates,
             matchedSkiRunCount = matchedRuns,
-            matchedLiftCount = matchedLifts
+            matchedLiftCount = matchedLifts,
+            hasReclassifiedSegments = hasReclassifiedSegments
         )
     }
 
     private fun findBestMatchingFeature(
         sampledPoints: List<TrackPoint>,
         candidates: List<OsmFeature>,
-        toleranceMeters: Double
+        toleranceMeters: Double,
+        minHitShareOverride: Double = config.minHitShare
     ): OsmFeature? {
         if (sampledPoints.isEmpty() || candidates.isEmpty()) return null
 
@@ -295,7 +358,7 @@ class OsmPisteMatcher(
             val hitShare = withinToleranceCount.toDouble() / sampledPoints.size.toDouble()
             val meanDist = totalDist / sampledPoints.size.toDouble()
 
-            if (hitShare >= config.minHitShare) {
+            if (hitShare >= minHitShareOverride) {
                 val isStrictlyBetterShare = hitShare > bestHitShare + 1e-9
                 val isTieWithCloserMean = kotlin.math.abs(hitShare - bestHitShare) <= 1e-9 &&
                     meanDist < bestMeanDistMeters

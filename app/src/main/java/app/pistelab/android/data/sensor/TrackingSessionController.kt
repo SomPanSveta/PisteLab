@@ -168,12 +168,67 @@ class TrackingSessionController @Inject constructor(
 
     fun hasLocationPermission(): Boolean = locationDataSource.hasLocationPermission()
 
+    fun hasFineLocationPermission(): Boolean = locationDataSource.hasFineLocationPermission()
+
+    /**
+     * Recovers any unfinished `isRecording = true` session left behind if Android killed the
+     * process during a ski day. Finalizes and persists its segments/metrics so the day never
+     * disappears from History.
+     */
+    fun recoverInterruptedSessionsIfNeeded() {
+        backgroundScope.launch {
+            if (activeSession != null || _snapshot.value.status != RecordingLifecycleStatus.IDLE_READY) {
+                return@launch
+            }
+            val orphaned = runCatching { skiSessionRepository.getActiveRecordingSession() }.getOrNull()
+                ?: return@launch
+            if (activeSession != null) return@launch
+
+            val points = runCatching { skiSessionRepository.getTrackPoints(orphaned.id) }
+                .getOrDefault(emptyList())
+            if (points.isEmpty()) {
+                runCatching { skiSessionRepository.deleteSession(orphaned.id) }
+                return@launch
+            }
+
+            runCatching {
+                val engine = SegmentationEngine()
+                val calc = MetricsCalculator()
+                val analysis = engine.analyze(
+                    points = points,
+                    sessionId = orphaned.id,
+                    mode = orphaned.mode
+                )
+                val recoveredSession = calc.aggregateSession(
+                    baseSession = orphaned.copy(
+                        endTimeEpochMs = points.last().timestampEpochMs,
+                        isRecording = false
+                    ),
+                    points = analysis.classifiedPoints,
+                    segments = analysis.segments,
+                    suggestedTrimEndTimeMs = analysis.suggestedTrimEndTimeMs
+                )
+                skiSessionRepository.upsertSession(recoveredSession)
+                skiSessionRepository.replaceSegmentsForSession(
+                    sessionId = recoveredSession.id,
+                    segments = analysis.segments
+                )
+                osmPisteMatchingService.matchSessionAutomatically(recoveredSession.id)
+            }
+        }
+    }
+
     fun startTrackingService(
         simulation: Boolean = false,
         mode: SkiMode = SkiMode.ALPINE,
         gearId: String? = null
     ): Boolean {
-        if (!locationDataSource.hasLocationPermission()) {
+        val hasRequiredPermission = if (simulation) {
+            locationDataSource.hasLocationPermission()
+        } else {
+            locationDataSource.hasFineLocationPermission()
+        }
+        if (!hasRequiredPermission) {
             return false
         }
         val intent = Intent(appContext, TrackingForegroundService::class.java).apply {
@@ -418,8 +473,12 @@ class TrackingSessionController @Inject constructor(
         }
         lastEngineState = engineState
 
-        // Update adaptive GPS sampling mode (1s SKIING, 2s LIFT/QUEUE, 5s IDLE > 2 min)
-        updateAdaptiveSamplingMode(displayState, filtered.timestampEpochMs)
+        // Update adaptive GPS sampling mode (1s SKIING, 2s LIFT/QUEUE, 5s IDLE > 2 min; instant wake on motion)
+        updateAdaptiveSamplingMode(
+            displayState = displayState,
+            sampleEpochMs = filtered.timestampEpochMs,
+            currentSpeedMps = filtered.speedMps
+        )
 
         latestAcceptedBearingDeg = filtered.bearingDeg
 
@@ -756,18 +815,30 @@ class TrackingSessionController @Inject constructor(
 
     private fun updateAdaptiveSamplingMode(
         displayState: ActivityState,
-        sampleEpochMs: Long
+        sampleEpochMs: Long,
+        currentSpeedMps: Float
     ) {
-        val nextMode = when (displayState) {
-            ActivityState.SKIING, ActivityState.UNKNOWN -> {
+        val nextMode = when {
+            // Wake immediately from 5 s LONG_IDLE as soon as GPS reports real movement
+            currentSpeedMps >= 1.2f -> {
+                idleEnteredAtSampleEpochMs = null
+                if (displayState == ActivityState.LIFT || displayState == ActivityState.SKINNING) {
+                    LocationSamplingMode.LIFT
+                } else {
+                    LocationSamplingMode.SKIING
+                }
+            }
+            displayState == ActivityState.SKIING || displayState == ActivityState.UNKNOWN -> {
                 idleEnteredAtSampleEpochMs = null
                 LocationSamplingMode.SKIING
             }
-            ActivityState.LIFT, ActivityState.QUEUE, ActivityState.SKINNING -> {
+            displayState == ActivityState.LIFT ||
+                displayState == ActivityState.QUEUE ||
+                displayState == ActivityState.SKINNING -> {
                 idleEnteredAtSampleEpochMs = null
                 LocationSamplingMode.LIFT
             }
-            ActivityState.IDLE -> {
+            else -> {
                 val idleStart = idleEnteredAtSampleEpochMs ?: sampleEpochMs.also {
                     idleEnteredAtSampleEpochMs = it
                 }

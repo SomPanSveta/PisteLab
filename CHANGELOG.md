@@ -3,6 +3,20 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.5.1] - 2026-12-11
+
+### Fixed
+- **Idle / sparse GPS deadlock (`SegmentationEngine`, `LocationDataSource`, `TrackingSessionController`):** Allowed the 10 s sliding window to classify sparse cadences (e.g. 5 s `LONG_IDLE` after sitting at lunch or 3–5 s GPX imports) once spanning ≥ 4 s, and woke GPS immediately from `LONG_IDLE` to 1 Hz on detected movement (`≥ 1.2 m/s`).
+- **SOS border accuracy, live position & offline piste (`EmergencyResolver`, `SosViewModel`, `SosScreen`):** Refined Alpine border polygons so Ischgl resolves to AT `140`, Val d'Isère to FR `112`, and Oberstdorf to DE `112`. Prefer fresh live GPS fix when paused/idle (with fix age indicator when > 60 s old) and emit cached offline piste names immediately without waiting on Android 13+ online `Geocoder`.
+- **Crash / OS kill session recovery (`TrackingSessionController`, `PisteLabApp`):** Automatically recovers and finalizes any orphaned `isRecording = true` session left behind after process death so recorded ski days never disappear from History.
+- **Precise location requirement (`LocationDataSource`, `LiveTrackingViewModel`, `LiveTrackingScreen`):** Require `ACCESS_FINE_LOCATION` before starting a recording so coarse-only permission no longer discards all GPS fixes and silently deletes the day.
+- **History performance (`TrackPointDao`, `RoomSkiSessionRepository`):** Replaced full-table live trackpoint streaming with per-session decimated silhouette caching triggered only when completed sessions change (zero reloads per GPS point during recording).
+- **Custom title preservation (`RoomSkiSessionRepository`):** Removed unconditional title overwrite during OSM matching so user-renamed sessions keep their custom names.
+- **Manual pauses, fast gondolas & downhill lifts (`SegmentationEngine`, `OsmPisteMatcher`):** Split segments across > 30 s manual pause gaps so lunch breaks are never counted into skiing duration; raised lift speed cap to `13.5 m/s` (~48.6 km/h) for fast 3S gondolas; reclassified downhill gondola rides matched to an OSM `aerialway` as `LIFT`.
+- **MSL orthometric elevation (`LocationDataSource`, `GeoidOffsetModel`):** Use `Location.mslAltitudeMeters` on Android 14+ (API 34+) and a pure-Kotlin EGM96 geoid offset model on older APIs, fixing the +40–50 m WGS84 ellipsoid offset in the Alps and Tatras.
+- **CI, security & repo hygiene:** Added `.github/workflows/ci.yml` for unit tests on every push/PR, removed `STRAVA_CLIENT_SECRET` from public release APK builds, added a clear CI warning when `ANDROID_KEYSTORE_BASE64` is missing, replaced `maps.mail.ru` Overpass mirror with `lz4.overpass-api.de`, removed accidental `.idsig` file, added `*.idsig` to `.gitignore`, and added MIT `LICENSE`.
+- Added `sos_fix_age_format` across all 10 languages and comprehensive regression tests (`ReviewFixesRegressionTest`).
+
 ## [0.5.0] - 2026-12-11
 
 ### Added

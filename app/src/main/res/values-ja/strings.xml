@@ -541,4 +541,5 @@
     <string name="settings_theme_dark">ダーク（OLED）</string>
     <string name="settings_theme_light">ライト</string>
     <string name="settings_theme_hint">ライトは直射日光下で見やすく、ダーク（OLED）はバッテリーを節約します。</string>
+    <string name="sos_fix_age_format">最終測位: %1$s前</string>
 </resources>

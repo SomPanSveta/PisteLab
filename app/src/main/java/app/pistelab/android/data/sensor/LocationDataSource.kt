@@ -5,8 +5,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.os.Build
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import app.pistelab.android.domain.engine.GeoidOffsetModel
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -63,11 +65,14 @@ class LocationDataSource @Inject constructor(
         LocationServices.getFusedLocationProviderClient(context)
     }
 
-    fun hasLocationPermission(): Boolean {
-        val fine = ContextCompat.checkSelfPermission(
+    fun hasFineLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
+
+    fun hasLocationPermission(): Boolean {
+        val fine = hasFineLocationPermission()
         val coarse = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_COARSE_LOCATION
@@ -134,6 +139,23 @@ class LocationDataSource @Inject constructor(
     }
 
     @SuppressLint("MissingPermission")
+    suspend fun getFreshCurrentLocation(): RawLocationFix? {
+        if (!hasLocationPermission()) return null
+        return try {
+            val tokenSource = CancellationTokenSource()
+            val fresh = runCatching {
+                fusedClient.getCurrentLocation(
+                    Priority.PRIORITY_HIGH_ACCURACY,
+                    tokenSource.token
+                ).await()
+            }.getOrNull()
+            fresh?.toRawLocationFix()
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     suspend fun getCurrentOrLastLocation(): RawLocationFix? {
         if (!hasLocationPermission()) return null
         return try {
@@ -191,15 +213,30 @@ class LocationDataSource @Inject constructor(
             }
         }
 
-    private fun Location.toRawLocationFix(): RawLocationFix = RawLocationFix(
-        timestampEpochMs = if (time > 0L) time else System.currentTimeMillis(),
-        latitude = latitude,
-        longitude = longitude,
-        gpsAltitudeMeters = if (hasAltitude()) altitude else 0.0,
-        horizontalAccuracyMeters = if (hasAccuracy()) accuracy else 25.0f,
-        speedMps = if (hasSpeed()) speed.coerceAtLeast(0f) else 0f,
-        bearingDeg = if (hasBearing()) bearing else 0f,
-        hasAltitude = hasAltitude(),
-        hasSpeed = hasSpeed()
-    )
+    private fun Location.toRawLocationFix(): RawLocationFix {
+        val mslAltMeters = if (hasAltitude()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && hasMslAltitude()) {
+                mslAltitudeMeters
+            } else {
+                GeoidOffsetModel.ellipsoidalToMslMeters(
+                    ellipsoidalAltitudeMeters = altitude,
+                    latitudeDeg = latitude,
+                    longitudeDeg = longitude
+                )
+            }
+        } else {
+            0.0
+        }
+        return RawLocationFix(
+            timestampEpochMs = if (time > 0L) time else System.currentTimeMillis(),
+            latitude = latitude,
+            longitude = longitude,
+            gpsAltitudeMeters = mslAltMeters,
+            horizontalAccuracyMeters = if (hasAccuracy()) accuracy else 25.0f,
+            speedMps = if (hasSpeed()) speed.coerceAtLeast(0f) else 0f,
+            bearingDeg = if (hasBearing()) bearing else 0f,
+            hasAltitude = hasAltitude(),
+            hasSpeed = hasSpeed()
+        )
+    }
 }
