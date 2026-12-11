@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.4.1] - 2026-12-11
+
+### Changed
+- **High-contrast switches:** new `PisteLabSwitch` replaces the default Material 3 switch in Settings and the Strava upload guide. ON is a solid cyan track with a dark thumb and a check mark; OFF has a light-grey outlined track and thumb, clearly visible on the OLED black and card surfaces in bright sun.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added

@@ -59,7 +59,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import app.pistelab.android.ui.components.PisteLabSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -1350,7 +1350,7 @@ private fun SettingsSwitchRow(
                 .weight(1f)
                 .padding(end = 12.dp)
         )
-        Switch(
+        PisteLabSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange
         )
