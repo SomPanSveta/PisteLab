@@ -22,6 +22,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Stop
@@ -62,6 +65,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -154,7 +159,7 @@ import kotlinx.coroutines.launch
 fun LiveTrackingScreen(
     modifier: Modifier = Modifier,
     onOpenSos: () -> Unit = {},
-    onOpenSessionDetail: (String) -> Unit = {},
+    onOpenSessionDetail: (String, Boolean) -> Unit = { _, _ -> },
     viewModel: LiveTrackingViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -270,7 +275,7 @@ fun LiveTrackingScreen(
             onSosClick = onOpenSos,
             onOpenSavedSessionDetail = { sessionId ->
                 viewModel.onDismissSavedSessionBanner()
-                onOpenSessionDetail(sessionId)
+                onOpenSessionDetail(sessionId, false)
             },
             onDismissSavedSessionBanner = viewModel::onDismissSavedSessionBanner,
             onOpenAppSettings = {
@@ -329,10 +334,19 @@ fun LiveTrackingScreen(
             containerColor = SurfaceElevated,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
-            SnowConditionPickerSheet(
+            PostSessionSummaryAndSnowSheet(
+                summary = state.postSessionSummary,
                 options = state.snowConditionOptions,
-                onSelect = viewModel::onSelectSnowCondition,
-                onSkip = viewModel::onSkipSnowCondition
+                onSelectSnow = { condition ->
+                    GloveHapticsHelper.tickAction(context)
+                    viewModel.onSelectSnowCondition(condition)
+                },
+                onOpenDetail = { sessionId, openSkiCard ->
+                    GloveHapticsHelper.tickAction(context)
+                    viewModel.onClosePostSessionSummaryAndOpenDetail()
+                    onOpenSessionDetail(sessionId, openSkiCard)
+                },
+                onDismiss = viewModel::onSkipSnowCondition
             )
         }
     }
@@ -2124,48 +2138,199 @@ private fun SavedSessionTransitionCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SnowConditionPickerSheet(
+private fun PostSessionSummaryAndSnowSheet(
+    summary: PostSessionSummaryUi?,
     options: List<SnowConditionOptionUi>,
-    onSelect: (SnowCondition) -> Unit,
-    onSkip: () -> Unit
+    onSelectSnow: (SnowCondition) -> Unit,
+    onOpenDetail: (String, Boolean) -> Unit,
+    onDismiss: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(
                 start = PisteLabDimens.ScreenHorizontalPadding,
                 end = PisteLabDimens.ScreenHorizontalPadding,
                 bottom = 28.dp
             ),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(AlpineGreen.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = AlpineGreen,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.post_session_summary_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.post_session_summary_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (summary != null) {
+            BentoCard(
+                containerColor = SurfaceCard,
+                borderColor = BorderSubtle,
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        BentoKpiMetric(
+                            label = stringResource(R.string.history_season_metric_distance),
+                            valueText = summary.cleanDistance.numericText,
+                            unitText = stringResource(summary.cleanDistance.unitResId),
+                            accentColor = GlacierCyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                        BentoKpiMetric(
+                            label = stringResource(R.string.tracking_metric_vertical_drop),
+                            valueText = summary.verticalDrop.numericText,
+                            unitText = stringResource(summary.verticalDrop.unitResId),
+                            accentColor = AlpineGreen,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    BentoHairlineDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        BentoKpiMetric(
+                            label = stringResource(R.string.history_season_metric_runs),
+                            valueText = summary.runsCountText.asString(),
+                            accentColor = SignalAmber,
+                            modifier = Modifier.weight(1f)
+                        )
+                        BentoKpiMetric(
+                            label = stringResource(R.string.tracking_metric_max_speed),
+                            valueText = summary.maxSpeed.numericText,
+                            unitText = stringResource(summary.maxSpeed.unitResId),
+                            accentColor = GlacierCyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
         Text(
-            text = stringResource(R.string.snow_sheet_title),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = stringResource(R.string.snow_sheet_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            text = stringResource(R.string.post_session_snow_prompt),
+            style = MaterialTheme.typography.labelLarge,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEach { option ->
+                val isSelected = summary?.selectedSnowCondition == option.condition
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectSnow(option.condition) },
+                    label = {
+                        Text(
+                            text = option.label.asString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = SurfaceCard,
+                        labelColor = Color.White,
+                        selectedContainerColor = GlacierCyan.copy(alpha = 0.2f),
+                        selectedLabelColor = GlacierCyan
+                    ),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isSelected) GlacierCyan else BorderSubtle
+                    )
+                )
+            }
+        }
 
-        options.forEach { option ->
-            OutlinedButton(
-                onClick = { onSelect(option.condition) },
+        if (summary != null) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Button(
+                onClick = { onOpenDetail(summary.sessionId, false) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    .heightIn(min = 54.dp),
                 shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
-                border = BorderStroke(1.dp, BorderSubtle)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GlacierCyan,
+                    contentColor = Color(0xFF00141A)
+                )
             ) {
                 Text(
-                    text = option.label.asString(),
+                    text = stringResource(R.string.tracking_saved_banner_action),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            OutlinedButton(
+                onClick = { onOpenDetail(summary.sessionId, true) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp),
+                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.55f))
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PhotoCamera,
+                    contentDescription = null,
+                    tint = GlacierCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.skicard_action_open_studio),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = GlacierCyan,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -2173,13 +2338,11 @@ private fun SnowConditionPickerSheet(
         }
 
         TextButton(
-            onClick = onSkip,
-            modifier = Modifier
-                .align(Alignment.End)
-                .padding(top = 4.dp)
+            onClick = onDismiss,
+            modifier = Modifier.align(Alignment.End)
         ) {
             Text(
-                text = stringResource(R.string.snow_sheet_skip),
+                text = stringResource(R.string.post_session_action_done),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

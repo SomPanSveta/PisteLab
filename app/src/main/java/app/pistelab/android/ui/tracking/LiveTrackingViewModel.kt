@@ -23,6 +23,7 @@ import app.pistelab.android.domain.model.SlopeUnit
 import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.GearRepository
+import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.UiText
@@ -43,6 +44,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -55,6 +58,16 @@ enum class ActiveTrackingViewMode {
 data class SnowConditionOptionUi(
     val condition: SnowCondition,
     val label: UiText
+)
+
+@Immutable
+data class PostSessionSummaryUi(
+    val sessionId: String,
+    val cleanDistance: FormattedQuantity,
+    val verticalDrop: FormattedQuantity,
+    val maxSpeed: FormattedQuantity,
+    val runsCountText: UiText,
+    val selectedSnowCondition: SnowCondition?
 )
 
 @Immutable
@@ -108,6 +121,7 @@ data class LiveTrackingUiState(
     val liveTrackPoints: List<TrackPoint> = emptyList(),
     val liveReferenceMaxSpeedMps: Float = 12f,
     val showSnowConditionSheet: Boolean = false,
+    val postSessionSummary: PostSessionSummaryUi? = null,
     val recentlySavedSessionId: String? = null,
     val snowConditionOptions: List<SnowConditionOptionUi> = DEFAULT_SNOW_OPTIONS
 ) {
@@ -144,6 +158,7 @@ class LiveTrackingViewModel @Inject constructor(
     private val locationDataSource: LocationDataSource,
     barometerDataSource: BarometerDataSource,
     private val userPreferencesRepository: UserPreferencesRepository,
+    private val skiSessionRepository: SkiSessionRepository,
     gearRepository: GearRepository,
     private val resortOfflineManager: ResortOfflineManager
 ) : ViewModel() {
@@ -197,7 +212,8 @@ class LiveTrackingViewModel @Inject constructor(
 
     private data class ExternalMetaSlice(
         val gears: List<SkiGear>,
-        val offlineState: OfflineDownloadProgressState
+        val offlineState: OfflineDownloadProgressState,
+        val pendingSummarySession: app.pistelab.android.domain.model.SkiSession?
     )
 
     private val localControlsFlow = combine(
@@ -251,11 +267,27 @@ class LiveTrackingViewModel @Inject constructor(
         )
     }
 
+    private val pendingSummarySessionFlow = trackingController.snapshot
+        .map { it.pendingSnowTagSessionId }
+        .distinctUntilChanged()
+        .flatMapLatest { sessionId ->
+            if (sessionId.isNullOrBlank()) {
+                flowOf(null)
+            } else {
+                skiSessionRepository.observeSessionById(sessionId)
+            }
+        }
+
     private val externalMetaFlow: Flow<ExternalMetaSlice> = combine(
         gearRepository.gearItems,
-        resortOfflineManager.downloadState
-    ) { gears, offlineState ->
-        ExternalMetaSlice(gears = gears, offlineState = offlineState)
+        resortOfflineManager.downloadState,
+        pendingSummarySessionFlow
+    ) { gears, offlineState, pendingSummarySession ->
+        ExternalMetaSlice(
+            gears = gears,
+            offlineState = offlineState,
+            pendingSummarySession = pendingSummarySession
+        )
     }
 
     val uiState: StateFlow<LiveTrackingUiState> = combine(
@@ -460,6 +492,55 @@ class LiveTrackingViewModel @Inject constructor(
             AvalancheSlopeTier.NORMAL
         }
 
+        val postSessionSummaryUi = snap.pendingSnowTagSessionId?.let { pendingId ->
+            val saved = ext.pendingSummarySession
+            if (saved != null) {
+                PostSessionSummaryUi(
+                    sessionId = saved.id,
+                    cleanDistance = UnitFormatter.formatDistance(
+                        meters = saved.skiDistanceMeters,
+                        preference = measurement
+                    ),
+                    verticalDrop = UnitFormatter.formatAltitude(
+                        meters = saved.totalDescentMeters,
+                        preference = measurement
+                    ),
+                    maxSpeed = UnitFormatter.formatDetailSpeed(
+                        speedMps = saved.maxSpeedMps,
+                        preference = measurement
+                    ),
+                    runsCountText = UiText.pluralResource(
+                        R.plurals.runs_count,
+                        saved.runCount,
+                        saved.runCount
+                    ),
+                    selectedSnowCondition = saved.snowCondition
+                )
+            } else {
+                PostSessionSummaryUi(
+                    sessionId = pendingId,
+                    cleanDistance = UnitFormatter.formatDistance(
+                        meters = snap.skiDistanceMeters,
+                        preference = measurement
+                    ),
+                    verticalDrop = UnitFormatter.formatAltitude(
+                        meters = snap.totalDescentMeters,
+                        preference = measurement
+                    ),
+                    maxSpeed = UnitFormatter.formatDetailSpeed(
+                        speedMps = snap.maxSpeedMps,
+                        preference = measurement
+                    ),
+                    runsCountText = UiText.pluralResource(
+                        R.plurals.runs_count,
+                        snap.runCount,
+                        snap.runCount
+                    ),
+                    selectedSnowCondition = null
+                )
+            }
+        }
+
         LiveTrackingUiState(
             lifecycleStatus = snap.status,
             viewMode = if (isIdle) ActiveTrackingViewMode.HUD else local.viewMode,
@@ -529,6 +610,7 @@ class LiveTrackingViewModel @Inject constructor(
             liveTrackPoints = if (isIdle) emptyList() else local.mapPoints,
             liveReferenceMaxSpeedMps = snap.maxSpeedMps.coerceAtLeast(12f),
             showSnowConditionSheet = snap.pendingSnowTagSessionId != null,
+            postSessionSummary = postSessionSummaryUi,
             recentlySavedSessionId = snap.recentlySavedSessionId
         )
     }.stateIn(
@@ -631,11 +713,25 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     fun onSelectSnowCondition(condition: SnowCondition) {
-        trackingController.selectPostSessionSnowCondition(condition)
+        val pendingSessionId = trackingController.snapshot.value.pendingSnowTagSessionId
+        if (!pendingSessionId.isNullOrBlank()) {
+            viewModelScope.launch {
+                runCatching {
+                    skiSessionRepository.updateSnowCondition(pendingSessionId, condition)
+                }
+            }
+        } else {
+            trackingController.selectPostSessionSnowCondition(condition)
+        }
     }
 
     fun onSkipSnowCondition() {
         trackingController.dismissSnowConditionPrompt()
+    }
+
+    fun onClosePostSessionSummaryAndOpenDetail() {
+        trackingController.dismissSnowConditionPrompt()
+        trackingController.dismissRecentlySavedSessionBanner()
     }
 
     fun onDismissSavedSessionBanner() {

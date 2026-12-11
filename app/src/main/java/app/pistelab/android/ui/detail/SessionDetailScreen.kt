@@ -6,6 +6,7 @@ import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -645,11 +646,17 @@ private fun EdgeToEdgeHeroMapHeader(
     onClearHighlightedRun: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val isAnalyticsSplitMode = state.selectedTab == DetailSectionTab.ANALYTICS ||
+        state.replayCursor != null
+    val mapHeight by animateDpAsState(
+        targetValue = if (isAnalyticsSplitMode) 244.dp else 302.dp,
+        label = "heroMapSplitHeight"
+    )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(302.dp)
+            .height(mapHeight)
             .background(SurfaceCard)
     ) {
         if (state.activeTrackPoints.isEmpty()) {

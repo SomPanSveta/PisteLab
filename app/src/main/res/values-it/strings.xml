@@ -55,13 +55,11 @@
     <string name="notif_action_resume">Riprendi</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">Com\'era la neve oggi?</string>
-    <string name="snow_sheet_subtitle">Tocca per salvare il tipo di neve nella giornata registrata.</string>
     <string name="snow_condition_corduroy">Pista battuta</string>
     <string name="snow_condition_ice">Ghiaccio / Neve dura</string>
     <string name="snow_condition_powder">Neve fresca</string>
     <string name="snow_condition_choppy">Smossa / Gobbe</string>
     <string name="snow_condition_slush">Primaverile / Firn</string>
-    <string name="snow_sheet_skip">Salta</string>
     <string name="tracking_saved_banner_title">Giornata di sci salvata</string>
     <string name="tracking_saved_banner_action">Apri dettaglio</string>
     <string name="tracking_saved_banner_dismiss_desc">Chiudi notifica</string>
@@ -530,4 +528,14 @@
         <item quantity="many">%1$d risalite</item>
         <item quantity="other">%1$d risalite</item>
     </plurals>
+    <string name="history_filter_mode_all">Tutti</string>
+    <string name="history_filter_empty_title">Nessuna giornata trovata</string>
+    <string name="history_filter_empty_subtitle">Rimuovi il filtro di modalità o comprensorio per vedere tutte le giornate salvate.</string>
+    <string name="history_filter_reset_action">Reimposta filtri</string>
+    <string name="history_action_ghost_compare">Ghost</string>
+    <string name="history_osm_matching_badge">Abbinamento piste…</string>
+    <string name="post_session_summary_title">Giornata salvata</string>
+    <string name="post_session_summary_subtitle">Seleziona le condizioni della neve o apri subito l\'analisi della giornata.</string>
+    <string name="post_session_snow_prompt">Condizioni neve (opzionale)</string>
+    <string name="post_session_action_done">Fatto</string>
 </resources>

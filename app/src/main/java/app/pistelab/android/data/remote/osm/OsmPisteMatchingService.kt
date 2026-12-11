@@ -1,5 +1,9 @@
 package app.pistelab.android.data.remote.osm
 
+import android.content.Context
+import android.location.Geocoder
+import android.os.Build
+import app.pistelab.android.R
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.engine.OsmAreaDataset
@@ -8,10 +12,19 @@ import app.pistelab.android.domain.model.OsmAreaCache
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface OsmSyncOutcome {
     data class Matched(
@@ -33,10 +46,12 @@ sealed interface OsmSyncOutcome {
 
 /**
  * Coordinates 30-day cached Overpass API lookups (`OsmAreaCacheRepository`), pure domain map
- * matching ([OsmPisteMatcher]), and Room persistence of piste/lift names and difficulty breakdown.
+ * matching ([OsmPisteMatcher]), automatic resort/locality naming fallback, live background
+ * progress tracking (`matchingSessionIds`), and Room persistence.
  */
 @Singleton
 class OsmPisteMatchingService @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val overpassApiClient: OverpassApiClient,
     private val osmAreaCacheRepository: OsmAreaCacheRepository,
     private val skiSessionRepository: SkiSessionRepository,
@@ -45,23 +60,38 @@ class OsmPisteMatchingService @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
 
+    private val _matchingSessionIds = MutableStateFlow<Set<String>>(emptySet())
+    val matchingSessionIds: StateFlow<Set<String>> = _matchingSessionIds.asStateFlow()
+
     suspend fun matchSession(
         sessionId: String,
         forceNetworkRefresh: Boolean = false
     ): OsmSyncOutcome = withContext(ioDispatcher) {
+        _matchingSessionIds.update { it + sessionId }
+        try {
+            matchSessionInternal(sessionId = sessionId, forceNetworkRefresh = forceNetworkRefresh)
+        } finally {
+            _matchingSessionIds.update { it - sessionId }
+        }
+    }
+
+    private suspend fun matchSessionInternal(
+        sessionId: String,
+        forceNetworkRefresh: Boolean
+    ): OsmSyncOutcome {
         val session = skiSessionRepository.getSessionById(sessionId)
-            ?: return@withContext OsmSyncOutcome.EmptySession
+            ?: return OsmSyncOutcome.EmptySession
         val points = skiSessionRepository.getTrackPoints(sessionId)
         val segments = skiSessionRepository.getSegmentsForSession(sessionId)
 
         if (points.isEmpty() || segments.isEmpty()) {
-            return@withContext OsmSyncOutcome.EmptySession
+            return OsmSyncOutcome.EmptySession
         }
 
         val queryBox = osmPisteMatcher.computeBufferedBoundingBox(
             points = points,
             bufferMeters = SESSION_BUFFER_METERS
-        ) ?: return@withContext OsmSyncOutcome.EmptySession
+        ) ?: return OsmSyncOutcome.EmptySession
 
         val nowMs = System.currentTimeMillis()
         runCatching { osmAreaCacheRepository.purgeExpiredCaches(nowMs) }
@@ -92,7 +122,7 @@ class OsmPisteMatchingService @Inject constructor(
         } else {
             when (val fetchOutcome = fetchAndCacheArea(points, nowMs)) {
                 is FetchOutcome.Success -> fetchOutcome.dataset to false
-                is FetchOutcome.Failure -> return@withContext fetchOutcome.syncOutcome
+                is FetchOutcome.Failure -> return fetchOutcome.syncOutcome
             }
         }
 
@@ -105,9 +135,14 @@ class OsmPisteMatchingService @Inject constructor(
             )
         }
 
+        // Resolve resort / mountain locality name if Overpass dataset didn't carry a resort tag
+        val midPoint = points[points.size / 2]
+        val resolvedResortName = matchResult.updatedSession.resortName?.takeIf { it.isNotBlank() }
+            ?: resolveLocalityNameSafely(midPoint.latitude, midPoint.longitude)
+
         skiSessionRepository.saveOsmMatchResult(
             sessionId = session.id,
-            resortName = matchResult.updatedSession.resortName,
+            resortName = resolvedResortName,
             easyDistanceMeters = matchResult.updatedSession.easyDistanceMeters,
             intermediateDistanceMeters = matchResult.updatedSession.intermediateDistanceMeters,
             advancedDistanceMeters = matchResult.updatedSession.advancedDistanceMeters,
@@ -115,15 +150,62 @@ class OsmPisteMatchingService @Inject constructor(
             segmentUpdates = matchResult.segmentUpdates
         )
 
-        if (matchResult.matchedSkiRunCount == 0 && matchResult.matchedLiftCount == 0) {
+        // Automatically replace generic default title ("Ski Day") with discovered resort name,
+        // without ever overwriting a user-customized title or explicit GPX track title.
+        if (!resolvedResortName.isNullOrBlank() && isGenericDefaultSessionTitle(session.title)) {
+            runCatching {
+                skiSessionRepository.renameSession(session.id, resolvedResortName)
+            }
+        }
+
+        return if (matchResult.matchedSkiRunCount == 0 && matchResult.matchedLiftCount == 0) {
             OsmSyncOutcome.NoFeaturesMatched
         } else {
             OsmSyncOutcome.Matched(
                 matchedSkiRuns = matchResult.matchedSkiRunCount,
                 matchedLifts = matchResult.matchedLiftCount,
-                resortName = matchResult.updatedSession.resortName,
+                resortName = resolvedResortName,
                 fromLocalCache = fromCache
             )
+        }
+    }
+
+    private fun isGenericDefaultSessionTitle(title: String): Boolean {
+        val cleaned = title.trim()
+        if (cleaned.isEmpty()) return true
+        val localizedDefault = runCatching {
+            context.getString(R.string.tracking_default_session_title).trim()
+        }.getOrNull()
+        return cleaned.equals("Ski Day", ignoreCase = true) ||
+            (localizedDefault != null && cleaned.equals(localizedDefault, ignoreCase = true))
+    }
+
+    private suspend fun resolveLocalityNameSafely(
+        latitude: Double,
+        longitude: Double
+    ): String? {
+        if (!Geocoder.isPresent()) return null
+        return withTimeoutOrNull(3_000L) {
+            runCatching {
+                val geocoder = Geocoder(context, Locale.getDefault())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    suspendCancellableCoroutine { cont ->
+                        geocoder.getFromLocation(latitude, longitude, 1) { addresses ->
+                            val addr = addresses.firstOrNull()
+                            val label = addr?.subLocality?.takeIf { it.isNotBlank() }
+                                ?: addr?.locality?.takeIf { it.isNotBlank() }
+                                ?: addr?.subAdminArea?.takeIf { it.isNotBlank() }
+                            if (cont.isActive) cont.resume(label)
+                        }
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val addr = geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull()
+                    addr?.subLocality?.takeIf { it.isNotBlank() }
+                        ?: addr?.locality?.takeIf { it.isNotBlank() }
+                        ?: addr?.subAdminArea?.takeIf { it.isNotBlank() }
+                }
+            }.getOrNull()
         }
     }
 

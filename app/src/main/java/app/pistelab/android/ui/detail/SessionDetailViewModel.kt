@@ -315,13 +315,18 @@ class SessionDetailViewModel @Inject constructor(
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
-    val sessionId: String = runCatching {
-        savedStateHandle.toRoute<SessionDetailRoute>().sessionId
-    }.getOrElse {
-        savedStateHandle.get<String>("sessionId").orEmpty()
-    }
+    private val parsedRoute: SessionDetailRoute? = runCatching {
+        savedStateHandle.toRoute<SessionDetailRoute>()
+    }.getOrNull()
 
-    private val localControls = MutableStateFlow(LocalDetailControls())
+    val sessionId: String = parsedRoute?.sessionId
+        ?: savedStateHandle.get<String>("sessionId").orEmpty()
+
+    private val localControls = MutableStateFlow(
+        LocalDetailControls(
+            showSkiCardDialog = parsedRoute?.openSkiCard == true
+        )
+    )
     private var pendingSafOperation: PendingSafGpxOperation? = null
 
     private val eventChannel = Channel<SessionDetailEvent>(capacity = Channel.BUFFERED)
@@ -354,12 +359,13 @@ class SessionDetailViewModel @Inject constructor(
         },
         combine(
             gearRepository.gearItems,
-            historicalRunsByOsmFlow
-        ) { gears, runsByOsm ->
-            gears to runsByOsm
+            historicalRunsByOsmFlow,
+            osmPisteMatchingService.matchingSessionIds
+        ) { gears, runsByOsm, matchingOsmIds ->
+            Triple(gears, runsByOsm, matchingOsmIds)
         },
         localControls
-    ) { (session, segments, allPoints), (prefs, stravaConnection, credsStatus), (gears, runsByOsm), controls ->
+    ) { (session, segments, allPoints), (prefs, stravaConnection, credsStatus), (gears, runsByOsm, matchingOsmIds), controls ->
         if (session == null) {
             return@combine SessionDetailUiState(
                 isLoading = false,
@@ -723,8 +729,13 @@ class SessionDetailViewModel @Inject constructor(
             maxLateralGSubText = maxLateralGSubUi,
             difficultyBreakdown = difficultyItems,
             matchedLiftsText = matchedLiftsUi,
-            isMatchingOsm = controls.isMatchingOsm,
-            osmMatchStatusText = controls.osmMatchStatusText,
+            isMatchingOsm = controls.isMatchingOsm || (sessionId in matchingOsmIds),
+            osmMatchStatusText = controls.osmMatchStatusText
+                ?: if (sessionId in matchingOsmIds) {
+                    UiText.StringResource(R.string.detail_osm_matching_progress)
+                } else {
+                    null
+                },
             isOsmMatchError = controls.isOsmMatchError,
             efficiency = efficiency,
             skiDurationText = UnitFormatter.formatDuration(session.skiDurationMs),

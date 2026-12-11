@@ -55,13 +55,11 @@
     <string name="notif_action_resume">Weiter</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">Wie war der Schnee heute?</string>
-    <string name="snow_sheet_subtitle">Mit einem Tippen Schneeverhältnisse zum gespeicherten Skitag hinzufügen.</string>
     <string name="snow_condition_corduroy">Frisch präpariert</string>
     <string name="snow_condition_ice">Eis / Hartschnee</string>
     <string name="snow_condition_powder">Pulverschnee</string>
     <string name="snow_condition_choppy">Zerfahren / Buckel</string>
     <string name="snow_condition_slush">Sulz / Firn</string>
-    <string name="snow_sheet_skip">Überspringen</string>
     <string name="tracking_saved_banner_title">Skitag gespeichert</string>
     <string name="tracking_saved_banner_action">Tagesdetails öffnen</string>
     <string name="tracking_saved_banner_dismiss_desc">Hinweis schließen</string>
@@ -525,4 +523,14 @@
         <item quantity="one">%1$d Bergfahrt</item>
         <item quantity="other">%1$d Bergfahrten</item>
     </plurals>
+    <string name="history_filter_mode_all">Alle</string>
+    <string name="history_filter_empty_title">Keine passenden Skitage</string>
+    <string name="history_filter_empty_subtitle">Setze den aktiven Modus- oder Skigebietsfilter zurück, um alle Tage anzuzeigen.</string>
+    <string name="history_filter_reset_action">Filter zurücksetzen</string>
+    <string name="history_action_ghost_compare">Ghost</string>
+    <string name="history_osm_matching_badge">Pisten werden zugeordnet…</string>
+    <string name="post_session_summary_title">Skitag gespeichert</string>
+    <string name="post_session_summary_subtitle">Markiere die Schneebedingungen oder öffne direkt deine Tagesanalyse.</string>
+    <string name="post_session_snow_prompt">Schneebedingungen (optional)</string>
+    <string name="post_session_action_done">Fertig</string>
 </resources>

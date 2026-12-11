@@ -55,13 +55,11 @@
     <string name="notif_action_resume">继续</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">今天的雪况如何？</string>
-    <string name="snow_sheet_subtitle">轻触即可为已保存的滑雪日标记雪况。</string>
     <string name="snow_condition_corduroy">压雪道 / 面条雪</string>
     <string name="snow_condition_ice">冰面 / 硬雪</string>
     <string name="snow_condition_powder">粉雪</string>
     <string name="snow_condition_choppy">乱雪 / 蘑菇道</string>
     <string name="snow_condition_slush">春雪 / 湿雪</string>
-    <string name="snow_sheet_skip">跳过</string>
     <string name="tracking_saved_banner_title">滑雪记录已保存</string>
     <string name="tracking_saved_banner_action">查看详情</string>
     <string name="tracking_saved_banner_dismiss_desc">关闭提示</string>
@@ -520,4 +518,14 @@
     <plurals name="map_feature_lift_rides_today">
         <item quantity="other">乘坐 %1$d 次</item>
     </plurals>
+    <string name="history_filter_mode_all">全部</string>
+    <string name="history_filter_empty_title">没有匹配的滑雪日</string>
+    <string name="history_filter_empty_subtitle">清除当前的模式或雪场筛选即可查看所有已保存的记录。</string>
+    <string name="history_filter_reset_action">重置筛选</string>
+    <string name="history_action_ghost_compare">幽灵对比</string>
+    <string name="history_osm_matching_badge">正在匹配雪道…</string>
+    <string name="post_session_summary_title">滑雪日已保存</string>
+    <string name="post_session_summary_subtitle">一键标记今日雪况，或直接查看详细分析与滑雪卡片。</string>
+    <string name="post_session_snow_prompt">雪况标签（可选）</string>
+    <string name="post_session_action_done">完成</string>
 </resources>

@@ -24,7 +24,10 @@ data object SosRoute {
 }
 
 @Serializable
-data class SessionDetailRoute(val sessionId: String)
+data class SessionDetailRoute(
+    val sessionId: String,
+    val openSkiCard: Boolean = false
+)
 
 @Serializable
 data class TrimSessionRoute(val sessionId: String)

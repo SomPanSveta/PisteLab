@@ -142,8 +142,13 @@ fun PisteLabAppScaffold(
                             launchSingleTop = true
                         }
                     },
-                    onOpenSessionDetail = { sessionId ->
-                        navController.navigate(SessionDetailRoute(sessionId))
+                    onOpenSessionDetail = { sessionId, openSkiCard ->
+                        navController.navigate(
+                            SessionDetailRoute(
+                                sessionId = sessionId,
+                                openSkiCard = openSkiCard
+                            )
+                        )
                     }
                 )
             }
@@ -158,6 +163,15 @@ fun PisteLabAppScaffold(
                 HistoryScreen(
                     onOpenSessionDetail = { sessionId ->
                         navController.navigate(SessionDetailRoute(sessionId))
+                    },
+                    onOpenGhostCompare = {
+                        navController.navigate(
+                            RunCompareRoute(
+                                sessionId = "",
+                                initialSegmentId = "",
+                                targetSegmentBId = ""
+                            )
+                        )
                     }
                 )
             }

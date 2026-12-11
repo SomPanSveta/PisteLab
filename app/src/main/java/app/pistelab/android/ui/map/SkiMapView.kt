@@ -857,60 +857,229 @@ private fun SkiMapBasemapPickerDialog(
                     }
                 }
 
-                BASEMAP_OPTIONS.forEach { item ->
-                    val isSelected = item.style == selectedStyle
-                    Surface(
-                        onClick = { onSelectStyle(item.style) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) GlacierCyan.copy(alpha = 0.14f) else SurfaceElevated,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isSelected) GlacierCyan else BorderSubtle
-                        )
-                    ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BASEMAP_OPTIONS.chunked(2).forEach { rowItems ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = null,
-                                tint = if (isSelected) GlacierCyan else TextSecondary,
-                                modifier = Modifier.size(21.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(item.titleRes),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) GlacierCyan else Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = stringResource(item.descRes),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                            rowItems.forEach { item ->
+                                val isSelected = item.style == selectedStyle
+                                BasemapVisualPreviewCard(
+                                    item = item,
+                                    isSelected = isSelected,
+                                    onClick = { onSelectStyle(item.style) },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CheckCircle,
-                                    contentDescription = null,
-                                    tint = GlacierCyan,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BasemapVisualPreviewCard(
+    item: BasemapOptionItem,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) GlacierCyan.copy(alpha = 0.14f) else SurfaceElevated,
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) GlacierCyan else BorderSubtle
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp))
+            ) {
+                BasemapVisualSwatch(
+                    style = item.style,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(OledBlack.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = null,
+                        tint = if (isSelected) GlacierCyan else Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(OledBlack.copy(alpha = 0.72f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = GlacierCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(item.titleRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isSelected) GlacierCyan else Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(item.descRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BasemapVisualSwatch(
+    style: SkiMapBaseStyle,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        val bgBrush = when (style) {
+            SkiMapBaseStyle.WINTER_LIGHT -> Brush.linearGradient(
+                colors = listOf(Color(0xFFEEF4FA), Color(0xFFD6E4F0))
+            )
+            SkiMapBaseStyle.WINTER_DARK -> Brush.linearGradient(
+                colors = listOf(Color(0xFF0C1524), Color(0xFF162235))
+            )
+            SkiMapBaseStyle.LIGHT_VOYAGER -> Brush.linearGradient(
+                colors = listOf(Color(0xFFF4F1E8), Color(0xFFE3EAD9))
+            )
+            SkiMapBaseStyle.DARK_OLED -> Brush.linearGradient(
+                colors = listOf(Color(0xFF04060A), Color(0xFF0E141E))
+            )
+            SkiMapBaseStyle.SATELLITE -> Brush.linearGradient(
+                colors = listOf(Color(0xFF1F382B), Color(0xFF2D4337), Color(0xFF6B7B85))
+            )
+            SkiMapBaseStyle.STANDARD_OSM -> Brush.linearGradient(
+                colors = listOf(Color(0xFFF2EFE9), Color(0xFFDCE8CE))
+            )
+        }
+        drawRect(brush = bgBrush)
+
+        // Subtle mountain / forest patch
+        val ridgePath = Path().apply {
+            moveTo(0f, h * 0.72f)
+            lineTo(w * 0.28f, h * 0.30f)
+            lineTo(w * 0.56f, h * 0.62f)
+            lineTo(w * 0.80f, h * 0.24f)
+            lineTo(w, h * 0.54f)
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        val ridgeFill = when (style) {
+            SkiMapBaseStyle.WINTER_LIGHT -> Color(0xFFCBD9E8).copy(alpha = 0.55f)
+            SkiMapBaseStyle.WINTER_DARK -> Color(0xFF1E2D45).copy(alpha = 0.70f)
+            SkiMapBaseStyle.LIGHT_VOYAGER -> Color(0xFFCFE0C3).copy(alpha = 0.65f)
+            SkiMapBaseStyle.DARK_OLED -> Color(0xFF141B26).copy(alpha = 0.80f)
+            SkiMapBaseStyle.SATELLITE -> Color(0xFFCBD5E1).copy(alpha = 0.38f)
+            SkiMapBaseStyle.STANDARD_OSM -> Color(0xFFC6DFB3).copy(alpha = 0.72f)
+        }
+        drawPath(path = ridgePath, color = ridgeFill)
+
+        // Topographic contour arcs
+        val contourColor = when (style) {
+            SkiMapBaseStyle.WINTER_LIGHT,
+            SkiMapBaseStyle.LIGHT_VOYAGER,
+            SkiMapBaseStyle.STANDARD_OSM -> Color(0xFF64748B).copy(alpha = 0.28f)
+            SkiMapBaseStyle.WINTER_DARK,
+            SkiMapBaseStyle.DARK_OLED,
+            SkiMapBaseStyle.SATELLITE -> Color(0xFF94A3B8).copy(alpha = 0.24f)
+        }
+        for (i in 1..3) {
+            val y = h * (0.24f * i)
+            val contour = Path().apply {
+                moveTo(0f, y + h * 0.08f)
+                quadraticTo(w * 0.35f, y - h * 0.10f, w * 0.68f, y + h * 0.06f)
+                quadraticTo(w * 0.86f, y + h * 0.12f, w, y - h * 0.04f)
+            }
+            drawPath(
+                path = contour,
+                color = contourColor,
+                style = Stroke(width = 1.1.dp.toPx())
+            )
+        }
+
+        // Stylized ski piste curves (blue + red + cyan highlight)
+        val bluePiste = Path().apply {
+            moveTo(w * 0.16f, h * 0.18f)
+            cubicTo(w * 0.34f, h * 0.36f, w * 0.24f, h * 0.64f, w * 0.46f, h * 0.84f)
+        }
+        drawPath(
+            path = bluePiste,
+            color = Color(0xFF3B82F6),
+            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        val redPiste = Path().apply {
+            moveTo(w * 0.78f, h * 0.20f)
+            cubicTo(w * 0.64f, h * 0.40f, w * 0.72f, h * 0.60f, w * 0.54f, h * 0.84f)
+        }
+        drawPath(
+            path = redPiste,
+            color = if (style == SkiMapBaseStyle.DARK_OLED) GlacierCyan else Color(0xFFEF4444),
+            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Dashed lift line
+        drawLine(
+            color = if (style.isDarkTheme) Color(0xFFFFB300).copy(alpha = 0.85f) else Color(0xFF334155),
+            start = Offset(w * 0.48f, h * 0.84f),
+            end = Offset(w * 0.78f, h * 0.20f),
+            strokeWidth = 1.6.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
+        )
     }
 }
 

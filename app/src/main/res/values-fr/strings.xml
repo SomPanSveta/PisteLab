@@ -55,13 +55,11 @@
     <string name="notif_action_resume">Reprendre</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">Comment était la neige ?</string>
-    <string name="snow_sheet_subtitle">Touchez une option pour noter l\'état de la neige sur votre sortie.</string>
     <string name="snow_condition_corduroy">Piste damée</string>
     <string name="snow_condition_ice">Verglas / Neige dure</string>
     <string name="snow_condition_powder">Poudreuse</string>
     <string name="snow_condition_choppy">Trafolée / Bosses</string>
     <string name="snow_condition_slush">Neige de printemps</string>
-    <string name="snow_sheet_skip">Ignorer</string>
     <string name="tracking_saved_banner_title">Sortie ski enregistrée</string>
     <string name="tracking_saved_banner_action">Voir le détail</string>
     <string name="tracking_saved_banner_dismiss_desc">Fermer la notification</string>
@@ -530,4 +528,14 @@
         <item quantity="many">%1$d montées</item>
         <item quantity="other">%1$d montées</item>
     </plurals>
+    <string name="history_filter_mode_all">Tous</string>
+    <string name="history_filter_empty_title">Aucune journée correspondante</string>
+    <string name="history_filter_empty_subtitle">Réinitialisez le filtre de mode ou de station pour afficher toutes les journées.</string>
+    <string name="history_filter_reset_action">Réinitialiser</string>
+    <string name="history_action_ghost_compare">Ghost</string>
+    <string name="history_osm_matching_badge">Analyse des pistes…</string>
+    <string name="post_session_summary_title">Journée enregistrée</string>
+    <string name="post_session_summary_subtitle">Indiquez la qualité de la neige ou ouvrez directement l\'analyse de votre journée.</string>
+    <string name="post_session_snow_prompt">Conditions de neige (facultatif)</string>
+    <string name="post_session_action_done">Terminé</string>
 </resources>

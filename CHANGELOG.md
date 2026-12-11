@@ -3,6 +3,18 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.3.0] - 2026-12-11
+
+### Added
+- **Post-Session Celebration Summary & Snow Tag Sheet (`LiveTrackingScreen`):** Finishing a ski day now presents an immediate OLED Bento day summary (clean ski distance, vertical drop, runs count, top speed), 1-tap selectable snow condition chips, and direct CTAs to **View Day Detail** or **Create Ski Card** (auto-opening Ski Card Studio).
+- **Synchronized Map + Chart Split-View (`SessionDetailScreen`):** Switching to the `Analytics` tab or scrubbing the speed/elevation profile smoothly adjusts the pinned hero map height so both the live moving rider puck on the map and the interactive chart stay simultaneously visible without scrolling.
+- **Auto Resort & Locality Naming (`OsmPisteMatchingService`):** Automatically resolves the resort name from OSM or falls back to Android `Geocoder` locality naming, replacing generic `"Ski Day"` titles while preserving custom and GPX-imported titles.
+- **History Filters & Cross-Day Ghost Compare (`HistoryScreen`):** Added mode filter chips (`All` / `Alpine` / `Skitour`), dynamic resort filter chips (when 2+ resorts exist), filter-reset empty state, and a one-tap **Ghost** compare launcher across saved days.
+- **Visual 2×3 Basemap Preview Grid (`SkiMapView`):** Replaced the text-only basemap list with a 2×3 visual preview card grid rendering stylized Canvas map swatches for all 6 map styles (`Winter Light`, `Winter Dark`, `Carto Voyager`, `OLED Dark`, `Satellite`, `OpenStreetMap`).
+- **Live Background OSM Matching Indicators:** Exposed `OsmPisteMatchingService.matchingSessionIds` so both `HistoryScreen` cards (pulsing cyan badge) and `SessionDetailScreen` reflect active background piste matching immediately.
+- **Direct Auto-Navigation After GPX Import:** Importing a GPX file in `HistoryScreen` now automatically navigates straight into the newly created `SessionDetailScreen`.
+- **Localization & Tests:** Added full 10-language translations (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and JUnit 5 tests (`HistoryFilterEngineTest`).
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

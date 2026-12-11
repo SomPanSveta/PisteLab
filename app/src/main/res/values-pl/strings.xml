@@ -55,13 +55,11 @@
     <string name="notif_action_resume">Wznów</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">Jaki był dziś śnieg?</string>
-    <string name="snow_sheet_subtitle">Jednym dotknięciem oznacz warunki śniegowe zapisanego dnia.</string>
     <string name="snow_condition_corduroy">Sztruks / Ratrakowany</string>
     <string name="snow_condition_ice">Lód / Twardy</string>
     <string name="snow_condition_powder">Świeży puch</string>
     <string name="snow_condition_choppy">Rozjeżdżony / Muldy</string>
     <string name="snow_condition_slush">Mokry / Firn</string>
-    <string name="snow_sheet_skip">Pomiń</string>
     <string name="tracking_saved_banner_title">Dzień na nartach zapisany</string>
     <string name="tracking_saved_banner_action">Pokaż szczegóły dnia</string>
     <string name="tracking_saved_banner_dismiss_desc">Zamknij powiadomienie</string>
@@ -535,4 +533,14 @@
         <item quantity="many">%1$d wjazdów</item>
         <item quantity="other">%1$d wjazdu</item>
     </plurals>
+    <string name="history_filter_mode_all">Wszystkie</string>
+    <string name="history_filter_empty_title">Brak pasujących dni</string>
+    <string name="history_filter_empty_subtitle">Wyczyść aktywny filtr trybu lub ośrodka, aby zobaczyć wszystkie zapisane dni.</string>
+    <string name="history_filter_reset_action">Resetuj filtry</string>
+    <string name="history_action_ghost_compare">Ghost</string>
+    <string name="history_osm_matching_badge">Dopasowywanie tras…</string>
+    <string name="post_session_summary_title">Dzień na nartach zapisany</string>
+    <string name="post_session_summary_subtitle">Oznacz warunki śniegowe jednym dotknięciem lub przejdź do analizy dnia.</string>
+    <string name="post_session_snow_prompt">Warunki śniegowe (opcjonalnie)</string>
+    <string name="post_session_action_done">Gotowe</string>
 </resources>

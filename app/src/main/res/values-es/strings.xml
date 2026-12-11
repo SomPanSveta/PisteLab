@@ -55,13 +55,11 @@
     <string name="notif_action_resume">Reanudar</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">¿Cómo estaba hoy la nieve?</string>
-    <string name="snow_sheet_subtitle">Toca una opción para etiquetar el estado de la nieve en tu jornada.</string>
     <string name="snow_condition_corduroy">Nieve pisada</string>
     <string name="snow_condition_ice">Hielo / Nieve dura</string>
     <string name="snow_condition_powder">Nieve polvo</string>
     <string name="snow_condition_choppy">Trillada / Baches</string>
     <string name="snow_condition_slush">Nieve primavera</string>
-    <string name="snow_sheet_skip">Omitir</string>
     <string name="tracking_saved_banner_title">Día de esquí guardado</string>
     <string name="tracking_saved_banner_action">Ver detalle</string>
     <string name="tracking_saved_banner_dismiss_desc">Cerrar aviso</string>
@@ -530,4 +528,14 @@
         <item quantity="many">%1$d subidas</item>
         <item quantity="other">%1$d subidas</item>
     </plurals>
+    <string name="history_filter_mode_all">Todos</string>
+    <string name="history_filter_empty_title">No hay jornadas coincidentes</string>
+    <string name="history_filter_empty_subtitle">Borra el filtro de modo o estación para ver todas las jornadas guardadas.</string>
+    <string name="history_filter_reset_action">Restablecer filtros</string>
+    <string name="history_action_ghost_compare">Ghost</string>
+    <string name="history_osm_matching_badge">Emparejando pistas…</string>
+    <string name="post_session_summary_title">Jornada guardada</string>
+    <string name="post_session_summary_subtitle">Etiqueta el estado de la nieve o abre directamente el análisis de tu jornada.</string>
+    <string name="post_session_snow_prompt">Estado de la nieve (opcional)</string>
+    <string name="post_session_action_done">Listo</string>
 </resources>

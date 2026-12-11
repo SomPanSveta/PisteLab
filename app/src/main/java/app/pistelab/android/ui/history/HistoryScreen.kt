@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownhillSkiing
 import androidx.compose.material.icons.outlined.Edit
@@ -95,6 +96,7 @@ import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
 fun HistoryScreen(
     modifier: Modifier = Modifier,
     onOpenSessionDetail: (String) -> Unit = {},
+    onOpenGhostCompare: () -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -216,6 +218,20 @@ fun HistoryScreen(
                 )
             }
 
+            if (state.hasAnyRecordedSessions) {
+                item(key = "history_filters_and_compare") {
+                    HistoryFiltersAndCompareRow(
+                        selectedMode = state.selectedModeFilter,
+                        availableResorts = state.availableResorts,
+                        selectedResort = state.selectedResortFilter,
+                        canOpenGhostCompare = state.canOpenGhostCompare,
+                        onSelectMode = viewModel::onSelectModeFilter,
+                        onSelectResort = viewModel::onSelectResortFilter,
+                        onOpenGhostCompare = onOpenGhostCompare
+                    )
+                }
+            }
+
             if (state.sessions.isEmpty()) {
                 item(key = "empty_state") {
                     BentoCard(
@@ -239,24 +255,38 @@ fun HistoryScreen(
                                 color = TextSecondary,
                                 textAlign = TextAlign.Center
                             )
-                            OutlinedButton(
-                                onClick = launchGpxPicker,
-                                enabled = !state.isImportingGpx,
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, GlacierCyan)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.FileOpen,
-                                    contentDescription = null,
-                                    tint = GlacierCyan,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.gpx_import_action),
-                                    color = GlacierCyan,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(start = 6.dp)
-                                )
+                            if (state.hasActiveListFilter) {
+                                OutlinedButton(
+                                    onClick = viewModel::onClearListFilters,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, GlacierCyan)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.history_filter_reset_action),
+                                        color = GlacierCyan,
+                                        maxLines = 1
+                                    )
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = launchGpxPicker,
+                                    enabled = !state.isImportingGpx,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, GlacierCyan)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FileOpen,
+                                        contentDescription = null,
+                                        tint = GlacierCyan,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.gpx_import_action),
+                                        color = GlacierCyan,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(start = 6.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -567,6 +597,33 @@ private fun HistorySessionBentoCard(
                             }
                         }
 
+                        if (item.isMatchingOsm) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = GlacierCyan.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.55f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(11.dp),
+                                        strokeWidth = 1.6.dp,
+                                        color = GlacierCyan
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.history_osm_matching_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GlacierCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
                         if (item.isUploadedToStrava && item.stravaTargetUrl != null) {
                             Surface(
                                 onClick = { onOpenStravaClick(item.stravaTargetUrl) },
@@ -622,6 +679,33 @@ private fun HistorySessionBentoCard(
                         onDismissRequest = { menuExpanded = false },
                         containerColor = SurfaceElevated
                     ) {
+                        if (item.isMatchingOsm) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = GlacierCyan.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.55f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(11.dp),
+                                        strokeWidth = 1.6.dp,
+                                        color = GlacierCyan
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.history_osm_matching_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GlacierCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
                         if (item.isUploadedToStrava && item.stravaTargetUrl != null) {
                             DropdownMenuItem(
                                 text = {
@@ -848,6 +932,127 @@ private fun SpeedGradientTrackSilhouette(
                         color = RescueRed,
                         radius = 2.1.dp.toPx(),
                         center = endOffset
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryFiltersAndCompareRow(
+    selectedMode: HistoryModeFilter,
+    availableResorts: List<String>,
+    selectedResort: String?,
+    canOpenGhostCompare: Boolean,
+    onSelectMode: (HistoryModeFilter) -> Unit,
+    onSelectResort: (String?) -> Unit,
+    onOpenGhostCompare: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val modes = listOf(
+                    HistoryModeFilter.ALL to R.string.history_filter_mode_all,
+                    HistoryModeFilter.ALPINE to R.string.ski_mode_alpine,
+                    HistoryModeFilter.SKITOUR to R.string.ski_mode_skitour
+                )
+                items(modes, key = { it.first.name }) { (mode, labelRes) ->
+                    val isSelected = selectedMode == mode
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectMode(mode) },
+                        label = {
+                            Text(
+                                text = stringResource(labelRes),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = SurfaceElevated,
+                            labelColor = TextSecondary,
+                            selectedContainerColor = GlacierCyan,
+                            selectedLabelColor = OnGlacierCyan
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = BorderSubtle,
+                            selectedBorderColor = GlacierCyan
+                        )
+                    )
+                }
+            }
+
+            if (canOpenGhostCompare) {
+                Surface(
+                    onClick = onOpenGhostCompare,
+                    shape = RoundedCornerShape(16.dp),
+                    color = SurfaceElevated,
+                    border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.7f)),
+                    modifier = Modifier.padding(start = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.CompareArrows,
+                            contentDescription = null,
+                            tint = SignalAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.history_action_ghost_compare),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SignalAmber,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        if (availableResorts.size >= 2) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(availableResorts, key = { it }) { resort ->
+                    val isSelected = selectedResort != null && selectedResort.equals(resort, ignoreCase = true)
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectResort(resort) },
+                        label = {
+                            Text(
+                                text = resort,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = SurfaceElevated,
+                            labelColor = TextSecondary,
+                            selectedContainerColor = AlpineGreen.copy(alpha = 0.22f),
+                            selectedLabelColor = AlpineGreen
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = BorderSubtle,
+                            selectedBorderColor = AlpineGreen
+                        )
                     )
                 }
             }

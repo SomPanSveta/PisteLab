@@ -55,13 +55,11 @@
     <string name="notif_action_resume">Pokračovať</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">Aký bol dnes sneh?</string>
-    <string name="snow_sheet_subtitle">Jedným kliknutím pridaj štítok podmienok snehu k uloženému dňu.</string>
     <string name="snow_condition_corduroy">Menčester</string>
     <string name="snow_condition_ice">Ľad / Tvrdý</string>
     <string name="snow_condition_powder">Prašan</string>
     <string name="snow_condition_choppy">Rozbitý / Bubre</string>
     <string name="snow_condition_slush">Mokrý / Firn</string>
-    <string name="snow_sheet_skip">Preskočiť</string>
     <string name="tracking_saved_banner_title">Lyžiarsky deň uložený</string>
     <string name="tracking_saved_banner_action">Otvoriť detail dňa</string>
     <string name="tracking_saved_banner_dismiss_desc">Zavrieť oznámenie</string>
@@ -535,4 +533,14 @@
         <item quantity="many">%1$d jazdy</item>
         <item quantity="other">%1$d jázd</item>
     </plurals>
+    <string name="history_filter_mode_all">Všetky</string>
+    <string name="history_filter_empty_title">Žiadne zodpovedajúce dni</string>
+    <string name="history_filter_empty_subtitle">Zruš aktívny filter režimu alebo strediska pre zobrazenie všetkých dní.</string>
+    <string name="history_filter_reset_action">Zrušiť filtre</string>
+    <string name="history_action_ghost_compare">Ghost</string>
+    <string name="history_osm_matching_badge">Párujem zjazdovky…</string>
+    <string name="post_session_summary_title">Lyžiarsky deň uložený</string>
+    <string name="post_session_summary_subtitle">Označ dnešný sneh jedným ťuknutím alebo otvor detail a Ski kartu.</string>
+    <string name="post_session_snow_prompt">Podmienky snehu (voliteľné)</string>
+    <string name="post_session_action_done">Hotovo</string>
 </resources>

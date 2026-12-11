@@ -55,13 +55,11 @@
     <string name="notif_action_resume">再開</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">今日の雪質はいかがでしたか？</string>
-    <string name="snow_sheet_subtitle">ワンタップで保存した記録に雪質タグを追加できます。</string>
     <string name="snow_condition_corduroy">圧雪バーン</string>
     <string name="snow_condition_ice">アイスバーン / 硬め</string>
     <string name="snow_condition_powder">パウダースノー</string>
     <string name="snow_condition_choppy">荒れ雪 / コブ</string>
     <string name="snow_condition_slush">シャバ雪 / 春雪</string>
-    <string name="snow_sheet_skip">スキップ</string>
     <string name="tracking_saved_banner_title">スキー記録を保存しました</string>
     <string name="tracking_saved_banner_action">詳細を見る</string>
     <string name="tracking_saved_banner_dismiss_desc">通知を閉じる</string>
@@ -520,4 +518,14 @@
     <plurals name="map_feature_lift_rides_today">
         <item quantity="other">%1$d 回乗車</item>
     </plurals>
+    <string name="history_filter_mode_all">すべて</string>
+    <string name="history_filter_empty_title">一致する滑走日がありません</string>
+    <string name="history_filter_empty_subtitle">モードやスキー場のフィルターを解除するとすべての記録が表示されます。</string>
+    <string name="history_filter_reset_action">フィルターを解除</string>
+    <string name="history_action_ghost_compare">ゴースト</string>
+    <string name="history_osm_matching_badge">コース照合中…</string>
+    <string name="post_session_summary_title">滑走日を保存しました</string>
+    <string name="post_session_summary_subtitle">雪質を記録するか、そのまま滑走データの詳細を確認できます。</string>
+    <string name="post_session_snow_prompt">雪質コンディション（任意）</string>
+    <string name="post_session_action_done">完了</string>
 </resources>

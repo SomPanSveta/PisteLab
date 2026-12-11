@@ -55,13 +55,11 @@
     <string name="notif_action_resume">Pokračovat</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">Jaký byl dnes sníh?</string>
-    <string name="snow_sheet_subtitle">Jedním klepnutím přidej štítek podmínek sněhu k uloženému dni.</string>
     <string name="snow_condition_corduroy">Manšestr</string>
     <string name="snow_condition_ice">Led / Tvrdý</string>
     <string name="snow_condition_powder">Prašan</string>
     <string name="snow_condition_choppy">Rozbitý / Boule</string>
     <string name="snow_condition_slush">Mokrý / Firn</string>
-    <string name="snow_sheet_skip">Přeskočit</string>
     <string name="tracking_saved_banner_title">Lyžařský den uložen</string>
     <string name="tracking_saved_banner_action">Otevřít detail dne</string>
     <string name="tracking_saved_banner_dismiss_desc">Zavřít oznámení</string>
@@ -535,4 +533,14 @@
         <item quantity="many">%1$d jízdy</item>
         <item quantity="other">%1$d jízd</item>
     </plurals>
+    <string name="history_filter_mode_all">Vše</string>
+    <string name="history_filter_empty_title">Žádné odpovídající dny</string>
+    <string name="history_filter_empty_subtitle">Zruš aktivní filtr režimu nebo střediska pro zobrazení všech uložených dnů.</string>
+    <string name="history_filter_reset_action">Zrušit filtry</string>
+    <string name="history_action_ghost_compare">Ghost</string>
+    <string name="history_osm_matching_badge">Páruji sjezdovky…</string>
+    <string name="post_session_summary_title">Lyžařský den uložen</string>
+    <string name="post_session_summary_subtitle">Označ dnešní sníh jedním klepnutím nebo otevři detail a Ski kartu.</string>
+    <string name="post_session_snow_prompt">Sněhové podmínky (volitelné)</string>
+    <string name="post_session_action_done">Hotovo</string>
 </resources>

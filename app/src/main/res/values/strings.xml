@@ -67,13 +67,11 @@
     <string name="notif_action_resume">Resume</string>
     <!-- Post-session Snow Condition picker & saved transition -->
     <string name="snow_sheet_title">How was the snow today?</string>
-    <string name="snow_sheet_subtitle">Tap once to tag snow conditions on your saved ski day.</string>
     <string name="snow_condition_corduroy">Corduroy / Groomed</string>
     <string name="snow_condition_ice">Ice / Hardpack</string>
     <string name="snow_condition_powder">Fresh Powder</string>
     <string name="snow_condition_choppy">Choppy / Moguls</string>
     <string name="snow_condition_slush">Wet / Spring Slush</string>
-    <string name="snow_sheet_skip">Skip</string>
     <string name="tracking_saved_banner_title">Ski day saved</string>
     <string name="tracking_saved_banner_action">View Day Detail</string>
     <string name="tracking_saved_banner_dismiss_desc">Dismiss saved notification</string>
@@ -549,4 +547,14 @@
         <item quantity="one">%1$d ride</item>
         <item quantity="other">%1$d rides</item>
     </plurals>
+    <string name="history_filter_mode_all">All</string>
+    <string name="history_filter_empty_title">No matching ski days</string>
+    <string name="history_filter_empty_subtitle">Try clearing the active mode or resort filter to see all saved days.</string>
+    <string name="history_filter_reset_action">Reset filters</string>
+    <string name="history_action_ghost_compare">Ghost</string>
+    <string name="history_osm_matching_badge">Matching pistes…</string>
+    <string name="post_session_summary_title">Ski day saved</string>
+    <string name="post_session_summary_subtitle">Tag today\'s snow conditions or jump straight into your day analysis.</string>
+    <string name="post_session_snow_prompt">Snow conditions (optional)</string>
+    <string name="post_session_action_done">Done</string>
 </resources>
