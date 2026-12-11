@@ -40,8 +40,8 @@ android {
         applicationId = "app.pistelab.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.5.2"
+        versionCode = 13
+        versionName = "0.5.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -57,6 +57,8 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            // Never embed developer OAuth client secrets into public release APKs.
+            buildConfigField("String", "STRAVA_CLIENT_SECRET", "\"\"")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

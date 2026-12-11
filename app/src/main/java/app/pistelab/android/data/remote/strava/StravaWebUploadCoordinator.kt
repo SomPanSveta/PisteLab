@@ -21,6 +21,7 @@ import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -154,6 +155,8 @@ class StravaWebUploadCoordinator @Inject constructor(
 
         val savedGpx = try {
             publicSaver.saveToPublicDownloads(encodedPayload)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             return StravaWebUploadPrepOutcome.SaveFailed
         }
@@ -184,6 +187,8 @@ class StravaWebUploadCoordinator @Inject constructor(
                     skipGuideAndOpenDirectly = pending.skipGuideAndOpenDirectly
                 )
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             StravaWebUploadPrepOutcome.SaveFailed
         }
@@ -243,6 +248,8 @@ class StravaWebUploadCoordinator @Inject constructor(
         return try {
             val saved = publicSaver.saveToPublicDownloads(encodedPayload)
             PublicGpxSaveOutcome.Saved(saved)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             PublicGpxSaveOutcome.SaveFailed
         }
@@ -254,6 +261,8 @@ class StravaWebUploadCoordinator @Inject constructor(
     ): PublicGpxSaveOutcome {
         return try {
             PublicGpxSaveOutcome.Saved(publicSaver.saveToSafDocumentUri(targetUri, payload))
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             PublicGpxSaveOutcome.SaveFailed
         }

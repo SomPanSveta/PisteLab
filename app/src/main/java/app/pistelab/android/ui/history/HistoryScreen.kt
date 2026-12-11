@@ -680,33 +680,6 @@ private fun HistorySessionBentoCard(
                         onDismissRequest = { menuExpanded = false },
                         containerColor = SurfaceElevated
                     ) {
-                        if (item.isMatchingOsm) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = GlacierCyan.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.55f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(11.dp),
-                                        strokeWidth = 1.6.dp,
-                                        color = GlacierCyan
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.history_osm_matching_badge),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = GlacierCyan,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-
                         if (item.isUploadedToStrava && item.stravaTargetUrl != null) {
                             DropdownMenuItem(
                                 text = {
@@ -876,6 +849,7 @@ private fun SpeedGradientTrackSilhouette(
             }
 
             val pal = LocalPisteLabPalette.current
+            val casingColor = if (pal.isDark) pal.background else Color(0xFF1E293B)
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -884,12 +858,12 @@ private fun SpeedGradientTrackSilhouette(
                 val w = size.width
                 val h = size.height
                 val strokePx = 2.4.dp.toPx()
-                val casingPx = 4.2.dp.toPx()
+                val casingPx = if (pal.isDark) 4.2.dp.toPx() else 4.8.dp.toPx()
 
-                // Contrast dark casing so crossing segments stay crisp
+                // Contrast dark casing so crossing segments stay crisp in both dark and light themes
                 for ((seg, _) in coloredSegments) {
                     drawLine(
-                        color = pal.background,
+                        color = casingColor,
                         start = Offset(seg.start.x * w, seg.start.y * h),
                         end = Offset(seg.end.x * w, seg.end.y * h),
                         strokeWidth = casingPx,
@@ -913,7 +887,7 @@ private fun SpeedGradientTrackSilhouette(
                 if (firstPt != null) {
                     val startOffset = Offset(firstPt.x * w, firstPt.y * h)
                     drawCircle(
-                        color = pal.background,
+                        color = casingColor,
                         radius = 3.5.dp.toPx(),
                         center = startOffset
                     )

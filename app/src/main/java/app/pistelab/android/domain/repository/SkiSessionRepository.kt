@@ -101,6 +101,16 @@ interface SkiSessionRepository {
         segments: List<SessionSegment>
     )
 
+    suspend fun saveImportedSession(
+        session: SkiSession,
+        points: List<TrackPoint>,
+        segments: List<SessionSegment>
+    ) {
+        upsertSession(session)
+        insertTrackPoints(points)
+        replaceSegmentsForSession(sessionId = session.id, segments = segments)
+    }
+
     fun observeSegmentsForSession(sessionId: String): Flow<List<SessionSegment>>
 
     suspend fun getSegmentsForSession(sessionId: String): List<SessionSegment>

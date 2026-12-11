@@ -176,11 +176,20 @@ class OsmPisteMatcher(
                             pisteDifficulty = normalizedDifficulty
                         )
                     } else {
-                        // Check if this descent followed a gondola / cable car (downhill lift ride)
-                        val downhillLift = if (segment.maxSpeedMps <= config.downhillLiftMaxSpeedMps) {
+                        // Check if this descent followed a downhill-capable gondola / cable car / chairlift
+                        // Never reclassify runs with clear ski turns or surface lifts (drag_lift, t-bar, platter, magic_carpet).
+                        val downhillCapableAerialways = aerialwayFeatures.filter { feature ->
+                            val type = feature.aerialwayType?.trim()?.lowercase(Locale.ROOT)
+                            type == null || type in DOWNHILL_CAPABLE_AERIALWAY_TYPES
+                        }
+                        val hasSkiTurns = (segment.turnCount ?: 0) >= 2
+                        val downhillLift = if (!hasSkiTurns &&
+                            segment.maxSpeedMps <= config.downhillLiftMaxSpeedMps &&
+                            downhillCapableAerialways.isNotEmpty()
+                        ) {
                             findBestMatchingFeature(
                                 sampledPoints = sampledPoints,
-                                candidates = aerialwayFeatures,
+                                candidates = downhillCapableAerialways,
                                 toleranceMeters = config.aerialwayMaxDistanceMeters,
                                 minHitShareOverride = config.downhillLiftMinHitShare
                             )
@@ -198,12 +207,25 @@ class OsmPisteMatcher(
                                     pisteDifficulty = null
                                 )
                             )
+                            val liftAvgSlopeDeg = if (segment.distanceMeters > 1.0) {
+                                GeoMath.slopeDegrees(segment.elevationGainMeters, segment.distanceMeters)
+                            } else {
+                                0f
+                            }
                             segment.copy(
                                 type = SegmentType.LIFT,
                                 runNumber = null,
                                 osmFeatureId = downhillLift.osmFeatureId,
                                 featureName = downhillLift.displayName,
-                                pisteDifficulty = null
+                                pisteDifficulty = null,
+                                pausedDurationMs = 0L,
+                                avgSlopeDeg = liftAvgSlopeDeg,
+                                turnCount = null,
+                                leftTurnCount = null,
+                                rightTurnCount = null,
+                                turnSymmetryPct = null,
+                                avgTurnDurationSec = null,
+                                maxLateralG = null
                             )
                         } else {
                             updates.add(
@@ -291,7 +313,7 @@ class OsmPisteMatcher(
                 "novice", "easy" -> easyMeters += seg.distanceMeters
                 "intermediate" -> intermediateMeters += seg.distanceMeters
                 "advanced", "expert" -> advancedMeters += seg.distanceMeters
-                else -> freerideMeters += seg.distanceMeters
+                "freeride" -> freerideMeters += seg.distanceMeters
             }
         }
 
@@ -405,6 +427,14 @@ class OsmPisteMatcher(
         private const val METERS_PER_DEGREE_LAT = 111_194.9266
         const val RAW_DIFFICULTY_FREERIDE = "freeride"
         const val RAW_DIFFICULTY_UNKNOWN = "unknown"
+
+        private val DOWNHILL_CAPABLE_AERIALWAY_TYPES = setOf(
+            "cable_car",
+            "gondola",
+            "mixed_lift",
+            "chair_lift",
+            "funicular"
+        )
 
         private val KNOWN_RAW_DIFFICULTIES = setOf(
             "novice",

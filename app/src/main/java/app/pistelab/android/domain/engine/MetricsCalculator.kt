@@ -81,7 +81,7 @@ class MetricsCalculator(
                 lat2 = curr.latitude,
                 lon2 = curr.longitude
             )
-            val step3d = GeoMath.distance3dMeters(
+            val step3d = GeoMath.clampedDistance3dMeters(
                 horizontalDistanceMeters = horiz,
                 alt1Meters = prev.fusedAltitudeMeters,
                 alt2Meters = curr.fusedAltitudeMeters
@@ -205,12 +205,11 @@ class MetricsCalculator(
             skiSegments.sumOf { it.elevationGainMeters }
 
         val skiDurationMs = skiSegments.sumOf { it.netDurationMs }
-        val mergedMicroPausesMs = skiSegments.sumOf { it.pausedDurationMs }
+        val mergedMicroPausesMs = skiSegments.sumOf { it.pausedDurationMs } +
+            skinningSegments.sumOf { it.pausedDurationMs }
         val liftDurationMs = liftSegments.sumOf {
             (it.endTimeEpochMs - it.startTimeEpochMs).coerceAtLeast(0L)
-        } + skinningSegments.sumOf {
-            (it.endTimeEpochMs - it.startTimeEpochMs).coerceAtLeast(0L)
-        }
+        } + skinningSegments.sumOf { it.netDurationMs }
         val queueDurationMs = queueSegments.sumOf {
             (it.endTimeEpochMs - it.startTimeEpochMs).coerceAtLeast(0L)
         }
@@ -337,7 +336,7 @@ class MetricsCalculator(
         for (right in 1 until points.size) {
             val rightTime = points[right].timestampEpochMs
             while (left + 1 < right &&
-                rightTime - points[left].timestampEpochMs > windowMs
+                rightTime - points[left + 1].timestampEpochMs >= windowMs
             ) {
                 left++
             }
@@ -362,7 +361,7 @@ class MetricsCalculator(
                     pCurr.latitude,
                     pCurr.longitude
                 )
-                val dist3d = GeoMath.distance3dMeters(
+                val dist3d = GeoMath.clampedDistance3dMeters(
                     horiz,
                     pPrev.fusedAltitudeMeters,
                     pCurr.fusedAltitudeMeters

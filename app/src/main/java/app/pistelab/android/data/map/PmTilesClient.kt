@@ -273,13 +273,8 @@ object PmTilesBinaryParser {
             return candidate
         }
 
-        // Fallback scan backwards for an enclosing leaf directory entry (runLength == 0)
-        for (idx in (candidateIdx - 1) downTo 0) {
-            val prev = entries[idx]
-            if (prev.runLength == 0) {
-                return prev
-            }
-        }
+        // Entries are sorted by tileId; because candidate has runLength > 0 and targetTileId falls
+        // past its run (and before the next entry), the tile is definitively absent in this gap.
         return null
     }
 
@@ -329,11 +324,15 @@ class OkHttpPmTilesRangeFetcher(
 
             // If a server ignored Range and returned 200 OK with full payload, slice requested window safely
             if (response.code == 200) {
-                val expectedLen = (endByteInclusive - startByte + 1L).toInt()
-                if (startByte.toInt() < bodyBytes.size) {
-                    val safeEnd = minOf(bodyBytes.size, startByte.toInt() + expectedLen)
-                    return bodyBytes.copyOfRange(startByte.toInt(), safeEnd)
+                if (startByte < 0L || startByte > Int.MAX_VALUE.toLong() || startByte >= bodyBytes.size.toLong()) {
+                    throw IOException(
+                        "PMTiles 200 OK body (${bodyBytes.size} bytes) cannot satisfy Range bytes=$startByte-$endByteInclusive"
+                    )
                 }
+                val startIdx = startByte.toInt()
+                val expectedLenLong = (endByteInclusive - startByte + 1L).coerceAtLeast(0L)
+                val safeEnd = minOf(bodyBytes.size.toLong(), startByte + expectedLenLong).toInt()
+                return bodyBytes.copyOfRange(startIdx, safeEnd)
             }
             return bodyBytes
         }

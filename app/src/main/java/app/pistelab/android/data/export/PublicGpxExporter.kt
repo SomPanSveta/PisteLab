@@ -129,7 +129,7 @@ class PublicGpxExporter @Inject constructor(
         val resolvedName = queryDisplayName(targetUri) ?: sanitizeFileName(payload.fileName)
         SavedGpxResult(
             fileName = resolvedName,
-            displayPath = "$DISPLAY_FOLDER_LABEL/$resolvedName",
+            displayPath = resolvedName,
             contentUri = targetUri,
             sizeBytes = payload.sizeBytes,
             isGzipCompressed = payload.isGzipCompressed

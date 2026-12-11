@@ -32,3 +32,9 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon --console=plain
+
+      - name: Run Android Lint
+        run: ./gradlew lintDebug --no-daemon --console=plain
+
+      - name: Assemble Debug APK
+        run: ./gradlew assembleDebug --no-daemon --console=plain

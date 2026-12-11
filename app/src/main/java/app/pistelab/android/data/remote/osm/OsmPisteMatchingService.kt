@@ -178,11 +178,16 @@ class OsmPisteMatchingService @Inject constructor(
         sessionId: String,
         forceNetworkRefresh: Boolean = false
     ): OsmSyncOutcome = withContext(ioDispatcher) {
+        // Wait if an automatic or concurrent match for the same session is already running
+        while (!autoInFlight.add(sessionId)) {
+            _matchingSessionIds.first { sessionId !in it }
+        }
         _matchingSessionIds.update { it + sessionId }
         try {
             matchSessionInternal(sessionId = sessionId, forceNetworkRefresh = forceNetworkRefresh)
         } finally {
             _matchingSessionIds.update { it - sessionId }
+            autoInFlight.remove(sessionId)
         }
     }
 
@@ -251,12 +256,37 @@ class OsmPisteMatchingService @Inject constructor(
         val resolvedResortName = matchResult.updatedSession.resortName?.takeIf { it.isNotBlank() }
             ?: resolveLocalityNameSafely(midPoint.latitude, midPoint.longitude)
 
+        // Re-read latest session row after potentially slow Overpass I/O so we NEVER clobber
+        // concurrent edits (custom title, snow tag, gear, weather, Strava ID, or trim bounds).
+        val latestSession = skiSessionRepository.getSessionById(session.id) ?: session
+
         if (matchResult.hasReclassifiedSegments) {
-            skiSessionRepository.upsertSession(
-                matchResult.updatedSession.copy(resortName = resolvedResortName)
+            val mergedUpdatedSession = latestSession.copy(
+                resortName = resolvedResortName ?: latestSession.resortName,
+                skiDistanceMeters = matchResult.updatedSession.skiDistanceMeters,
+                liftDistanceMeters = matchResult.updatedSession.liftDistanceMeters,
+                totalDescentMeters = matchResult.updatedSession.totalDescentMeters,
+                totalAscentMeters = matchResult.updatedSession.totalAscentMeters,
+                skiDurationMs = matchResult.updatedSession.skiDurationMs,
+                liftDurationMs = matchResult.updatedSession.liftDurationMs,
+                queueDurationMs = matchResult.updatedSession.queueDurationMs,
+                idleDurationMs = matchResult.updatedSession.idleDurationMs,
+                maxSpeedMps = matchResult.updatedSession.maxSpeedMps,
+                avgSkiSpeedMps = matchResult.updatedSession.avgSkiSpeedMps,
+                maxAltitudeMeters = matchResult.updatedSession.maxAltitudeMeters,
+                minAltitudeMeters = matchResult.updatedSession.minAltitudeMeters,
+                maxSlopeDeg = matchResult.updatedSession.maxSlopeDeg,
+                avgSlopeDeg = matchResult.updatedSession.avgSlopeDeg,
+                maxLateralG = matchResult.updatedSession.maxLateralG,
+                totalTurns = matchResult.updatedSession.totalTurns,
+                runCount = matchResult.updatedSession.runCount,
+                easyDistanceMeters = matchResult.updatedSession.easyDistanceMeters,
+                intermediateDistanceMeters = matchResult.updatedSession.intermediateDistanceMeters,
+                advancedDistanceMeters = matchResult.updatedSession.advancedDistanceMeters,
+                freerideDistanceMeters = matchResult.updatedSession.freerideDistanceMeters
             )
-            skiSessionRepository.replaceSegmentsForSession(
-                sessionId = session.id,
+            skiSessionRepository.saveTrimmedSession(
+                session = mergedUpdatedSession,
                 segments = matchResult.updatedSegments
             )
         } else {
@@ -272,8 +302,8 @@ class OsmPisteMatchingService @Inject constructor(
         }
 
         // Automatically replace generic default title ("Ski Day") with discovered resort name,
-        // without ever overwriting a user-customized title or explicit GPX track title.
-        if (!resolvedResortName.isNullOrBlank() && isGenericDefaultSessionTitle(session.title)) {
+        // checking the latest DB title so a user-customized title is never overwritten.
+        if (!resolvedResortName.isNullOrBlank() && isGenericDefaultSessionTitle(latestSession.title)) {
             runCatching {
                 skiSessionRepository.renameSession(session.id, resolvedResortName)
             }

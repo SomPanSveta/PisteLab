@@ -2368,6 +2368,7 @@ private fun PisteShapeMarker(
     spec: PisteVisualSpec,
     modifier: Modifier = Modifier
 ) {
+    val pal = LocalPisteLabPalette.current
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -2424,7 +2425,15 @@ private fun PisteShapeMarker(
                     close()
                 }
                 drawPath(path = diamond, color = spec.fillColor, style = Fill)
-                val outlineColor = spec.strokeColor ?: Color.White.copy(alpha = 0.85f)
+                val outlineColor = if (pal.isDark) {
+                    spec.strokeColor ?: Color.White.copy(alpha = 0.85f)
+                } else {
+                    if (spec.strokeColor == null || spec.strokeColor == Color(0xFFF9FAFB)) {
+                        Color(0xFF1F2937).copy(alpha = 0.85f)
+                    } else {
+                        spec.strokeColor
+                    }
+                }
                 val pathEffect = if (spec.shape == PisteMarkerShape.DASHED_DIAMOND) {
                     PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f)
                 } else {
@@ -2471,7 +2480,7 @@ private fun PisteBadgeDot(
             Text(
                 text = runNumber.toString(),
                 style = MaterialTheme.typography.labelLarge,
-                color = TextPrimary,
+                color = Color.White,
                 maxLines = 1
             )
         } else {

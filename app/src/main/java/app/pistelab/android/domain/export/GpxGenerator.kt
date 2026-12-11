@@ -351,25 +351,29 @@ class GpxGenerator {
         fun escapeXml(raw: String): String {
             if (raw.isEmpty()) return ""
             val out = StringBuilder(raw.length + 16)
-            for (ch in raw) {
-                when (ch) {
-                    '&' -> out.append("&amp;")
-                    '<' -> out.append("&lt;")
-                    '>' -> out.append("&gt;")
-                    '"' -> out.append("&quot;")
-                    '\'' -> out.append("&apos;")
+            var i = 0
+            while (i < raw.length) {
+                val cp = Character.codePointAt(raw, i)
+                val charCount = Character.charCount(cp)
+                when (cp) {
+                    '&'.code -> out.append("&amp;")
+                    '<'.code -> out.append("&lt;")
+                    '>'.code -> out.append("&gt;")
+                    '"'.code -> out.append("&quot;")
+                    '\''.code -> out.append("&apos;")
                     else -> {
-                        val code = ch.code
-                        val isValidXml10Char = code == 0x09 ||
-                            code == 0x0A ||
-                            code == 0x0D ||
-                            code in 0x20..0xD7FF ||
-                            code in 0xE000..0xFFFD
+                        val isValidXml10Char = cp == 0x09 ||
+                            cp == 0x0A ||
+                            cp == 0x0D ||
+                            cp in 0x20..0xD7FF ||
+                            cp in 0xE000..0xFFFD ||
+                            cp in 0x10000..0x10FFFF
                         if (isValidXml10Char) {
-                            out.append(ch)
+                            out.appendCodePoint(cp)
                         }
                     }
                 }
+                i += charCount
             }
             return out.toString()
         }

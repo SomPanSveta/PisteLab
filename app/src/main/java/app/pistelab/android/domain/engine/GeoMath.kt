@@ -19,6 +19,9 @@ object GeoMath {
     private const val ISA_SCALE_METERS = 44_330.0
     private const val ISA_EXPONENT = 0.190294957
 
+    /** `tan(60°)` — upper physical terrain slope bound for 3D distance & speed calculations. */
+    const val MAX_TERRAIN_SLOPE_TAN = 1.7320508075688772
+
     fun haversineDistanceMeters(
         lat1: Double,
         lon1: Double,
@@ -44,6 +47,22 @@ object GeoMath {
         alt1Meters: Double,
         alt2Meters: Double
     ): Double = hypot(horizontalDistanceMeters, alt2Meters - alt1Meters)
+
+    /**
+     * Computes 3D step distance while clamping vertical displacement to a physically plausible
+     * terrain slope (`|dAlt| <= horiz * maxSlopeTan`), preventing raw GPS elevation glitches
+     * from fabricating impossible 3D distances or speeds when moving slowly or standing still.
+     */
+    fun clampedDistance3dMeters(
+        horizontalDistanceMeters: Double,
+        alt1Meters: Double,
+        alt2Meters: Double,
+        maxSlopeTan: Double = MAX_TERRAIN_SLOPE_TAN
+    ): Double {
+        val maxVert = (horizontalDistanceMeters * maxSlopeTan).coerceAtLeast(0.0)
+        val clampedDeltaAlt = (alt2Meters - alt1Meters).coerceIn(-maxVert, maxVert)
+        return hypot(horizontalDistanceMeters, clampedDeltaAlt)
+    }
 
     fun slopeDegrees(
         deltaAltMeters: Double,

@@ -27,6 +27,7 @@ class ElevationFilter(
         val baroGpsDriftAlpha: Double = 0.02,
         val maxGpsDriftStepPerSecondMeters: Double = 0.60,
         val maxBaroVerticalRateMps: Double = 25.0,
+        val maxGpsVerticalRateMps: Double = 25.0,
         val goodGpsAccuracyForDriftCorrectionMeters: Float = 15.0f,
         val gpsFallbackMedianWindowSize: Int = 5,
         val gpsFallbackEmaAlpha: Double = 0.25,
@@ -44,6 +45,7 @@ class ElevationFilter(
     private var currentFusedAltitudeMeters: Double = 0.0
     private var lastBaroStandardAltitudeMeters: Double? = null
     private var hasInitializedAltitude: Boolean = false
+    private var initializedFromBaroOnly: Boolean = false
     private val recentGpsAltitudes = ArrayDeque<Double>()
     private val slopeWindowPoints = ArrayDeque<TrackPoint>()
     private var smoothedSlopeDeg: Float = 0f
@@ -54,6 +56,7 @@ class ElevationFilter(
         currentFusedAltitudeMeters = 0.0
         lastBaroStandardAltitudeMeters = null
         hasInitializedAltitude = false
+        initializedFromBaroOnly = false
         recentGpsAltitudes.clear()
         slopeWindowPoints.clear()
         smoothedSlopeDeg = 0f
@@ -70,7 +73,8 @@ class ElevationFilter(
         }
         val accepted = ArrayList<TrackPoint>(sorted.size)
         for (point in sorted) {
-            val filtered = process(point)
+            val hasValidGpsAlt = point.gpsAltitudeMeters != 0.0
+            val filtered = process(point, hasValidGpsAltitude = hasValidGpsAlt)
             if (filtered != null) {
                 accepted.add(filtered)
             }
@@ -122,6 +126,7 @@ class ElevationFilter(
         }
 
         val wasAltitudeInitializedBefore = hasInitializedAltitude
+        val wasBaroOnlyBefore = initializedFromBaroOnly
         val fusedAltitude = computeFusedAltitude(
             point = rawPoint,
             dtSec = dtSec,
@@ -136,8 +141,9 @@ class ElevationFilter(
                 slopeDeg = 0f
             )
         } else {
-            // If 3D altitude only initialized on this step (after earlier 2D Wi-Fi fixes), suppress fake delta
-            val deltaAlt = if (!wasAltitudeInitializedBefore && hasInitializedAltitude) {
+            // If 3D altitude only initialized or re-anchored from baro-only ISA on this step, suppress fake delta
+            val reanchoredFromBaroOnly = wasBaroOnlyBefore && !initializedFromBaroOnly
+            val deltaAlt = if ((!wasAltitudeInitializedBefore && hasInitializedAltitude) || reanchoredFromBaroOnly) {
                 0.0
             } else {
                 fusedAltitude - prev.fusedAltitudeMeters
@@ -338,8 +344,10 @@ class ElevationFilter(
             val baroStandardAlt = GeoMath.pressureToStandardAltitudeMeters(pressure.toDouble())
             if (!hasInitializedAltitude) {
                 currentFusedAltitudeMeters = if (hasValidGpsAltitude) {
+                    initializedFromBaroOnly = false
                     point.gpsAltitudeMeters
                 } else {
+                    initializedFromBaroOnly = true
                     baroStandardAlt
                 }
                 lastBaroStandardAltitudeMeters = baroStandardAlt
@@ -347,15 +355,32 @@ class ElevationFilter(
                 return currentFusedAltitudeMeters
             }
 
+            // Re-anchor cleanly once the first good 3D GPS fix arrives after a 2D baro-only start
+            if (initializedFromBaroOnly &&
+                hasValidGpsAltitude &&
+                point.horizontalAccuracyMeters <= config.goodGpsAccuracyForDriftCorrectionMeters
+            ) {
+                currentFusedAltitudeMeters = point.gpsAltitudeMeters
+                lastBaroStandardAltitudeMeters = baroStandardAlt
+                initializedFromBaroOnly = false
+                return currentFusedAltitudeMeters
+            }
+
             val prevBaroAlt = lastBaroStandardAltitudeMeters
+            val clampedDelta: Double
             val predictedAlt = if (prevBaroAlt != null) {
                 val maxBaroStep = max(3.0, config.maxBaroVerticalRateMps * dtSec.coerceAtLeast(0.25))
-                val clampedDelta = (baroStandardAlt - prevBaroAlt).coerceIn(-maxBaroStep, maxBaroStep)
+                clampedDelta = (baroStandardAlt - prevBaroAlt).coerceIn(-maxBaroStep, maxBaroStep)
                 currentFusedAltitudeMeters + clampedDelta
             } else {
+                clampedDelta = 0.0
                 currentFusedAltitudeMeters
             }
-            lastBaroStandardAltitudeMeters = baroStandardAlt
+            lastBaroStandardAltitudeMeters = if (prevBaroAlt != null) {
+                prevBaroAlt + clampedDelta
+            } else {
+                baroStandardAlt
+            }
 
             currentFusedAltitudeMeters = if (
                 hasValidGpsAltitude &&
@@ -382,8 +407,11 @@ class ElevationFilter(
             hasInitializedAltitude = true
         } else if (hasValidGpsAltitude) {
             val alpha = config.gpsFallbackEmaAlpha
-            currentFusedAltitudeMeters =
-                alpha * medianGpsAlt + (1.0 - alpha) * currentFusedAltitudeMeters
+            val rawTarget = alpha * medianGpsAlt + (1.0 - alpha) * currentFusedAltitudeMeters
+            val maxGpsStep = max(3.0, config.maxGpsVerticalRateMps * dtSec.coerceAtLeast(0.25))
+            val clampedStep = (rawTarget - currentFusedAltitudeMeters)
+                .coerceIn(-maxGpsStep, maxGpsStep)
+            currentFusedAltitudeMeters += clampedStep
         }
         return currentFusedAltitudeMeters
     }

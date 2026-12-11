@@ -4,6 +4,7 @@ import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.export.GpxExportMode
 import app.pistelab.android.domain.export.GpxGenerator
+import app.pistelab.android.domain.export.GpxPayloadTooLargeException
 import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SkiSession
@@ -15,6 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.min
 import kotlin.math.pow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -99,15 +101,19 @@ class StravaUploadManager(
         val activityDescription = descriptionFormatter.formatDescription(session, preferences)
 
         onProgress(StravaUploadProgress.GeneratingGpx)
-        val (gpxDocument, encodedPayload) = withContext(defaultDispatcher) {
-            val doc = gpxGenerator.generate(
-                session = session,
-                points = points,
-                segments = segments,
-                mode = mode,
-                trackDescription = activityDescription
-            )
-            doc to gpxGenerator.encodePayloadForStrava(doc)
+        val (gpxDocument, encodedPayload) = try {
+            withContext(defaultDispatcher) {
+                val doc = gpxGenerator.generate(
+                    session = session,
+                    points = points,
+                    segments = segments,
+                    mode = mode,
+                    trackDescription = activityDescription
+                )
+                doc to gpxGenerator.encodePayloadForStrava(doc)
+            }
+        } catch (e: GpxPayloadTooLargeException) {
+            return StravaUploadOutcome.Failure(StravaUploadError.ProcessingFailed(e.message))
         }
 
         if (gpxDocument.exportedPointCount == 0) {
@@ -196,6 +202,8 @@ class StravaUploadManager(
                     uploadId = uploadId,
                     onProgress = onProgress
                 )
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: IOException) {
                 StravaUploadOutcome.Failure(StravaUploadError.NetworkOffline)
             } catch (_: Exception) {
@@ -256,7 +264,11 @@ class StravaUploadManager(
         rawErrorMessage: String?
     ): StravaUploadOutcome {
         return when {
-            httpCode == 401 || httpCode == 403 -> {
+            httpCode == 401 -> {
+                authManager.clearLocalTokens()
+                StravaUploadOutcome.Failure(StravaUploadError.Unauthorized)
+            }
+            httpCode == 403 -> {
                 StravaUploadOutcome.Failure(StravaUploadError.Unauthorized)
             }
             httpCode == 429 -> {

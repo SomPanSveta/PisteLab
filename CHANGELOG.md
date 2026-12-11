@@ -3,6 +3,74 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.5.6] - 2026-12-11
+
+### Fixed
+- **Light Mode Contrast & Accessibility (`LiveTrackingScreen`, `PisteLabSwitch`, `SessionDetailScreen`, `HistoryScreen`, `SkiMapView`, `ContextualHud`):**
+  - Fixed `LongPressStopButton` and `HoldToSosButton` resting contrast in Light Mode by switching to `OnRescueRedContainer` / `RescueRedContainer` until pressed, and added TalkBack / Switch Access `onClick` semantics to `LongPressStopButton` and `LongPressUnlockButton`.
+  - Wrapped `PocketTouchLockOverlay` in `ForceDarkPalette` so Pocket Lock always stays pure OLED `#000000` even when Light Mode is active.
+  - Updated `PisteLabSwitch` OFF-state track/thumb/border colors to adapt to Light Mode instead of using dark OLED slate.
+  - Fixed `PisteBadgeDot` run numbers vanishing on dark-charcoal black-piste badges in Light Mode (always `Color.White`) and adapted `PisteShapeMarker` / `PisteDifficultyGlyph` diamond outlines for Light Mode.
+  - Improved `SpeedGradientTrackSilhouette` contrast in Light Mode with a crisp dark casing (`#1E293B`), and removed the duplicated OSM matching badge accidentally rendered inside the History card 3-dot `DropdownMenu`.
+  - Updated `LastRunHeroCard` to use `rememberAdaptiveKpiColumns(maxColumns = 3)` so `DisplayFontScale.LARGE` never clips KPIs.
+- **SOS Altitude, Offline Piste Lookup & Deep-Link Lifecycle (`SosViewModel`, `MainActivity`):**
+  - Fixed `"0 m"` altitude bug on 2D GPS fixes without altitude (`altitudeText` now reports unavailable instead of `0 m`).
+  - Made offline cached piste lookup run immediately from last-known / active snapshot coordinates without waiting 5 s on `getFreshCurrentLocation()`, and hardened GeoJSON feature scanning (`findNearestPisteNameInGeoJson`) with per-feature `runCatching` plus `MultiLineString`/`Polygon` coordinate traversal.
+  - Cleared consumed `EXTRA_OPEN_SOS` / `pistelab://sos` intents in `MainActivity` and stabilized `openSosEvents` flow so screen rotation never re-opens SOS.
+- **Map Fallback, Replay Performance & Notification Throttling (`SkiMapView`, `SessionDetailViewModel`, `TrackingForegroundService`):**
+  - Fixed `SkiMapView` `OnDidFailLoadingMapListener` capturing stale `effectiveBaseStyle` / `vectorFallbackOverride` via `rememberUpdatedState`.
+  - Decoupled `replayCursorFlow` from `SessionDetailViewModel.baseUiStateFlow` so 20× map replay and chart scrubbing no longer recompute full-day/run profile downsampling and track silhouettes 40×/sec.
+  - Extracted `shouldEmitTrackingNotification()` with a `3 s` throttle window (bypassed immediately on state, run count, or preference changes) and added unit tests (`SosOfflineLookupTest`, `TrackingNotificationThrottleTest`).
+
+## [0.5.5] - 2026-12-11
+
+### Fixed
+- **GPX Import & GPS-Only Elevation Glitch Speed Inflation (`GpxParser`, `GeoMath`, `ElevationFilter`, `MetricsCalculator`):**
+  - Fixed unrealistic max speeds (e.g. `178 km/h` right below the `50 m/s` spike cutoff) when importing GPX files containing raw GPS altitude dropouts/cliffs (`-250 m/s` to `-49 m/s`).
+  - Added `GeoMath.clampedDistance3dMeters()` clamping vertical displacement to a physical mountain-slope bound (`|Δalt| <= horiz * tan(60°)`) and applied it in `GpxParser` (alongside a `25 m/s` vertical rate cap) and `MetricsCalculator` so vertical-only elevation spikes can no longer fabricate impossible speeds or distances or cause `ElevationFilter` to drop valid horizontal trackpoints.
+  - Added a `maxGpsVerticalRateMps` (`25.0 m/s`) rate clamp to `ElevationFilter`'s GPS-only EMA fallback (matching the barometric branch) to prevent sudden GPS altitude dropouts from creating steep elevation cliffs during recording or import.
+  - Added regression test in `GpxParserTest` reproducing a `-253 m` elevation cliff and `-49.4 m/s` decay tail during a normal descent.
+
+## [0.5.4] - 2026-12-11
+
+### Fixed
+- **Offline Map & PMTiles hardening (`ResortOfflineManager`, `PmTilesClient`):**
+  - Tolerate up to 5 consecutive transient per-tile errors during MapLibre offline downloads instead of aborting on the first hiccup, and delete partially created `OfflineRegion` packs on failure/timeout/quota errors so broken packs never leak into the 12,000-tile quota.
+  - Pass `BuildConfig.SKI_PMTILES_URL` into offline pack styles when configured (keeping fair-use restricted raster overlays disabled).
+  - Fixed `PmTilesBinaryParser.findEntry()` scanning backwards into unrelated earlier leaf directories when a tile falls inside a gap, and hardened the `200 OK` Range fallback against out-of-bounds offsets.
+- **GPX Import/Export & Overpass cancellation (`GpxSessionImporter`, `GpxGenerator`, `PublicGpxExporter`, `RoomSkiSessionRepository`, `OverpassApiClient`):**
+  - Enforced `MAX_GPX_BYTES` incrementally while streaming input bytes to prevent OOM crashes on oversized files, and wrapped imported session + trackpoints + segments persistence in a single Room transaction (`saveImportedSession`).
+  - Updated `GpxGenerator.escapeXml` to iterate Unicode code points so valid UTF-16 emoji surrogate pairs (`🎿`, `🏔️`) are preserved instead of stripped.
+  - Fixed `PublicGpxExporter.saveToSafDocumentUri()` not to fabricate a `Downloads/PisteLab/` prefix for user-chosen SAF folders on API 26–28.
+  - Rethrew `CancellationException` across `GpxSessionImporter`, `OverpassApiClient`, `StravaAuthManager`, `StravaUploadManager`, and `StravaWebUploadCoordinator`.
+- **Strava Keystore, Auth, Upload & Titles (`TokenCipher`, `StravaAuthManager`, `StravaUploadManager`, `StravaDescriptionFormatter`):**
+  - Added automatic Android Keystore recovery in `AndroidKeystoreTokenCipher.encrypt()` when a key is invalidated or corrupted.
+  - Guarded `StravaAuthManager.disconnect()` with `refreshMutex` and best-effort token refresh before calling `POST /oauth/revoke`.
+  - Handled `GpxPayloadTooLargeException` cleanly in `StravaUploadManager` and cleared stored local tokens on HTTP `401 Unauthorized`.
+  - Updated `StravaDescriptionFormatter.formatActivityTitle()` to respect custom user-renamed session titles over `resortName` while still preferring `resortName` for generic default titles.
+- **Android Auto Backup & CI/Build hardening (`AndroidManifest.xml`, `backup_rules.xml`, `data_extraction_rules.xml`, `app/build.gradle.kts`, `ci.yml`, `release-apk.yml`):**
+  - Excluded MapLibre's `mbgl-offline.db*` and Keystore-bound `pistelab_strava_auth.preferences_pb` from Android Auto Backup and Device-to-Device transfer so offline tiles never blow past the 25 MB backup quota.
+  - Forced `STRAVA_CLIENT_SECRET` to `""` in `release` builds, added `lintDebug` and `assembleDebug` to `.github/workflows/ci.yml`, added `lintDebug` to `release-apk.yml`, and published only the signed `release.apk` in public GitHub Releases.
+- Added `Package3HardeningTest` covering PMTiles gap lookup, bounded GPX reading, emoji XML escaping, custom Strava titles, disconnect token refresh, and 401 token cleanup.
+
+## [0.5.3] - 2026-12-11
+
+### Fixed
+- **Domain Engine accuracy & edge cases (`MetricsCalculator`, `SegmentationEngine`, `TurnAnalyzer`, `OsmPisteMatcher`, `ElevationFilter`, `TrimProcessor`):**
+  - Fixed `computeSmoothedMaxSpeedMps` returning `0f` on 1.5–2.0 s GPS cadences by peeking `points[left + 1]` before advancing the sliding window.
+  - Added missing `ActivityState.SKINNING` hysteresis (`10 s`) in batch `SegmentationEngine.analyze()` and enforced `maxRecordingGapSplitMs` (`30 s`) across all post-processing merge stages so runs never merge across manual pauses.
+  - Fixed `TurnAnalyzer` dropping valid turns followed by long straight traverses, corrected deadband zero-crossing interpolation, and added finite-value guards against `NaN`/`Infinity` IMU samples.
+  - Prevented `OsmPisteMatcher` from reclassifying freeride runs with detected ski turns or runs under surface lifts (`t-bar`, `drag_lift`, `platter`, `magic_carpet`) as `LIFT`, cleared stale turn/pause metadata on reclassified lifts, and stopped counting `"unknown"` groomed pistes as freeride.
+  - Fixed `ElevationFilter` barometer spike residual offset, clean 2D-baro-only → 3D GPS re-anchoring without fake drift, and `filterAll` 2D fix detection; prevented `TrimProcessor` crash when trim bounds fall outside filtered points.
+- **Tracking Foreground Service stability & battery (`TrackingForegroundService`, `TrackingSessionController`, `LocationDataSource`):**
+  - Switched service to `START_NOT_STICKY` with null-intent cleanup, added duplicate-start / double-stop guards (`finalizeMutex` + `cancelAndJoin`), synchronized `TurnAnalyzer` access across IMU/GPS/main threads, and added a `CoroutineExceptionHandler`.
+  - Throttled foreground notification updates (max 1× per 2 s unless state/run changes) to eliminate Android `NotificationService` shedding, and cancelled `notificationSyncJob` cleanly before `stopForeground`.
+  - Added `LocationSamplingMode.PAUSED` and paused barometer streaming during lodge breaks, added a 15 s GPS staleness timeout in tunnels/gondolas, and recovered all orphaned `isRecording = true` sessions on startup.
+- **OSM matching & Room DB races (`OsmPisteMatchingService`, `RoomSkiSessionRepository`, `TrackPointDao`):**
+  - Re-read the latest `SkiSession` row after Overpass I/O before persisting reclassified OSM matches so concurrent user edits (custom title, snow tag, gear, weather, Strava ID, trim) are never overwritten, and serialized manual vs. automatic matching per session.
+  - Filtered History silhouettes by `trimStartTimeMs`/`trimEndTimeMs` using a strided SQL query to avoid N+1 full-table loads, and wrapped `insertTrackPoints` in a Room transaction.
+- Added `DomainPackage2RegressionTest` covering all domain fixes.
+
 ## [0.5.2] - 2026-12-11
 
 ### Fixed

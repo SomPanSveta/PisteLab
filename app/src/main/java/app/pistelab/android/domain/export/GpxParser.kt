@@ -15,7 +15,9 @@ import java.time.ZoneOffset
 import java.util.Locale
 import javax.inject.Inject
 import javax.xml.parsers.SAXParserFactory
+import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.helpers.DefaultHandler
@@ -394,7 +396,11 @@ class GpxParser @Inject constructor() {
             }
 
             val dtSec = ((resolvedTimestampMs - lastTimestampMs) / 1_000.0).coerceAtLeast(0.1)
-            val dist3d = GeoMath.distance3dMeters(horizMeters, prev.gpsAltitudeMeters, ele)
+            val maxVertBySlope = horizMeters * GeoMath.MAX_TERRAIN_SLOPE_TAN
+            val maxVertByRate = MAX_GPX_VERTICAL_SPEED_MPS * dtSec
+            val maxPhysicalDeltaAlt = min(maxVertBySlope, maxVertByRate).coerceAtLeast(0.0)
+            val clampedDeltaAlt = deltaAlt.coerceIn(-maxPhysicalDeltaAlt, maxPhysicalDeltaAlt)
+            val dist3d = hypot(horizMeters, clampedDeltaAlt)
             val kinematicSpeedMps = (dist3d / dtSec).toFloat()
             val speedMps = s.explicitSpeedMps ?: kinematicSpeedMps
             val bearing = if (horizMeters > 0.3) {
@@ -453,6 +459,7 @@ class GpxParser @Inject constructor() {
     companion object {
         private const val DEFAULT_IMPORTED_ACCURACY_METERS = 5.0f
         private const val DEFAULT_SYNTHETIC_START_EPOCH_MS = 1_738_396_800_000L
+        private const val MAX_GPX_VERTICAL_SPEED_MPS = 25.0
 
         internal fun parseIsoEpochMillisOrNull(rawText: String): Long? {
             val trimmed = rawText.trim()

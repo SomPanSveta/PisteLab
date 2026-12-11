@@ -56,31 +56,71 @@ class RoomSkiSessionRepository @Inject constructor(
 
     private val silhouetteCache = ConcurrentHashMap<String, List<SessionSilhouetteSample>>()
 
+    private data class SilhouetteQueryKey(
+        val cacheKey: String,
+        val sessionId: String,
+        val startEpochMs: Long,
+        val endEpochMs: Long
+    )
+
     override fun observeAllSessionSilhouettePoints(): Flow<Map<String, List<SessionSilhouetteSample>>> =
         skiSessionDao.observeAllSessions()
             .map { sessions ->
                 sessions
                     .filter { !it.isRecording }
-                    .map { "${it.id}:${it.trimStartTimeMs}:${it.trimEndTimeMs}" to it.id }
+                    .map {
+                        SilhouetteQueryKey(
+                            cacheKey = "${it.id}:${it.trimStartTimeMs}:${it.trimEndTimeMs}",
+                            sessionId = it.id,
+                            startEpochMs = it.trimStartTimeMs ?: Long.MIN_VALUE,
+                            endEpochMs = it.trimEndTimeMs ?: Long.MAX_VALUE
+                        )
+                    }
             }
             .distinctUntilChanged()
             .map { completedKeys ->
-                val activeCacheKeys = completedKeys.mapTo(HashSet()) { it.first }
+                val activeCacheKeys = completedKeys.mapTo(HashSet()) { it.cacheKey }
                 silhouetteCache.keys.retainAll(activeCacheKeys)
 
                 val result = LinkedHashMap<String, List<SessionSilhouetteSample>>(completedKeys.size)
-                for ((cacheKey, sessionId) in completedKeys) {
-                    val cached = silhouetteCache[cacheKey]
+                for (entry in completedKeys) {
+                    val cached = silhouetteCache[entry.cacheKey]
                     val samples = if (cached != null) {
                         cached
                     } else {
-                        val raw = trackPointDao.getSilhouettePointsForSession(sessionId)
+                        val totalCount = trackPointDao.getSilhouettePointCount(
+                            sessionId = entry.sessionId,
+                            startEpochMs = entry.startEpochMs,
+                            endEpochMs = entry.endEpochMs
+                        )
+                        val raw = if (totalCount > 144) {
+                            val stride = (totalCount / 72).coerceAtLeast(1)
+                            val strided = trackPointDao.getStridedSilhouettePointsForSession(
+                                sessionId = entry.sessionId,
+                                startEpochMs = entry.startEpochMs,
+                                endEpochMs = entry.endEpochMs,
+                                stride = stride
+                            )
+                            strided.ifEmpty {
+                                trackPointDao.getSilhouettePointsForSession(
+                                    sessionId = entry.sessionId,
+                                    startEpochMs = entry.startEpochMs,
+                                    endEpochMs = entry.endEpochMs
+                                )
+                            }
+                        } else {
+                            trackPointDao.getSilhouettePointsForSession(
+                                sessionId = entry.sessionId,
+                                startEpochMs = entry.startEpochMs,
+                                endEpochMs = entry.endEpochMs
+                            )
+                        }
                         val decimated = decimateSilhouettePoints(raw, maxPoints = 72)
-                        silhouetteCache[cacheKey] = decimated
+                        silhouetteCache[entry.cacheKey] = decimated
                         decimated
                     }
                     if (samples.isNotEmpty()) {
-                        result[sessionId] = samples
+                        result[entry.sessionId] = samples
                     }
                 }
                 result
@@ -175,8 +215,10 @@ class RoomSkiSessionRepository @Inject constructor(
 
     override suspend fun insertTrackPoints(points: List<TrackPoint>) {
         if (points.isEmpty()) return
-        points.chunked(500).forEach { batch ->
-            trackPointDao.insertTrackPoints(batch.map { it.toEntity() })
+        database.withTransaction {
+            points.chunked(500).forEach { batch ->
+                trackPointDao.insertTrackPoints(batch.map { it.toEntity() })
+            }
         }
     }
 
@@ -213,6 +255,20 @@ class RoomSkiSessionRepository @Inject constructor(
     ) {
         database.withTransaction {
             skiSessionDao.upsertSession(session.toEntity())
+            replaceSegmentsInternal(session.id, segments)
+        }
+    }
+
+    override suspend fun saveImportedSession(
+        session: SkiSession,
+        points: List<TrackPoint>,
+        segments: List<SessionSegment>
+    ) {
+        database.withTransaction {
+            skiSessionDao.upsertSession(session.toEntity())
+            points.chunked(500).forEach { batch ->
+                trackPointDao.insertTrackPoints(batch.map { it.toEntity() })
+            }
             replaceSegmentsInternal(session.id, segments)
         }
     }

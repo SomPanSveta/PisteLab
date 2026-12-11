@@ -12,7 +12,6 @@ import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.domain.engine.EmergencyResolver
 import app.pistelab.android.domain.engine.GeoMath
-import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.ui.i18n.UiText
@@ -34,6 +33,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -85,6 +86,7 @@ class SosViewModel @Inject constructor(
         val nearestCachedFeatureName: String? = null
     )
 
+    private val trackingControllerRef = trackingController
     private val fallbackFixFlow = MutableStateFlow(FallbackFix())
 
     val uiState: StateFlow<SosUiState> = combine(
@@ -150,7 +152,7 @@ class SosViewModel @Inject constructor(
                 preference = prefs.measurementSystem
             )
         } else {
-            UnitFormatter.formatSosAltitude(0.0, MeasurementSystem.METRIC)
+            UiText.StringResource(R.string.sos_coordinates_unavailable)
         }
 
         val accuracyUi = accuracy?.let {
@@ -177,11 +179,7 @@ class SosViewModel @Inject constructor(
             decimalCoordinates = ddText,
             dmsCoordinates = dmsText,
             mapsLink = if (hasCoords) buildMapsLink(lat!!, lon!!) else null,
-            altitudeText = if (hasCoords || altMeters != null) {
-                altitudeUi
-            } else {
-                UiText.StringResource(R.string.sos_coordinates_unavailable)
-            },
+            altitudeText = altitudeUi,
             accuracyBadgeText = accuracyUi,
             fixAgeText = fixAgeUi,
             nearestPisteText = nearestFeatureUi,
@@ -208,30 +206,45 @@ class SosViewModel @Inject constructor(
 
     fun refreshImmediateContext() {
         viewModelScope.launch {
-            // 1. Seed quickly with last known location so SOS is never blank, then fetch a fresh fix
+            // 1. Seed quickly with last known location (or active tracking snapshot) so SOS is never blank
             val initialFix = locationDataSource.getCurrentOrLastLocation()
             if (initialFix != null) {
                 applyFix(initialFix)
             }
 
+            val snapshot = trackingControllerRef.snapshot.value
+            val immediateLat = initialFix?.latitude ?: snapshot.latestLatitude
+            val immediateLon = initialFix?.longitude ?: snapshot.latestLongitude
+
+            // 2. Publish offline cached piste IMMEDIATELY — never block behind GPS timeout or online Geocoder!
+            if (immediateLat != null && immediateLon != null) {
+                val initialCachedFeature = lookupNearestCachedPisteName(immediateLat, immediateLon)
+                if (initialCachedFeature != null) {
+                    fallbackFixFlow.value = fallbackFixFlow.value.copy(
+                        nearestCachedFeatureName = initialCachedFeature
+                    )
+                }
+            }
+
+            // 3. Try to obtain a fresh GPS fix (up to 5 s) and refresh piste if coordinates moved
             val freshFix = withTimeoutOrNull(5_000L) {
                 locationDataSource.getFreshCurrentLocation()
             }
-            val effectiveFix = freshFix ?: initialFix ?: return@launch
             if (freshFix != null) {
                 applyFix(freshFix)
             }
 
-            val lat = effectiveFix.latitude
-            val lon = effectiveFix.longitude
+            val lat = freshFix?.latitude ?: immediateLat ?: return@launch
+            val lon = freshFix?.longitude ?: immediateLon ?: return@launch
 
-            // 2. Publish offline cached piste IMMEDIATELY — never block behind online Geocoder!
-            val cachedFeature = lookupNearestCachedPisteName(lat, lon)
-            fallbackFixFlow.value = fallbackFixFlow.value.copy(
-                nearestCachedFeatureName = cachedFeature
-            )
+            if (freshFix != null || fallbackFixFlow.value.nearestCachedFeatureName == null) {
+                val cachedFeature = lookupNearestCachedPisteName(lat, lon)
+                fallbackFixFlow.value = fallbackFixFlow.value.copy(
+                    nearestCachedFeatureName = cachedFeature
+                )
+            }
 
-            // 3. Best-effort online country code with strict 3 s timeout
+            // 4. Best-effort online country code with strict 3 s timeout
             val geocodedIso = lookupOnlineGeocoderIso(lat, lon)
             if (geocodedIso != null) {
                 fallbackFixFlow.value = fallbackFixFlow.value.copy(
@@ -263,36 +276,12 @@ class SosViewModel @Inject constructor(
             nowEpochMs = System.currentTimeMillis()
         ) ?: return@withContext null
 
-        runCatching {
-            val root = json.parseToJsonElement(cache.geoJsonPayload).jsonObject
-            val features = root["features"]?.jsonArray ?: return@withContext null
-            var bestName: String? = null
-            var bestDistanceMeters = 300.0
-
-            for (element in features) {
-                val obj = element.jsonObject
-                val props = obj["properties"]?.jsonObject ?: continue
-                val name = props["name"]?.jsonPrimitive?.content
-                    ?: props["piste:name"]?.jsonPrimitive?.content
-                    ?: props["ref"]?.jsonPrimitive?.content
-                    ?: continue
-
-                val coords = obj["geometry"]?.jsonObject?.get("coordinates")?.jsonArray ?: continue
-                for (ptElem in coords) {
-                    val pair = ptElem.jsonArray
-                    if (pair.size >= 2) {
-                        val fLon = pair[0].jsonPrimitive.doubleOrNull ?: continue
-                        val fLat = pair[1].jsonPrimitive.doubleOrNull ?: continue
-                        val dist = GeoMath.haversineDistanceMeters(latitude, longitude, fLat, fLon)
-                        if (dist < bestDistanceMeters) {
-                            bestDistanceMeters = dist
-                            bestName = name
-                        }
-                    }
-                }
-            }
-            bestName
-        }.getOrNull()
+        findNearestPisteNameInGeoJson(
+            geoJsonPayload = cache.geoJsonPayload,
+            latitude = latitude,
+            longitude = longitude,
+            json = json
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -323,3 +312,63 @@ class SosViewModel @Inject constructor(
 /** Locale-independent maps link (always dot decimals) for SMS / WhatsApp sharing. */
 internal fun buildMapsLink(latitude: Double, longitude: Double): String =
     String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", latitude, longitude)
+
+/**
+ * Pure offline GeoJSON nearest-feature lookup resilient to mixed geometry types
+ * (`Point`, `LineString`, `MultiLineString`, `Polygon`) and malformed entries: each feature
+ * is parsed inside its own `runCatching` block so a single non-LineString feature never aborts
+ * scanning the remaining cached pistes.
+ */
+internal fun findNearestPisteNameInGeoJson(
+    geoJsonPayload: String,
+    latitude: Double,
+    longitude: Double,
+    json: Json = Json { ignoreUnknownKeys = true },
+    maxDistanceMeters: Double = 300.0
+): String? {
+    val features = runCatching {
+        json.parseToJsonElement(geoJsonPayload).jsonObject["features"]?.jsonArray
+    }.getOrNull() ?: return null
+
+    var bestName: String? = null
+    var bestDistanceMeters = maxDistanceMeters
+
+    for (element in features) {
+        runCatching {
+            val obj = element.jsonObject
+            val props = obj["properties"]?.jsonObject ?: return@runCatching
+            val name = props["name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                ?: props["piste:name"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                ?: props["ref"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                ?: return@runCatching
+
+            val coords = obj["geometry"]?.jsonObject?.get("coordinates") ?: return@runCatching
+            visitGeoJsonCoordinatePairs(coords) { fLon, fLat ->
+                val dist = GeoMath.haversineDistanceMeters(latitude, longitude, fLat, fLon)
+                if (dist < bestDistanceMeters) {
+                    bestDistanceMeters = dist
+                    bestName = name
+                }
+            }
+        }
+    }
+    return bestName
+}
+
+private fun visitGeoJsonCoordinatePairs(
+    element: JsonElement,
+    onPair: (lon: Double, lat: Double) -> Unit
+) {
+    val arr = element as? JsonArray ?: return
+    if (arr.isEmpty()) return
+    val first = arr[0]
+    if (first is JsonArray) {
+        for (child in arr) {
+            visitGeoJsonCoordinatePairs(child, onPair)
+        }
+    } else if (arr.size >= 2) {
+        val lon = runCatching { arr[0].jsonPrimitive.doubleOrNull }.getOrNull() ?: return
+        val lat = runCatching { arr[1].jsonPrimitive.doubleOrNull }.getOrNull() ?: return
+        onPair(lon, lat)
+    }
+}

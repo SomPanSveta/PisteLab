@@ -1,8 +1,12 @@
 package app.pistelab.android.data.remote.strava
 
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.ProviderException
+import java.security.UnrecoverableKeyException
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -31,17 +35,44 @@ class AndroidKeystoreTokenCipher @Inject constructor() : TokenCipher {
 
     override fun encrypt(plaintext: String): String {
         synchronized(lock) {
-            val secretKey = getOrCreateSecretKey()
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-            val iv = cipher.iv
-            val encryptedBytes = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+            return try {
+                encryptWithKey(plaintext, getOrCreateSecretKey())
+            } catch (e: Exception) {
+                if (isRecoverableKeystoreException(e)) {
+                    deleteSecretKeySafely()
+                    encryptWithKey(plaintext, createSecretKey())
+                } else {
+                    throw e
+                }
+            }
+        }
+    }
 
-            val packed = ByteArray(1 + iv.size + encryptedBytes.size)
-            packed[0] = iv.size.toByte()
-            System.arraycopy(iv, 0, packed, 1, iv.size)
-            System.arraycopy(encryptedBytes, 0, packed, 1 + iv.size, encryptedBytes.size)
-            return Base64.getEncoder().encodeToString(packed)
+    private fun encryptWithKey(plaintext: String, secretKey: SecretKey): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+        val iv = cipher.iv
+        val encryptedBytes = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+
+        val packed = ByteArray(1 + iv.size + encryptedBytes.size)
+        packed[0] = iv.size.toByte()
+        System.arraycopy(iv, 0, packed, 1, iv.size)
+        System.arraycopy(encryptedBytes, 0, packed, 1 + iv.size, encryptedBytes.size)
+        return Base64.getEncoder().encodeToString(packed)
+    }
+
+    private fun isRecoverableKeystoreException(e: Throwable): Boolean =
+        e is KeyPermanentlyInvalidatedException ||
+            e is UnrecoverableKeyException ||
+            e is InvalidKeyException ||
+            e is ProviderException
+
+    private fun deleteSecretKeySafely() {
+        runCatching {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE_PROVIDER).apply { load(null) }
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                keyStore.deleteEntry(KEY_ALIAS)
+            }
         }
     }
 
@@ -83,7 +114,10 @@ class AndroidKeystoreTokenCipher @Inject constructor() : TokenCipher {
 
     private fun getOrCreateSecretKey(): SecretKey {
         getExistingSecretKey()?.let { return it }
+        return createSecretKey()
+    }
 
+    private fun createSecretKey(): SecretKey {
         val keyGenerator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES,
             ANDROID_KEYSTORE_PROVIDER

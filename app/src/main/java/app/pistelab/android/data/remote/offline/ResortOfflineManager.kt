@@ -1,6 +1,7 @@
 package app.pistelab.android.data.remote.offline
 
 import android.content.Context
+import app.pistelab.android.BuildConfig
 import app.pistelab.android.data.remote.osm.OverpassApiClient
 import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.engine.GeoBoundingBox
@@ -155,7 +156,7 @@ class ResortOfflineManager @Inject constructor(
             val activeBaseStyle = MapLibreInitializer.selectedBaseStyle.value
             val styleJson = SkiMapStyleBuilder.buildStyleJson(
                 baseStyle = activeBaseStyle,
-                skiPmTilesUrl = "",
+                skiPmTilesUrl = BuildConfig.SKI_PMTILES_URL,
                 includeFairUseRestrictedRasterOverlays = false
             )
             MapLibreInitializer.registerOfflineStyleJson(styleJson)
@@ -211,6 +212,7 @@ class ResortOfflineManager @Inject constructor(
                     override fun onCreate(offlineRegion: OfflineRegion) {
                         var lastCompletedCount = -1L
                         var lastProgressEpochMs = System.currentTimeMillis()
+                        var consecutiveTransientErrors = 0
                         var finished = false
                         var watchdogJob: Job? = null
 
@@ -221,6 +223,17 @@ class ResortOfflineManager @Inject constructor(
                             offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
                             offlineRegion.setObserver(null)
                             _downloadState.value = OfflineDownloadProgressState.Failed(reason)
+                            // Delete the partial/broken region so it does not leak orphaned packs
+                            // or consume the 12,000-tile offline quota.
+                            offlineRegion.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
+                                override fun onDelete() {
+                                    refreshDownloadedPacks()
+                                }
+
+                                override fun onError(error: String) {
+                                    refreshDownloadedPacks()
+                                }
+                            })
                         }
 
                         watchdogJob = scope.launch {
@@ -254,6 +267,7 @@ class ResortOfflineManager @Inject constructor(
                                 if (completed > lastCompletedCount) {
                                     lastCompletedCount = completed
                                     lastProgressEpochMs = System.currentTimeMillis()
+                                    consecutiveTransientErrors = 0
                                 }
                                 val tilePct = if (required > 0L) {
                                     ((completed.toDouble() / required.toDouble()) * 88.0).toInt()
@@ -268,7 +282,11 @@ class ResortOfflineManager @Inject constructor(
                             }
 
                             override fun onError(error: OfflineRegionError) {
-                                finishWithFailure(error.message)
+                                if (finished) return
+                                consecutiveTransientErrors++
+                                if (consecutiveTransientErrors >= MAX_CONSECUTIVE_TRANSIENT_ERRORS) {
+                                    finishWithFailure(error.message)
+                                }
                             }
 
                             override fun mapboxTileCountLimitExceeded(limit: Long) {
@@ -390,5 +408,6 @@ class ResortOfflineManager @Inject constructor(
         private const val OFFLINE_MIN_ZOOM = 11.0
         private const val OFFLINE_MAX_ZOOM = 14.0
         private const val DOWNLOAD_STALL_TIMEOUT_MS = 45_000L
+        private const val MAX_CONSECUTIVE_TRANSIENT_ERRORS = 5
     }
 }

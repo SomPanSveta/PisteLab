@@ -136,12 +136,14 @@ import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
 import app.pistelab.android.ui.theme.IdleSlate
+import app.pistelab.android.ui.theme.LocalPisteLabPalette
 import app.pistelab.android.ui.theme.LocalTelemetryTypography
 import app.pistelab.android.ui.theme.OledBlack
 import app.pistelab.android.ui.theme.OnAlpineGreen
 import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.OnQueueViolet
 import app.pistelab.android.ui.theme.OnRescueRed
+import app.pistelab.android.ui.theme.OnRescueRedContainer
 import app.pistelab.android.ui.theme.OnSignalAmber
 import app.pistelab.android.ui.theme.PisteLabDimens
 import app.pistelab.android.ui.theme.QueueViolet
@@ -1493,19 +1495,20 @@ private fun PocketTouchLockOverlay(
     state: LiveTrackingUiState,
     onUnlockCompleted: () -> Unit
 ) {
-    val dash = stringResource(R.string.value_placeholder_dash)
-    val telemetryType = LocalTelemetryTypography.current
-    val isSkitour = state.selectedSkiMode == SkiMode.SKITOUR
+    ForceDarkPalette {
+        val dash = stringResource(R.string.value_placeholder_dash)
+        val telemetryType = LocalTelemetryTypography.current
+        val isSkitour = state.selectedSkiMode == SkiMode.SKITOUR
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(OledBlack)
-            .pointerInput(Unit) {
-                detectTapGestures { /* Absorb all accidental wet-jacket touches */ }
-            }
-            .padding(horizontal = 24.dp, vertical = 28.dp)
-    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(OledBlack)
+                .pointerInput(Unit) {
+                    detectTapGestures { /* Absorb all accidental wet-jacket touches */ }
+                }
+                .padding(horizontal = 24.dp, vertical = 28.dp)
+        ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1629,6 +1632,7 @@ private fun PocketTouchLockOverlay(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -1651,6 +1655,10 @@ private fun LongPressUnlockButton(
             .semantics {
                 role = Role.Button
                 contentDescription = label
+                onClick {
+                    onUnlockComplete()
+                    true
+                }
             }
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -1899,12 +1907,15 @@ private fun HoldToSosButton(
     val scope = rememberCoroutineScope()
     val holdProgress = remember { Animatable(0f) }
     val shape = RoundedCornerShape(18.dp)
+    val pal = LocalPisteLabPalette.current
+    val restingBg = if (pal.isDark) RescueRed.copy(alpha = 0.55f) else RescueRedContainer
+    val labelColor = if (pal.isDark || holdProgress.value > 0.35f) OnRescueRed else OnRescueRedContainer
 
     Box(
         modifier = Modifier
             .size(size)
             .clip(shape)
-            .background(RescueRed.copy(alpha = 0.55f))
+            .background(restingBg)
             .border(2.dp, RescueRed, shape)
             .semantics {
                 role = Role.Button
@@ -1961,7 +1972,7 @@ private fun HoldToSosButton(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = OnRescueRed,
+            color = labelColor,
             maxLines = 1
         )
     }
@@ -2023,6 +2034,10 @@ private fun LongPressStopButton(
             .semantics {
                 role = Role.Button
                 contentDescription = label
+                onClick {
+                    onLongPressComplete()
+                    true
+                }
             }
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -2067,6 +2082,7 @@ private fun LongPressStopButton(
                 .background(RescueRed)
         )
 
+        val contentColor = if (holdProgress.value > 0.45f) OnRescueRed else OnRescueRedContainer
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -2076,22 +2092,22 @@ private fun LongPressStopButton(
                 CircularProgressIndicator(
                     progress = { holdProgress.value },
                     modifier = Modifier.size(18.dp),
-                    color = OnRescueRed,
-                    trackColor = OnRescueRed.copy(alpha = 0.25f),
+                    color = contentColor,
+                    trackColor = contentColor.copy(alpha = 0.25f),
                     strokeWidth = 2.2.dp
                 )
             } else {
                 Icon(
                     imageVector = Icons.Outlined.Stop,
                     contentDescription = null,
-                    tint = OnRescueRed,
+                    tint = contentColor,
                     modifier = Modifier.size(20.dp)
                 )
             }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = OnRescueRed,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 5.dp)

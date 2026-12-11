@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class RecordingLifecycleStatus {
     IDLE_READY,
@@ -122,6 +124,16 @@ class TrackingSessionController @Inject constructor(
     val samplingMode: StateFlow<LocationSamplingMode> = _samplingMode.asStateFlow()
 
     /**
+     * Emits `true` while a real session is actively recording (not paused/idle), so the barometer
+     * is paused during lodge breaks to save battery.
+     */
+    val isRecordingActive = _snapshot
+        .map { snap ->
+            snap.status == RecordingLifecycleStatus.RECORDING && !snap.isSimulation
+        }
+        .distinctUntilChanged()
+
+    /**
      * Emits `true` exclusively while a real (non-simulated) session is actively recording in the
      * `SKIING` state so [ImuDataSource] registers 50 Hz accelerometer/rotation sensors only during descents.
      */
@@ -141,6 +153,11 @@ class TrackingSessionController @Inject constructor(
         metricsCalculator = metricsCalculator
     )
     private val turnAnalyzer = TurnAnalyzer()
+    private val turnAnalyzerLock = Any()
+    private val finalizeMutex = Mutex()
+
+    @Volatile
+    private var lastRawSampleWallClockMs: Long = 0L
 
     private var activeSession: SkiSession? = null
     private var previousAcceptedPoint: TrackPoint? = null
@@ -177,43 +194,45 @@ class TrackingSessionController @Inject constructor(
      */
     fun recoverInterruptedSessionsIfNeeded() {
         backgroundScope.launch {
-            if (activeSession != null || _snapshot.value.status != RecordingLifecycleStatus.IDLE_READY) {
-                return@launch
-            }
-            val orphaned = runCatching { skiSessionRepository.getActiveRecordingSession() }.getOrNull()
-                ?: return@launch
-            if (activeSession != null) return@launch
+            repeat(MAX_ORPHAN_RECOVERY_BATCH) {
+                if (activeSession != null || _snapshot.value.status != RecordingLifecycleStatus.IDLE_READY) {
+                    return@launch
+                }
+                val orphaned = runCatching { skiSessionRepository.getActiveRecordingSession() }.getOrNull()
+                    ?: return@launch
+                if (activeSession != null) return@launch
 
-            val points = runCatching { skiSessionRepository.getTrackPoints(orphaned.id) }
-                .getOrDefault(emptyList())
-            if (points.isEmpty()) {
-                runCatching { skiSessionRepository.deleteSession(orphaned.id) }
-                return@launch
-            }
+                val points = runCatching { skiSessionRepository.getTrackPoints(orphaned.id) }
+                    .getOrDefault(emptyList())
+                if (points.isEmpty()) {
+                    runCatching { skiSessionRepository.deleteSession(orphaned.id) }
+                    return@repeat
+                }
 
-            runCatching {
-                val engine = SegmentationEngine()
-                val calc = MetricsCalculator()
-                val analysis = engine.analyze(
-                    points = points,
-                    sessionId = orphaned.id,
-                    mode = orphaned.mode
-                )
-                val recoveredSession = calc.aggregateSession(
-                    baseSession = orphaned.copy(
-                        endTimeEpochMs = points.last().timestampEpochMs,
-                        isRecording = false
-                    ),
-                    points = analysis.classifiedPoints,
-                    segments = analysis.segments,
-                    suggestedTrimEndTimeMs = analysis.suggestedTrimEndTimeMs
-                )
-                skiSessionRepository.upsertSession(recoveredSession)
-                skiSessionRepository.replaceSegmentsForSession(
-                    sessionId = recoveredSession.id,
-                    segments = analysis.segments
-                )
-                osmPisteMatchingService.matchSessionAutomatically(recoveredSession.id)
+                runCatching {
+                    val engine = SegmentationEngine()
+                    val calc = MetricsCalculator()
+                    val analysis = engine.analyze(
+                        points = points,
+                        sessionId = orphaned.id,
+                        mode = orphaned.mode
+                    )
+                    val recoveredSession = calc.aggregateSession(
+                        baseSession = orphaned.copy(
+                            endTimeEpochMs = points.last().timestampEpochMs,
+                            isRecording = false
+                        ),
+                        points = analysis.classifiedPoints,
+                        segments = analysis.segments,
+                        suggestedTrimEndTimeMs = analysis.suggestedTrimEndTimeMs
+                    )
+                    skiSessionRepository.upsertSession(recoveredSession)
+                    skiSessionRepository.replaceSegmentsForSession(
+                        sessionId = recoveredSession.id,
+                        segments = analysis.segments
+                    )
+                    osmPisteMatchingService.matchSessionAutomatically(recoveredSession.id)
+                }
             }
         }
     }
@@ -369,11 +388,15 @@ class TrackingSessionController @Inject constructor(
 
     internal fun markPaused() {
         if (_snapshot.value.status != RecordingLifecycleStatus.RECORDING) return
-        turnAnalyzer.flushPendingTurn()
+        synchronized(turnAnalyzerLock) {
+            turnAnalyzer.flushPendingTurn()
+        }
+        _samplingMode.value = LocationSamplingMode.PAUSED
         _snapshot.update {
             it.copy(
                 status = RecordingLifecycleStatus.PAUSED,
-                currentSpeedMps = 0f
+                currentSpeedMps = 0f,
+                currentVerticalSpeedMps = 0f
             )
         }
     }
@@ -381,8 +404,29 @@ class TrackingSessionController @Inject constructor(
     internal fun markResumed() {
         if (_snapshot.value.status != RecordingLifecycleStatus.PAUSED) return
         previousAcceptedPoint = null
+        idleEnteredAtSampleEpochMs = null
+        lastRawSampleWallClockMs = System.currentTimeMillis()
+        _samplingMode.value = LocationSamplingMode.SKIING
         _snapshot.update {
             it.copy(status = RecordingLifecycleStatus.RECORDING)
+        }
+    }
+
+    internal fun checkGpsStaleness(nowWallClockMs: Long = System.currentTimeMillis()) {
+        val snap = _snapshot.value
+        if (snap.status != RecordingLifecycleStatus.RECORDING || snap.isSimulation) return
+        val lastMs = lastRawSampleWallClockMs
+        if (lastMs <= 0L) return
+        if (nowWallClockMs - lastMs > GPS_STALE_TIMEOUT_MS &&
+            (snap.gpsQuality != GpsSignalQuality.SEARCHING || snap.currentSpeedMps > 0f)
+        ) {
+            _snapshot.update {
+                it.copy(
+                    gpsQuality = GpsSignalQuality.SEARCHING,
+                    currentSpeedMps = 0f,
+                    currentVerticalSpeedMps = 0f
+                )
+            }
         }
     }
 
@@ -393,19 +437,21 @@ class TrackingSessionController @Inject constructor(
         ) {
             return
         }
-        turnAnalyzer.processSample(
-            TurnAnalyzer.ImuSample(
-                timestampEpochMs = frame.timestampEpochMs,
-                linearAccelX = frame.linearAccelX,
-                linearAccelY = frame.linearAccelY,
-                linearAccelZ = frame.linearAccelZ,
-                quatX = frame.quatX,
-                quatY = frame.quatY,
-                quatZ = frame.quatZ,
-                quatW = frame.quatW,
-                bearingDeg = latestAcceptedBearingDeg
+        synchronized(turnAnalyzerLock) {
+            turnAnalyzer.processSample(
+                TurnAnalyzer.ImuSample(
+                    timestampEpochMs = frame.timestampEpochMs,
+                    linearAccelX = frame.linearAccelX,
+                    linearAccelY = frame.linearAccelY,
+                    linearAccelZ = frame.linearAccelZ,
+                    quatX = frame.quatX,
+                    quatY = frame.quatY,
+                    quatZ = frame.quatZ,
+                    quatW = frame.quatW,
+                    bearingDeg = latestAcceptedBearingDeg
+                )
             )
-        )
+        }
     }
 
     internal suspend fun onIncomingRawSample(
@@ -423,6 +469,7 @@ class TrackingSessionController @Inject constructor(
     ) {
         val currentSession = activeSession ?: return
         if (_snapshot.value.status != RecordingLifecycleStatus.RECORDING) return
+        lastRawSampleWallClockMs = System.currentTimeMillis()
 
         val rawPoint = TrackPoint(
             sessionId = currentSession.id,
@@ -482,16 +529,17 @@ class TrackingSessionController @Inject constructor(
 
         latestAcceptedBearingDeg = filtered.bearingDeg
 
-        if (isSimulation && displayState == ActivityState.SKIING && simulatedImuSamples.isNotEmpty()) {
-            for (imuSample in simulatedImuSamples) {
-                turnAnalyzer.processSample(imuSample)
+        val drainedPeakLateralG = synchronized(turnAnalyzerLock) {
+            if (isSimulation && displayState == ActivityState.SKIING && simulatedImuSamples.isNotEmpty()) {
+                for (imuSample in simulatedImuSamples) {
+                    turnAnalyzer.processSample(imuSample)
+                }
+            } else if (lastDisplayState == ActivityState.SKIING && displayState != ActivityState.SKIING) {
+                turnAnalyzer.flushPendingTurn()
             }
-        } else if (lastDisplayState == ActivityState.SKIING && displayState != ActivityState.SKIING) {
-            turnAnalyzer.flushPendingTurn()
+            turnAnalyzer.consumeWindowPeakLateralG()
         }
         lastDisplayState = displayState
-
-        val drainedPeakLateralG = turnAnalyzer.consumeWindowPeakLateralG()
         val persistedLateralG = if (displayState == ActivityState.SKIING) {
             drainedPeakLateralG
         } else {
@@ -609,11 +657,13 @@ class TrackingSessionController @Inject constructor(
         }
     }
 
-    internal suspend fun finalizeActiveSession() {
+    internal suspend fun finalizeActiveSession() = finalizeMutex.withLock {
         val sessionToFinalize = activeSession
         if (sessionToFinalize == null) {
-            _snapshot.value = LiveTelemetrySnapshot()
-            return
+            if (_snapshot.value.status != RecordingLifecycleStatus.SAVING) {
+                _snapshot.value = LiveTelemetrySnapshot()
+            }
+            return@withLock
         }
         activeSession = null
 
@@ -624,7 +674,7 @@ class TrackingSessionController @Inject constructor(
             skiSessionRepository.deleteSession(sessionToFinalize.id)
             resetPipelineState()
             _snapshot.value = LiveTelemetrySnapshot()
-            return
+            return@withLock
         }
 
         val endEpochMs = max(
@@ -636,7 +686,10 @@ class TrackingSessionController @Inject constructor(
             endTimeEpochMs = endEpochMs
         )
 
-        turnAnalyzer.flushPendingTurn()
+        val detectedTurns = synchronized(turnAnalyzerLock) {
+            turnAnalyzer.flushPendingTurn()
+            turnAnalyzer.getDetectedTurns()
+        }
 
         val processed = trimProcessor.processSession(
             session = closedBase,
@@ -644,15 +697,16 @@ class TrackingSessionController @Inject constructor(
             recomputeElevationFusion = false
         )
 
-        val detectedTurns = turnAnalyzer.getDetectedTurns()
         val segmentsWithTurns = if (detectedTurns.isNotEmpty()) {
             processed.segments.map { segment ->
                 if (segment.type == SegmentType.SKIING && segment.runNumber != null) {
-                    val summary = turnAnalyzer.summarizeForTimeRange(
-                        startEpochMs = segment.startTimeEpochMs,
-                        endEpochMs = segment.endTimeEpochMs,
-                        pointPeakLateralG = segment.maxLateralG
-                    )
+                    val summary = synchronized(turnAnalyzerLock) {
+                        turnAnalyzer.summarizeForTimeRange(
+                            startEpochMs = segment.startTimeEpochMs,
+                            endEpochMs = segment.endTimeEpochMs,
+                            pointPeakLateralG = segment.maxLateralG
+                        )
+                    }
                     segment.copy(
                         turnCount = summary.turnCount,
                         leftTurnCount = summary.leftTurnCount,
@@ -882,7 +936,10 @@ class TrackingSessionController @Inject constructor(
     private fun resetPipelineState() {
         elevationFilter.reset()
         segmentationEngine.resetRealTime()
-        turnAnalyzer.reset()
+        synchronized(turnAnalyzerLock) {
+            turnAnalyzer.reset()
+        }
+        lastRawSampleWallClockMs = 0L
         previousAcceptedPoint = null
         idleEnteredAtSampleEpochMs = null
         lastDisplayState = ActivityState.UNKNOWN
@@ -909,5 +966,10 @@ class TrackingSessionController @Inject constructor(
         val config = Configuration(appContext.resources.configuration)
         config.setLocale(activeLocale)
         return appContext.createConfigurationContext(config)
+    }
+
+    companion object {
+        private const val GPS_STALE_TIMEOUT_MS = 15_000L
+        private const val MAX_ORPHAN_RECOVERY_BATCH = 10
     }
 }

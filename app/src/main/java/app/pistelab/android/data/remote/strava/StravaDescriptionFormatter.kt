@@ -63,14 +63,43 @@ class StravaDescriptionFormatter @Inject constructor(
         preferences: UserPreferences,
         activeAppLocale: Locale = resolveActiveAppLocale()
     ): String {
-        session.resortName?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        session.title.trim().takeIf { it.isNotEmpty() }?.let { return it }
-
         val targetLocale = selectDescriptionLocale(preferences, activeAppLocale)
+        val trimmedTitle = session.title.trim()
+        val trimmedResort = session.resortName?.trim()?.takeIf { it.isNotEmpty() }
+
+        if (trimmedTitle.isNotEmpty() && !isGenericDefaultTitle(trimmedTitle, activeAppLocale)) {
+            return trimmedTitle
+        }
+        if (trimmedResort != null) {
+            return trimmedResort
+        }
+        if (trimmedTitle.isNotEmpty()) {
+            return trimmedTitle
+        }
+
         return stringResolver.resolve(
             uiText = UiText.StringResource(R.string.tracking_default_session_title),
             locale = targetLocale
         )
+    }
+
+    private fun isGenericDefaultTitle(title: String, activeAppLocale: Locale): Boolean {
+        val activeDefault = runCatching {
+            stringResolver.resolve(
+                uiText = UiText.StringResource(R.string.tracking_default_session_title),
+                locale = activeAppLocale
+            )
+        }.getOrNull()
+        val englishDefault = runCatching {
+            stringResolver.resolve(
+                uiText = UiText.StringResource(R.string.tracking_default_session_title),
+                locale = Locale.US
+            )
+        }.getOrNull()
+        return (activeDefault != null && title.equals(activeDefault, ignoreCase = true)) ||
+            (englishDefault != null && title.equals(englishDefault, ignoreCase = true)) ||
+            title.equals("Ski Day", ignoreCase = true) ||
+            title.equals("PisteLab Ski Day", ignoreCase = true)
     }
 
     fun formatDescription(

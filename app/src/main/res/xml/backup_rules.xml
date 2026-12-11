@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android Auto Backup rules (API 26–30):
+  Keep Room ski history and user preferences backed up, while excluding large MapLibre offline
+  tile databases (which exceed the 25 MB backup quota) and hardware-Keystore-bound Strava tokens.
+-->
+<full-backup-content>
+    <exclude domain="file" path="mbgl-offline.db" />
+    <exclude domain="file" path="mbgl-offline.db-journal" />
+    <exclude domain="file" path="mbgl-offline.db-wal" />
+    <exclude domain="file" path="mbgl-offline.db-shm" />
+    <exclude domain="file" path="offline_map_style.json" />
+    <exclude domain="file" path="datastore/pistelab_strava_auth.preferences_pb" />
+    <exclude domain="database" path="mbgl-offline.db" />
+</full-backup-content>

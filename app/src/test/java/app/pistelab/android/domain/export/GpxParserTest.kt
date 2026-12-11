@@ -191,4 +191,84 @@ class GpxParserTest {
         assertEquals(963.57854, parsed.points[0].gpsAltitudeMeters, 1e-4)
         assertEquals(1_000L, parsed.points[1].timestampEpochMs - parsed.points[0].timestampEpochMs)
     }
+
+    @Test
+    fun `GPX elevation cliff glitches do not inflate imported max speed to unrealistic values`() {
+        val baseSessionId = "gpx-ele-glitch"
+        val sb = StringBuilder()
+        sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
+        sb.appendLine("""<gpx version="1.1" creator="PisteLab Android" xmlns="http://www.topografix.com/GPX/1/1">""")
+        sb.appendLine("""  <trk><name>Kals-Matrei Glitch Test</name><type>AlpineSki</type><trkseg>""")
+
+        // Simulate a 60s ski descent at ~12 m/s horizontal speed (~43 km/h), -2 m/s descent,
+        // with an embedded -250 m elevation dropout and exponential decay (-49.5 m/s tail) in the middle.
+        val startEpochMs = 1_796_980_000_000L
+        var lat = 46.9903
+        val lon = 12.5860
+        var trueEle = 2200.0
+        val glitchOffsets = mapOf(
+            20 to -253.0,
+            21 to -443.0,
+            22 to -585.0,
+            23 to -442.0,
+            24 to -334.0,
+            25 to -253.0,
+            26 to -203.6, // -49.4 m/s tail right under 50 m/s threshold!
+            27 to -154.2, // -49.4 m/s tail
+            28 to -104.8, // -49.4 m/s tail
+            29 to -55.4
+        )
+
+        for (sec in 0..60) {
+            val ele = trueEle + (glitchOffsets[sec] ?: 0.0)
+            val isoTime = java.time.Instant.ofEpochMilli(startEpochMs + sec * 1_000L).toString()
+            sb.appendLine(
+                String.format(
+                    java.util.Locale.US,
+                    """    <trkpt lat="%.7f" lon="%.7f"><ele>%.1f</ele><time>%s</time></trkpt>""",
+                    lat,
+                    lon,
+                    ele,
+                    isoTime
+                )
+            )
+            // ~12.0 m/s south
+            lat -= 12.0 / 111_111.0
+            trueEle -= 2.2
+        }
+        sb.appendLine("""  </trkseg></trk></gpx>""")
+
+        val parsed = parser.parseXml(sb.toString(), targetSessionId = baseSessionId)
+        assertEquals(61, parsed.points.size)
+        // No single parsed point may have a fabricated 178 km/h (49.4 m/s) speed from vertical glitch
+        assertTrue(
+            parsed.points.all { it.speedMps < 25.0f },
+            "Expected all parsed point speeds < 25 m/s, but max was ${parsed.points.maxOf { it.speedMps }}"
+        )
+
+        val filtered = ElevationFilter().filterAll(parsed.points)
+        assertEquals(61, filtered.size, "Elevation glitch should not drop valid horizontal skiing points")
+
+        val analysis = SegmentationEngine().analyze(filtered, sessionId = baseSessionId)
+        val aggregated = MetricsCalculator().aggregateSession(
+            baseSession = app.pistelab.android.domain.model.SkiSession(
+                id = baseSessionId,
+                title = "Kals-Matrei",
+                resortName = null,
+                mode = SkiMode.ALPINE,
+                startTimeEpochMs = filtered.first().timestampEpochMs,
+                endTimeEpochMs = filtered.last().timestampEpochMs,
+                isRecording = false
+            ),
+            points = analysis.classifiedPoints,
+            segments = analysis.segments,
+            suggestedTrimEndTimeMs = analysis.suggestedTrimEndTimeMs
+        )
+
+        assertEquals(1, aggregated.runCount)
+        assertTrue(
+            aggregated.maxSpeedMps in 10.0f..25.0f,
+            "Expected realistic skiing maxSpeedMps in 10..25 m/s, got ${aggregated.maxSpeedMps} m/s (${aggregated.maxSpeedMps * 3.6f} km/h)"
+        )
+    }
 }

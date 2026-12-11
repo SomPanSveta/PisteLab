@@ -416,35 +416,71 @@ private fun LastRunHeroCard(card: LastRunCardUi) {
 
         BentoHairlineDivider(modifier = Modifier.padding(vertical = 12.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            BentoKpiMetric(
-                label = stringResource(R.string.history_season_metric_distance),
-                valueText = card.distance.numericText,
-                unitText = stringResource(card.distance.unitResId),
-                accentColor = GlacierCyan,
-                valueStyle = telemetryType.bentoKpiValue,
-                modifier = Modifier.weight(1f)
-            )
-            BentoKpiMetric(
-                label = stringResource(R.string.tracking_metric_max_speed),
-                valueText = card.maxSpeed.numericText,
-                unitText = stringResource(card.maxSpeed.unitResId),
-                accentColor = GlacierCyan,
-                valueColor = GlacierCyan,
-                valueStyle = telemetryType.bentoKpiValue,
-                modifier = Modifier.weight(1.1f)
-            )
-            BentoKpiMetric(
-                label = stringResource(R.string.tracking_metric_vertical_drop),
-                valueText = card.verticalDrop.numericText,
-                unitText = stringResource(card.verticalDrop.unitResId),
-                accentColor = AlpineGreen,
-                valueStyle = telemetryType.bentoKpiValue,
-                modifier = Modifier.weight(1f)
-            )
+        val columns = rememberAdaptiveKpiColumns(preferredColumns = 3)
+        if (columns >= 3) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BentoKpiMetric(
+                    label = stringResource(R.string.history_season_metric_distance),
+                    valueText = card.distance.numericText,
+                    unitText = stringResource(card.distance.unitResId),
+                    accentColor = GlacierCyan,
+                    valueStyle = telemetryType.bentoKpiValue,
+                    modifier = Modifier.weight(1f)
+                )
+                BentoKpiMetric(
+                    label = stringResource(R.string.tracking_metric_max_speed),
+                    valueText = card.maxSpeed.numericText,
+                    unitText = stringResource(card.maxSpeed.unitResId),
+                    accentColor = GlacierCyan,
+                    valueColor = GlacierCyan,
+                    valueStyle = telemetryType.bentoKpiValue,
+                    modifier = Modifier.weight(1.1f)
+                )
+                BentoKpiMetric(
+                    label = stringResource(R.string.tracking_metric_vertical_drop),
+                    valueText = card.verticalDrop.numericText,
+                    unitText = stringResource(card.verticalDrop.unitResId),
+                    accentColor = AlpineGreen,
+                    valueStyle = telemetryType.bentoKpiValue,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BentoKpiMetric(
+                        label = stringResource(R.string.history_season_metric_distance),
+                        valueText = card.distance.numericText,
+                        unitText = stringResource(card.distance.unitResId),
+                        accentColor = GlacierCyan,
+                        valueStyle = telemetryType.bentoKpiValue,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoKpiMetric(
+                        label = stringResource(R.string.tracking_metric_max_speed),
+                        valueText = card.maxSpeed.numericText,
+                        unitText = stringResource(card.maxSpeed.unitResId),
+                        accentColor = GlacierCyan,
+                        valueColor = GlacierCyan,
+                        valueStyle = telemetryType.bentoKpiValue,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                BentoKpiMetric(
+                    label = stringResource(R.string.tracking_metric_vertical_drop),
+                    valueText = card.verticalDrop.numericText,
+                    unitText = stringResource(card.verticalDrop.unitResId),
+                    accentColor = AlpineGreen,
+                    valueStyle = telemetryType.bentoKpiValue,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

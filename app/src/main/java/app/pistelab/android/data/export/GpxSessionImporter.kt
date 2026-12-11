@@ -17,9 +17,12 @@ import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -49,12 +52,11 @@ class GpxSessionImporter @Inject constructor(
     suspend fun importFromUri(uri: Uri): GpxImportOutcome = withContext(ioDispatcher) {
         val rawBytes = try {
             context.contentResolver.openInputStream(uri)?.use { stream ->
-                val buffer = stream.readBytes()
-                if (buffer.size > MAX_GPX_BYTES) {
-                    return@withContext GpxImportOutcome.FileTooLarge
-                }
-                buffer
+                readBoundedBytes(stream, MAX_GPX_BYTES)
+                    ?: return@withContext GpxImportOutcome.FileTooLarge
             } ?: return@withContext GpxImportOutcome.ReadFailure
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             return@withContext GpxImportOutcome.ReadFailure
         }
@@ -74,6 +76,8 @@ class GpxSessionImporter @Inject constructor(
                     fallbackStartEpochMs = System.currentTimeMillis()
                 )
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: GpxParseException) {
             return@withContext GpxImportOutcome.InvalidOrEmptyGpx
         } catch (_: Exception) {
@@ -128,10 +132,9 @@ class GpxSessionImporter @Inject constructor(
             return@withContext GpxImportOutcome.InvalidOrEmptyGpx
         }
 
-        skiSessionRepository.upsertSession(finalSession)
-        skiSessionRepository.insertTrackPoints(classifiedPoints)
-        skiSessionRepository.replaceSegmentsForSession(
-            sessionId = finalSession.id,
+        skiSessionRepository.saveImportedSession(
+            session = finalSession,
+            points = classifiedPoints,
             segments = finalSegments
         )
 
@@ -170,6 +173,26 @@ class GpxSessionImporter @Inject constructor(
     }
 
     companion object {
-        private const val MAX_GPX_BYTES = 35 * 1024 * 1024 // 35 MB safety ceiling
+        internal const val MAX_GPX_BYTES = 35 * 1024 * 1024 // 35 MB safety ceiling
+
+        /**
+         * Reads at most [maxBytes] from [inputStream] in bounded chunks, returning `null`
+         * immediately if the stream exceeds [maxBytes] so oversized files never cause OOM.
+         */
+        internal fun readBoundedBytes(inputStream: InputStream, maxBytes: Int): ByteArray? {
+            val out = ByteArrayOutputStream()
+            val chunk = ByteArray(16 * 1024)
+            var totalRead = 0
+            while (true) {
+                val read = inputStream.read(chunk)
+                if (read < 0) break
+                totalRead += read
+                if (totalRead > maxBytes) {
+                    return null
+                }
+                out.write(chunk, 0, read)
+            }
+            return out.toByteArray()
+        }
     }
 }

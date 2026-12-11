@@ -28,13 +28,49 @@ interface TrackPointDao {
 
     @Query(
         """
+        SELECT COUNT(*)
+        FROM track_points
+        WHERE sessionId = :sessionId
+          AND timestampEpochMs BETWEEN :startEpochMs AND :endEpochMs
+        """
+    )
+    suspend fun getSilhouettePointCount(
+        sessionId: String,
+        startEpochMs: Long,
+        endEpochMs: Long
+    ): Int
+
+    @Query(
+        """
         SELECT sessionId, latitude, longitude, speedMps
         FROM track_points
         WHERE sessionId = :sessionId
+          AND timestampEpochMs BETWEEN :startEpochMs AND :endEpochMs
+          AND (id % :stride) = 0
         ORDER BY timestampEpochMs ASC
         """
     )
-    suspend fun getSilhouettePointsForSession(sessionId: String): List<SessionSilhouettePointTuple>
+    suspend fun getStridedSilhouettePointsForSession(
+        sessionId: String,
+        startEpochMs: Long,
+        endEpochMs: Long,
+        stride: Int
+    ): List<SessionSilhouettePointTuple>
+
+    @Query(
+        """
+        SELECT sessionId, latitude, longitude, speedMps
+        FROM track_points
+        WHERE sessionId = :sessionId
+          AND timestampEpochMs BETWEEN :startEpochMs AND :endEpochMs
+        ORDER BY timestampEpochMs ASC
+        """
+    )
+    suspend fun getSilhouettePointsForSession(
+        sessionId: String,
+        startEpochMs: Long,
+        endEpochMs: Long
+    ): List<SessionSilhouettePointTuple>
 
     @Query("SELECT * FROM track_points WHERE sessionId = :sessionId ORDER BY timestampEpochMs ASC")
     suspend fun getTrackPointsForSession(sessionId: String): List<TrackPointEntity>

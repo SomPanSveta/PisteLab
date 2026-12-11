@@ -53,7 +53,8 @@ enum class LocationSamplingMode(
 ) {
     SKIING(intervalMs = 1_000L, minUpdateIntervalMs = 500L),
     LIFT(intervalMs = 2_000L, minUpdateIntervalMs = 1_000L),
-    LONG_IDLE(intervalMs = 5_000L, minUpdateIntervalMs = 2_500L)
+    LONG_IDLE(intervalMs = 5_000L, minUpdateIntervalMs = 2_500L),
+    PAUSED(intervalMs = 0L, minUpdateIntervalMs = 0L)
 }
 
 @Singleton
@@ -87,7 +88,13 @@ class LocationDataSource @Inject constructor(
         if (!hasLocationPermission()) return emptyFlow()
         return samplingModeFlow
             .distinctUntilChanged()
-            .flatMapLatest { mode -> observeLocationsForMode(mode) }
+            .flatMapLatest { mode ->
+                if (mode == LocationSamplingMode.PAUSED) {
+                    emptyFlow()
+                } else {
+                    observeLocationsForMode(mode)
+                }
+            }
     }
 
     /**

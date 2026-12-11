@@ -69,13 +69,29 @@ class TurnAnalyzer(
     private var activeLobeSign: Int = 0
     private var activeLobeStartEpochMs: Long = 0L
     private var activeLobeLastEpochMs: Long = 0L
+    private var activeLobeLastOutsideDeadbandEpochMs: Long = 0L
     private var activeLobePeakAbsG: Float = 0f
 
     // 1-second peak lateralG accumulator for 1 Hz TrackPointEntity persistence
     private var windowPeakLateralG: Float? = null
 
     fun processSample(sample: ImuSample): Float {
+        if (!sample.linearAccelX.isFinite() ||
+            !sample.linearAccelY.isFinite() ||
+            !sample.linearAccelZ.isFinite() ||
+            !sample.quatX.isFinite() ||
+            !sample.quatY.isFinite() ||
+            !sample.quatZ.isFinite() ||
+            !sample.quatW.isFinite() ||
+            !sample.bearingDeg.isFinite()
+        ) {
+            return filteredLateralG.toFloat()
+        }
+
         val rawLateralG = projectBodyAccelToLateralG(sample)
+        if (!rawLateralG.isFinite()) {
+            return filteredLateralG.toFloat()
+        }
 
         val prevTime = lastSampleEpochMs
         if (prevTime != null && sample.timestampEpochMs - prevTime > config.maxSampleGapResetMs) {
@@ -156,6 +172,7 @@ class TurnAnalyzer(
         activeLobeSign = 0
         activeLobeStartEpochMs = 0L
         activeLobeLastEpochMs = 0L
+        activeLobeLastOutsideDeadbandEpochMs = 0L
         activeLobePeakAbsG = 0f
         windowPeakLateralG = null
     }
@@ -173,28 +190,56 @@ class TurnAnalyzer(
                 activeLobeSign = if (currG > 0.0) 1 else -1
                 activeLobeStartEpochMs = currEpochMs
                 activeLobeLastEpochMs = currEpochMs
+                activeLobeLastOutsideDeadbandEpochMs = currEpochMs
                 activeLobePeakAbsG = abs(currG).toFloat()
             }
             return
         }
 
         val signedValue = currG * activeLobeSign
-        if (signedValue >= -deadband) {
-            if (signedValue > 0.0) {
-                activeLobePeakAbsG = max(activeLobePeakAbsG, abs(currG).toFloat())
-            }
+        if (signedValue > deadband) {
+            activeLobePeakAbsG = max(activeLobePeakAbsG, abs(currG).toFloat())
             activeLobeLastEpochMs = currEpochMs
+            activeLobeLastOutsideDeadbandEpochMs = currEpochMs
             return
         }
 
-        // Zero-crossing with opposite sign beyond deadband: linearly interpolate crossing timestamp
-        val denom = abs(prevG - currG)
-        val fraction = if (denom > 1e-9) {
-            (abs(prevG) / denom).coerceIn(0.0, 1.0)
-        } else {
-            0.5
+        if (signedValue >= -deadband) {
+            // Inside deadband (straight skiing / transition): close a valid turn after brief hold
+            // so straight traverses do not discard valid turns or inflate turn duration.
+            activeLobeLastEpochMs = currEpochMs
+            if (activeLobePeakAbsG >= config.minTurnPeakG &&
+                currEpochMs - activeLobeLastOutsideDeadbandEpochMs >= STRAIGHT_EXIT_HOLD_MS
+            ) {
+                val closeEndMs = activeLobeLastOutsideDeadbandEpochMs.coerceAtLeast(activeLobeStartEpochMs)
+                commitLobeIfValid(
+                    sign = activeLobeSign,
+                    startMs = activeLobeStartEpochMs,
+                    endMs = closeEndMs,
+                    peakAbsG = activeLobePeakAbsG
+                )
+                activeLobeSign = 0
+                activeLobeStartEpochMs = 0L
+                activeLobeLastEpochMs = 0L
+                activeLobeLastOutsideDeadbandEpochMs = 0L
+                activeLobePeakAbsG = 0f
+            }
+            return
         }
-        val crossingEpochMs = prevEpochMs + ((currEpochMs - prevEpochMs) * fraction).toLong()
+
+        // Zero-crossing with opposite sign beyond deadband
+        val crossingEpochMs = if (prevG * currG <= 0.0) {
+            val denom = abs(prevG - currG)
+            val fraction = if (denom > 1e-9) {
+                (abs(prevG) / denom).coerceIn(0.0, 1.0)
+            } else {
+                0.5
+            }
+            prevEpochMs + ((currEpochMs - prevEpochMs) * fraction).toLong()
+        } else {
+            // prevG had already entered the negative deadband side on an earlier sample
+            activeLobeLastOutsideDeadbandEpochMs.coerceIn(activeLobeStartEpochMs, currEpochMs)
+        }
 
         commitLobeIfValid(
             sign = activeLobeSign,
@@ -206,6 +251,7 @@ class TurnAnalyzer(
         activeLobeSign = if (currG > 0.0) 1 else -1
         activeLobeStartEpochMs = crossingEpochMs
         activeLobeLastEpochMs = currEpochMs
+        activeLobeLastOutsideDeadbandEpochMs = currEpochMs
         activeLobePeakAbsG = abs(currG).toFloat()
     }
 
@@ -221,6 +267,7 @@ class TurnAnalyzer(
         activeLobeSign = 0
         activeLobeStartEpochMs = 0L
         activeLobeLastEpochMs = 0L
+        activeLobeLastOutsideDeadbandEpochMs = 0L
         activeLobePeakAbsG = 0f
     }
 
@@ -289,6 +336,7 @@ class TurnAnalyzer(
     companion object {
         const val STANDARD_GRAVITY_MPS2 = 9.80665
         private const val NOMINAL_INITIAL_DT_SEC = 0.02
+        private const val STRAIGHT_EXIT_HOLD_MS = 400L
 
         /**
          * Rotates phone-frame linear acceleration `(linearAccelX, linearAccelY, linearAccelZ)` into

@@ -61,6 +61,12 @@ jobs:
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
         run: ./gradlew testDebugUnitTest --no-daemon --console=plain
 
+      - name: Run Android Lint
+        env:
+          CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
+          SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
+        run: ./gradlew lintDebug --no-daemon --console=plain
+
       - name: Assemble Debug APK
         env:
           CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
@@ -171,4 +177,3 @@ jobs:
           generate_release_notes: true
           files: |
             release-artifacts/PisteLab-${{ steps.version.outputs.tag }}-release.apk
-            release-artifacts/PisteLab-${{ steps.version.outputs.tag }}-debug.apk

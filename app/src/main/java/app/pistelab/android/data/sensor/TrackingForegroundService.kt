@@ -5,19 +5,29 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.ServiceCompat
+import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -44,9 +54,15 @@ class TrackingForegroundService : Service() {
     @Inject
     lateinit var userPreferencesRepository: UserPreferencesRepository
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val serviceExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e(TAG, "Unhandled error in TrackingForegroundService", throwable)
+    }
+    private val serviceScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + serviceExceptionHandler
+    )
     private var telemetryCollectionJob: Job? = null
     private var notificationSyncJob: Job? = null
+    private var stopJob: Job? = null
 
     @Volatile
     private var latestBarometerHpa: Float? = null
@@ -59,14 +75,21 @@ class TrackingForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val requestedMode = intent?.getStringExtra(EXTRA_SKI_MODE)
+        if (intent == null || intent.action == null) {
+            // Process was killed and restarted without an active pipeline; stop cleanly
+            // instead of lingering without foreground promotion.
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        val requestedMode = intent.getStringExtra(EXTRA_SKI_MODE)
             ?.let(SkiMode::fromDbValue)
             ?: SkiMode.ALPINE
-        val requestedGearId = intent?.getStringExtra(EXTRA_GEAR_ID)
+        val requestedGearId = intent.getStringExtra(EXTRA_GEAR_ID)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
-        when (intent?.action) {
+        when (intent.action) {
             ACTION_START_REAL -> startRecordingPipeline(
                 isSimulation = false,
                 mode = requestedMode,
@@ -85,21 +108,31 @@ class TrackingForegroundService : Service() {
             ACTION_RESUME -> sessionController.markResumed()
             ACTION_STOP -> stopRecordingPipelineAndSelf()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         telemetryCollectionJob?.cancel()
         notificationSyncJob?.cancel()
+        stopJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun startRecordingPipeline(
         isSimulation: Boolean,
         mode: SkiMode = SkiMode.ALPINE,
         gearId: String? = null
     ) {
+        // Guard against glove double-taps or duplicate start intents while already active or saving
+        if (telemetryCollectionJob?.isActive == true ||
+            stopJob?.isActive == true ||
+            sessionController.snapshot.value.status != RecordingLifecycleStatus.IDLE_READY
+        ) {
+            return
+        }
+
         if (!promoteToForegroundSafely()) {
             stopSelf()
             return
@@ -109,14 +142,41 @@ class TrackingForegroundService : Service() {
         notificationSyncJob?.cancel()
 
         notificationSyncJob = serviceScope.launch {
+            var lastNotifiedElapsedMs = 0L
+            var lastLifecycleStatus: RecordingLifecycleStatus? = null
+            var lastActivityState: ActivityState? = null
+            var lastRunCount = -1
+            var lastPrefs: UserPreferences? = null
+
             combine(
                 sessionController.snapshot,
                 userPreferencesRepository.userPreferences
             ) { snap, prefs -> snap to prefs }
                 .collectLatest { (snap, prefs) ->
-                    if (snap.status != RecordingLifecycleStatus.IDLE_READY) {
-                        notificationHelper.updateNotification(snap, prefs)
+                    if (snap.status == RecordingLifecycleStatus.IDLE_READY) return@collectLatest
+                    val nowMs = SystemClock.elapsedRealtime()
+                    if (!shouldEmitTrackingNotification(
+                            nowElapsedMs = nowMs,
+                            lastNotifiedElapsedMs = lastNotifiedElapsedMs,
+                            throttleMs = NOTIFICATION_THROTTLE_MS,
+                            currentStatus = snap.status,
+                            lastStatus = lastLifecycleStatus,
+                            currentActivityState = snap.activityState,
+                            lastActivityState = lastActivityState,
+                            currentRunCount = snap.runCount,
+                            lastRunCount = lastRunCount,
+                            currentPrefs = prefs,
+                            lastPrefs = lastPrefs
+                        )
+                    ) {
+                        return@collectLatest
                     }
+                    lastNotifiedElapsedMs = nowMs
+                    lastLifecycleStatus = snap.status
+                    lastActivityState = snap.activityState
+                    lastRunCount = snap.runCount
+                    lastPrefs = prefs
+                    notificationHelper.updateNotification(snap, prefs)
                 }
         }
 
@@ -144,15 +204,25 @@ class TrackingForegroundService : Service() {
                 }
             } else {
                 launch {
-                    barometerDataSource.observePressureHpa().collect { hpa ->
-                        latestBarometerHpa = hpa
-                    }
+                    sessionController.isRecordingActive
+                        .flatMapLatest { active ->
+                            if (active) barometerDataSource.observePressureHpa() else emptyFlow()
+                        }
+                        .collect { hpa ->
+                            latestBarometerHpa = hpa
+                        }
                 }
                 launch {
                     imuDataSource.observeSkiingImu(sessionController.isRealSkiingActive)
                         .collect { frame ->
                             sessionController.onIncomingImuFrame(frame)
                         }
+                }
+                launch {
+                    while (isActive) {
+                        delay(GPS_STALENESS_CHECK_INTERVAL_MS)
+                        sessionController.checkGpsStaleness()
+                    }
                 }
                 locationDataSource.observeAdaptiveLocations(sessionController.samplingMode)
                     .collect { fix ->
@@ -174,11 +244,18 @@ class TrackingForegroundService : Service() {
     }
 
     private fun stopRecordingPipelineAndSelf() {
-        telemetryCollectionJob?.cancel()
+        // Guard against a second ACTION_STOP cancelling an in-progress save
+        if (stopJob?.isActive == true) return
+
+        val activeTelemetryJob = telemetryCollectionJob
         telemetryCollectionJob = null
 
-        serviceScope.launch {
+        stopJob = serviceScope.launch {
+            activeTelemetryJob?.cancelAndJoin()
             sessionController.finalizeActiveSession()
+            val activeNotifJob = notificationSyncJob
+            notificationSyncJob = null
+            activeNotifJob?.cancelAndJoin()
             ServiceCompat.stopForeground(
                 this@TrackingForegroundService,
                 ServiceCompat.STOP_FOREGROUND_REMOVE
@@ -211,6 +288,9 @@ class TrackingForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "TrackingFgService"
+        internal const val NOTIFICATION_THROTTLE_MS = 3_000L
+        private const val GPS_STALENESS_CHECK_INTERVAL_MS = 5_000L
         const val ACTION_START_REAL = "app.pistelab.android.action.START_REAL"
         const val ACTION_START_SIMULATION = "app.pistelab.android.action.START_SIMULATION"
         const val ACTION_PAUSE = "app.pistelab.android.action.PAUSE"
@@ -219,4 +299,31 @@ class TrackingForegroundService : Service() {
         const val EXTRA_SKI_MODE = "app.pistelab.android.extra.SKI_MODE"
         const val EXTRA_GEAR_ID = "app.pistelab.android.extra.GEAR_ID"
     }
+}
+
+/**
+ * Pure throttling gate for foreground notification updates so high-frequency 1 Hz GPS or 10×
+ * simulation updates never trigger Android 12+ NotificationManagerService enqueue rate limits,
+ * while important state transitions (recording/paused, skiing/lift/queue, new completed run, or
+ * preference change) bypass the throttle immediately.
+ */
+internal fun shouldEmitTrackingNotification(
+    nowElapsedMs: Long,
+    lastNotifiedElapsedMs: Long,
+    throttleMs: Long,
+    currentStatus: RecordingLifecycleStatus,
+    lastStatus: RecordingLifecycleStatus?,
+    currentActivityState: ActivityState,
+    lastActivityState: ActivityState?,
+    currentRunCount: Int,
+    lastRunCount: Int,
+    currentPrefs: UserPreferences,
+    lastPrefs: UserPreferences?
+): Boolean {
+    val isImportantChange = currentStatus != lastStatus ||
+        currentActivityState != lastActivityState ||
+        currentRunCount != lastRunCount ||
+        currentPrefs != lastPrefs
+    if (isImportantChange) return true
+    return (nowElapsedMs - lastNotifiedElapsedMs) >= throttleMs
 }

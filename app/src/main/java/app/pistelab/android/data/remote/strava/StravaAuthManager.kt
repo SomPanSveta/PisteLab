@@ -13,6 +13,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -280,6 +281,9 @@ class StravaAuthManager(
                 _operationState.value = StravaAuthOperationState.Error(authErr)
                 Result.failure(StravaAuthException(authErr))
             }
+        } catch (ce: CancellationException) {
+            _operationState.value = StravaAuthOperationState.Idle
+            throw ce
         } catch (_: IOException) {
             val authErr = StravaAuthError.NetworkOffline
             _operationState.value = StravaAuthOperationState.Error(authErr)
@@ -335,6 +339,8 @@ class StravaAuthManager(
                 } else {
                     Result.failure(StravaAuthException(StravaAuthError.ServerFailure))
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: IOException) {
                 Result.failure(StravaAuthException(StravaAuthError.NetworkOffline))
             } catch (_: Exception) {
@@ -343,12 +349,42 @@ class StravaAuthManager(
         }
     }
 
+    suspend fun clearLocalTokens() = withContext(ioDispatcher) {
+        refreshMutex.withLock {
+            tokenStorage.clearTokens()
+        }
+    }
+
     suspend fun disconnect() = withContext(ioDispatcher) {
         _operationState.value = StravaAuthOperationState.Disconnecting
         try {
-            val currentToken = tokenStorage.getTokens()?.accessToken
-            if (!currentToken.isNullOrBlank()) {
-                runCatching { stravaApi.revokeToken(currentToken) }
+            refreshMutex.withLock {
+                val stored = tokenStorage.getTokens()
+                var tokenToRevoke = stored?.accessToken
+                if (stored != null) {
+                    val secondsUntilExpiry = stored.expiresAtEpochSec - clockEpochSeconds()
+                    if (secondsUntilExpiry < REFRESH_SAFETY_WINDOW_SEC && stored.refreshToken.isNotBlank()) {
+                        val activeCredentials = resolveActiveCredentials()
+                        if (activeCredentials.isConfigured) {
+                            val refreshedAccess = runCatching {
+                                val resp = stravaApi.refreshAccessToken(
+                                    clientId = activeCredentials.clientId,
+                                    clientSecret = activeCredentials.clientSecret,
+                                    refreshToken = stored.refreshToken
+                                )
+                                resp.takeIf { it.isSuccessful }?.body()?.accessToken
+                                    ?.takeIf { it.isNotBlank() }
+                            }.getOrNull()
+                            if (refreshedAccess != null) {
+                                tokenToRevoke = refreshedAccess
+                            }
+                        }
+                    }
+                    if (!tokenToRevoke.isNullOrBlank()) {
+                        runCatching { stravaApi.revokeToken(tokenToRevoke) }
+                    }
+                }
+                tokenStorage.clearTokens()
             }
         } finally {
             tokenStorage.clearTokens()

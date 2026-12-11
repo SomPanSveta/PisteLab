@@ -97,17 +97,23 @@ class TrimProcessor(
             )
         }
 
+        if (trimStartTimeMs != null && trimEndTimeMs != null) {
+            require(trimStartTimeMs <= trimEndTimeMs) {
+                "trimStartTimeMs ($trimStartTimeMs) must not exceed trimEndTimeMs ($trimEndTimeMs)"
+            }
+        }
+
         val minTimestamp = preparedPoints.first().timestampEpochMs
         val maxTimestamp = preparedPoints.last().timestampEpochMs
         val effectiveStart = (trimStartTimeMs ?: minTimestamp).coerceAtLeast(minTimestamp)
         val effectiveEnd = (trimEndTimeMs ?: maxTimestamp).coerceAtMost(maxTimestamp)
 
-        require(effectiveStart <= effectiveEnd) {
-            "trimStartTimeMs ($effectiveStart) must not exceed trimEndTimeMs ($effectiveEnd)"
-        }
-
-        val slicedPoints = preparedPoints.filter {
-            it.timestampEpochMs in effectiveStart..effectiveEnd
+        val slicedPoints = if (effectiveStart <= effectiveEnd) {
+            preparedPoints.filter {
+                it.timestampEpochMs in effectiveStart..effectiveEnd
+            }
+        } else {
+            emptyList()
         }
 
         val analysis = segmentationEngine.analyze(

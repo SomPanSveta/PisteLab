@@ -17,6 +17,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -204,6 +205,8 @@ class OverpassApiClient(
                             cause = e
                         )
                     )
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (e: Exception) {
                     mirrorFailures.add(
                         OverpassApiException(

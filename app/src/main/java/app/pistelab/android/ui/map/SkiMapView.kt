@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -1428,10 +1429,14 @@ fun SkiMapView(
     var lastAppliedRecenter by remember { mutableIntStateOf(0) }
     var lastApplied3dPitch by remember { mutableStateOf<Boolean?>(null) }
 
+    val currentEffectiveBaseStyle by rememberUpdatedState(effectiveBaseStyle)
+    val currentFallbackOverride by rememberUpdatedState(vectorFallbackOverride)
+
     DisposableEffect(lifecycleOwner, lifecycleHolder) {
         val failListener = MapView.OnDidFailLoadingMapListener {
-            if (effectiveBaseStyle.isVectorStyle && vectorFallbackOverride == null) {
-                vectorFallbackOverride = effectiveBaseStyle.rasterFallback()
+            val baseStyle = currentEffectiveBaseStyle
+            if (baseStyle.isVectorStyle && currentFallbackOverride == null) {
+                vectorFallbackOverride = baseStyle.rasterFallback()
             }
         }
         lifecycleHolder.mapView.addOnDidFailLoadingMapListener(failListener)
@@ -2137,6 +2142,7 @@ private fun PisteDifficultyGlyph(
     spec: PisteVisualSpec,
     modifier: Modifier = Modifier
 ) {
+    val pal = LocalPisteLabPalette.current
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -2193,7 +2199,15 @@ private fun PisteDifficultyGlyph(
                     close()
                 }
                 drawPath(path = diamond, color = spec.fillColor, style = Fill)
-                val outlineColor = spec.strokeColor ?: Color.White.copy(alpha = 0.85f)
+                val outlineColor = if (pal.isDark) {
+                    spec.strokeColor ?: Color.White.copy(alpha = 0.85f)
+                } else {
+                    if (spec.strokeColor == null || spec.strokeColor == Color(0xFFF9FAFB)) {
+                        Color(0xFF1F2937).copy(alpha = 0.85f)
+                    } else {
+                        spec.strokeColor
+                    }
+                }
                 val pathEffect = if (spec.shape == PisteMarkerShape.DASHED_DIAMOND) {
                     PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f)
                 } else {

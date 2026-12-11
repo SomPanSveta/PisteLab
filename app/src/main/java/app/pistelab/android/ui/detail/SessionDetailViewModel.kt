@@ -274,7 +274,6 @@ private data class LocalDetailControls(
     val showRenameDialog: Boolean = false,
     val showDeleteDialog: Boolean = false,
     val hideLifts: Boolean = false,
-    val replayCursor: ReplayCursorPoint? = null,
     val expandedRunSegmentId: String? = null,
     val highlightedSegmentId: String? = null,
     val showSnowPickerSheet: Boolean = false,
@@ -327,6 +326,7 @@ class SessionDetailViewModel @Inject constructor(
             showSkiCardDialog = parsedRoute?.openSkiCard == true
         )
     )
+    private val replayCursorFlow = MutableStateFlow<ReplayCursorPoint?>(null)
     private var pendingSafOperation: PendingSafGpxOperation? = null
 
     private val eventChannel = Channel<SessionDetailEvent>(capacity = Channel.BUFFERED)
@@ -342,7 +342,7 @@ class SessionDetailViewModel @Inject constructor(
                 .groupBy { it.osmFeatureId.orEmpty() }
         }
 
-    val uiState: StateFlow<SessionDetailUiState> = combine(
+    private val baseUiStateFlow: Flow<SessionDetailUiState> = combine(
         combine(
             skiSessionRepository.observeSessionById(sessionId),
             skiSessionRepository.observeSegmentsForSession(sessionId),
@@ -672,7 +672,7 @@ class SessionDetailViewModel @Inject constructor(
             segments = segments,
             rawMaxSpeedMps = session.maxSpeedMps,
             hideLifts = controls.hideLifts,
-            replayCursor = controls.replayCursor,
+            replayCursor = null,
             trackSilhouette = silhouetteUi,
             expandedRunSegmentId = controls.expandedRunSegmentId,
             highlightedSegmentId = controls.highlightedSegmentId,
@@ -790,13 +790,18 @@ class SessionDetailViewModel @Inject constructor(
             stravaUploadStatusText = controls.stravaUploadStatusText,
             stravaUploadErrorText = controls.stravaUploadErrorText
         )
-    }
-        .flowOn(defaultDispatcher)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = SessionDetailUiState(sessionId = sessionId)
-        )
+    }.flowOn(defaultDispatcher)
+
+    val uiState: StateFlow<SessionDetailUiState> = combine(
+        baseUiStateFlow,
+        replayCursorFlow
+    ) { base, cursor ->
+        if (base.replayCursor == cursor) base else base.copy(replayCursor = cursor)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = SessionDetailUiState(sessionId = sessionId)
+    )
 
     fun onSelectTab(tab: DetailSectionTab) {
         localControls.update { it.copy(selectedTab = tab) }
@@ -895,7 +900,7 @@ class SessionDetailViewModel @Inject constructor(
                 accentHex = colorHex
             )
         }
-        localControls.update { it.copy(replayCursor = cursor) }
+        replayCursorFlow.value = cursor
     }
 
     fun onOpenSnowPicker() {

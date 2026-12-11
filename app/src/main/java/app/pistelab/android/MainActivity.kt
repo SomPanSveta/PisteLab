@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var trackingSessionController: TrackingSessionController
 
     private val openSosChannel = Channel<Unit>(capacity = Channel.BUFFERED)
+    private val openSosEvents = openSosChannel.receiveAsFlow()
 
     @Volatile
     private var volumeKeysPauseResumeEnabled: Boolean = false
@@ -91,7 +92,7 @@ class MainActivity : AppCompatActivity() {
                 themeMode = prefs.themeMode
             ) {
                 PisteLabAppScaffold(
-                    openSosEvents = openSosChannel.receiveAsFlow()
+                    openSosEvents = openSosEvents
                 )
             }
         }
@@ -142,6 +143,13 @@ class MainActivity : AppCompatActivity() {
         val hasSosExtra = intent.getBooleanExtra(TrackingNotificationHelper.EXTRA_OPEN_SOS, false)
         val isSosDeepLink = uri?.toString()?.startsWith("pistelab://sos") == true
         if (hasSosExtra || isSosDeepLink) {
+            // Clear consumed single-use SOS intent extras/URI so configuration changes never re-open SOS.
+            if (hasSosExtra) {
+                intent.removeExtra(TrackingNotificationHelper.EXTRA_OPEN_SOS)
+            }
+            if (isSosDeepLink) {
+                intent.data = null
+            }
             openSosChannel.trySend(Unit)
         }
     }

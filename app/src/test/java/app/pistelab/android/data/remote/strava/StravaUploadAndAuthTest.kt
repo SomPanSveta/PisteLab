@@ -409,15 +409,23 @@ class StravaUploadAndAuthTest {
         val rateOutcome = uploadManager.uploadSession(session, points, segments, GpxExportMode.FULL_DAY, prefs)
         assertEquals(StravaUploadOutcome.Failure(StravaUploadError.RateLimited), rateOutcome)
 
-        // 3. Unauthorized 401
+        // 3. Unauthorized 401 (also clears revoked local tokens)
         fakeApi.nextUploadResponse = Response.error(
             401,
             """{"message":"Authorization Error"}""".toResponseBody("application/json".toMediaType())
         )
         val unauthOutcome = uploadManager.uploadSession(session, points, segments, GpxExportMode.FULL_DAY, prefs)
         assertEquals(StravaUploadOutcome.Failure(StravaUploadError.Unauthorized), unauthOutcome)
+        assertNull(tokenStorage.getTokens())
 
-        // 4. Offline IOException
+        // 4. Offline IOException (re-seed valid token after 401 cleared storage)
+        tokenStorage.saveTokens(
+            StravaTokens(
+                accessToken = "active_token",
+                refreshToken = "refresh_token",
+                expiresAtEpochSec = 2_000_000L
+            )
+        )
         fakeApi.throwNetworkIoOnUpload = true
         val offlineOutcome = uploadManager.uploadSession(session, points, segments, GpxExportMode.FULL_DAY, prefs)
         assertEquals(StravaUploadOutcome.Failure(StravaUploadError.NetworkOffline), offlineOutcome)

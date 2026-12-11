@@ -248,8 +248,8 @@ class SegmentationEngine(
         // Stage 6: Detect lift queues (IDLE immediately preceding LIFT within <= 100 m radius -> QUEUE)
         intervals = detectLiftQueues(intervals, orderedPoints)
 
-        // Final consolidation of any adjacent identical non-SKIING intervals without pauses
-        intervals = coalesceAdjacentIdenticalIntervals(intervals)
+        // Final consolidation of any adjacent identical non-SKIING intervals without pauses or recording gaps
+        intervals = coalesceAdjacentIdenticalIntervals(intervals, orderedPoints)
 
         // Stage 7: Assign sequential orderIndex, runNumber (1..R for SKIING), and compute final SI metrics
         val finalSegments = ArrayList<SessionSegment>(intervals.size)
@@ -385,6 +385,7 @@ class SegmentationEngine(
             val requiredHysteresisMs = when (rawTarget) {
                 ActivityState.IDLE -> config.idleHysteresisMs
                 ActivityState.LIFT -> config.liftHysteresisMs
+                ActivityState.SKINNING -> config.skinningHysteresisMs
                 ActivityState.SKIING -> config.skiingHysteresisMs
                 else -> 0L
             }
@@ -689,10 +690,17 @@ class SegmentationEngine(
                     current[i + 2].type == SegmentType.SKINNING
                 ) {
                     val idleInterval = current[i + 1]
-                    val pauseStartMs = points[idleInterval.startIdx].timestampEpochMs
+                    val gapBeforeMs = points[idleInterval.startIdx].timestampEpochMs -
+                        points[current[i].endIdx].timestampEpochMs
+                    val gapAfterMs = points[current[i + 2].startIdx].timestampEpochMs -
+                        points[idleInterval.endIdx].timestampEpochMs
+                    val pauseStartMs = points[current[i].endIdx].timestampEpochMs
                     val pauseEndMs = points[current[i + 2].startIdx].timestampEpochMs
                     val stopSpanMs = (pauseEndMs - pauseStartMs).coerceAtLeast(0L)
-                    if (stopSpanMs < config.maxSkinningPauseMergeMs) {
+                    if (gapBeforeMs <= config.maxRecordingGapSplitMs &&
+                        gapAfterMs <= config.maxRecordingGapSplitMs &&
+                        stopSpanMs < config.maxSkinningPauseMergeMs
+                    ) {
                         val combinedPauses = current[i].pausedIntervals +
                             MetricsCalculator.PauseInterval(pauseStartMs, pauseEndMs) +
                             current[i + 2].pausedIntervals
@@ -734,14 +742,20 @@ class SegmentationEngine(
                     current[i + 2].type == SegmentType.SKIING
                 ) {
                     val mid = current[i + 1]
+                    val gapBeforeMs = points[mid.startIdx].timestampEpochMs -
+                        points[current[i].endIdx].timestampEpochMs
+                    val gapAfterMs = points[current[i + 2].startIdx].timestampEpochMs -
+                        points[mid.endIdx].timestampEpochMs
                     val midDurationMs = points[current[i + 2].startIdx].timestampEpochMs -
                         points[current[i].endIdx].timestampEpochMs
                     val midSlice = points.subList(mid.startIdx, mid.endIdx + 1)
                     val gain = (midSlice.maxOf { it.fusedAltitudeMeters } -
                         midSlice.minOf { it.fusedAltitudeMeters }).coerceAtLeast(0.0)
 
-                    if (gain < config.maxShortUphillGainMeters ||
-                        midDurationMs < config.maxShortUphillDurationMs
+                    if (gapBeforeMs <= config.maxRecordingGapSplitMs &&
+                        gapAfterMs <= config.maxRecordingGapSplitMs &&
+                        (gain < config.maxShortUphillGainMeters ||
+                            midDurationMs < config.maxShortUphillDurationMs)
                     ) {
                         next.add(
                             MutableInterval(
@@ -782,11 +796,18 @@ class SegmentationEngine(
                     current[i + 2].type == SegmentType.SKIING
                 ) {
                     val idleInterval = current[i + 1]
-                    val pauseStartMs = points[idleInterval.startIdx].timestampEpochMs
+                    val gapBeforeMs = points[idleInterval.startIdx].timestampEpochMs -
+                        points[current[i].endIdx].timestampEpochMs
+                    val gapAfterMs = points[current[i + 2].startIdx].timestampEpochMs -
+                        points[idleInterval.endIdx].timestampEpochMs
+                    val pauseStartMs = points[current[i].endIdx].timestampEpochMs
                     val pauseEndMs = points[current[i + 2].startIdx].timestampEpochMs
                     val pauseDurationMs = (pauseEndMs - pauseStartMs).coerceAtLeast(0L)
 
-                    if (pauseDurationMs < config.maxSkiPauseMergeMs) {
+                    if (gapBeforeMs <= config.maxRecordingGapSplitMs &&
+                        gapAfterMs <= config.maxRecordingGapSplitMs &&
+                        pauseDurationMs < config.maxSkiPauseMergeMs
+                    ) {
                         val combinedPauses = current[i].pausedIntervals +
                             MetricsCalculator.PauseInterval(pauseStartMs, pauseEndMs) +
                             current[i + 2].pausedIntervals
@@ -842,7 +863,7 @@ class SegmentationEngine(
                     )
                 }
             }
-        }.let(::coalesceAdjacentIdenticalIntervals)
+        }.let { coalesceAdjacentIdenticalIntervals(it, points) }
     }
 
     private fun detectLiftQueues(
@@ -1019,15 +1040,22 @@ class SegmentationEngine(
     }
 
     private fun coalesceAdjacentIdenticalIntervals(
-        intervals: List<MutableInterval>
+        intervals: List<MutableInterval>,
+        points: List<TrackPoint>
     ): List<MutableInterval> {
         if (intervals.size < 2) return intervals
         val merged = ArrayList<MutableInterval>(intervals.size)
         for (interval in intervals) {
             val last = merged.lastOrNull()
+            val gapMs = if (last != null) {
+                points[interval.startIdx].timestampEpochMs - points[last.endIdx].timestampEpochMs
+            } else {
+                Long.MAX_VALUE
+            }
             if (last != null &&
                 last.type == interval.type &&
-                last.type != SegmentType.SKIING
+                last.type != SegmentType.SKIING &&
+                gapMs <= config.maxRecordingGapSplitMs
             ) {
                 merged[merged.lastIndex] = last.copy(
                     endIdx = interval.endIdx,
