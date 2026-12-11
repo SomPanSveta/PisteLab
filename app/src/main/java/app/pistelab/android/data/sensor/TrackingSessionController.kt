@@ -634,9 +634,7 @@ class TrackingSessionController @Inject constructor(
                 points = processed.classifiedPoints
             )
         }
-        backgroundScope.launch {
-            osmPisteMatchingService.matchSession(sessionId = finalSession.id)
-        }
+        osmPisteMatchingService.matchSessionAutomatically(finalSession.id)
     }
 
     private fun evaluateCandidateRunLifecycle(

@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.3.1] - 2026-12-11
+
+### Fixed
+- **Fully automatic piste matching after saving a day:** OSM piste & lift matching previously ran only once after saving/importing and silently stayed empty if the phone was offline or Overpass failed. It now retries transient failures (offline, rate limit, overloaded/erroring server) with backoff, and a background sweep (`OsmPisteMatchingService.startAutoSync`) matches the most recent days that never got piste data on every app launch and whenever internet connectivity returns. Added `ACCESS_NETWORK_STATE` permission and `OsmAutoMatchPolicyTest`.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

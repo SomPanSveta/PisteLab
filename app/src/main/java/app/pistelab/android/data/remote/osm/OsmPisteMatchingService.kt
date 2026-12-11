@@ -2,6 +2,8 @@ package app.pistelab.android.data.remote.osm
 
 import android.content.Context
 import android.location.Geocoder
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import app.pistelab.android.R
 import app.pistelab.android.di.DefaultDispatcher
@@ -9,15 +11,24 @@ import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.engine.OsmAreaDataset
 import app.pistelab.android.domain.engine.OsmPisteMatcher
 import app.pistelab.android.domain.model.OsmAreaCache
+import app.pistelab.android.domain.model.SegmentType
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +55,29 @@ sealed interface OsmSyncOutcome {
     data class ServerError(val debugDetail: String? = null) : OsmSyncOutcome
 }
 
+/** Pure, unit-testable policy for the fully automatic background matching. */
+object OsmAutoMatchPolicy {
+    /** Backoff before the 2nd and 3rd automatic attempt right after a ski day is saved. */
+    val RETRY_DELAYS_MS: List<Long> = listOf(15_000L, 60_000L)
+
+    /** Failures worth retrying later (network / server side); never retry empty or parse problems. */
+    fun isTransientFailure(outcome: OsmSyncOutcome): Boolean = when (outcome) {
+        is OsmSyncOutcome.NoInternet,
+        is OsmSyncOutcome.RateLimited,
+        is OsmSyncOutcome.ServerOverloaded,
+        is OsmSyncOutcome.ServerError -> true
+        else -> false
+    }
+
+    /** Network-level failures after which an offline sweep should stop immediately. */
+    fun shouldAbortSweep(outcome: OsmSyncOutcome): Boolean =
+        outcome is OsmSyncOutcome.NoInternet || outcome is OsmSyncOutcome.RateLimited
+
+    /** A session needs matching when it has valid ski runs but none was ever classified. */
+    fun needsMatching(skiRunDifficultyTags: List<String?>): Boolean =
+        skiRunDifficultyTags.isNotEmpty() && skiRunDifficultyTags.all { it.isNullOrBlank() }
+}
+
 /**
  * Coordinates 30-day cached Overpass API lookups (`OsmAreaCacheRepository`), pure domain map
  * matching ([OsmPisteMatcher]), automatic resort/locality naming fallback, live background
@@ -62,6 +96,83 @@ class OsmPisteMatchingService @Inject constructor(
 
     private val _matchingSessionIds = MutableStateFlow<Set<String>>(emptySet())
     val matchingSessionIds: StateFlow<Set<String>> = _matchingSessionIds.asStateFlow()
+
+    private val autoScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val autoInFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val sweepMutex = Mutex()
+    private val autoSyncStarted = AtomicBoolean(false)
+
+    /**
+     * Fire-and-forget automatic matching right after a day is saved / imported. Retries transient
+     * failures (offline, overloaded server) with backoff; later gaps are healed by [startAutoSync].
+     */
+    fun matchSessionAutomatically(sessionId: String) {
+        autoScope.launch {
+            val attempts = listOf(0L) + OsmAutoMatchPolicy.RETRY_DELAYS_MS
+            for (waitMs in attempts) {
+                if (waitMs > 0L) delay(waitMs)
+                val outcome = autoAttempt(sessionId) ?: return@launch
+                if (!OsmAutoMatchPolicy.isTransientFailure(outcome)) return@launch
+            }
+        }
+    }
+
+    /** One guarded attempt; returns null when the same session is already being matched. */
+    private suspend fun autoAttempt(sessionId: String): OsmSyncOutcome? {
+        if (!autoInFlight.add(sessionId)) return null
+        _matchingSessionIds.update { it + sessionId }
+        return try {
+            runCatching { matchSessionInternal(sessionId, forceNetworkRefresh = false) }
+                .getOrElse { OsmSyncOutcome.ServerError(it.message) }
+        } finally {
+            _matchingSessionIds.update { it - sessionId }
+            autoInFlight.remove(sessionId)
+        }
+    }
+
+    /** Matches the most recent saved days that never got piste data (e.g. recorded offline). */
+    suspend fun retryUnmatchedSessions(limit: Int = 5) {
+        if (!sweepMutex.tryLock()) return
+        try {
+            val candidates = skiSessionRepository.observeAllSessions().first()
+                .filter { !it.isRecording && it.runCount > 0 && it.id !in autoInFlight }
+                .sortedByDescending { it.startTimeEpochMs }
+            var processed = 0
+            for (session in candidates) {
+                if (processed >= limit) break
+                val tags = skiSessionRepository.getSegmentsForSession(session.id)
+                    .filter { it.type == SegmentType.SKIING && it.runNumber != null }
+                    .map { it.pisteDifficulty }
+                if (!OsmAutoMatchPolicy.needsMatching(tags)) continue
+                processed++
+                val outcome = autoAttempt(session.id) ?: continue
+                if (OsmAutoMatchPolicy.shouldAbortSweep(outcome)) break
+                delay(1_500L)
+            }
+        } finally {
+            sweepMutex.unlock()
+        }
+    }
+
+    /** Call once from `Application.onCreate`: sweep on launch and whenever internet comes back. */
+    fun startAutoSync() {
+        if (!autoSyncStarted.compareAndSet(false, true)) return
+        autoScope.launch {
+            delay(4_000L)
+            retryUnmatchedSessions()
+        }
+        runCatching {
+            val cm = context.getSystemService(ConnectivityManager::class.java) ?: return@runCatching
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    autoScope.launch {
+                        delay(2_500L)
+                        retryUnmatchedSessions()
+                    }
+                }
+            })
+        }
+    }
 
     suspend fun matchSession(
         sessionId: String,

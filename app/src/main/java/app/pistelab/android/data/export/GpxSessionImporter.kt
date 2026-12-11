@@ -21,9 +21,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 sealed interface GpxImportOutcome {
@@ -48,8 +45,6 @@ class GpxSessionImporter @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
-
-    private val backgroundEnrichmentScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     suspend fun importFromUri(uri: Uri): GpxImportOutcome = withContext(ioDispatcher) {
         val rawBytes = try {
@@ -140,11 +135,7 @@ class GpxSessionImporter @Inject constructor(
             segments = finalSegments
         )
 
-        backgroundEnrichmentScope.launch {
-            runCatching {
-                osmPisteMatchingService.matchSession(sessionId = finalSession.id)
-            }
-        }
+        osmPisteMatchingService.matchSessionAutomatically(finalSession.id)
 
         GpxImportOutcome.Success(
             sessionId = finalSession.id,
