@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.6.2] - 2026-12-12
+
+### Fixed
+- **History shows full runs (`HistoryViewModel`):** season stats and session cards now report the full top-to-bottom run count. Sessions saved earlier with the fragmented per-piste count are repaired automatically from their stored segments (no schema change).
+
 ## [0.6.1] - 2026-12-11
 
 ### Fixed

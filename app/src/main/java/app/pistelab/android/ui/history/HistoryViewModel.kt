@@ -10,6 +10,7 @@ import app.pistelab.android.data.export.GpxSessionImporter
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.strava.StravaWebUploadCoordinator
 import app.pistelab.android.di.DefaultDispatcher
+import app.pistelab.android.domain.engine.RunGroupingEngine
 import app.pistelab.android.domain.engine.SeasonStatsCalculator
 import app.pistelab.android.domain.engine.WinterSeason
 import app.pistelab.android.domain.model.MeasurementSystem
@@ -160,6 +161,29 @@ class HistoryViewModel @Inject constructor(
 
     private val eventChannel = Channel<HistoryEvent>(capacity = Channel.BUFFERED)
     val events: Flow<HistoryEvent> = eventChannel.receiveAsFlow()
+
+    private val runCountChecked = mutableSetOf<String>()
+
+    init {
+        // One-time repair: older saved sessions stored the fragmented per-piste run count.
+        // Recompute the full top-to-bottom descent count from stored segments (no schema change).
+        viewModelScope.launch(defaultDispatcher) {
+            skiSessionRepository.observeAllSessions().collect { sessions ->
+                for (s in sessions) {
+                    if (s.isRecording || !runCountChecked.add(s.id)) continue
+                    runCatching {
+                        val segments = skiSessionRepository.getSegmentsForSession(s.id)
+                        if (segments.isEmpty()) return@runCatching
+                        val full = RunGroupingEngine.groupIntoFullDescents(segments).size
+                        if (full != s.runCount) {
+                            val fresh = skiSessionRepository.getSessionById(s.id) ?: return@runCatching
+                            skiSessionRepository.upsertSession(fresh.copy(runCount = full))
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     val uiState: StateFlow<HistoryUiState> = combine(
         skiSessionRepository.observeAllSessions(),
