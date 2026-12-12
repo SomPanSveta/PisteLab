@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [Unreleased]
+
+### Documentation
+- Added dynamic GitHub Releases download counters (`Total Downloads`, `Latest Downloads`), latest release badge, CI/Release workflow status badges, and direct download/stats links to `README.md`.
+
 ## [0.7.1] - 2026-12-12
 
 ### Improved

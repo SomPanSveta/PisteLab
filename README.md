@@ -1,6 +1,15 @@
 # PisteLab
 
-**PisteLab** is a native Android alpine skiing and ski-touring telemetry application built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow in direct sunlight and glove-friendly operation in freezing temperatures, PisteLab delivers precision sensor fusion, automatic run/lift/queue segmentation, interactive 2D/3D vector ski maps, turn-technique IMU analytics, and free Strava/GPX export.
+[![Latest Release](https://img.shields.io/github/v/release/SomPanSveta/PisteLab?style=for-the-badge&label=Latest%20Release&color=00E5FF)](https://github.com/SomPanSveta/PisteLab/releases/latest)
+[![Total Downloads](https://img.shields.io/github/downloads/SomPanSveta/PisteLab/total?style=for-the-badge&label=Total%20Downloads&color=00C853)](https://github.com/SomPanSveta/PisteLab/releases)
+[![Latest Release Downloads](https://img.shields.io/github/downloads/SomPanSveta/PisteLab/latest/total?style=for-the-badge&label=Latest%20Downloads&color=2979FF)](https://github.com/SomPanSveta/PisteLab/releases/latest)
+[![Android CI](https://img.shields.io/github/actions/workflow/status/SomPanSveta/PisteLab/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/SomPanSveta/PisteLab/actions/workflows/ci.yml)
+[![Release APK](https://img.shields.io/github/actions/workflow/status/SomPanSveta/PisteLab/release-apk.yml?style=for-the-badge&label=Release%20APK)](https://github.com/SomPanSveta/PisteLab/actions/workflows/release-apk.yml)
+
+**PisteLab** is a native Android alpine skiing and ski-touring telemetry application built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow in direct sunlight and glove-friendly operation in freezing temperatures, PisteLab delivers precision sensor fusion, automatic run/lift/queue segmentation, interactive 2D/3D vector ski maps, turn-technique IMU analytics, and free Strava/GPX/FIT export.
+
+- **Download Latest APK:** [GitHub Releases](https://github.com/SomPanSveta/PisteLab/releases/latest) *(built & published automatically by [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) on every `v*` tag)*
+- **Per-Asset Download Stats (JSON):** [GitHub Releases API](https://api.github.com/repos/SomPanSveta/PisteLab/releases) (`download_count` per `.apk`) · [Repository Traffic](https://github.com/SomPanSveta/PisteLab/graphs/traffic)
 
 ---
 
