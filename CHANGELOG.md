@@ -3,7 +3,12 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
-## [Unreleased]
+## [0.7.2] - 2026-12-12
+
+### Fixed
+- **Vertical Cliff Rejection & 3D Speed Guard (`ElevationFilter`, `MetricsCalculator`):**
+  - Added pre-Kalman corrupted GPS altitude cliff detection (`max(40 m, elapsed * 12 m/s)`) plus DEM disagreement gating (`> 80 m`) and safe `gatedStreak` re-anchor bounds so multi-minute GPS altitude drops (e.g., `-1,300 m` valley-floor glitches mid-run) can no longer fabricate thousands of meters of fake vertical drop or break lift/run classification.
+  - Guarded 3D speed computation in `ElevationFilter.resolveRaw3dSpeedMps` and `MetricsCalculator.computeSmoothedMaxSpeedMps` against physically impossible vertical velocities (`|vz| > horiz * tan(55°) + 2 m/s`) so altitude glitches never inflate realistic skiing speeds into 100+ km/h spikes.
 
 ### Documentation
 - Added dynamic GitHub Releases download counters (`Total Downloads`, `Latest Downloads`), latest release badge, CI/Release workflow status badges, and direct download/stats links to `README.md`.

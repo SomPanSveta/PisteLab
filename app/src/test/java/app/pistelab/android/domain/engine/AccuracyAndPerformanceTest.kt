@@ -571,4 +571,71 @@ class AccuracyAndPerformanceTest {
         val decoded = TerrariumDemElevationSampler.decodeTerrariumPixelMeters(argbChopok)
         assertEquals(2_024.5, decoded, 1e-6)
     }
+
+    @Test
+    fun verticalCliffRejectionPreventsFakeMaxSpeedAndVerticalDrop() {
+        val sessionId = "cliff-glitch-session"
+        val baseMs = 1_797_062_400_000L
+        val origin = GeoMath.EnuOrigin(46.8700, 12.7870, 2_250.0)
+
+        // Simulate a 150 s ski run at realistic 15 m/s horizontal (54 km/h) descending 3.0 m/s
+        // (total true vertical drop = 450 m, true 3D speed = 15.3 m/s = 55.1 km/h).
+        // Inject an 80-second corrupted GPS altitude cliff dropping to 720 m (-1300 m) mid-run!
+        val rawPoints = ArrayList<TrackPoint>(151)
+        for (s in 0..150) {
+            val southMeters = -15.0 * s
+            val trueAlt = 2_250.0 - 3.0 * s
+            val corruptedAlt = if (s in 30..110) 720.0 else trueAlt
+            val (lat, lon, _) = origin.toWgs84(0.0, southMeters, 0.0)
+            rawPoints.add(
+                TrackPoint(
+                    id = (s + 1).toLong(),
+                    sessionId = sessionId,
+                    timestampEpochMs = baseMs + s * 1_000L,
+                    latitude = lat,
+                    longitude = lon,
+                    gpsAltitudeMeters = corruptedAlt,
+                    fusedAltitudeMeters = corruptedAlt,
+                    horizontalAccuracyMeters = 5.0f,
+                    speedMps = 0f,
+                    bearingDeg = 180f,
+                    pressureHpa = null,
+                    verticalSpeedMps = 0f,
+                    slopeDeg = 0f,
+                    hasDopplerSpeed = false
+                )
+            )
+        }
+
+        val baseSession = SkiSession(
+            id = sessionId,
+            title = "Cliff Glitch Run",
+            resortName = "Zettersfeld",
+            mode = SkiMode.ALPINE,
+            startTimeEpochMs = rawPoints.first().timestampEpochMs,
+            endTimeEpochMs = rawPoints.last().timestampEpochMs,
+            isRecording = false
+        )
+
+        val result = TrimProcessor().processSession(
+            session = baseSession,
+            originalPoints = rawPoints,
+            recomputeElevationFusion = true,
+            demLookup = null
+        )
+
+        val maxSpeedKmh = result.session.maxSpeedMps * 3.6
+        assertTrue(
+            maxSpeedKmh in 48.0..65.0,
+            "Max speed must remain realistic (~55 km/h) despite -1300 m altitude cliff, got $maxSpeedKmh km/h"
+        )
+        assertTrue(
+            result.session.totalDescentMeters in 380.0..520.0,
+            "Total descent must reflect true ~450 m drop instead of +1300 m cliff, got ${result.session.totalDescentMeters} m"
+        )
+        assertTrue(
+            result.classifiedPoints.all { it.fusedAltitudeMeters > 1_700.0 },
+            "Smoothed altitude must never drop to corrupted 720 m valley floor"
+        )
+    }
 }

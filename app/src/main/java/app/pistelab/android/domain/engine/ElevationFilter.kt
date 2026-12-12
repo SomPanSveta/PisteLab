@@ -322,6 +322,7 @@ class ElevationFilter(
         // and GPS-only altitude series with a 5-point sliding median
         val zeroPhasePressures = computeZeroPhaseLowPassPressures(validRaw)
         val medianGpsAltitudes = computeSlidingMedianGpsAltitudes(validRaw, windowRadius = 2)
+        val gpsAltCorrupted = detectCorruptedGpsAltitudeCliffs(validRaw, medianGpsAltitudes, smoothedEnu)
 
         // Calibrate slow synoptic weather pressure drift from repeated station clusters (< 25 m, > 20 min)
         val calibratedDriftRateMps = estimateStationPressureDriftMps(
@@ -350,6 +351,7 @@ class ElevationFilter(
         var altInitialized = false
         var baroOnlyStart = false
         var gatedStreak = 0
+        var gatedStreakStartTimeMs = 0L
 
         for (i in 0 until n) {
             val pt = validRaw[i]
@@ -367,6 +369,7 @@ class ElevationFilter(
                 prevFilteredPressure = null
                 accumBaroAlt = null
                 gatedStreak = 0
+                gatedStreakStartTimeMs = 0L
             }
 
             val filteredPressure = zeroPhasePressures[i]
@@ -506,8 +509,11 @@ class ElevationFilter(
                 }
             }
 
-            // 3. GNSS altitude update with 3-sigma Mahalanobis gating
-            if (hasGpsAlt) {
+            // 3. GNSS altitude update with 3-sigma Mahalanobis gating and vertical-cliff protection
+            val gpsAltPlausible = hasGpsAlt &&
+                !gpsAltCorrupted[i] &&
+                (zDemSample == null || abs(effectiveGpsAlt - zDemSample) <= MAX_GPS_DEM_DISAGREEMENT_METERS)
+            if (gpsAltPlausible) {
                 val accepted = kalman.updateGpsWithMahalanobisGate(
                     zGpsMeters = effectiveGpsAlt,
                     rGpsVar = rGpsVar,
@@ -515,17 +521,28 @@ class ElevationFilter(
                 )
                 if (accepted) {
                     gatedStreak = 0
+                    gatedStreakStartTimeMs = 0L
                 } else if (pt.horizontalAccuracyMeters <= 12.0f) {
+                    if (gatedStreak == 0) {
+                        gatedStreakStartTimeMs = pt.timestampEpochMs
+                    }
                     gatedStreak += 1
                     if (gatedStreak > 15) {
-                        // Guard against permanent lock-out after long tunnel / bad initial fix
-                        kalman.inflateAltitudeAndBiasVariance(144.0)
-                        kalman.updateGpsWithMahalanobisGate(
-                            zGpsMeters = effectiveGpsAlt,
-                            rGpsVar = rGpsVar,
-                            chi2Threshold = config.mahalanobisGateChi2 * 4.0
-                        )
-                        gatedStreak = 0
+                        val streakElapsedSec = ((pt.timestampEpochMs - gatedStreakStartTimeMs) / 1_000.0)
+                            .coerceAtLeast(1.0)
+                        val maxReachableAltDelta = max(60.0, streakElapsedSec * MAX_PLAUSIBLE_VERTICAL_RATE_MPS)
+                        // Guard against permanent lock-out after long tunnel / bad initial fix,
+                        // while NEVER forcing a re-anchor onto an impossible vertical cliff.
+                        if (abs(effectiveGpsAlt - kalman.h) <= maxReachableAltDelta) {
+                            kalman.inflateAltitudeAndBiasVariance(144.0)
+                            kalman.updateGpsWithMahalanobisGate(
+                                zGpsMeters = effectiveGpsAlt,
+                                rGpsVar = rGpsVar,
+                                chi2Threshold = config.mahalanobisGateChi2 * 4.0
+                            )
+                            gatedStreak = 0
+                            gatedStreakStartTimeMs = 0L
+                        }
                     }
                 }
             }
@@ -1233,24 +1250,103 @@ class ElevationFilter(
         return when {
             dopplerValid -> {
                 // Upgrade verified 2D GNSS horizontal Doppler speed to true 3D slope-tangent speed
-                hypot(point.speedMps.toDouble(), verticalSpeedMps)
+                val horiz = point.speedMps.toDouble()
+                hypot(horiz, sanitizeVerticalSpeedFor3d(horiz, verticalSpeedMps))
             }
             point.hasDopplerSpeed -> {
                 // High speedAccuracyMps error (> 2.5 m/s) -> fall back to 2D ENU Kalman + RTS vertical speed
-                hypot(enuHorizSpeedMps, verticalSpeedMps)
+                hypot(enuHorizSpeedMps, sanitizeVerticalSpeedFor3d(enuHorizSpeedMps, verticalSpeedMps))
             }
             point.speedMps > 0f -> {
                 // Stored DB / GPX / synthetic 3D speed
                 point.speedMps.toDouble()
             }
             else -> {
-                if (enuHorizSpeedMps < 0.30 && abs(verticalSpeedMps) < 0.20) {
+                val safeVz = sanitizeVerticalSpeedFor3d(enuHorizSpeedMps, verticalSpeedMps)
+                if (enuHorizSpeedMps < 0.30 && abs(safeVz) < 0.20) {
                     0.0
                 } else {
-                    hypot(enuHorizSpeedMps, verticalSpeedMps)
+                    hypot(enuHorizSpeedMps, safeVz)
                 }
             }
         }
+    }
+
+    /**
+     * Rejects physically impossible vertical speeds (implied slope > 55 deg + 2 m/s margin)
+     * so corrupted GPS/baro altitude cliffs never inflate 3D skiing speed.
+     */
+    private fun sanitizeVerticalSpeedFor3d(
+        horizSpeedMps: Double,
+        verticalSpeedMps: Double
+    ): Double {
+        if (!verticalSpeedMps.isFinite()) return 0.0
+        val maxPlausibleVert = horizSpeedMps.coerceAtLeast(0.0) * GeoMath.MAX_TERRAIN_SLOPE_TAN + 2.0
+        return if (abs(verticalSpeedMps) > maxPlausibleVert) 0.0 else verticalSpeedMps
+    }
+
+    /**
+     * Detects sustained or sudden corrupted GPS altitude cliffs (e.g. altitude dropping -1300 m
+     * to valley floor mid-run for 60-90 s and snapping back) that exceed physically reachable
+     * vertical rates (`max(40 m, elapsedSec * 12 m/s)`).
+     */
+    private fun detectCorruptedGpsAltitudeCliffs(
+        validRaw: List<TrackPoint>,
+        medianGpsAltitudes: DoubleArray,
+        smoothedEnu: List<GeoMath.EnuKinematicsState>
+    ): BooleanArray {
+        val n = validRaw.size
+        val corrupted = BooleanArray(n)
+        var lastValidAlt: Double? = null
+        var lastValidTimeMs = 0L
+        var cumHorizSinceValid = 0.0
+
+        for (i in 0 until n) {
+            val pt = validRaw[i]
+            val hasGpsAlt = pt.gpsAltitudeMeters != 0.0 && pt.gpsAltitudeMeters.isFinite()
+            val dtSec = if (i == 0) {
+                0.0
+            } else {
+                (pt.timestampEpochMs - validRaw[i - 1].timestampEpochMs) / 1_000.0
+            }
+            val isNewBlock = i == 0 || dtSec <= 0.0 || dtSec > config.maxFilterGapResetSec
+            val alt = medianGpsAltitudes[i]
+
+            if (isNewBlock) {
+                lastValidAlt = if (hasGpsAlt && alt.isFinite()) alt else null
+                lastValidTimeMs = pt.timestampEpochMs
+                cumHorizSinceValid = 0.0
+                continue
+            }
+
+            cumHorizSinceValid += hypot(
+                smoothedEnu[i].eastMeters - smoothedEnu[i - 1].eastMeters,
+                smoothedEnu[i].northMeters - smoothedEnu[i - 1].northMeters
+            )
+
+            if (!hasGpsAlt || !alt.isFinite()) continue
+
+            val anchor = lastValidAlt
+            if (anchor == null) {
+                lastValidAlt = alt
+                lastValidTimeMs = pt.timestampEpochMs
+                cumHorizSinceValid = 0.0
+                continue
+            }
+
+            val elapsedSec = ((pt.timestampEpochMs - lastValidTimeMs) / 1_000.0).coerceAtLeast(0.0)
+            val maxByTime = elapsedSec * MAX_PLAUSIBLE_VERTICAL_RATE_MPS
+            val maxByHoriz = cumHorizSinceValid * MAX_CLIFF_SLOPE_TAN + 40.0
+            val maxPlausibleDelta = max(40.0, min(maxByTime, maxByHoriz))
+            if (abs(alt - anchor) > maxPlausibleDelta) {
+                corrupted[i] = true
+            } else {
+                lastValidAlt = alt
+                lastValidTimeMs = pt.timestampEpochMs
+                cumHorizSinceValid = 0.0
+            }
+        }
+        return corrupted
     }
 
     private fun gateTangentialAccelerationsBatch(
@@ -2195,5 +2291,8 @@ class ElevationFilter(
         const val IMU_ZUPT_DYNAMIC_VARIANCE_MPS4: Float = 0.18f
         const val IMU_ZUPT_MULTIPATH_SPEED_TOLERANCE_MPS: Float = 1.10f
         const val IMU_ZUPT_ACTIVATION_SEC: Double = 1.2
+        private const val MAX_PLAUSIBLE_VERTICAL_RATE_MPS: Double = 9.0
+        private const val MAX_CLIFF_SLOPE_TAN: Double = 0.85
+        private const val MAX_GPS_DEM_DISAGREEMENT_METERS: Double = 80.0
     }
 }

@@ -613,11 +613,17 @@ class MetricsCalculator(
                 enuCoords[i].first - enuCoords[i - 1].first,
                 enuCoords[i].second - enuCoords[i - 1].second
             )
-            val dist3d = GeoMath.clampedDistance3dMeters(
-                horiz,
-                pPrev.fusedAltitudeMeters,
-                pCurr.fusedAltitudeMeters
-            )
+            val deltaAltAbs = abs(pCurr.fusedAltitudeMeters - pPrev.fusedAltitudeMeters)
+            val isVerticalCliff = deltaAltAbs > horiz * GeoMath.MAX_TERRAIN_SLOPE_TAN + 3.0
+            val dist3d = if (isVerticalCliff) {
+                horiz
+            } else {
+                GeoMath.clampedDistance3dMeters(
+                    horiz,
+                    pPrev.fusedAltitudeMeters,
+                    pCurr.fusedAltitudeMeters
+                )
+            }
             // Never compute instantaneous speed across a > 15 s signal dropout
             val stepKinematic3d = if (dtSec > 0.0 && !isDropoutGap) dist3d / dtSec else 0.0
 
@@ -625,7 +631,10 @@ class MetricsCalculator(
                 pCurr.hasDopplerSpeed &&
                     pCurr.speedMps >= 0f &&
                     (pCurr.speedAccuracyMps == null || pCurr.speedAccuracyMps <= 2.5f) -> {
-                    hypot(pCurr.speedMps.toDouble(), pCurr.verticalSpeedMps.toDouble())
+                    val hSpeed = pCurr.speedMps.toDouble()
+                    val vz = pCurr.verticalSpeedMps.toDouble()
+                    val safeVz = if (abs(vz) > hSpeed * GeoMath.MAX_TERRAIN_SLOPE_TAN + 2.0) 0.0 else vz
+                    hypot(hSpeed, safeVz)
                 }
                 pCurr.speedMps > 0f -> pCurr.speedMps.toDouble()
                 else -> stepKinematic3d
