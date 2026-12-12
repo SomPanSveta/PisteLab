@@ -4,12 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import app.pistelab.android.R
-import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
+import app.pistelab.android.data.map.TerrariumDemElevationSampler
+import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.di.IoDispatcher
-import app.pistelab.android.domain.engine.ElevationFilter
-import app.pistelab.android.domain.engine.MetricsCalculator
-import app.pistelab.android.domain.engine.SegmentationEngine
+import app.pistelab.android.domain.engine.TrimProcessor
 import app.pistelab.android.domain.export.GpxParseException
 import app.pistelab.android.domain.export.GpxParser
 import app.pistelab.android.domain.model.SkiSession
@@ -44,7 +43,8 @@ class GpxSessionImporter @Inject constructor(
     private val gpxParser: GpxParser,
     private val skiSessionRepository: SkiSessionRepository,
     private val gearRepository: GearRepository,
-    private val osmPisteMatchingService: OsmPisteMatchingService,
+    private val terrariumDemSampler: TerrariumDemElevationSampler,
+    private val sessionEnrichmentWorkScheduler: SessionEnrichmentWorkScheduler,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
@@ -84,51 +84,53 @@ class GpxSessionImporter @Inject constructor(
             return@withContext GpxImportOutcome.InvalidOrEmptyGpx
         }
 
-        val (finalSession, finalSegments, classifiedPoints) = withContext(defaultDispatcher) {
-            val filteredPoints = ElevationFilter().smoothTrack(parsed.points)
-            if (filteredPoints.size < 2) {
-                return@withContext Triple(null, emptyList(), emptyList())
-            }
+        if (parsed.points.size < 2) {
+            return@withContext GpxImportOutcome.InvalidOrEmptyGpx
+        }
 
-            val segEngine = SegmentationEngine()
-            val analysis = segEngine.analyze(
-                points = filteredPoints,
-                sessionId = sessionId,
-                mode = parsed.detectedMode
+        val demLookup = runCatching {
+            terrariumDemSampler.prepareLookupForPoints(
+                points = parsed.points,
+                networkTimeoutMs = IMPORT_DEM_TIMEOUT_MS
             )
+        }.getOrNull()
 
-            val resolvedTitle = parsed.title
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-                ?: fallbackFileTitle
-                ?: context.getString(R.string.tracking_default_session_title)
+        val resolvedTitle = parsed.title
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: fallbackFileTitle
+            ?: context.getString(R.string.tracking_default_session_title)
 
-            val defaultGearId = gearRepository.getGearList()
-                .firstOrNull { it.isDefault }
-                ?.id
+        val defaultGearId = gearRepository.getGearList()
+            .firstOrNull { it.isDefault }
+            ?.id
 
+        val processingResult = withContext(defaultDispatcher) {
+            val startEpochMs = parsed.points.minOf { it.timestampEpochMs }
+            val endEpochMs = parsed.points.maxOf { it.timestampEpochMs }
             val baseSession = SkiSession(
                 id = sessionId,
                 title = resolvedTitle,
                 resortName = null,
                 mode = parsed.detectedMode,
-                startTimeEpochMs = analysis.classifiedPoints.first().timestampEpochMs,
-                endTimeEpochMs = analysis.classifiedPoints.last().timestampEpochMs,
+                startTimeEpochMs = startEpochMs,
+                endTimeEpochMs = endEpochMs,
                 isRecording = false,
                 gearId = defaultGearId
             )
-
-            val aggregated = MetricsCalculator().aggregateSession(
-                baseSession = baseSession,
-                points = analysis.classifiedPoints,
-                segments = analysis.segments,
-                suggestedTrimEndTimeMs = analysis.suggestedTrimEndTimeMs
+            TrimProcessor().processSession(
+                session = baseSession,
+                originalPoints = parsed.points,
+                recomputeElevationFusion = true,
+                demLookup = demLookup
             )
-
-            Triple(aggregated, analysis.segments, analysis.classifiedPoints)
         }
 
-        if (finalSession == null || classifiedPoints.isEmpty()) {
+        val finalSession = processingResult.session
+        val finalSegments = processingResult.segments
+        val classifiedPoints = processingResult.classifiedPoints
+
+        if (classifiedPoints.size < 2) {
             return@withContext GpxImportOutcome.InvalidOrEmptyGpx
         }
 
@@ -138,7 +140,7 @@ class GpxSessionImporter @Inject constructor(
             segments = finalSegments
         )
 
-        osmPisteMatchingService.matchSessionAutomatically(finalSession.id)
+        sessionEnrichmentWorkScheduler.enqueueForSession(finalSession.id)
 
         GpxImportOutcome.Success(
             sessionId = finalSession.id,
@@ -174,6 +176,7 @@ class GpxSessionImporter @Inject constructor(
 
     companion object {
         internal const val MAX_GPX_BYTES = 35 * 1024 * 1024 // 35 MB safety ceiling
+        private const val IMPORT_DEM_TIMEOUT_MS = 6_000L
 
         /**
          * Reads at most [maxBytes] from [inputStream] in bounded chunks, returning `null`

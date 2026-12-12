@@ -3,6 +3,13 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.7.1] - 2026-12-12
+
+### Improved
+- **GPX Import Post-Processing Parity (`GpxSessionImporter`):**
+  - Routed imported GPX tracks through the full `TrimProcessor` pipeline with ground-contact-only AWS Terrarium DEM anchoring (`SKIING`, `QUEUE`, `IDLE`; never applied on `LIFT`) and best-effort 6 s tile lookup with graceful offline fallback.
+  - Enqueued `SessionEnrichmentWorkScheduler` (`WorkManager`) after GPX import so imported sessions automatically receive serialized historical Open-Meteo weather (up to 7 days), offline-deferred DEM anchoring if imported without connectivity, and OSM piste/lift matching without segment UUID race conditions.
+
 ## [0.7.0] - 2026-12-12
 
 ### Added
