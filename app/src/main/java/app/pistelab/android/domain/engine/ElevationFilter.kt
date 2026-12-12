@@ -644,7 +644,8 @@ class ElevationFilter(
 
     fun process(
         rawPoint: TrackPoint,
-        hasValidGpsAltitude: Boolean = true
+        hasValidGpsAltitude: Boolean = true,
+        accelMagnitudeVarianceMps4: Float? = null
     ): TrackPoint? {
         if (!isValidNumericSample(rawPoint)) return null
 
@@ -710,7 +711,8 @@ class ElevationFilter(
             rawEastMeters = rawEnu.eastMeters,
             rawNorthMeters = rawEnu.northMeters,
             stepHorizMeters = stepHorizMeters,
-            dtSec = dtSec
+            dtSec = dtSec,
+            accelMagnitudeVarianceMps4 = accelMagnitudeVarianceMps4
         )
         val enuState = enuFilter.update(
             timestampEpochMs = safeTimestampMs,
@@ -1357,12 +1359,34 @@ class ElevationFilter(
         rawEastMeters: Double,
         rawNorthMeters: Double,
         stepHorizMeters: Double,
-        dtSec: Double
+        dtSec: Double,
+        accelMagnitudeVarianceMps4: Float? = null
     ): Pair<Boolean, Boolean> {
-        val lowReportedSpeed = point.speedMps >= 0f && point.speedMps < config.zuptMaxSpeedMps
+        val imuDynamic = accelMagnitudeVarianceMps4 != null &&
+            accelMagnitudeVarianceMps4.isFinite() &&
+            accelMagnitudeVarianceMps4 > IMU_ZUPT_DYNAMIC_VARIANCE_MPS4
+        val imuStationary = accelMagnitudeVarianceMps4 != null &&
+            accelMagnitudeVarianceMps4.isFinite() &&
+            accelMagnitudeVarianceMps4 >= 0f &&
+            accelMagnitudeVarianceMps4 <= IMU_ZUPT_STATIONARY_VARIANCE_MPS4
+
+        if (imuDynamic) {
+            liveZuptOriginEast = null
+            liveZuptOriginNorth = null
+            liveZuptAccumulatedSec = 0.0
+            return false to false
+        }
+
+        val speedThreshold = if (imuStationary && !point.hasDopplerSpeed) {
+            max(config.zuptMaxSpeedMps, IMU_ZUPT_MULTIPATH_SPEED_TOLERANCE_MPS)
+        } else {
+            config.zuptMaxSpeedMps
+        }
+        val lowReportedSpeed = point.speedMps >= 0f && point.speedMps < speedThreshold
         val maxDriftRadius = max(3.5 * point.horizontalAccuracyMeters.toDouble(), 16.0)
         val hasDoppler = point.hasDopplerSpeed
-        val stepSpeedOk = hasDoppler || dtSec <= 0.0 || (stepHorizMeters / dtSec) < 0.85
+        val stepLimit = if (imuStationary) IMU_ZUPT_MULTIPATH_SPEED_TOLERANCE_MPS.toDouble() else 0.85
+        val stepSpeedOk = hasDoppler || dtSec <= 0.0 || (stepHorizMeters / dtSec) < stepLimit
 
         if (!lowReportedSpeed || !stepSpeedOk || dtSec > config.maxKinematicStepGapSec) {
             liveZuptOriginEast = null
@@ -1389,7 +1413,12 @@ class ElevationFilter(
         }
 
         liveZuptAccumulatedSec += dtSec.coerceAtLeast(0.0)
-        return true to (liveZuptAccumulatedSec >= config.zuptActivationDurationSec)
+        val activationDuration = if (imuStationary) {
+            min(config.zuptActivationDurationSec, IMU_ZUPT_ACTIVATION_SEC)
+        } else {
+            config.zuptActivationDurationSec
+        }
+        return true to (liveZuptAccumulatedSec >= activationDuration)
     }
 
     private fun computeBatchZuptFlags(
@@ -2159,5 +2188,12 @@ class ElevationFilter(
             curr.x1Filt + g10 * dx0 + g11 * dx1 + g12 * dx2,
             curr.x2Filt + g20 * dx0 + g21 * dx1 + g22 * dx2
         )
+    }
+
+    companion object {
+        const val IMU_ZUPT_STATIONARY_VARIANCE_MPS4: Float = 0.04f
+        const val IMU_ZUPT_DYNAMIC_VARIANCE_MPS4: Float = 0.18f
+        const val IMU_ZUPT_MULTIPATH_SPEED_TOLERANCE_MPS: Float = 1.10f
+        const val IMU_ZUPT_ACTIVATION_SEC: Double = 1.2
     }
 }

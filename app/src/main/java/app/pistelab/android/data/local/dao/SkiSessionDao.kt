@@ -19,6 +19,12 @@ interface SkiSessionDao {
     @Query("SELECT * FROM ski_sessions ORDER BY startTimeEpochMs DESC")
     fun observeAllSessions(): Flow<List<SkiSessionEntity>>
 
+    @Query("SELECT * FROM ski_sessions WHERE isRecording = 0 ORDER BY startTimeEpochMs ASC")
+    suspend fun getAllCompletedSessions(): List<SkiSessionEntity>
+
+    @Query("SELECT id FROM ski_sessions")
+    suspend fun getAllSessionIds(): List<String>
+
     @Query("SELECT * FROM ski_sessions WHERE id = :sessionId LIMIT 1")
     fun observeSessionById(sessionId: String): Flow<SkiSessionEntity?>
 

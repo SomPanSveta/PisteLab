@@ -7,6 +7,8 @@ import app.pistelab.android.R
 import app.pistelab.android.data.remote.offline.OfflineDownloadProgressState
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
 import app.pistelab.android.data.sensor.BarometerDataSource
+import app.pistelab.android.data.sensor.BleHeartRateDataSource
+import app.pistelab.android.data.sensor.EnduranceMonitor
 import app.pistelab.android.data.sensor.GpsSignalQuality
 import app.pistelab.android.data.sensor.LocationDataSource
 import app.pistelab.android.data.sensor.RawLocationFix
@@ -15,6 +17,8 @@ import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.data.sensor.UnfinishedSessionInfo
 import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
+import app.pistelab.android.domain.engine.EnduranceReason
+import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.MeasurementSystem
@@ -115,6 +119,13 @@ data class LiveTrackingUiState(
     val gpsQuality: GpsSignalQuality = GpsSignalQuality.SEARCHING,
     val sensorPillText: UiText = UiText.StringResource(R.string.gps_quality_searching),
     val gpsAccuracyText: UiText? = null,
+    val satellitesUsed: Int = 0,
+    val satellitesVisible: Int = 0,
+    val isDualFrequencyL1L5: Boolean = false,
+    val heartRateBpm: Int? = null,
+    val isHrSensorPaired: Boolean = false,
+    val isEnduranceModeActive: Boolean = false,
+    val enduranceReason: EnduranceReason = EnduranceReason.NONE,
     val elapsedClockText: String = "00:00",
     val activeSkiTimeText: UiText = UnitFormatter.formatDuration(0L),
     val totalElapsedTimeText: UiText = UnitFormatter.formatDuration(0L),
@@ -180,7 +191,9 @@ class LiveTrackingViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val skiSessionRepository: SkiSessionRepository,
     gearRepository: GearRepository,
-    private val resortOfflineManager: ResortOfflineManager
+    private val resortOfflineManager: ResortOfflineManager,
+    private val bleHeartRateDataSource: BleHeartRateDataSource,
+    private val enduranceMonitor: EnduranceMonitor
 ) : ViewModel() {
 
     private val hasHardwareBarometer = barometerDataSource.isBarometerAvailable
@@ -242,7 +255,9 @@ class LiveTrackingViewModel @Inject constructor(
         val pendingSummarySession: app.pistelab.android.domain.model.SkiSession?,
         val historicalMaxRunSpeedMps: Float,
         val unfinishedInfo: UnfinishedSessionInfo?,
-        val isFinalizingRecovery: Boolean
+        val isFinalizingRecovery: Boolean,
+        val liveHrBpm: Int?,
+        val enduranceStatus: EnduranceStatus
     )
 
     private val localControlsFlow = combine(
@@ -307,11 +322,20 @@ class LiveTrackingViewModel @Inject constructor(
             }
         }
 
-    private val recoverySliceFlow: Flow<Pair<UnfinishedSessionInfo?, Boolean>> = combine(
+    private data class RecoveryAndHardwareTuple(
+        val unfinished: UnfinishedSessionInfo?,
+        val finalizing: Boolean,
+        val liveHrBpm: Int?,
+        val enduranceStatus: EnduranceStatus
+    )
+
+    private val recoverySliceFlow: Flow<RecoveryAndHardwareTuple> = combine(
         trackingController.pendingUnfinishedSession,
-        isFinalizingRecoveryFlow
-    ) { unfinished, finalizing ->
-        unfinished to finalizing
+        isFinalizingRecoveryFlow,
+        bleHeartRateDataSource.state.map { it.currentBpm }.distinctUntilChanged(),
+        enduranceMonitor.status
+    ) { unfinished, finalizing, hrBpm, endurance ->
+        RecoveryAndHardwareTuple(unfinished, finalizing, hrBpm, endurance)
     }
 
     private val externalMetaFlow: Flow<ExternalMetaSlice> = combine(
@@ -320,14 +344,16 @@ class LiveTrackingViewModel @Inject constructor(
         pendingSummarySessionFlow,
         historicalMaxRunSpeedFlow,
         recoverySliceFlow
-    ) { gears, offlineState, pendingSummarySession, historicalMax, (unfinished, finalizing) ->
+    ) { gears, offlineState, pendingSummarySession, historicalMax, hw ->
         ExternalMetaSlice(
             gears = gears,
             offlineState = offlineState,
             pendingSummarySession = pendingSummarySession,
             historicalMaxRunSpeedMps = historicalMax,
-            unfinishedInfo = unfinished,
-            isFinalizingRecovery = finalizing
+            unfinishedInfo = hw.unfinished,
+            isFinalizingRecovery = hw.finalizing,
+            liveHrBpm = hw.liveHrBpm,
+            enduranceStatus = hw.enduranceStatus
         )
     }
 
@@ -420,12 +446,45 @@ class LiveTrackingViewModel @Inject constructor(
             else -> GpsSignalQuality.POOR
         }
 
-        val sensorPillUi = when (effectiveGpsQuality) {
-            GpsSignalQuality.EXCELLENT -> UiText.StringResource(R.string.gps_quality_excellent)
-            GpsSignalQuality.GOOD -> UiText.StringResource(R.string.gps_quality_good)
-            GpsSignalQuality.POOR -> UiText.StringResource(R.string.gps_quality_poor)
-            GpsSignalQuality.SIMULATED -> UiText.StringResource(R.string.gps_quality_simulated)
-            GpsSignalQuality.SEARCHING -> UiText.StringResource(R.string.gps_quality_searching)
+        val satUsed = if (isIdle) 0 else snap.satellitesUsed
+        val satVisible = if (isIdle) 0 else snap.satellitesVisible
+        val hasL5 = !isIdle && snap.isDualFrequencyL1L5
+        val roundedAcc = effectiveAccuracyMeters?.roundToInt()?.coerceAtLeast(1)
+
+        val sensorPillUi = when {
+            snap.isSimulation -> UiText.StringResource(R.string.gps_quality_simulated)
+            !isIdle && satUsed > 0 && roundedAcc != null && hasL5 -> UiText.StringResource(
+                resId = R.string.tracking_gnss_sat_l5_accuracy_format,
+                args = listOf(satUsed, roundedAcc)
+            )
+            !isIdle && satUsed > 0 && roundedAcc != null -> UiText.StringResource(
+                resId = R.string.tracking_gnss_sat_accuracy_format,
+                args = listOf(satUsed, roundedAcc)
+            )
+            !isIdle && satUsed > 0 && hasL5 -> UiText.StringResource(
+                resId = R.string.tracking_gnss_sat_l5_only_format,
+                args = listOf(satUsed)
+            )
+            !isIdle && satUsed > 0 -> UiText.StringResource(
+                resId = R.string.tracking_gnss_sat_only_format,
+                args = listOf(satUsed)
+            )
+            else -> when (effectiveGpsQuality) {
+                GpsSignalQuality.EXCELLENT -> UiText.StringResource(R.string.gps_quality_excellent)
+                GpsSignalQuality.GOOD -> UiText.StringResource(R.string.gps_quality_good)
+                GpsSignalQuality.POOR -> UiText.StringResource(R.string.gps_quality_poor)
+                GpsSignalQuality.SIMULATED -> UiText.StringResource(R.string.gps_quality_simulated)
+                GpsSignalQuality.SEARCHING -> UiText.StringResource(R.string.gps_quality_searching)
+            }
+        }
+
+        val liveHeartRateBpm = if (isIdle) ext.liveHrBpm else (snap.currentHeartRateBpm ?: ext.liveHrBpm)
+        val isHrPaired = !prefs.pairedHrDeviceAddress.isNullOrBlank() || liveHeartRateBpm != null
+        val enduranceActive = snap.enduranceStatus.isActive || ext.enduranceStatus.isActive
+        val enduranceReason = if (snap.enduranceStatus.isActive) {
+            snap.enduranceStatus.reason
+        } else {
+            ext.enduranceStatus.reason
         }
 
         val accuracyUi = effectiveAccuracyMeters?.let { acc ->
@@ -653,6 +712,13 @@ class LiveTrackingViewModel @Inject constructor(
             gpsQuality = effectiveGpsQuality,
             sensorPillText = sensorPillUi,
             gpsAccuracyText = accuracyUi,
+            satellitesUsed = satUsed,
+            satellitesVisible = satVisible,
+            isDualFrequencyL1L5 = hasL5,
+            heartRateBpm = liveHeartRateBpm,
+            isHrSensorPaired = isHrPaired,
+            isEnduranceModeActive = enduranceActive,
+            enduranceReason = enduranceReason,
             elapsedClockText = formatLiveClock(totalElapsedMs),
             activeSkiTimeText = UnitFormatter.formatDuration(snap.accumulatedSkiDurationMs),
             totalElapsedTimeText = UnitFormatter.formatDuration(totalElapsedMs),
@@ -956,9 +1022,21 @@ class LiveTrackingViewModel @Inject constructor(
                     Double.POSITIVE_INFINITY
                 }
 
+                val enduranceActive = enduranceMonitor.status.value.isActive
+                val throttleMs = if (enduranceActive) {
+                    ENDURANCE_LIVE_MAP_THROTTLE_MS
+                } else {
+                    LIVE_MAP_THROTTLE_MS
+                }
+                val minDisplacementMeters = if (enduranceActive) {
+                    ENDURANCE_LIVE_MAP_MIN_DISPLACEMENT_METERS
+                } else {
+                    LIVE_MAP_MIN_DISPLACEMENT_METERS
+                }
+
                 if (prev == null ||
-                    nowMs - lastEmitTimeMs >= LIVE_MAP_THROTTLE_MS ||
-                    movedMeters >= LIVE_MAP_MIN_DISPLACEMENT_METERS ||
+                    nowMs - lastEmitTimeMs >= throttleMs ||
+                    movedMeters >= minDisplacementMeters ||
                     throttledMapPointsFlow.value.isEmpty()
                 ) {
                     lastEmitTimeMs = nowMs
@@ -979,6 +1057,8 @@ class LiveTrackingViewModel @Inject constructor(
     companion object {
         private const val LIVE_MAP_THROTTLE_MS = 1_500L
         private const val LIVE_MAP_MIN_DISPLACEMENT_METERS = 3.0
+        private const val ENDURANCE_LIVE_MAP_THROTTLE_MS = 5_000L
+        private const val ENDURANCE_LIVE_MAP_MIN_DISPLACEMENT_METERS = 10.0
         private const val DEFAULT_ALPINE_CENTER_LAT = 48.9432
         private const val DEFAULT_ALPINE_CENTER_LON = 19.5912
 

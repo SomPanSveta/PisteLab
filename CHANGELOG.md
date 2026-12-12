@@ -3,6 +3,28 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.7.0] - 2026-12-12
+
+### Added
+- **Release R8 Shrinking & Startup Baseline Profile (`app/build.gradle.kts`, `app/proguard-rules.pro`, `app/src/main/baseline-prof.txt`):**
+  - Enabled R8 Full Mode code minification and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`) with complete keep rules for MapLibre (`ModuleProviderImpl`), Room, Retrofit, Kotlinx Serialization, and Navigation Compose routes.
+  - Added `androidx.profileinstaller` and a curated `baseline-prof.txt` for faster cold startup on the slopes.
+- **100% Offline DEM Pre-Fetch & Persistent WorkManager Deferred Enrichment (`TerrariumDemElevationSampler`, `ResortOfflineManager`, `SessionEnrichmentCoordinator`, `SessionEnrichmentWorker`):**
+  - Moved cached AWS Terrarium DEM tiles from volatile `cacheDir` to persistent `noBackupFilesDir/terrarium_dem_tiles` and pre-fetched zoom 13–14 DEM tiles during One-Tap Offline Resort downloads.
+  - Added per-session mutex serialization (`SessionEnrichmentCoordinator`) and a `WorkManager` (`NetworkType.CONNECTED`) background worker that automatically completes historical hourly Open-Meteo weather, DEM barometric re-fusion, and OSM piste matching whenever a ski day recorded offline regains connectivity.
+- **Live GNSS Diagnostics, Native BLE Heart-Rate Strap (`0x180D`), IMU-Assisted ZUPT & Cold-Weather Endurance Mode (`LocationDataSource`, `BleHeartRateDataSource`, `ImuDataSource`, `EnduranceMonitor`, `TrackingForegroundService`, `TrackingSessionController`):**
+  - Added live `GnssStatus` satellite count and dual-frequency L1+L5 carrier diagnostics to the live HUD pill and pre-start sensor strip.
+  - Added native Bluetooth LE Heart Rate Service (`0x180D` / `0x2A37`) scanning, pairing, auto-reconnect, live `♥ BPM` HUD badges, Session Detail HR summary, and persistence in Room (`TrackPoint.heartRateBpm`, Room schema unchanged at `version = 1`).
+  - Added ultra-low-power (`SENSOR_DELAY_NORMAL`) accelerometer stationary variance detection for faster multipath-resistant ZUPT.
+  - Added manual + automatic Cold-Weather / Low-Battery / Thermal Endurance Mode (`EndurancePolicy`) that keeps 1 Hz `SKIING` GPS intact while throttling idle/map/DB/notification wakeups.
+- **Native Garmin / Strava Binary `.FIT` 2.0 Export & Full-Season Streaming `.zip` Backup (`FitGenerator`, `SeasonBackupManager`, `SessionDetailSheetsAndDialogs`, `SettingsSensorsAndBackupSection`):**
+  - Implemented pure-Kotlin Garmin/Strava FIT 2.0 binary encoding (14-byte header + dual CRC-16, barometric altimeter `device_info` flag, 1 Hz `record` telemetry with HR & grade, native per-run `lap`, `session`, and `activity`) with Save to `Downloads/PisteLab` and Share actions.
+  - Implemented streaming SAF `.zip` full-season export and non-destructive merge restore (sessions, segments, track points, gear locker, and preferences; excludes encrypted Strava OAuth tokens; protected against zip-slip and zip-bomb inputs).
+- **UI Modularization, Zero-Warning Lint Cleanup & Expanded Test Suite:**
+  - Split `SessionDetailScreen.kt` (3,711 lines) and `LiveTrackingScreen.kt` (2,558 lines) into 12 cohesive UI files plus `SettingsSensorsAndBackupSection.kt`.
+  - Removed 4 unused legacy map-style strings across all 10 languages, moved adaptive launcher icons from `mipmap-anydpi-v26` to `mipmap-anydpi`, and replaced raw `android.util.Log` calls with release-safe `AppLogger`.
+  - Maintained 100% 10-language i18n parity (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`), added JUnit 5 tests (`FitGeneratorTest`, `SeasonBackupCodecTest`, `BleHeartRateParserTest`, `EnduranceAndImuZuptTest`, `RoomSchemaIntegrityTest`), and added Compose UI tests (`LiveTrackingUiTest`, `SessionDetailComponentsUiTest`).
+
 ## [0.6.4] - 2026-12-12
 
 ### Added

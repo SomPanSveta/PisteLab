@@ -24,4 +24,6 @@ interface GearRepository {
     suspend fun recordGearServicedNow(gearId: String, servicedAtEpochMs: Long = System.currentTimeMillis())
 
     suspend fun deleteGear(gearId: String)
+
+    suspend fun mergeImportedGear(imported: List<SkiGear>): Int = 0
 }

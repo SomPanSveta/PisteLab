@@ -52,7 +52,10 @@ data class UserPreferences(
     val ttsFallbackToEnglish: Boolean = false,
     val stravaAlwaysEnglish: Boolean = false,
     val stravaWebSkipGuide: Boolean = false,
-    val volumeKeysPauseResume: Boolean = false
+    val volumeKeysPauseResume: Boolean = false,
+    val enduranceModeEnabled: Boolean = false,
+    val pairedHrDeviceAddress: String? = null,
+    val pairedHrDeviceName: String? = null
 ) {
     val stravaDescriptionAlwaysEnglish: Boolean
         get() = stravaAlwaysEnglish

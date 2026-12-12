@@ -1,21 +1,27 @@
 package app.pistelab.android.ui.settings
 
+import android.net.Uri
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Immutable
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
+import app.pistelab.android.data.export.SeasonBackupManager
 import app.pistelab.android.data.remote.offline.DownloadedResortPack
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
 import app.pistelab.android.data.remote.strava.StravaAuthError
 import app.pistelab.android.data.remote.strava.StravaAuthManager
 import app.pistelab.android.data.remote.strava.StravaAuthOperationState
+import app.pistelab.android.data.sensor.BleHeartRateDataSource
+import app.pistelab.android.data.sensor.BleHeartRateState
+import app.pistelab.android.data.sensor.EnduranceMonitor
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.data.sensor.SkiDaySimulator
 import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.data.sensor.TtsAvailability
 import app.pistelab.android.data.sensor.VoiceAnnouncer
+import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GearServiceCalculator
 import app.pistelab.android.domain.model.DisplayFontScale
 import app.pistelab.android.domain.model.ThemeMode
@@ -115,6 +121,16 @@ data class SettingsUiState(
     val stravaErrorText: UiText? = null,
     val stravaAlwaysEnglish: Boolean = false,
     val stravaWebSkipGuide: Boolean = false,
+    val enduranceModeEnabled: Boolean = false,
+    val enduranceStatus: EnduranceStatus = EnduranceStatus(),
+    val isBleSupported: Boolean = false,
+    val bleHrState: BleHeartRateState = BleHeartRateState(),
+    val pairedHrDeviceAddress: String? = null,
+    val pairedHrDeviceName: String? = null,
+    val bleHrFeedbackText: UiText? = null,
+    val isBackupBusy: Boolean = false,
+    val backupStatusMessage: UiText? = null,
+    val isBackupError: Boolean = false,
     val isDebugSimulatorSupported: Boolean = false,
     val isDebugSimulationRunning: Boolean = false
 ) {
@@ -172,12 +188,44 @@ class SettingsViewModel @Inject constructor(
     private val voiceAnnouncer: VoiceAnnouncer,
     private val skiDaySimulator: SkiDaySimulator,
     private val trackingController: TrackingSessionController,
-    private val stravaAuthManager: StravaAuthManager
+    private val stravaAuthManager: StravaAuthManager,
+    private val bleHeartRateDataSource: BleHeartRateDataSource,
+    private val enduranceMonitor: EnduranceMonitor,
+    private val seasonBackupManager: SeasonBackupManager
 ) : ViewModel() {
 
     private val selectedLanguageTagFlow = MutableStateFlow(readCurrentAppLanguageTag())
     private val showStravaDialogFlow = MutableStateFlow(false)
     private val editingGearDraftFlow = MutableStateFlow<GearEditorDraft?>(null)
+    private val bleHrFeedbackFlow = MutableStateFlow<UiText?>(null)
+    private val backupUiFlow = MutableStateFlow(BackupUiSlice())
+
+    private data class BackupUiSlice(
+        val isBusy: Boolean = false,
+        val message: UiText? = null,
+        val isError: Boolean = false
+    )
+
+    private data class HardwareAndBackupSlice(
+        val bleHrState: BleHeartRateState,
+        val enduranceStatus: EnduranceStatus,
+        val bleHrFeedback: UiText?,
+        val backup: BackupUiSlice
+    )
+
+    private val hardwareAndBackupFlow: Flow<HardwareAndBackupSlice> = combine(
+        bleHeartRateDataSource.state,
+        enduranceMonitor.status,
+        bleHrFeedbackFlow,
+        backupUiFlow
+    ) { bleState, endurance, hrFeedback, backup ->
+        HardwareAndBackupSlice(
+            bleHrState = bleState,
+            enduranceStatus = endurance,
+            bleHrFeedback = hrFeedback,
+            backup = backup
+        )
+    }
 
     private val oauthUrlChannel = Channel<String>(capacity = Channel.BUFFERED)
     val oauthLaunchUrls: Flow<String> = oauthUrlChannel.receiveAsFlow()
@@ -228,11 +276,13 @@ class SettingsViewModel @Inject constructor(
         ) { credsStatus, showDialog ->
             credsStatus to showDialog
         },
-        gearAndOfflineFlow
+        gearAndOfflineFlow,
+        hardwareAndBackupFlow
     ) { (prefs, languageTag, ttsAvailability),
         (trackingSnap, stravaConnection, stravaOp),
         (credsStatus, showDialog),
-        gearOffline ->
+        gearOffline,
+        hwBackup ->
         val measurement = prefs.measurementSystem
         val resolvedUnits = UnitFormatter.resolveMeasurementSystem(measurement)
         val distUnitRes = if (resolvedUnits == ResolvedMeasurementSystem.IMPERIAL) {
@@ -362,6 +412,16 @@ class SettingsViewModel @Inject constructor(
             stravaErrorText = stravaErrorText,
             stravaAlwaysEnglish = prefs.stravaAlwaysEnglish,
             stravaWebSkipGuide = prefs.stravaWebSkipGuide,
+            enduranceModeEnabled = prefs.enduranceModeEnabled,
+            enduranceStatus = hwBackup.enduranceStatus,
+            isBleSupported = bleHeartRateDataSource.isBleSupported,
+            bleHrState = hwBackup.bleHrState,
+            pairedHrDeviceAddress = prefs.pairedHrDeviceAddress,
+            pairedHrDeviceName = prefs.pairedHrDeviceName,
+            bleHrFeedbackText = hwBackup.bleHrFeedback,
+            isBackupBusy = hwBackup.backup.isBusy,
+            backupStatusMessage = hwBackup.backup.message,
+            isBackupError = hwBackup.backup.isError,
             isDebugSimulatorSupported = skiDaySimulator.isSupported,
             isDebugSimulationRunning = isSimRunning
         )
@@ -370,6 +430,7 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = SettingsUiState(
             selectedLanguageTag = selectedLanguageTagFlow.value,
+            isBleSupported = bleHeartRateDataSource.isBleSupported,
             isStravaConfigured = stravaAuthManager.isConfigured,
             isDebugSimulatorSupported = skiDaySimulator.isSupported
         )
@@ -592,6 +653,111 @@ class SettingsViewModel @Inject constructor(
     fun onToggleStravaWebSkipGuide(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setStravaWebSkipGuide(enabled)
+        }
+    }
+
+    fun onToggleEnduranceMode(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setEnduranceModeEnabled(enabled)
+        }
+    }
+
+    fun onStartBleHrScan() {
+        bleHrFeedbackFlow.value = null
+        if (!bleHeartRateDataSource.isBluetoothEnabled) {
+            bleHrFeedbackFlow.value = UiText.StringResource(R.string.settings_ble_hr_bluetooth_off)
+            return
+        }
+        val started = bleHeartRateDataSource.startScan()
+        if (!started) {
+            bleHrFeedbackFlow.value = UiText.StringResource(R.string.settings_ble_hr_bluetooth_off)
+        }
+    }
+
+    fun onStopBleHrScan() {
+        bleHeartRateDataSource.stopScan()
+    }
+
+    fun onPairAndConnectHrDevice(address: String, name: String) {
+        bleHrFeedbackFlow.value = null
+        viewModelScope.launch {
+            userPreferencesRepository.setPairedHrDevice(address, name)
+            bleHeartRateDataSource.connectToDevice(address, name)
+        }
+    }
+
+    fun onReconnectPairedHrDevice() {
+        val address = uiState.value.pairedHrDeviceAddress ?: return
+        val name = uiState.value.pairedHrDeviceName
+        if (!bleHeartRateDataSource.isBluetoothEnabled) {
+            bleHrFeedbackFlow.value = UiText.StringResource(R.string.settings_ble_hr_bluetooth_off)
+            return
+        }
+        bleHrFeedbackFlow.value = null
+        bleHeartRateDataSource.connectToDevice(address, name)
+    }
+
+    fun onDisconnectAndForgetHrDevice() {
+        bleHrFeedbackFlow.value = null
+        bleHeartRateDataSource.disconnect()
+        viewModelScope.launch {
+            userPreferencesRepository.setPairedHrDevice(null, null)
+        }
+    }
+
+    fun suggestedBackupFileName(): String = seasonBackupManager.suggestedBackupFileName()
+
+    fun onExportSeasonBackupToUri(uri: Uri?) {
+        if (uri == null || backupUiFlow.value.isBusy) return
+        viewModelScope.launch {
+            backupUiFlow.value = BackupUiSlice(isBusy = true)
+            runCatching {
+                seasonBackupManager.exportToUri(uri)
+            }.onSuccess { summary ->
+                backupUiFlow.value = BackupUiSlice(
+                    isBusy = false,
+                    message = UiText.StringResource(
+                        resId = R.string.settings_backup_export_success,
+                        args = listOf(summary.exportedSessions, summary.exportedGearCount)
+                    ),
+                    isError = false
+                )
+            }.onFailure {
+                backupUiFlow.value = BackupUiSlice(
+                    isBusy = false,
+                    message = UiText.StringResource(R.string.settings_backup_error_failed),
+                    isError = true
+                )
+            }
+        }
+    }
+
+    fun onRestoreSeasonBackupFromUri(uri: Uri?) {
+        if (uri == null || backupUiFlow.value.isBusy) return
+        viewModelScope.launch {
+            backupUiFlow.value = BackupUiSlice(isBusy = true)
+            runCatching {
+                seasonBackupManager.restoreFromUri(uri)
+            }.onSuccess { summary ->
+                backupUiFlow.value = BackupUiSlice(
+                    isBusy = false,
+                    message = UiText.StringResource(
+                        resId = R.string.settings_backup_restore_success,
+                        args = listOf(
+                            summary.importedSessions,
+                            summary.skippedSessions,
+                            summary.importedGearCount
+                        )
+                    ),
+                    isError = false
+                )
+            }.onFailure {
+                backupUiFlow.value = BackupUiSlice(
+                    isBusy = false,
+                    message = UiText.StringResource(R.string.settings_backup_error_failed),
+                    isError = true
+                )
+            }
         }
     }
 

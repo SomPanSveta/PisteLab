@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import app.pistelab.android.domain.engine.DemElevationLookup
+import app.pistelab.android.domain.engine.GeoBoundingBox
 import app.pistelab.android.domain.model.TrackPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -19,6 +20,7 @@ import kotlin.math.sinh
 import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -42,8 +44,12 @@ class TerrariumDemElevationSampler @Inject constructor(
         .readTimeout(5, TimeUnit.SECONDS)
         .build()
 
-    private val cacheDir: File by lazy {
-        File(appContext.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }
+    private val persistentDir: File by lazy {
+        File(appContext.noBackupFilesDir, CACHE_DIR_NAME).apply { mkdirs() }
+    }
+
+    private val legacyCacheDir: File by lazy {
+        File(appContext.cacheDir, CACHE_DIR_NAME)
     }
 
     /**
@@ -57,7 +63,7 @@ class TerrariumDemElevationSampler @Inject constructor(
         for (idx in probeIndices) {
             val pt = points[idx]
             val (tx, ty) = latLonToTileXY(pt.latitude, pt.longitude, zoom)
-            if (tileCacheFile(zoom, tx, ty).isFile) {
+            if (findExistingTileFile(zoom, tx, ty) != null) {
                 return true
             }
         }
@@ -65,11 +71,66 @@ class TerrariumDemElevationSampler @Inject constructor(
     }
 
     /**
+     * Pre-fetches and caches raw Mapzen Terrarium DEM PNG tiles covering [bbox] onto disk
+     * on `Dispatchers.IO` (skipping `Bitmap` decoding) so offline post-session DEM ground
+     * anchoring succeeds regardless of whether [selectZoomForPoints] picks zoom 13 or 14.
+     *
+     * @return Count of tiles ready on disk (valid cached + newly fetched).
+     */
+    suspend fun prefetchTilesForBoundingBox(
+        bbox: GeoBoundingBox,
+        zoomLevels: IntArray = intArrayOf(ZOOM_WIDE_AREA, ZOOM_COMPACT_RESORT),
+        maxTiles: Int = MAX_PREFETCH_TILES_PER_RESORT
+    ): Int = withContext(Dispatchers.IO) {
+        val clampedMinLat = bbox.minLat.coerceIn(MIN_MERCATOR_LAT, MAX_MERCATOR_LAT)
+        val clampedMaxLat = bbox.maxLat.coerceIn(MIN_MERCATOR_LAT, MAX_MERCATOR_LAT)
+        val clampedMinLon = bbox.minLon.coerceIn(-180.0, 180.0)
+        val clampedMaxLon = bbox.maxLon.coerceIn(-180.0, 180.0)
+        if (clampedMinLat >= clampedMaxLat || clampedMinLon >= clampedMaxLon) return@withContext 0
+
+        var readyCount = 0
+        var totalVisited = 0
+        val nowMs = System.currentTimeMillis()
+
+        for (zoom in zoomLevels) {
+            val (x0, y0) = latLonToTileXY(clampedMaxLat, clampedMinLon, zoom)
+            val (x1, y1) = latLonToTileXY(clampedMinLat, clampedMaxLon, zoom)
+            val minX = min(x0, x1)
+            val maxX = kotlin.math.max(x0, x1)
+            val minY = min(y0, y1)
+            val maxY = kotlin.math.max(y0, y1)
+
+            for (tx in minX..maxX) {
+                for (ty in minY..maxY) {
+                    if (totalVisited >= maxTiles) return@withContext readyCount
+                    totalVisited++
+                    val existing = findExistingTileFile(zoom, tx, ty)
+                    if (existing != null &&
+                        existing.length() > 64L &&
+                        nowMs - existing.lastModified() <= MAX_TILE_CACHE_AGE_MS
+                    ) {
+                        readyCount++
+                        continue
+                    }
+                    val downloaded = fetchTilePngBytes(zoom, tx, ty)
+                    if (downloaded != null && writeTileAtomically(zoom, tx, ty, downloaded)) {
+                        readyCount++
+                    }
+                }
+            }
+        }
+        readyCount
+    }
+
+    /**
      * Prefetches/loads the few Terrarium DEM tiles touched by [points] on `Dispatchers.IO`,
      * decodes their `256x256` RGB grids once, and returns a pure lock-free [DemElevationLookup]
      * suitable for fast `Dispatchers.Default` post-processing (`null` if offline / unavailable).
      */
-    suspend fun prepareLookupForPoints(points: List<TrackPoint>): DemElevationLookup? =
+    suspend fun prepareLookupForPoints(
+        points: List<TrackPoint>,
+        networkTimeoutMs: Long = DEFAULT_SESSION_NETWORK_TIMEOUT_MS
+    ): DemElevationLookup? =
         withContext(Dispatchers.IO) {
             if (points.isEmpty()) return@withContext null
 
@@ -90,12 +151,42 @@ class TerrariumDemElevationSampler @Inject constructor(
             if (neededTiles.isEmpty()) return@withContext null
 
             val decodedTiles = HashMap<Long, IntArray>(neededTiles.size * 2)
+            val missingNetworkTiles = ArrayList<Long>()
+            val nowMs = System.currentTimeMillis()
+
+            // Pass 1: Load all already-cached disk tiles immediately (0 network latency)
             for (packedKey in neededTiles) {
                 val tx = unpackTileX(packedKey)
                 val ty = unpackTileY(packedKey)
-                val pixels = loadOrFetchTilePixels(zoom, tx, ty)
-                if (pixels != null) {
-                    decodedTiles[packedKey] = pixels
+                val cachedFile = findExistingTileFile(zoom, tx, ty)
+                if (cachedFile != null &&
+                    cachedFile.length() > 64L &&
+                    nowMs - cachedFile.lastModified() <= MAX_TILE_CACHE_AGE_MS
+                ) {
+                    val bytes = runCatching { cachedFile.readBytes() }.getOrNull()
+                    val pixels = bytes?.let(::decodePngToArgbGrid)
+                    if (pixels != null) {
+                        decodedTiles[packedKey] = pixels
+                        continue
+                    }
+                }
+                missingNetworkTiles.add(packedKey)
+            }
+
+            // Pass 2: Fetch any uncached tiles under an overall wall-clock budget so blackhole cell
+            // reception never stalls session saving for 60+ seconds.
+            if (missingNetworkTiles.isNotEmpty() && networkTimeoutMs > 0L) {
+                withTimeoutOrNull(networkTimeoutMs) {
+                    for (packedKey in missingNetworkTiles) {
+                        val tx = unpackTileX(packedKey)
+                        val ty = unpackTileY(packedKey)
+                        val downloaded = fetchTilePngBytes(zoom, tx, ty) ?: continue
+                        writeTileAtomically(zoom, tx, ty, downloaded)
+                        val pixels = decodePngToArgbGrid(downloaded)
+                        if (pixels != null) {
+                            decodedTiles[packedKey] = pixels
+                        }
+                    }
                 }
             }
 
@@ -106,30 +197,29 @@ class TerrariumDemElevationSampler @Inject constructor(
             }
         }
 
-    private fun loadOrFetchTilePixels(zoom: Int, tileX: Int, tileY: Int): IntArray? {
-        val file = tileCacheFile(zoom, tileX, tileY)
-        val nowMs = System.currentTimeMillis()
-        val pngBytes: ByteArray = if (file.isFile &&
-            file.length() > 64L &&
-            nowMs - file.lastModified() <= MAX_TILE_CACHE_AGE_MS
-        ) {
-            runCatching { file.readBytes() }.getOrNull()
-        } else {
-            fetchTilePngBytes(zoom, tileX, tileY)?.also { downloaded ->
-                runCatching {
-                    cacheDir.mkdirs()
-                    val tmp = File(cacheDir, "${zoom}_${tileX}_${tileY}.tmp")
-                    tmp.writeBytes(downloaded)
-                    if (!tmp.renameTo(file)) {
-                        file.writeBytes(downloaded)
-                        tmp.delete()
-                    }
-                }
+    private fun writeTileAtomically(zoom: Int, tileX: Int, tileY: Int, bytes: ByteArray): Boolean {
+        return runCatching {
+            persistentDir.mkdirs()
+            val target = persistentTileFile(zoom, tileX, tileY)
+            val tmp = File(persistentDir, "${zoom}_${tileX}_${tileY}.tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(target)) {
+                target.writeBytes(bytes)
+                tmp.delete()
             }
-        } ?: return null
-
-        return decodePngToArgbGrid(pngBytes)
+            true
+        }.getOrDefault(false)
     }
+
+    private fun findExistingTileFile(zoom: Int, tileX: Int, tileY: Int): File? {
+        val primary = persistentTileFile(zoom, tileX, tileY)
+        if (primary.isFile) return primary
+        val legacy = File(legacyCacheDir, "terrarium_${zoom}_${tileX}_${tileY}.png")
+        return if (legacy.isFile) legacy else null
+    }
+
+    private fun persistentTileFile(zoom: Int, tileX: Int, tileY: Int): File =
+        File(persistentDir, "terrarium_${zoom}_${tileX}_${tileY}.png")
 
     private fun fetchTilePngBytes(zoom: Int, tileX: Int, tileY: Int): ByteArray? {
         val url = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/$zoom/$tileX/$tileY.png"
@@ -168,15 +258,14 @@ class TerrariumDemElevationSampler @Inject constructor(
         }
     }
 
-    private fun tileCacheFile(zoom: Int, tileX: Int, tileY: Int): File =
-        File(cacheDir, "terrarium_${zoom}_${tileX}_${tileY}.png")
-
     companion object {
         private const val CACHE_DIR_NAME = "terrarium_dem_tiles"
         internal const val TILE_SIZE_PX = 256
         private const val ZOOM_COMPACT_RESORT = 14
         private const val ZOOM_WIDE_AREA = 13
         private const val MAX_TILES_PER_SESSION = 16
+        private const val MAX_PREFETCH_TILES_PER_RESORT = 64
+        private const val DEFAULT_SESSION_NETWORK_TIMEOUT_MS = 12_000L
         private const val MAX_SINGLE_TILE_BYTES = 512 * 1024
         private const val MAX_TILE_CACHE_AGE_MS = 90L * 24L * 3600L * 1000L
         private const val MIN_MERCATOR_LAT = -85.0511

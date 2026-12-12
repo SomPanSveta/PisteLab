@@ -5,12 +5,14 @@ import app.pistelab.android.domain.repository.SkiSessionRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Fetches summit (peak) and base (valley) weather conditions from Open-Meteo upon session
- * completion and persists SI values (`peakTempC`, `valleyTempC`, `windSpeedMps`, `weatherCode`)
- * into Room. Fails silently when offline so recorded ski days are never disrupted.
+ * completion (or via delayed WorkManager retry using hourly historical timestamps) and persists SI
+ * values (`peakTempC`, `valleyTempC`, `windSpeedMps`, `weatherCode`) into Room. Fails silently when
+ * offline so recorded ski days are never disrupted.
  */
 @Singleton
 class OpenMeteoWeatherService @Inject constructor(
@@ -20,40 +22,60 @@ class OpenMeteoWeatherService @Inject constructor(
 
     suspend fun enrichSessionWeather(
         sessionId: String,
-        points: List<TrackPoint>
+        points: List<TrackPoint>,
+        targetEpochMs: Long? = null
     ): Boolean {
         if (points.isEmpty()) return false
 
         val peakPoint = points.maxByOrNull { it.fusedAltitudeMeters } ?: return false
         val valleyPoint = points.minByOrNull { it.fusedAltitudeMeters } ?: peakPoint
+        val useHistoricalHourly = targetEpochMs != null &&
+            (System.currentTimeMillis() - targetEpochMs) > DELAYED_HOURLY_THRESHOLD_MS
 
         return try {
-            val peakResponse = openMeteoApi.getCurrentWeather(
-                latitude = peakPoint.latitude,
-                longitude = peakPoint.longitude,
-                elevationMeters = peakPoint.fusedAltitudeMeters.roundToInt()
-            )
-            val peakCurrent = peakResponse.current ?: return false
+            val peakSnapshot = if (useHistoricalHourly) {
+                fetchHourlySnapshot(
+                    latitude = peakPoint.latitude,
+                    longitude = peakPoint.longitude,
+                    elevationMeters = peakPoint.fusedAltitudeMeters.roundToInt(),
+                    targetEpochSec = targetEpochMs!! / 1_000L
+                )
+            } else {
+                openMeteoApi.getCurrentWeather(
+                    latitude = peakPoint.latitude,
+                    longitude = peakPoint.longitude,
+                    elevationMeters = peakPoint.fusedAltitudeMeters.roundToInt()
+                ).current
+            } ?: return false
 
             val valleyTempC = if (
                 peakPoint.fusedAltitudeMeters - valleyPoint.fusedAltitudeMeters >= 30.0
             ) {
-                val valleyResponse = openMeteoApi.getCurrentWeather(
-                    latitude = valleyPoint.latitude,
-                    longitude = valleyPoint.longitude,
-                    elevationMeters = valleyPoint.fusedAltitudeMeters.roundToInt()
-                )
-                valleyResponse.current?.temperatureC ?: peakCurrent.temperatureC
+                val valleySnapshot = if (useHistoricalHourly) {
+                    fetchHourlySnapshot(
+                        latitude = valleyPoint.latitude,
+                        longitude = valleyPoint.longitude,
+                        elevationMeters = valleyPoint.fusedAltitudeMeters.roundToInt(),
+                        targetEpochSec = targetEpochMs!! / 1_000L
+                    )
+                } else {
+                    openMeteoApi.getCurrentWeather(
+                        latitude = valleyPoint.latitude,
+                        longitude = valleyPoint.longitude,
+                        elevationMeters = valleyPoint.fusedAltitudeMeters.roundToInt()
+                    ).current
+                }
+                valleySnapshot?.temperatureC ?: peakSnapshot.temperatureC
             } else {
-                peakCurrent.temperatureC
+                peakSnapshot.temperatureC
             }
 
             skiSessionRepository.updateWeatherContext(
                 sessionId = sessionId,
-                peakTempC = peakCurrent.temperatureC,
+                peakTempC = peakSnapshot.temperatureC,
                 valleyTempC = valleyTempC,
-                windSpeedMps = peakCurrent.windSpeedMps,
-                weatherCode = peakCurrent.weatherCode
+                windSpeedMps = peakSnapshot.windSpeedMps,
+                weatherCode = peakSnapshot.weatherCode
             )
             true
         } catch (ce: CancellationException) {
@@ -62,5 +84,41 @@ class OpenMeteoWeatherService @Inject constructor(
             // Silent failure in offline mountain areas per PRD & Playbook specification
             false
         }
+    }
+
+    private suspend fun fetchHourlySnapshot(
+        latitude: Double,
+        longitude: Double,
+        elevationMeters: Int,
+        targetEpochSec: Long
+    ): OpenMeteoCurrentDto? {
+        val hourly = openMeteoApi.getHourlyWeather(
+            latitude = latitude,
+            longitude = longitude,
+            elevationMeters = elevationMeters
+        ).hourly ?: return null
+        if (hourly.time.isEmpty()) return null
+
+        var bestIdx = -1
+        var bestDeltaSec = Long.MAX_VALUE
+        hourly.time.forEachIndexed { idx, tsSec ->
+            val delta = abs(tsSec - targetEpochSec)
+            if (delta < bestDeltaSec) {
+                bestDeltaSec = delta
+                bestIdx = idx
+            }
+        }
+        if (bestIdx < 0 || bestDeltaSec > MAX_HOURLY_MATCH_DELTA_SEC) return null
+
+        return OpenMeteoCurrentDto(
+            temperatureC = hourly.temperatureC.getOrNull(bestIdx),
+            windSpeedMps = hourly.windSpeedMps.getOrNull(bestIdx),
+            weatherCode = hourly.weatherCode.getOrNull(bestIdx)
+        )
+    }
+
+    companion object {
+        private const val DELAYED_HOURLY_THRESHOLD_MS = 2L * 3600L * 1_000L
+        private const val MAX_HOURLY_MATCH_DELTA_SEC = 3L * 3600L
     }
 }

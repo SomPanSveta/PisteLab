@@ -2,6 +2,7 @@ package app.pistelab.android.data.remote.offline
 
 import android.content.Context
 import app.pistelab.android.BuildConfig
+import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.data.remote.osm.OverpassApiClient
 import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.engine.GeoBoundingBox
@@ -72,6 +73,7 @@ class ResortOfflineManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val overpassApiClient: OverpassApiClient,
     private val osmAreaCacheRepository: OsmAreaCacheRepository,
+    private val terrariumDemSampler: TerrariumDemElevationSampler,
     private val json: Json,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
@@ -150,6 +152,16 @@ class ResortOfflineManager @Inject constructor(
                 }
             }
 
+            // 1b. Pre-fetch AWS Terrarium DEM tiles (zoom 13 & 14) IN PARALLEL so post-session
+            //     DEM ground anchoring works 100% offline in alpine valleys.
+            val demJob = launch(ioDispatcher) {
+                withTimeoutOrNull(20_000L) {
+                    runCatching {
+                        terrariumDemSampler.prefetchTilesForBoundingBox(bbox)
+                    }
+                }
+            }
+
             // 2. Register offline style JSON on MapLibre's virtual HTTPS host (MapLibre Native
             //    OfflineDownload uses HTTPFileSource which rejects file:// URLs and stalls!).
             MapLibreInitializer.ensureInitialized(context)
@@ -170,6 +182,7 @@ class ResortOfflineManager @Inject constructor(
             val manager = obtainOfflineManagerOnMain()
             if (manager == null) {
                 osmJob.cancel()
+                demJob.cancel()
                 _downloadState.value = OfflineDownloadProgressState.Failed()
                 return@launch
             }

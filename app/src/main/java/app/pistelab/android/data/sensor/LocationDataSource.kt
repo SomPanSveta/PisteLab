@@ -4,11 +4,15 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.GnssStatus
 import android.location.Location
+import android.location.LocationManager
 import android.os.Build
+import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import app.pistelab.android.domain.engine.GeoidModel
+import kotlin.math.abs
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -28,6 +32,13 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+
+data class GnssStatusSnapshot(
+    val satellitesUsed: Int = 0,
+    val satellitesVisible: Int = 0,
+    val meanCn0DbHz: Float? = null,
+    val isDualFrequencyL1L5: Boolean = false
+)
 
 data class RawLocationFix(
     val timestampEpochMs: Long,
@@ -146,6 +157,104 @@ class LocationDataSource @Inject constructor(
 
         awaitClose {
             runCatching { fusedClient.removeLocationUpdates(callback) }
+        }
+    }
+
+    /**
+     * Streams live GNSS constellation status (`satellitesUsed`, `satellitesVisible`, mean C/N0 in
+     * dB-Hz, and dual-frequency L1+L5 detection) safely across API 26–35. Requires `ACCESS_FINE_LOCATION`.
+     */
+    @SuppressLint("MissingPermission")
+    fun observeGnssStatus(): Flow<GnssStatusSnapshot> = callbackFlow {
+        if (!hasFineLocationPermission()) {
+            close()
+            return@callbackFlow
+        }
+        val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (locationManager == null) {
+            close()
+            return@callbackFlow
+        }
+
+        val callback = object : GnssStatus.Callback() {
+            override fun onSatelliteStatusChanged(status: GnssStatus) {
+                val visible = status.satelliteCount
+                var used = 0
+                var usedCn0Sum = 0.0
+                var usedCn0Count = 0
+                var visibleCn0Sum = 0.0
+                var visibleCn0Count = 0
+                var hasL1 = false
+                var hasL5 = false
+
+                for (i in 0 until visible) {
+                    val inFix = status.usedInFix(i)
+                    val cn0 = status.getCn0DbHz(i)
+                    if (cn0 > 0f && cn0.isFinite()) {
+                        visibleCn0Sum += cn0
+                        visibleCn0Count++
+                        if (inFix) {
+                            usedCn0Sum += cn0
+                            usedCn0Count++
+                        }
+                    }
+                    if (inFix) used++
+
+                    if (status.hasCarrierFrequencyHz(i) && (inFix || cn0 >= 15f)) {
+                        val freqHz = status.getCarrierFrequencyHz(i)
+                        if (abs(freqHz - CARRIER_L5_HZ) <= CARRIER_L5_TOLERANCE_HZ) {
+                            hasL5 = true
+                        } else if (abs(freqHz - CARRIER_L1_HZ) <= CARRIER_L1_TOLERANCE_HZ) {
+                            hasL1 = true
+                        }
+                    }
+                }
+
+                val meanCn0 = when {
+                    usedCn0Count > 0 -> (usedCn0Sum / usedCn0Count).toFloat()
+                    visibleCn0Count > 0 -> (visibleCn0Sum / visibleCn0Count).toFloat()
+                    else -> null
+                }
+
+                trySend(
+                    GnssStatusSnapshot(
+                        satellitesUsed = used,
+                        satellitesVisible = visible,
+                        meanCn0DbHz = meanCn0,
+                        isDualFrequencyL1L5 = hasL1 && hasL5
+                    )
+                )
+            }
+
+            override fun onStopped() {
+                trySend(GnssStatusSnapshot())
+            }
+        }
+
+        val registered = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                locationManager.registerGnssStatusCallback(
+                    ContextCompat.getMainExecutor(context),
+                    callback
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                locationManager.registerGnssStatusCallback(
+                    callback,
+                    Handler(Looper.getMainLooper())
+                )
+            }
+        } catch (_: SecurityException) {
+            false
+        }
+
+        if (!registered) {
+            close()
+            return@callbackFlow
+        }
+
+        awaitClose {
+            runCatching { locationManager.unregisterGnssStatusCallback(callback) }
         }
     }
 
@@ -268,5 +377,12 @@ class LocationDataSource @Inject constructor(
             elapsedRealtimeNanos = elapsedRealtimeNanos.takeIf { it > 0L },
             isNativeMslAltitude = useNativeMsl
         )
+    }
+
+    companion object {
+        private const val CARRIER_L1_HZ = 1_575_420_000f
+        private const val CARRIER_L1_TOLERANCE_HZ = 35_000_000f
+        private const val CARRIER_L5_HZ = 1_176_450_000f
+        private const val CARRIER_L5_TOLERANCE_HZ = 15_000_000f
     }
 }

@@ -48,6 +48,9 @@ class ImuDataSource @Inject constructor(
     private val linearAccelSensor: Sensor? =
         sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
 
+    private val rawAccelSensor: Sensor? =
+        sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
     private val rotationVectorSensor: Sensor? =
         sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
             ?: sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
@@ -68,6 +71,79 @@ class ImuDataSource @Inject constructor(
                     streamRegisteredImuSensors()
                 } else {
                     emptyFlow()
+                }
+            }
+    }
+
+    /**
+     * Streams orientation-invariant rolling magnitude variance `Var(|a|)` in `(m/s^2)^2` over a
+     * ~1.2 s window from the ultra-low-power hardware MEMS accelerometer (`TYPE_ACCELEROMETER`,
+     * `SENSOR_DELAY_NORMAL`, ~5 Hz, `< 0.15 mA`, zero gyroscope wake) to assist ZUPT stationary
+     * locking and instant push-off release.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeStationaryAccelVariance(isRecordingActive: Flow<Boolean>): Flow<Float> {
+        val manager = sensorManager
+        val accel = rawAccelSensor
+        if (manager == null || accel == null) return emptyFlow()
+
+        return isRecordingActive
+            .distinctUntilChanged()
+            .flatMapLatest { active ->
+                if (!active) {
+                    emptyFlow()
+                } else {
+                    callbackFlow {
+                        val window = FloatArray(ZUPT_ACCEL_WINDOW_SIZE)
+                        var writeIdx = 0
+                        var count = 0
+                        var lastEmitMs = 0L
+
+                        val listener = object : SensorEventListener {
+                            override fun onSensorChanged(event: SensorEvent?) {
+                                if (event == null || event.values.size < 3) return
+                                val ax = event.values[0]
+                                val ay = event.values[1]
+                                val az = event.values[2]
+                                val mag = sqrt(ax * ax + ay * ay + az * az)
+                                if (!mag.isFinite()) return
+
+                                window[writeIdx] = mag
+                                writeIdx = (writeIdx + 1) % ZUPT_ACCEL_WINDOW_SIZE
+                                if (count < ZUPT_ACCEL_WINDOW_SIZE) count++
+
+                                val nowMs = System.currentTimeMillis()
+                                if (count >= 4 && nowMs - lastEmitMs >= ZUPT_VARIANCE_EMIT_INTERVAL_MS) {
+                                    lastEmitMs = nowMs
+                                    var sum = 0.0
+                                    for (i in 0 until count) sum += window[i].toDouble()
+                                    val mean = sum / count.toDouble()
+                                    var sqSum = 0.0
+                                    for (i in 0 until count) {
+                                        val d = window[i].toDouble() - mean
+                                        sqSum += d * d
+                                    }
+                                    val variance = (sqSum / count.toDouble()).toFloat()
+                                    trySend(variance)
+                                }
+                            }
+
+                            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+                        }
+
+                        val ok = manager.registerListener(
+                            listener,
+                            accel,
+                            SensorManager.SENSOR_DELAY_NORMAL
+                        )
+                        if (!ok) {
+                            close()
+                            return@callbackFlow
+                        }
+                        awaitClose {
+                            manager.unregisterListener(listener)
+                        }
+                    }
                 }
             }
     }
@@ -160,5 +236,7 @@ class ImuDataSource @Inject constructor(
 
     companion object {
         private const val MIN_FRAME_INTERVAL_MS = 18L // ~50 Hz cap
+        private const val ZUPT_ACCEL_WINDOW_SIZE = 8
+        private const val ZUPT_VARIANCE_EMIT_INTERVAL_MS = 250L
     }
 }

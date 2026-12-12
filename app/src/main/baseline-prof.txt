@@ -1,0 +1,24 @@
+# PisteLab Baseline Profile for cold-start, live 1 Hz tracking, and session analytics hot paths
+HSPLapp/pistelab/android/PisteLabApp;->onCreate()V
+HSPLapp/pistelab/android/MainActivity;->onCreate(Landroid/os/Bundle;)V
+Lapp/pistelab/android/PisteLabApp;
+Lapp/pistelab/android/MainActivity;
+Lapp/pistelab/android/ui/navigation/PisteLabNavHostKt;
+Lapp/pistelab/android/ui/tracking/LiveTrackingScreenKt;
+Lapp/pistelab/android/ui/tracking/LiveTrackingViewModel;
+Lapp/pistelab/android/ui/tracking/ContextualHudKt;
+Lapp/pistelab/android/ui/detail/SessionDetailScreenKt;
+Lapp/pistelab/android/ui/detail/SessionDetailViewModel;
+Lapp/pistelab/android/ui/detail/ElevationSpeedProfileChartKt;
+Lapp/pistelab/android/ui/history/HistoryScreenKt;
+Lapp/pistelab/android/ui/map/SkiMapTrackBuilder;
+Lapp/pistelab/android/domain/engine/GeoMath;
+Lapp/pistelab/android/domain/engine/GeoidModel;
+Lapp/pistelab/android/domain/engine/ElevationFilter;
+Lapp/pistelab/android/domain/engine/SegmentationEngine;
+Lapp/pistelab/android/domain/engine/MetricsCalculator;
+Lapp/pistelab/android/domain/engine/TrackDecimator;
+Lapp/pistelab/android/domain/engine/TurnAnalyzer;
+Lapp/pistelab/android/data/sensor/TrackingSessionController;
+Lapp/pistelab/android/data/sensor/TrackingForegroundService;
+Lapp/pistelab/android/data/local/PisteLabDatabase;

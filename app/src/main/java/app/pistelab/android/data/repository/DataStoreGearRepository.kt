@@ -140,6 +140,51 @@ class DataStoreGearRepository @Inject constructor(
         }
     }
 
+    override suspend fun mergeImportedGear(imported: List<SkiGear>): Int {
+        if (imported.isEmpty()) return 0
+        var addedCount = 0
+        dataStore.edit { prefs ->
+            val current = decodeGearList(prefs[KEY_GEAR_LOCKER_JSON]).toMutableList()
+            val existingIds = current.map { it.id }.toHashSet()
+            val hadLocalDefault = current.any { it.isDefault }
+
+            imported.forEach { candidate ->
+                val cleanId = candidate.id.trim()
+                if (cleanId.isNotEmpty() && existingIds.add(cleanId)) {
+                    current.add(
+                        candidate.copy(
+                            id = cleanId,
+                            name = candidate.name.trim().ifEmpty { "Skis" },
+                            lengthCm = candidate.lengthCm?.takeIf { it in 60..240 },
+                            serviceIntervalMeters = candidate.serviceIntervalMeters.coerceIn(
+                                SkiGear.MIN_SERVICE_INTERVAL_METERS,
+                                SkiGear.MAX_SERVICE_INTERVAL_METERS
+                            ),
+                            lastServicedAtEpochMs = candidate.lastServicedAtEpochMs.coerceAtLeast(0L),
+                            isDefault = if (hadLocalDefault) false else candidate.isDefault
+                        )
+                    )
+                    addedCount++
+                }
+            }
+
+            if (addedCount > 0) {
+                val normalized = when {
+                    current.count { it.isDefault } > 1 -> {
+                        val firstDefaultId = current.first { it.isDefault }.id
+                        current.map { it.copy(isDefault = it.id == firstDefaultId) }
+                    }
+                    current.isNotEmpty() && current.none { it.isDefault } -> {
+                        current.mapIndexed { idx, item -> item.copy(isDefault = idx == 0) }
+                    }
+                    else -> current
+                }
+                prefs[KEY_GEAR_LOCKER_JSON] = json.encodeToString(listSerializer, normalized)
+            }
+        }
+        return addedCount
+    }
+
     private fun decodeGearList(rawJson: String?): List<SkiGear> {
         if (rawJson.isNullOrBlank()) return emptyList()
         return runCatching {

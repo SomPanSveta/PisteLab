@@ -50,6 +50,7 @@ import app.pistelab.android.ui.theme.OnQueueViolet
 import app.pistelab.android.ui.theme.OnSignalAmber
 import app.pistelab.android.ui.theme.QueueViolet
 import app.pistelab.android.ui.theme.RescueRed
+import app.pistelab.android.ui.theme.RescueRedContainer
 import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
 import app.pistelab.android.ui.theme.TextPrimary
@@ -191,6 +192,10 @@ private fun SkiingFocusHudBody(state: LiveTrackingUiState) {
                 )
             }
         }
+
+        if (state.heartRateBpm != null || state.isHrSensorPaired) {
+            LiveHeartRateHudChip(heartRateBpm = state.heartRateBpm)
+        }
     }
 }
 
@@ -229,17 +234,26 @@ private fun LiftHudBody(state: LiveTrackingUiState) {
         DayTotalsCard(state = state)
 
         BentoCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
-            BentoKpiMetric(
-                label = stringResource(R.string.tracking_metric_altitude),
-                valueText = if (state.hasValidAltitudeFix) state.altitude.numericText else dash,
-                unitText = if (state.hasValidAltitudeFix) {
-                    stringResource(state.altitude.unitResId)
-                } else {
-                    null
-                },
-                accentColor = AlpineGreen,
-                valueStyle = telemetryType.bentoKpiValue
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BentoKpiMetric(
+                    label = stringResource(R.string.tracking_metric_altitude),
+                    valueText = if (state.hasValidAltitudeFix) state.altitude.numericText else dash,
+                    unitText = if (state.hasValidAltitudeFix) {
+                        stringResource(state.altitude.unitResId)
+                    } else {
+                        null
+                    },
+                    accentColor = AlpineGreen,
+                    valueStyle = telemetryType.bentoKpiValue
+                )
+                if (state.heartRateBpm != null || state.isHrSensorPaired) {
+                    LiveHeartRateHudChip(heartRateBpm = state.heartRateBpm)
+                }
+            }
         }
     }
 }
@@ -289,6 +303,31 @@ private fun QueueHudBody(state: LiveTrackingUiState) {
         state.lastRunCard?.let { LastRunHeroCard(card = it) }
 
         DayTotalsCard(state = state)
+
+        if (state.heartRateBpm != null || state.isHrSensorPaired) {
+            LiveHeartRateHudChip(heartRateBpm = state.heartRateBpm)
+        }
+    }
+}
+
+@Composable
+private fun LiveHeartRateHudChip(heartRateBpm: Int?) {
+    val valueText = heartRateBpm?.let { bpm ->
+        stringResource(R.string.tracking_hr_bpm_format, bpm)
+    } ?: stringResource(R.string.tracking_hr_waiting_short)
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = RescueRedContainer,
+        border = BorderStroke(1.dp, RescueRed.copy(alpha = 0.7f))
+    ) {
+        Text(
+            text = "♥ $valueText",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = RescueRed,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        )
     }
 }
 

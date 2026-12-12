@@ -30,4 +30,10 @@ interface UserPreferencesRepository {
     suspend fun setStravaWebSkipGuide(enabled: Boolean) = Unit
 
     suspend fun setVolumeKeysPauseResume(enabled: Boolean) = Unit
+
+    suspend fun setEnduranceModeEnabled(enabled: Boolean) = Unit
+
+    suspend fun setPairedHrDevice(address: String?, name: String?) = Unit
+
+    suspend fun restorePreferences(preferences: UserPreferences) = Unit
 }

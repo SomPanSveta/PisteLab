@@ -59,7 +59,10 @@ class DataStoreUserPreferencesRepository @Inject constructor(
                 ttsFallbackToEnglish = prefs[Keys.TTS_FALLBACK_ENGLISH] ?: false,
                 stravaAlwaysEnglish = prefs[Keys.STRAVA_ALWAYS_ENGLISH] ?: false,
                 stravaWebSkipGuide = prefs[Keys.STRAVA_WEB_SKIP_GUIDE] ?: false,
-                volumeKeysPauseResume = prefs[Keys.VOLUME_KEYS_PAUSE_RESUME] ?: false
+                volumeKeysPauseResume = prefs[Keys.VOLUME_KEYS_PAUSE_RESUME] ?: false,
+                enduranceModeEnabled = prefs[Keys.ENDURANCE_MODE_ENABLED] ?: false,
+                pairedHrDeviceAddress = prefs[Keys.PAIRED_HR_DEVICE_ADDRESS]?.takeIf { it.isNotBlank() },
+                pairedHrDeviceName = prefs[Keys.PAIRED_HR_DEVICE_NAME]?.takeIf { it.isNotBlank() }
             )
         }
 
@@ -123,6 +126,59 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         }
     }
 
+    override suspend fun setEnduranceModeEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ENDURANCE_MODE_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setPairedHrDevice(address: String?, name: String?) {
+        dataStore.edit { prefs ->
+            val cleanAddress = address?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanName = name?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanAddress == null) {
+                prefs.remove(Keys.PAIRED_HR_DEVICE_ADDRESS)
+                prefs.remove(Keys.PAIRED_HR_DEVICE_NAME)
+            } else {
+                prefs[Keys.PAIRED_HR_DEVICE_ADDRESS] = cleanAddress
+                if (cleanName != null) {
+                    prefs[Keys.PAIRED_HR_DEVICE_NAME] = cleanName
+                } else {
+                    prefs.remove(Keys.PAIRED_HR_DEVICE_NAME)
+                }
+            }
+        }
+    }
+
+    override suspend fun restorePreferences(preferences: UserPreferences) {
+        dataStore.edit { prefs ->
+            prefs[Keys.MEASUREMENT_SYSTEM] = preferences.measurementSystem.name
+            prefs[Keys.SLOPE_UNIT] = preferences.slopeUnit.name
+            prefs[Keys.PISTE_COLOR_SCHEME] = preferences.pisteColorScheme.name
+            prefs[Keys.DISPLAY_FONT_SCALE] = preferences.displayFontScale.name
+            prefs[Keys.THEME_MODE] = preferences.themeMode.name
+            prefs[Keys.TTS_ENABLED] = preferences.ttsEnabled
+            prefs[Keys.TTS_FALLBACK_ENGLISH] = preferences.ttsFallbackToEnglish
+            prefs[Keys.STRAVA_ALWAYS_ENGLISH] = preferences.stravaAlwaysEnglish
+            prefs[Keys.STRAVA_WEB_SKIP_GUIDE] = preferences.stravaWebSkipGuide
+            prefs[Keys.VOLUME_KEYS_PAUSE_RESUME] = preferences.volumeKeysPauseResume
+            prefs[Keys.ENDURANCE_MODE_ENABLED] = preferences.enduranceModeEnabled
+            val cleanAddr = preferences.pairedHrDeviceAddress?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanName = preferences.pairedHrDeviceName?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanAddr == null) {
+                prefs.remove(Keys.PAIRED_HR_DEVICE_ADDRESS)
+                prefs.remove(Keys.PAIRED_HR_DEVICE_NAME)
+            } else {
+                prefs[Keys.PAIRED_HR_DEVICE_ADDRESS] = cleanAddr
+                if (cleanName != null) {
+                    prefs[Keys.PAIRED_HR_DEVICE_NAME] = cleanName
+                } else {
+                    prefs.remove(Keys.PAIRED_HR_DEVICE_NAME)
+                }
+            }
+        }
+    }
+
     private inline fun <reified T : Enum<T>> parseEnum(raw: String?, defaultValue: T): T {
         if (raw.isNullOrBlank()) return defaultValue
         return enumValues<T>().firstOrNull { it.name == raw } ?: defaultValue
@@ -139,5 +195,8 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         val STRAVA_ALWAYS_ENGLISH = booleanPreferencesKey("strava_always_english")
         val STRAVA_WEB_SKIP_GUIDE = booleanPreferencesKey("strava_web_skip_guide")
         val VOLUME_KEYS_PAUSE_RESUME = booleanPreferencesKey("volume_keys_pause_resume")
+        val ENDURANCE_MODE_ENABLED = booleanPreferencesKey("endurance_mode_enabled")
+        val PAIRED_HR_DEVICE_ADDRESS = stringPreferencesKey("paired_hr_device_address")
+        val PAIRED_HR_DEVICE_NAME = stringPreferencesKey("paired_hr_device_name")
     }
 }

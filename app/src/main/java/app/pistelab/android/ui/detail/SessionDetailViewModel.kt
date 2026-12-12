@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
+import app.pistelab.android.data.export.GpxPublicSaver
 import app.pistelab.android.data.export.GpxShareHelper
 import app.pistelab.android.data.export.SkiCardGenerator
 import app.pistelab.android.data.export.SkiCardRenderSpec
@@ -38,6 +39,7 @@ import app.pistelab.android.domain.engine.RunGroupingEngine
 import app.pistelab.android.domain.engine.TrimProcessor
 import app.pistelab.android.domain.engine.TurnAnalyzer
 import app.pistelab.android.domain.export.EncodedGpxPayload
+import app.pistelab.android.domain.export.FitGenerator
 import app.pistelab.android.domain.export.GpxExportMode
 import app.pistelab.android.domain.export.GpxGenerator
 import app.pistelab.android.domain.export.GpxPayloadTooLargeException
@@ -145,7 +147,10 @@ data class SignalQualityUi(
     val medianHorizontalAccuracyMetersFormatted: String,
     val hasBarometer: Boolean,
     val geoidUndulationSignedMetersFormatted: String,
-    val isDemAnchored: Boolean
+    val isDemAnchored: Boolean,
+    val avgHeartRateBpm: Int? = null,
+    val maxHeartRateBpm: Int? = null,
+    val heartRateCoveragePct: Int? = null
 )
 
 @Immutable
@@ -270,6 +275,8 @@ data class SessionDetailUiState(
     val canExportSkiingOnly: Boolean = false,
     val isGeneratingGpx: Boolean = false,
     val isSavingPublicGpx: Boolean = false,
+    val isGeneratingFit: Boolean = false,
+    val isSavingPublicFit: Boolean = false,
     val isPreparingWebUpload: Boolean = false,
     val gpxErrorText: UiText? = null,
     val isStravaConfigured: Boolean = false,
@@ -324,6 +331,8 @@ private data class LocalDetailControls(
     val selectedExportMode: GpxExportMode = GpxExportMode.FULL_DAY,
     val isGeneratingGpx: Boolean = false,
     val isSavingPublicGpx: Boolean = false,
+    val isGeneratingFit: Boolean = false,
+    val isSavingPublicFit: Boolean = false,
     val isPreparingWebUpload: Boolean = false,
     val gpxErrorText: UiText? = null,
     val webUploadDialog: StravaWebUploadDialogUi? = null,
@@ -345,6 +354,7 @@ class SessionDetailViewModel @Inject constructor(
     private val gearRepository: GearRepository,
     private val gpxGenerator: GpxGenerator,
     private val gpxShareHelper: GpxShareHelper,
+    private val gpxPublicSaver: GpxPublicSaver,
     private val skiCardGenerator: SkiCardGenerator,
     private val osmPisteMatchingService: OsmPisteMatchingService,
     private val stravaAuthManager: StravaAuthManager,
@@ -367,6 +377,7 @@ class SessionDetailViewModel @Inject constructor(
             showSkiCardDialog = parsedRoute?.openSkiCard == true
         )
     )
+    private val fitGenerator = FitGenerator()
     private val replayCursorFlow = MutableStateFlow<ReplayCursorPoint?>(null)
     private var pendingSafOperation: PendingSafGpxOperation? = null
 
@@ -1020,6 +1031,8 @@ class SessionDetailViewModel @Inject constructor(
             canExportSkiingOnly = canExportSkiingOnly,
             isGeneratingGpx = controls.isGeneratingGpx,
             isSavingPublicGpx = controls.isSavingPublicGpx,
+            isGeneratingFit = controls.isGeneratingFit,
+            isSavingPublicFit = controls.isSavingPublicFit,
             isPreparingWebUpload = controls.isPreparingWebUpload,
             gpxErrorText = controls.gpxErrorText,
             isStravaConfigured = credsStatus.isConfigured,
@@ -1424,6 +1437,144 @@ class SessionDetailViewModel @Inject constructor(
                             gpxErrorText = UiText.StringResource(R.string.export_downloads_save_failed)
                         )
                     }
+                }
+            }
+        }
+    }
+
+    fun onExportFitClick() {
+        if (localControls.value.isGeneratingFit || sessionId.isBlank()) return
+        val mode = uiState.value.selectedExportMode
+
+        viewModelScope.launch {
+            localControls.update {
+                it.copy(isGeneratingFit = true, gpxErrorText = null)
+            }
+            try {
+                val session = skiSessionRepository.getSessionById(sessionId)
+                if (session == null) {
+                    localControls.update { it.copy(isGeneratingFit = false) }
+                    return@launch
+                }
+                val points = skiSessionRepository.getTrackPoints(sessionId)
+                val segments = skiSessionRepository.getSegmentsForSession(sessionId)
+
+                val fitDoc = withContext(defaultDispatcher) {
+                    fitGenerator.generate(
+                        session = session,
+                        points = points,
+                        segments = segments,
+                        mode = mode
+                    )
+                }
+
+                if (fitDoc.exportedPointCount == 0) {
+                    localControls.update {
+                        it.copy(
+                            isGeneratingFit = false,
+                            gpxErrorText = UiText.StringResource(R.string.export_error_empty_track)
+                        )
+                    }
+                    return@launch
+                }
+
+                val payload = EncodedGpxPayload(
+                    fileName = fitDoc.fileName,
+                    mimeType = "application/vnd.ant.fit",
+                    bytes = fitDoc.bytes,
+                    isGzipCompressed = false
+                )
+                val chooserIntent = gpxShareHelper.prepareShareChooserIntent(
+                    payload = payload,
+                    chooserTitleResId = R.string.export_fit_chooser_title
+                )
+                localControls.update { it.copy(isGeneratingFit = false) }
+                eventChannel.trySend(SessionDetailEvent.LaunchShareChooser(chooserIntent))
+            } catch (_: Exception) {
+                localControls.update {
+                    it.copy(
+                        isGeneratingFit = false,
+                        gpxErrorText = UiText.StringResource(R.string.export_error_empty_track)
+                    )
+                }
+            }
+        }
+    }
+
+    fun onSaveFitToDownloadsClick() {
+        if (localControls.value.isSavingPublicFit || sessionId.isBlank()) return
+        val mode = uiState.value.selectedExportMode
+
+        viewModelScope.launch {
+            localControls.update {
+                it.copy(isSavingPublicFit = true, gpxErrorText = null)
+            }
+            try {
+                val session = skiSessionRepository.getSessionById(sessionId)
+                if (session == null) {
+                    localControls.update { it.copy(isSavingPublicFit = false) }
+                    return@launch
+                }
+                val points = skiSessionRepository.getTrackPoints(sessionId)
+                val segments = skiSessionRepository.getSegmentsForSession(sessionId)
+
+                val fitDoc = withContext(defaultDispatcher) {
+                    fitGenerator.generate(
+                        session = session,
+                        points = points,
+                        segments = segments,
+                        mode = mode
+                    )
+                }
+
+                if (fitDoc.exportedPointCount == 0) {
+                    localControls.update {
+                        it.copy(
+                            isSavingPublicFit = false,
+                            gpxErrorText = UiText.StringResource(R.string.export_error_empty_track)
+                        )
+                    }
+                    return@launch
+                }
+
+                val payload = EncodedGpxPayload(
+                    fileName = fitDoc.fileName,
+                    mimeType = "application/vnd.ant.fit",
+                    bytes = fitDoc.bytes,
+                    isGzipCompressed = false
+                )
+
+                if (gpxPublicSaver.requiresSafCreateDocument()) {
+                    pendingSafOperation = PendingSafGpxOperation.PublicDownloadOnly(payload)
+                    localControls.update { it.copy(isSavingPublicFit = false) }
+                    eventChannel.trySend(
+                        SessionDetailEvent.LaunchSafCreateGpxDocument(payload.fileName)
+                    )
+                    return@launch
+                }
+
+                val saved = gpxPublicSaver.saveToPublicDownloads(payload)
+                localControls.update {
+                    it.copy(
+                        isSavingPublicFit = false,
+                        showExportSheet = false,
+                        gpxErrorText = null
+                    )
+                }
+                eventChannel.trySend(
+                    SessionDetailEvent.ShowSnackbar(
+                        UiText.StringResource(
+                            resId = R.string.export_downloads_saved_format,
+                            args = listOf(saved.displayPath)
+                        )
+                    )
+                )
+            } catch (_: Exception) {
+                localControls.update {
+                    it.copy(
+                        isSavingPublicFit = false,
+                        gpxErrorText = UiText.StringResource(R.string.export_downloads_save_failed)
+                    )
                 }
             }
         }
@@ -1970,13 +2121,36 @@ class SessionDetailViewModel @Inject constructor(
         val isDemAvailable = forceDemAnchored ||
             terrariumDemSampler.hasCachedCoverageForPoints(activePoints.ifEmpty { allPoints })
 
+        val hrScopePoints = activePoints.ifEmpty { allPoints }
+        var hrSum = 0L
+        var hrCount = 0
+        var hrMax = 0
+        for (pt in hrScopePoints) {
+            val bpm = pt.heartRateBpm
+            if (bpm != null && bpm in 25..240) {
+                hrSum += bpm
+                hrCount++
+                if (bpm > hrMax) hrMax = bpm
+            }
+        }
+        val avgHr = if (hrCount > 0) (hrSum.toDouble() / hrCount).roundToInt() else null
+        val maxHr = if (hrCount > 0) hrMax else null
+        val hrCoveragePct = if (hrCount > 0 && hrScopePoints.isNotEmpty()) {
+            ((hrCount.toDouble() / hrScopePoints.size) * 100.0).roundToInt().coerceIn(1, 100)
+        } else {
+            null
+        }
+
         return SignalQualityUi(
             rawGpsPointCount = rawCount,
             rawGpsPointCountFormatted = formattedCount,
             medianHorizontalAccuracyMetersFormatted = medianAccFormatted,
             hasBarometer = hasBaro,
             geoidUndulationSignedMetersFormatted = geoidSignedFormatted,
-            isDemAnchored = isDemAvailable
+            isDemAnchored = isDemAvailable,
+            avgHeartRateBpm = avgHr,
+            maxHeartRateBpm = maxHr,
+            heartRateCoveragePct = hrCoveragePct
         )
     }
 

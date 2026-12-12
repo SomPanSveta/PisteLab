@@ -1,13 +1,15 @@
 package app.pistelab.android.data.sensor
 
+import android.Manifest
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
-import android.util.Log
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.UserPreferences
@@ -46,6 +48,12 @@ class TrackingForegroundService : Service() {
     lateinit var imuDataSource: ImuDataSource
 
     @Inject
+    lateinit var bleHeartRateDataSource: BleHeartRateDataSource
+
+    @Inject
+    lateinit var enduranceMonitor: EnduranceMonitor
+
+    @Inject
     lateinit var skiDaySimulator: SkiDaySimulator
 
     @Inject
@@ -55,7 +63,7 @@ class TrackingForegroundService : Service() {
     lateinit var userPreferencesRepository: UserPreferencesRepository
 
     private val serviceExceptionHandler = CoroutineExceptionHandler { _, throwable ->
-        Log.e(TAG, "Unhandled error in TrackingForegroundService", throwable)
+        AppLogger.error(TAG, "Unhandled error in TrackingForegroundService", throwable)
     }
     private val serviceScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + serviceExceptionHandler
@@ -66,6 +74,12 @@ class TrackingForegroundService : Service() {
 
     @Volatile
     private var latestBarometerHpa: Float? = null
+
+    @Volatile
+    private var latestHeartRateBpm: Int? = null
+
+    @Volatile
+    private var latestAccelVarianceMps4: Float? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -185,10 +199,15 @@ class TrackingForegroundService : Service() {
                 .collectLatest { (snap, prefs) ->
                     if (snap.status == RecordingLifecycleStatus.IDLE_READY) return@collectLatest
                     val nowMs = SystemClock.elapsedRealtime()
+                    val effectiveThrottleMs = if (snap.enduranceStatus.isActive) {
+                        NOTIFICATION_THROTTLE_ENDURANCE_MS
+                    } else {
+                        NOTIFICATION_THROTTLE_MS
+                    }
                     if (!shouldEmitTrackingNotification(
                             nowElapsedMs = nowMs,
                             lastNotifiedElapsedMs = lastNotifiedElapsedMs,
-                            throttleMs = NOTIFICATION_THROTTLE_MS,
+                            throttleMs = effectiveThrottleMs,
                             currentStatus = snap.status,
                             lastStatus = lastLifecycleStatus,
                             currentActivityState = snap.activityState,
@@ -248,13 +267,49 @@ class TrackingForegroundService : Service() {
                     )
                 }
             } else {
+                // Endurance status observer (battery < 15%, cold <= -5°C, thermal >= MODERATE, manual)
                 launch {
-                    sessionController.isRecordingActive
+                    enduranceMonitor.status.collect { endurance ->
+                        sessionController.onEnduranceStatusUpdate(endurance)
+                    }
+                }
+                // Auto-connect saved BLE Heart Rate strap (0x180D) if paired and permitted
+                launch {
+                    userPreferencesRepository.userPreferences.collectLatest { prefs ->
+                        val addr = prefs.pairedHrDeviceAddress
+                        if (!addr.isNullOrBlank()) {
+                            bleHeartRateDataSource.connectToDevice(addr, prefs.pairedHrDeviceName)
+                        }
+                    }
+                }
+                launch {
+                    bleHeartRateDataSource.state.collect { hrState ->
+                        latestHeartRateBpm = hrState.currentBpm
+                        sessionController.onHeartRateUpdate(hrState.currentBpm)
+                    }
+                }
+                launch {
+                    sessionController.isBarometerActive
                         .flatMapLatest { active ->
                             if (active) barometerDataSource.observePressureHpa() else emptyFlow()
                         }
                         .collect { hpa ->
                             latestBarometerHpa = hpa
+                        }
+                }
+                launch {
+                    sessionController.isBarometerActive
+                        .flatMapLatest { active ->
+                            if (active) locationDataSource.observeGnssStatus() else emptyFlow()
+                        }
+                        .collect { gnss ->
+                            sessionController.onGnssStatusUpdate(gnss)
+                        }
+                }
+                launch {
+                    imuDataSource.observeStationaryAccelVariance(sessionController.isRecordingActive)
+                        .collect { variance ->
+                            latestAccelVarianceMps4 = variance
                         }
                 }
                 launch {
@@ -285,7 +340,9 @@ class TrackingForegroundService : Service() {
                             hasDopplerSpeed = fix.hasSpeed,
                             speedAccuracyMps = fix.speedAccuracyMps,
                             verticalAccuracyMeters = fix.verticalAccuracyMeters,
-                            elapsedRealtimeNanos = fix.elapsedRealtimeNanos
+                            elapsedRealtimeNanos = fix.elapsedRealtimeNanos,
+                            heartRateBpm = latestHeartRateBpm,
+                            accelMagnitudeVarianceMps4 = latestAccelVarianceMps4
                         )
                     }
             }
@@ -319,7 +376,18 @@ class TrackingForegroundService : Service() {
             prefs = UserPreferences()
         )
         return try {
-            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val hasBtConnect = ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.BLUETOOTH_CONNECT
+                ) == PackageManager.PERMISSION_GRANTED
+                if (hasBtConnect) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             } else {
                 0
@@ -339,6 +407,7 @@ class TrackingForegroundService : Service() {
     companion object {
         private const val TAG = "TrackingFgService"
         internal const val NOTIFICATION_THROTTLE_MS = 3_000L
+        internal const val NOTIFICATION_THROTTLE_ENDURANCE_MS = 10_000L
         private const val GPS_STALENESS_CHECK_INTERVAL_MS = 5_000L
         const val ACTION_START_REAL = "app.pistelab.android.action.START_REAL"
         const val ACTION_RESUME_RECOVERED = "app.pistelab.android.action.RESUME_RECOVERED"

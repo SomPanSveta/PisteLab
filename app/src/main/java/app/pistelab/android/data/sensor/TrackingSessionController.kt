@@ -8,9 +8,12 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import app.pistelab.android.R
 import app.pistelab.android.data.map.TerrariumDemElevationSampler
+import app.pistelab.android.data.remote.SessionEnrichmentCoordinator
+import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.weather.OpenMeteoWeatherService
 import app.pistelab.android.domain.engine.ElevationFilter
+import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.MetricsCalculator
 import app.pistelab.android.domain.engine.SegmentationEngine
@@ -102,6 +105,12 @@ data class LiveTelemetrySnapshot(
     val latestLatitude: Double? = null,
     val latestLongitude: Double? = null,
     val latestBearingDeg: Float? = null,
+    val satellitesUsed: Int = 0,
+    val satellitesVisible: Int = 0,
+    val meanCn0DbHz: Float? = null,
+    val isDualFrequencyL1L5: Boolean = false,
+    val currentHeartRateBpm: Int? = null,
+    val enduranceStatus: EnduranceStatus = EnduranceStatus(),
     val pendingSnowTagSessionId: String? = null,
     val recentlySavedSessionId: String? = null
 )
@@ -119,6 +128,9 @@ class TrackingSessionController @Inject constructor(
     private val openMeteoWeatherService: OpenMeteoWeatherService,
     private val osmPisteMatchingService: OsmPisteMatchingService,
     private val terrariumDemSampler: TerrariumDemElevationSampler,
+    private val sessionEnrichmentCoordinator: SessionEnrichmentCoordinator,
+    private val sessionEnrichmentWorkScheduler: SessionEnrichmentWorkScheduler,
+    private val enduranceMonitor: EnduranceMonitor,
     private val voiceAnnouncer: VoiceAnnouncer
 ) {
 
@@ -147,8 +159,7 @@ class TrackingSessionController @Inject constructor(
     val samplingMode: StateFlow<LocationSamplingMode> = _samplingMode.asStateFlow()
 
     /**
-     * Emits `true` while a real session is actively recording (not paused/idle), so the barometer
-     * is paused during lodge breaks to save battery.
+     * Emits `true` while a real session is actively recording (not paused/idle).
      */
     val isRecordingActive = _snapshot
         .map { snap ->
@@ -157,16 +168,30 @@ class TrackingSessionController @Inject constructor(
         .distinctUntilChanged()
 
     /**
-     * Emits `true` exclusively while a real (non-simulated) session is actively recording in the
-     * `SKIING` state so [ImuDataSource] registers 50 Hz accelerometer/rotation sensors only during descents.
+     * Emits `true` when the barometer should sample (paused during `LONG_IDLE` in Endurance mode
+     * to save battery while keeping 100% accuracy during active skiing and lift rides).
      */
-    val isRealSkiingActive = _snapshot
-        .map { snap ->
-            snap.status == RecordingLifecycleStatus.RECORDING &&
-                !snap.isSimulation &&
-                snap.activityState == ActivityState.SKIING
-        }
-        .distinctUntilChanged()
+    val isBarometerActive = kotlinx.coroutines.flow.combine(
+        isRecordingActive,
+        _samplingMode,
+        enduranceMonitor.status
+    ) { recording, mode, endurance ->
+        recording && !(endurance.isActive && mode == LocationSamplingMode.LONG_IDLE)
+    }.distinctUntilChanged()
+
+    /**
+     * Emits `true` exclusively while a real (non-simulated) session is actively recording in the
+     * `SKIING` state and NOT in Endurance Mode (which falls back automatically to GPS turn analysis).
+     */
+    val isRealSkiingActive = kotlinx.coroutines.flow.combine(
+        _snapshot,
+        enduranceMonitor.status
+    ) { snap, endurance ->
+        snap.status == RecordingLifecycleStatus.RECORDING &&
+            !snap.isSimulation &&
+            snap.activityState == ActivityState.SKIING &&
+            !endurance.isActive
+    }.distinctUntilChanged()
 
     private val elevationFilter = ElevationFilter()
     private val segmentationEngine = SegmentationEngine()
@@ -682,6 +707,25 @@ class TrackingSessionController @Inject constructor(
         }
     }
 
+    internal fun onGnssStatusUpdate(gnss: GnssStatusSnapshot) {
+        _snapshot.update {
+            it.copy(
+                satellitesUsed = gnss.satellitesUsed,
+                satellitesVisible = gnss.satellitesVisible,
+                meanCn0DbHz = gnss.meanCn0DbHz,
+                isDualFrequencyL1L5 = gnss.isDualFrequencyL1L5
+            )
+        }
+    }
+
+    internal fun onHeartRateUpdate(bpm: Int?) {
+        _snapshot.update { it.copy(currentHeartRateBpm = bpm) }
+    }
+
+    internal fun onEnduranceStatusUpdate(status: EnduranceStatus) {
+        _snapshot.update { it.copy(enduranceStatus = status) }
+    }
+
     internal suspend fun onIncomingRawSample(
         timestampEpochMs: Long,
         latitude: Double,
@@ -697,7 +741,9 @@ class TrackingSessionController @Inject constructor(
         hasDopplerSpeed: Boolean = false,
         speedAccuracyMps: Float? = null,
         verticalAccuracyMeters: Float? = null,
-        elapsedRealtimeNanos: Long? = null
+        elapsedRealtimeNanos: Long? = null,
+        heartRateBpm: Int? = null,
+        accelMagnitudeVarianceMps4: Float? = null
     ) {
         val currentSession = activeSession ?: return
         if (_snapshot.value.status != RecordingLifecycleStatus.RECORDING) return
@@ -716,6 +762,7 @@ class TrackingSessionController @Inject constructor(
             pressureHpa = pressureHpa,
             verticalSpeedMps = 0f,
             slopeDeg = 0f,
+            heartRateBpm = heartRateBpm,
             speedAccuracyMps = speedAccuracyMps,
             verticalAccuracyMeters = verticalAccuracyMeters,
             hasDopplerSpeed = hasDopplerSpeed,
@@ -730,7 +777,8 @@ class TrackingSessionController @Inject constructor(
 
         val filtered = elevationFilter.process(
             rawPoint = rawPoint,
-            hasValidGpsAltitude = hasGpsAltitude
+            hasValidGpsAltitude = hasGpsAltitude,
+            accelMagnitudeVarianceMps4 = accelMagnitudeVarianceMps4
         )
         if (filtered == null) {
             _snapshot.update {
@@ -922,7 +970,8 @@ class TrackingSessionController @Inject constructor(
                 lastCompletedRun = nextLastRun,
                 latestLatitude = persistedPoint.latitude,
                 latestLongitude = persistedPoint.longitude,
-                latestBearingDeg = persistedPoint.bearingDeg
+                latestBearingDeg = persistedPoint.bearingDeg,
+                currentHeartRateBpm = heartRateBpm ?: it.currentHeartRateBpm
             )
         }
 
@@ -1045,51 +1094,33 @@ class TrackingSessionController @Inject constructor(
 
     private fun launchWeatherAndOsmEnrichment(
         sessionId: String,
-        classifiedPoints: List<TrackPoint>,
-        hasBarometerSamples: Boolean
+        @Suppress("UNUSED_PARAMETER") classifiedPoints: List<TrackPoint>,
+        @Suppress("UNUSED_PARAMETER") hasBarometerSamples: Boolean
     ) {
+        // 1. Immediate serialized enrichment (weather + DEM + OSM behind per-session mutex)
         backgroundScope.launch {
-            val enrichedWeather = openMeteoWeatherService.enrichSessionWeather(
-                sessionId = sessionId,
-                points = classifiedPoints
-            )
-            if (enrichedWeather && hasBarometerSamples) {
-                runCatching {
-                    val withWeather = skiSessionRepository.getSessionById(sessionId) ?: return@runCatching
-                    val freshPoints = skiSessionRepository.getTrackPoints(sessionId)
-                    val freshSegments = skiSessionRepository.getSegmentsForSession(sessionId)
-                    val demLookup = runCatching {
-                        terrariumDemSampler.prepareLookupForPoints(freshPoints)
-                    }.getOrNull()
-                    val tempRefined = withContext(Dispatchers.Default) {
-                        trimProcessor.processSession(
-                            session = withWeather,
-                            originalPoints = freshPoints,
-                            recomputeElevationFusion = true,
-                            existingSegments = freshSegments,
-                            demLookup = demLookup
-                        )
-                    }
-                    skiSessionRepository.saveRecalculatedSession(
-                        session = tempRefined.session,
-                        updatedPoints = tempRefined.smoothedAllPoints,
-                        segments = tempRefined.segments
-                    )
-                }
+            val fullyEnriched = runCatching {
+                sessionEnrichmentCoordinator.enrichSession(sessionId)
+            }.getOrDefault(false)
+            // 2. If offline or partial failure, enqueue WorkManager Connected job surviving process exit
+            if (!fullyEnriched) {
+                sessionEnrichmentWorkScheduler.enqueueForSession(sessionId)
             }
         }
-        osmPisteMatchingService.matchSessionAutomatically(sessionId)
     }
 
     private suspend fun enqueueTrackPointForBatchedDbWrite(point: TrackPoint) {
         val nowMs = nowMonotonicMs()
+        val isEndurance = enduranceMonitor.status.value.isActive
+        val maxBatchPoints = if (isEndurance) DB_BATCH_MAX_POINTS_ENDURANCE else DB_BATCH_MAX_POINTS
+        val maxBatchIntervalMs = if (isEndurance) DB_BATCH_MAX_INTERVAL_ENDURANCE_MS else DB_BATCH_MAX_INTERVAL_MS
         val batchToFlush: List<TrackPoint>? = pendingDbMutex.withLock {
             if (pendingDbPointsBuffer.isEmpty()) {
                 lastDbFlushMonotonicMs = nowMs
             }
             pendingDbPointsBuffer.add(point)
-            val shouldFlush = pendingDbPointsBuffer.size >= DB_BATCH_MAX_POINTS ||
-                (nowMs - lastDbFlushMonotonicMs) >= DB_BATCH_MAX_INTERVAL_MS
+            val shouldFlush = pendingDbPointsBuffer.size >= maxBatchPoints ||
+                (nowMs - lastDbFlushMonotonicMs) >= maxBatchIntervalMs
             if (shouldFlush) {
                 ArrayList(pendingDbPointsBuffer).also {
                     pendingDbPointsBuffer.clear()
@@ -1252,7 +1283,12 @@ class TrackingSessionController @Inject constructor(
                 val idleStart = idleEnteredAtSampleEpochMs ?: sampleEpochMs.also {
                     idleEnteredAtSampleEpochMs = it
                 }
-                if (sampleEpochMs - idleStart > 120_000L) {
+                val longIdleDelayMs = if (enduranceMonitor.status.value.isActive) {
+                    LONG_IDLE_DELAY_ENDURANCE_MS
+                } else {
+                    LONG_IDLE_DELAY_NORMAL_MS
+                }
+                if (sampleEpochMs - idleStart > longIdleDelayMs) {
                     LocationSamplingMode.LONG_IDLE
                 } else {
                     LocationSamplingMode.LIFT
@@ -1337,5 +1373,9 @@ class TrackingSessionController @Inject constructor(
         private const val MAX_ORPHAN_RECOVERY_BATCH = 10
         internal const val DB_BATCH_MAX_POINTS = 20
         internal const val DB_BATCH_MAX_INTERVAL_MS = 15_000L
+        internal const val DB_BATCH_MAX_POINTS_ENDURANCE = 60
+        internal const val DB_BATCH_MAX_INTERVAL_ENDURANCE_MS = 45_000L
+        private const val LONG_IDLE_DELAY_NORMAL_MS = 120_000L
+        private const val LONG_IDLE_DELAY_ENDURANCE_MS = 30_000L
     }
 }

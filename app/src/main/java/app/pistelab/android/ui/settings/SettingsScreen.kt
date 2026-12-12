@@ -149,6 +149,32 @@ fun SettingsScreen(
         }
     }
 
+    val blePermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grantMap ->
+        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            grantMap[Manifest.permission.BLUETOOTH_SCAN] == true &&
+                grantMap[Manifest.permission.BLUETOOTH_CONNECT] == true
+        } else {
+            grantMap[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        }
+        if (granted) {
+            viewModel.onStartBleHrScan()
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        viewModel.onExportSeasonBackupToUri(uri)
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        viewModel.onRestoreSeasonBackupFromUri(uri)
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -613,6 +639,47 @@ fun SettingsScreen(
                 onDismiss = viewModel::onDismissGearDialog
             )
         }
+
+        SettingsSensorsAndBatterySection(
+            state = state,
+            onToggleEnduranceMode = viewModel::onToggleEnduranceMode,
+            onScanBleHrClick = {
+                val requiredPerms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    arrayOf(
+                        Manifest.permission.BLUETOOTH_SCAN,
+                        Manifest.permission.BLUETOOTH_CONNECT
+                    )
+                } else {
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                }
+                val allGranted = requiredPerms.all { perm ->
+                    context.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+                }
+                if (allGranted) {
+                    viewModel.onStartBleHrScan()
+                } else {
+                    blePermissionsLauncher.launch(requiredPerms)
+                }
+            },
+            onStopBleHrScanClick = viewModel::onStopBleHrScan,
+            onConnectDiscoveredHrClick = viewModel::onPairAndConnectHrDevice,
+            onReconnectPairedHrClick = viewModel::onReconnectPairedHrDevice,
+            onForgetPairedHrClick = viewModel::onDisconnectAndForgetHrDevice
+        )
+
+        SettingsSeasonBackupSection(
+            state = state,
+            onExportBackupClick = {
+                runCatching { exportBackupLauncher.launch(viewModel.suggestedBackupFileName()) }
+            },
+            onRestoreBackupClick = {
+                runCatching {
+                    restoreBackupLauncher.launch(
+                        arrayOf("application/zip", "application/octet-stream")
+                    )
+                }
+            }
+        )
 
         if (BuildConfig.DEBUG && state.isDebugSimulatorSupported) {
             Text(

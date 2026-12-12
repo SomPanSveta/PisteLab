@@ -1,6 +1,7 @@
 package app.pistelab.android
 
 import android.app.Application
+import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.ui.map.MapLibreInitializer
@@ -16,13 +17,18 @@ class PisteLabApp : Application() {
     @Inject
     lateinit var osmPisteMatchingService: OsmPisteMatchingService
 
+    @Inject
+    lateinit var sessionEnrichmentWorkScheduler: SessionEnrichmentWorkScheduler
+
     override fun onCreate() {
         super.onCreate()
         MapLibreInitializer.ensureInitialized(this)
         // Detect any unfinished session left if Android killed the process mid-recording so
         // LiveTrackingScreen can offer "Resume recording" or "Finish & Save".
         trackingSessionController.detectInterruptedSessionOnStartup()
-        // Heals ski days saved offline: matches pistes on launch and when internet returns.
+        // Heals ski days saved offline: matches pistes on launch and schedules WorkManager
+        // enrichment (weather + DEM + OSM) that survives app/process exit.
         osmPisteMatchingService.startAutoSync()
+        sessionEnrichmentWorkScheduler.enqueuePendingSweep()
     }
 }
