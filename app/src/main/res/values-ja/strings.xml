@@ -548,4 +548,20 @@
     </plurals>
     <string name="session_action_recalculate_metrics">メトリクスを再計算</string>
     <string name="session_recalculate_saved_snackbar">メトリクスを再計算しました</string>
+    <string name="recovery_dialog_title">未完了の記録が見つかりました</string>
+    <string name="recovery_dialog_message">中断されたスキー記録（%1$s、%2$d GPSポイント）が見つかりました。記録を再開しますか、それとも終了して保存しますか？</string>
+    <string name="recovery_dialog_action_resume">記録を再開</string>
+    <string name="recovery_dialog_action_finish_save">終了して保存</string>
+    <string name="detail_sensor_quality_title">信号・センサー品質</string>
+    <string name="detail_sensor_quality_raw_points_label">生GPSポイント数</string>
+    <string name="detail_sensor_quality_median_acc_label">GPS精度（中央値）</string>
+    <string name="detail_sensor_quality_median_acc_value">±%1$s m</string>
+    <string name="detail_sensor_quality_baro_label">気圧計</string>
+    <string name="detail_sensor_quality_baro_active">有効</string>
+    <string name="detail_sensor_quality_baro_gps_only">GPSのみ</string>
+    <string name="detail_sensor_quality_geoid_label">MSLジオイド補正</string>
+    <string name="detail_sensor_quality_geoid_active_format">有効 (EGM96 %1$s m)</string>
+    <string name="detail_sensor_quality_dem_label">DEM地形アンカリング</string>
+    <string name="detail_sensor_quality_dem_anchored">補正済み (Terrarium DEM)</string>
+    <string name="detail_sensor_quality_dem_unavailable">利用不可（オフライン）</string>
 </resources>

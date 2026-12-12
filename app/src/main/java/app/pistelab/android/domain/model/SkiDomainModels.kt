@@ -137,8 +137,23 @@ data class TrackPoint(
     val verticalAccuracyMeters: Float? = null,
     val hasDopplerSpeed: Boolean = false,
     val smoothedEastMeters: Double? = null,
-    val smoothedNorthMeters: Double? = null
-)
+    val smoothedNorthMeters: Double? = null,
+    val elapsedRealtimeNanos: Long? = null
+) {
+    /**
+     * Strictly monotonic time delta (`dt` in seconds) from [previous] when both live samples
+     * carry hardware `elapsedRealtimeNanos` (immune to NTP / cellular wall-clock jumps), falling
+     * back cleanly to `timestampEpochMs` for Room DB post-processing, GPX imports, and simulation.
+     */
+    fun deltaTimeSecondsFrom(previous: TrackPoint): Double {
+        val currNanos = elapsedRealtimeNanos
+        val prevNanos = previous.elapsedRealtimeNanos
+        if (currNanos != null && prevNanos != null && currNanos > 0L && prevNanos > 0L) {
+            return (currNanos - prevNanos) / 1_000_000_000.0
+        }
+        return (timestampEpochMs - previous.timestampEpochMs) / 1_000.0
+    }
+}
 
 /**
  * Pure domain segmented interval (`SKIING`, `LIFT`, `QUEUE`, `IDLE`) with SI metrics, raw OSM

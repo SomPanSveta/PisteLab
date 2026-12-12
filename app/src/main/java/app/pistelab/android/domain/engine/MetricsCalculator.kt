@@ -37,6 +37,7 @@ class MetricsCalculator(
 
     data class Config(
         val maxSpeedSmoothingWindowMs: Long = 3_000L,
+        val maxKinematicStepGapMs: Long = 15_000L,
         val spatialSlopeWindowMeters: Double = 25.0,
         val minChordFractionForSpatialSlope: Double = 0.60,
         val maxSlopeStepGapMs: Long = 5_000L,
@@ -194,33 +195,48 @@ class MetricsCalculator(
         val pausedDurationMs = effectivePauses
             .sumOf { it.durationMs }
             .coerceIn(0L, totalSpanMs)
-        val netActiveDurationMs = (totalSpanMs - pausedDurationMs).coerceAtLeast(0L)
 
         val enuCoords = resolveSmoothedEnuCoordinates(points)
 
         var activeDistance3dMeters = 0.0
         var activeHorizDistanceMeters = 0.0
+        var unrecordedDropoutDurationMs = 0L
 
         for (i in 1 until points.size) {
             val prev = points[i - 1]
             val curr = points[i]
-            val isPausedStep = effectivePauses.any {
+            val stepDtMs = (curr.timestampEpochMs - prev.timestampEpochMs).coerceAtLeast(0L)
+            val isPausedStep = effectivePauses.isNotEmpty() && effectivePauses.any {
                 it.containsStep(prev.timestampEpochMs, curr.timestampEpochMs)
             }
             if (isPausedStep) continue
+
+            val isLongKinematicGap = stepDtMs > config.maxKinematicStepGapMs
+            if (isLongKinematicGap && (type == SegmentType.SKIING || type == SegmentType.SKINNING)) {
+                unrecordedDropoutDurationMs += stepDtMs
+                continue
+            }
 
             val horiz = hypot(
                 enuCoords[i].first - enuCoords[i - 1].first,
                 enuCoords[i].second - enuCoords[i - 1].second
             )
-            val step3d = GeoMath.clampedDistance3dMeters(
-                horizontalDistanceMeters = horiz,
-                alt1Meters = prev.fusedAltitudeMeters,
-                alt2Meters = curr.fusedAltitudeMeters
-            )
+            val step3d = if (isLongKinematicGap && type == SegmentType.LIFT) {
+                // Straight 3D aerialway/funicular chord across tunnel or cabin GPS dropout
+                GeoMath.distance3dMeters(horiz, prev.fusedAltitudeMeters, curr.fusedAltitudeMeters)
+            } else {
+                GeoMath.clampedDistance3dMeters(
+                    horizontalDistanceMeters = horiz,
+                    alt1Meters = prev.fusedAltitudeMeters,
+                    alt2Meters = curr.fusedAltitudeMeters
+                )
+            }
             activeHorizDistanceMeters += horiz
             activeDistance3dMeters += step3d
         }
+
+        val netActiveDurationMs = (totalSpanMs - pausedDurationMs - unrecordedDropoutDurationMs)
+            .coerceAtLeast(0L)
 
         val (startAlt, endAlt) = computeBoundaryMedianAltitudes(points)
         val (gainMeters, lossMeters) = computeSegmentVerticalMetrics(
@@ -590,7 +606,9 @@ class MetricsCalculator(
                 continue
             }
 
-            val dtSec = (pCurr.timestampEpochMs - pPrev.timestampEpochMs) / 1_000.0
+            val stepDtMs = pCurr.timestampEpochMs - pPrev.timestampEpochMs
+            val isDropoutGap = stepDtMs > config.maxKinematicStepGapMs
+            val dtSec = stepDtMs / 1_000.0
             val horiz = hypot(
                 enuCoords[i].first - enuCoords[i - 1].first,
                 enuCoords[i].second - enuCoords[i - 1].second
@@ -600,7 +618,8 @@ class MetricsCalculator(
                 pPrev.fusedAltitudeMeters,
                 pCurr.fusedAltitudeMeters
             )
-            val stepKinematic3d = if (dtSec > 0.0) dist3d / dtSec else 0.0
+            // Never compute instantaneous speed across a > 15 s signal dropout
+            val stepKinematic3d = if (dtSec > 0.0 && !isDropoutGap) dist3d / dtSec else 0.0
 
             rawSpeeds[i] = when {
                 pCurr.hasDopplerSpeed &&
@@ -717,7 +736,7 @@ class MetricsCalculator(
             for (k in (left + 1)..right) {
                 if (isPausedPoint[k]) continue
                 val dtMs = (points[k].timestampEpochMs - points[k - 1].timestampEpochMs).coerceAtLeast(0L)
-                if (dtMs == 0L) continue
+                if (dtMs == 0L || dtMs > config.maxKinematicStepGapMs) continue
                 weightedSum += medianFiltered[k] * dtMs
                 activeDurationMs += dtMs
             }
@@ -752,13 +771,14 @@ class MetricsCalculator(
 
         val cumArc = DoubleArray(n)
         var blockStart = 0
+        var anchorIdx = 0
         var maxSlope = 0f
 
         for (j in 1 until n) {
             val pPrev = points[j - 1]
             val pCurr = points[j]
             val stepDtMs = pCurr.timestampEpochMs - pPrev.timestampEpochMs
-            val isPaused = pausedIntervals.any {
+            val isPaused = pausedIntervals.isNotEmpty() && pausedIntervals.any {
                 it.containsStep(pPrev.timestampEpochMs, pCurr.timestampEpochMs)
             }
             val stepHoriz = hypot(
@@ -785,6 +805,7 @@ class MetricsCalculator(
 
             if (isPaused || hasVerticalGlitch) {
                 blockStart = j
+                anchorIdx = j
                 cumArc[j] = 0.0
                 continue
             }
@@ -793,21 +814,17 @@ class MetricsCalculator(
             val targetArc = cumArc[j] - winLen
             if (targetArc < cumArc[blockStart]) continue
 
-            // Interpolate exact 25.0 m spatial anchor along smoothed ENU trajectory
-            var anchorE = enu[blockStart].first
-            var anchorN = enu[blockStart].second
-            var anchorU = points[blockStart].fusedAltitudeMeters
-            for (i in j downTo (blockStart + 1)) {
-                if (targetArc in cumArc[i - 1]..cumArc[i]) {
-                    val span = cumArc[i] - cumArc[i - 1]
-                    val f = if (span > 1e-6) ((targetArc - cumArc[i - 1]) / span).coerceIn(0.0, 1.0) else 0.0
-                    anchorE = enu[i - 1].first + f * (enu[i].first - enu[i - 1].first)
-                    anchorN = enu[i - 1].second + f * (enu[i].second - enu[i - 1].second)
-                    anchorU = points[i - 1].fusedAltitudeMeters +
-                        f * (points[i].fusedAltitudeMeters - points[i - 1].fusedAltitudeMeters)
-                    break
-                }
+            // Strict O(N) monotone sliding two-pointer interpolation of exact 25.0 m spatial anchor
+            while (anchorIdx + 1 < j && cumArc[anchorIdx + 1] <= targetArc) {
+                anchorIdx += 1
             }
+            val i = min(anchorIdx + 1, j)
+            val span = cumArc[i] - cumArc[anchorIdx]
+            val f = if (span > 1e-6) ((targetArc - cumArc[anchorIdx]) / span).coerceIn(0.0, 1.0) else 0.0
+            val anchorE = enu[anchorIdx].first + f * (enu[i].first - enu[anchorIdx].first)
+            val anchorN = enu[anchorIdx].second + f * (enu[i].second - enu[anchorIdx].second)
+            val anchorU = points[anchorIdx].fusedAltitudeMeters +
+                f * (points[i].fusedAltitudeMeters - points[anchorIdx].fusedAltitudeMeters)
 
             val deltaAlt = pCurr.fusedAltitudeMeters - anchorU
             val matchesDirection = when (type) {

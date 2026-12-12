@@ -141,27 +141,34 @@ object GeoMath {
     class EnuKalmanFilter2D(
         private val processAccelStdMps2: Double = 2.5,
         private val minAxisStdMeters: Double = 1.5,
-        private val maxGapResetSec: Double = 30.0
+        private val maxGapResetSec: Double = 15.0
     ) {
         private val eastAxis = AxisCvFilter()
         private val northAxis = AxisCvFilter()
         private var lastTimestampEpochMs: Long? = null
+        private var zuptAnchorEast: Double? = null
+        private var zuptAnchorNorth: Double? = null
 
         fun reset() {
             eastAxis.reset()
             northAxis.reset()
             lastTimestampEpochMs = null
+            zuptAnchorEast = null
+            zuptAnchorNorth = null
         }
 
         fun update(
             timestampEpochMs: Long,
             measEastMeters: Double,
             measNorthMeters: Double,
-            horizontalAccuracyMeters: Float
+            horizontalAccuracyMeters: Float,
+            explicitDtSec: Double? = null,
+            isLowMotionCandidate: Boolean = false,
+            isZuptActive: Boolean = false
         ): EnuKinematicsState {
             val rAxisVar = axisMeasurementVariance(horizontalAccuracyMeters)
             val prevMs = lastTimestampEpochMs
-            val dtSec = if (prevMs == null) {
+            val dtSec = explicitDtSec ?: if (prevMs == null) {
                 0.0
             } else {
                 (timestampEpochMs - prevMs) / 1_000.0
@@ -169,12 +176,38 @@ object GeoMath {
             lastTimestampEpochMs = timestampEpochMs
 
             if (prevMs == null || dtSec <= 0.0 || dtSec > maxGapResetSec) {
-                eastAxis.initialize(measEastMeters, rAxisVar)
-                northAxis.initialize(measNorthMeters, rAxisVar)
+                val initVelVar = if (isLowMotionCandidate || isZuptActive) 0.04 else 25.0
+                eastAxis.initialize(measEastMeters, rAxisVar, initVelVar)
+                northAxis.initialize(measNorthMeters, rAxisVar, initVelVar)
+                zuptAnchorEast = if (isZuptActive) measEastMeters else null
+                zuptAnchorNorth = if (isZuptActive) measNorthMeters else null
+            } else if (isZuptActive) {
+                if (zuptAnchorEast == null || zuptAnchorNorth == null) {
+                    zuptAnchorEast = eastAxis.pos
+                    zuptAnchorNorth = northAxis.pos
+                }
+                eastAxis.stepZupt(zuptAnchorEast!!, dtSec)
+                northAxis.stepZupt(zuptAnchorNorth!!, dtSec)
             } else {
-                val qAccelVar = processAccelStdMps2 * processAccelStdMps2
-                eastAxis.step(measEastMeters, dtSec, qAccelVar, rAxisVar)
-                northAxis.step(measNorthMeters, dtSec, qAccelVar, rAxisVar)
+                zuptAnchorEast = null
+                zuptAnchorNorth = null
+                val effectiveAccelStd = if (isLowMotionCandidate) 0.05 else processAccelStdMps2
+                val qAccelVar = effectiveAccelStd * effectiveAccelStd
+                val effectiveRVar = if (isLowMotionCandidate) max(rAxisVar * 12.0, 144.0) else rAxisVar
+                eastAxis.step(
+                    measPos = measEastMeters,
+                    dtSec = dtSec,
+                    qAccelVar = qAccelVar,
+                    rVar = effectiveRVar,
+                    allowVelocitySeed = !isLowMotionCandidate
+                )
+                northAxis.step(
+                    measPos = measNorthMeters,
+                    dtSec = dtSec,
+                    qAccelVar = qAccelVar,
+                    rVar = effectiveRVar,
+                    allowVelocitySeed = !isLowMotionCandidate
+                )
             }
 
             return EnuKinematicsState(
@@ -189,7 +222,9 @@ object GeoMath {
             val timestampEpochMs: Long,
             val eastMeters: Double,
             val northMeters: Double,
-            val horizontalAccuracyMeters: Float
+            val horizontalAccuracyMeters: Float,
+            val isLowMotionCandidate: Boolean = false,
+            val isZuptActive: Boolean = false
         )
 
         /**
@@ -218,6 +253,8 @@ object GeoMath {
                 getTimestampMs = { samples[it].timestampEpochMs },
                 getMeasPos = { samples[it].eastMeters },
                 getMeasVar = { axisMeasurementVariance(samples[it].horizontalAccuracyMeters) },
+                isLowMotion = { samples[it].isLowMotionCandidate },
+                isZupt = { samples[it].isZuptActive },
                 qAccelVar = qAccelVar,
                 maxGapSec = maxGapResetSec
             )
@@ -226,6 +263,8 @@ object GeoMath {
                 getTimestampMs = { samples[it].timestampEpochMs },
                 getMeasPos = { samples[it].northMeters },
                 getMeasVar = { axisMeasurementVariance(samples[it].horizontalAccuracyMeters) },
+                isLowMotion = { samples[it].isLowMotionCandidate },
+                isZupt = { samples[it].isZuptActive },
                 qAccelVar = qAccelVar,
                 maxGapSec = maxGapResetSec
             )
@@ -270,12 +309,12 @@ object GeoMath {
                 hasVelocitySeed = false
             }
 
-            fun initialize(measPos: Double, rVar: Double) {
+            fun initialize(measPos: Double, rVar: Double, initVelVar: Double = 25.0) {
                 pos = measPos
                 vel = 0.0
                 p00 = rVar
                 p01 = 0.0
-                p11 = 25.0
+                p11 = initVelVar
                 initialized = true
                 hasVelocitySeed = false
             }
@@ -284,7 +323,8 @@ object GeoMath {
                 measPos: Double,
                 dtSec: Double,
                 qAccelVar: Double,
-                rVar: Double
+                rVar: Double,
+                allowVelocitySeed: Boolean = true
             ): AxisForwardRecord {
                 if (!initialized) {
                     initialize(measPos, rVar)
@@ -304,9 +344,13 @@ object GeoMath {
                     )
                 }
 
-                if (!hasVelocitySeed && dtSec in 0.05..10.0) {
+                if (!hasVelocitySeed && allowVelocitySeed && dtSec in 0.05..10.0) {
                     vel = (measPos - pos) / dtSec
+                    p11 = max(p11, 25.0)
                     hasVelocitySeed = true
+                } else if (!allowVelocitySeed) {
+                    vel *= 0.15
+                    p11 = kotlin.math.min(p11, 0.04)
                 }
 
                 val dt2 = dtSec * dtSec
@@ -353,6 +397,50 @@ object GeoMath {
                     isBlockStart = false
                 )
             }
+
+            /**
+             * Zero-Velocity Update (ZUPT): applies `v = 0` measurement (`R_v = 0.0025 (m/s)^2`)
+             * in Joseph form and freezes horizontal position drift onto [anchorPos] so multipath
+             * GPS spiderweb chatter while standing still accumulates zero phantom distance.
+             */
+            fun stepZupt(anchorPos: Double, dtSec: Double): AxisForwardRecord {
+                if (!initialized) {
+                    initialize(anchorPos, 1.0)
+                }
+                val posPred = anchorPos
+                val velPred = vel
+                val qVel = 1e-4 * dtSec * dtSec
+                val p00m = p00.coerceAtLeast(0.25)
+                val p01m = 0.0
+                val p11m = (p11 + qVel).coerceAtLeast(1e-6)
+
+                val rVel = 0.0025
+                val s = p11m + rVel
+                val k1 = p11m / s
+                val c1 = 1.0 - k1
+
+                pos = anchorPos
+                vel = velPred + k1 * (0.0 - velPred)
+                p00 = p00m
+                p01 = 0.0
+                p11 = (c1 * c1 * p11m + k1 * k1 * rVel).coerceAtLeast(1e-9)
+
+                return AxisForwardRecord(
+                    posPred = posPred,
+                    velPred = velPred,
+                    p00Pred = p00m,
+                    p01Pred = p01m,
+                    p11Pred = p11m,
+                    posFilt = pos,
+                    velFilt = vel,
+                    p00Filt = p00,
+                    p01Filt = p01,
+                    p11Filt = p11,
+                    dtFromPrevSec = dtSec,
+                    isBlockStart = false,
+                    isZuptPinned = true
+                )
+            }
         }
 
         private data class AxisForwardRecord(
@@ -367,7 +455,8 @@ object GeoMath {
             val p01Filt: Double,
             val p11Filt: Double,
             val dtFromPrevSec: Double,
-            val isBlockStart: Boolean
+            val isBlockStart: Boolean,
+            val isZuptPinned: Boolean = false
         )
 
         private fun smoothAxisRts(
@@ -375,17 +464,23 @@ object GeoMath {
             getTimestampMs: (Int) -> Long,
             getMeasPos: (Int) -> Double,
             getMeasVar: (Int) -> Double,
+            isLowMotion: (Int) -> Boolean,
+            isZupt: (Int) -> Boolean,
             qAccelVar: Double,
             maxGapSec: Double
         ): Pair<DoubleArray, DoubleArray> {
             val filter = AxisCvFilter()
             val records = arrayOfNulls<AxisForwardRecord>(n)
+            var zuptAnchor: Double? = null
 
             for (i in 0 until n) {
                 val pMeas = getMeasPos(i)
                 val rVar = getMeasVar(i)
+                val lowMot = isLowMotion(i)
+                val zupt = isZupt(i)
                 if (i == 0) {
                     filter.initialize(pMeas, rVar)
+                    zuptAnchor = if (zupt) pMeas else null
                     records[0] = AxisForwardRecord(
                         posPred = pMeas,
                         velPred = 0.0,
@@ -398,12 +493,14 @@ object GeoMath {
                         p01Filt = 0.0,
                         p11Filt = 25.0,
                         dtFromPrevSec = 0.0,
-                        isBlockStart = true
+                        isBlockStart = true,
+                        isZuptPinned = zupt
                     )
                 } else {
                     val dtSec = (getTimestampMs(i) - getTimestampMs(i - 1)) / 1_000.0
                     if (dtSec <= 0.0 || dtSec > maxGapSec) {
                         filter.initialize(pMeas, rVar)
+                        zuptAnchor = if (zupt) pMeas else null
                         records[i] = AxisForwardRecord(
                             posPred = pMeas,
                             velPred = 0.0,
@@ -416,10 +513,25 @@ object GeoMath {
                             p01Filt = 0.0,
                             p11Filt = 25.0,
                             dtFromPrevSec = dtSec,
-                            isBlockStart = true
+                            isBlockStart = true,
+                            isZuptPinned = zupt
                         )
+                    } else if (zupt) {
+                        if (zuptAnchor == null) {
+                            zuptAnchor = filter.pos
+                        }
+                        records[i] = filter.stepZupt(zuptAnchor!!, dtSec)
                     } else {
-                        records[i] = filter.step(pMeas, dtSec, qAccelVar, rVar)
+                        zuptAnchor = null
+                        val stepQ = if (lowMot) 0.15 * 0.15 else qAccelVar
+                        val stepR = if (lowMot) max(rVar * 4.0, 16.0) else rVar
+                        records[i] = filter.step(
+                            measPos = pMeas,
+                            dtSec = dtSec,
+                            qAccelVar = stepQ,
+                            rVar = stepR,
+                            allowVelocitySeed = !lowMot
+                        )
                     }
                 }
             }
@@ -432,9 +544,9 @@ object GeoMath {
             for (k in (n - 2) downTo 0) {
                 val curr = records[k]!!
                 val next = records[k + 1]!!
-                if (next.isBlockStart) {
+                if (next.isBlockStart || curr.isZuptPinned) {
                     smoothPos[k] = curr.posFilt
-                    smoothVel[k] = curr.velFilt
+                    smoothVel[k] = if (curr.isZuptPinned) 0.0 else curr.velFilt
                     continue
                 }
 

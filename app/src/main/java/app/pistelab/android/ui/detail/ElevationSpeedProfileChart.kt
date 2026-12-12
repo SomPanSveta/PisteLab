@@ -62,6 +62,7 @@ import app.pistelab.android.R
 import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.GeoMath
+import app.pistelab.android.domain.engine.TrackDecimator
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.SegmentType
@@ -113,7 +114,7 @@ data class ProfileSample(
 fun buildProfileSamples(
     points: List<TrackPoint>,
     segments: List<SessionSegment> = emptyList(),
-    maxSamples: Int = 220
+    maxSamples: Int = 320
 ): List<ProfileSample> {
     if (points.isEmpty()) return emptyList()
 
@@ -173,23 +174,13 @@ fun buildProfileSamples(
 
     if (full.size <= maxSamples) return full
 
-    val bucketSize = full.size.toDouble() / maxSamples.toDouble()
-    val result = ArrayList<ProfileSample>(maxSamples + 2)
-    result.add(full.first())
-
-    for (b in 1 until maxSamples - 1) {
-        val startIdx = (b * bucketSize).toInt().coerceIn(1, full.lastIndex - 1)
-        val endIdx = ((b + 1) * bucketSize).toInt().coerceIn(startIdx, full.lastIndex - 1)
-        var best = full[startIdx]
-        for (k in startIdx..endIdx) {
-            if (full[k].speedMps > best.speedMps) {
-                best = full[k]
-            }
-        }
-        result.add(best)
-    }
-    result.add(full.last())
-    return result
+    return TrackDecimator.downsampleForChart(
+        items = full,
+        targetCount = maxSamples,
+        xSelector = { it.timestampEpochMs.toDouble() },
+        yPrimarySelector = { it.speedMps.toDouble() },
+        ySecondarySelector = { it.altitudeMeters }
+    )
 }
 
 /**

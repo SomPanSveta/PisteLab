@@ -36,8 +36,15 @@ class SegmentationEngine(
         val minWindowPoints: Int = 5,
         /** Minimum time span (sec) for sparse GPS cadences (e.g. 5 s LONG_IDLE or 3–5 s GPX). */
         val sparseMinWindowSpanSec: Double = 4.0,
+        /** Hard kinematic dropout threshold (15 s): never compute speed/slope or bridge SKIING across > 15 s. */
+        val maxKinematicStepGapMs: Long = 15_000L,
         /** Timestamp gap above which a manual pause or GPS dropout splits segments cleanly. */
         val maxRecordingGapSplitMs: Long = 30_000L,
+        /** Maximum gondola / underground funicular GPS dropout bridged when climb >= 30 m (10 minutes). */
+        val maxLiftDropoutBridgeMs: Long = 10L * 60_000L,
+        val minLiftDropoutGainMeters: Double = 30.0,
+        val minLiftDropoutAvgSpeed3dMps: Double = 0.35,
+        val maxLiftDropoutAvgSpeed3dMps: Double = 15.0,
 
         // Real-time hysteresis durations
         val idleHysteresisMs: Long = 10_000L,
@@ -134,8 +141,13 @@ class SegmentationEngine(
     ): ActivityState {
         // Clear sliding window across manual pauses / long GPS dropouts so pre- and post-pause never mix
         val lastInWindow = realtimeWindow.lastOrNull()
+        val gapFromLastMs = if (lastInWindow != null) {
+            (point.deltaTimeSecondsFrom(lastInWindow) * 1_000.0).toLong()
+        } else {
+            0L
+        }
         if (lastInWindow != null &&
-            point.timestampEpochMs - lastInWindow.timestampEpochMs > config.maxRecordingGapSplitMs
+            (gapFromLastMs < 0L || gapFromLastMs > config.maxRecordingGapSplitMs)
         ) {
             realtimeWindow.clear()
             candidateState = null
@@ -232,8 +244,11 @@ class SegmentationEngine(
         // Initial pass: run real-time hysteresis classifier with exact onset boundary back-dating
         val pointStates = classifyPointStatesWithOnsetAlignment(orderedPoints, mode)
 
-        // Build contiguous raw intervals (splitting across manual pauses / > 30 s GPS gaps)
+        // Build contiguous raw intervals (splitting SKIING at > 15 s and other states at > 30 s gaps)
         var intervals = buildInitialIntervals(pointStates, orderedPoints)
+
+        // Stage 1b: Bridge GPS signal dropouts (15 s < dt <= 10 min) inside metallic gondolas / funicular tunnels (>= +30 m climb)
+        intervals = bridgeLiftSignalDropouts(intervals, orderedPoints)
 
         // Stage 2: Merge stopped lift (LIFT + IDLE < 120 s + LIFT) & short skinning breathers
         intervals = mergeStoppedLifts(intervals, orderedPoints)
@@ -473,10 +488,9 @@ class SegmentationEngine(
         window: ArrayDeque<TrackPoint>,
         fallbackMs: Long
     ): Long {
-        val list = window.toList()
         var onset = fallbackMs
-        for (i in list.indices.reversed()) {
-            val pt = list[i]
+        for (i in (window.size - 1) downTo 0) {
+            val pt = window[i]
             if (pt.speedMps < config.idleMaxHorizSpeedMps &&
                 abs(pt.verticalSpeedMps) < config.idleMaxAbsVertSpeedMps * 2.0
             ) {
@@ -493,10 +507,9 @@ class SegmentationEngine(
         target: ActivityState,
         fallbackMs: Long
     ): Long {
-        val list = window.toList()
         var onset = fallbackMs
-        for (i in list.indices.reversed()) {
-            val pt = list[i]
+        for (i in (window.size - 1) downTo 0) {
+            val pt = window[i]
             val matches = when (target) {
                 ActivityState.LIFT -> pt.verticalSpeedMps > 0.20f && pt.speedMps >= 0.9f
                 ActivityState.SKINNING -> pt.verticalSpeedMps > 0.04f && pt.speedMps >= 0.20f
@@ -518,7 +531,7 @@ class SegmentationEngine(
         if (window.size < 2) return null
         val first = window.first()
         val last = window.last()
-        val dtSec = (last.timestampEpochMs - first.timestampEpochMs) / 1_000.0
+        val dtSec = last.deltaTimeSecondsFrom(first)
         if (dtSec <= 0.0) return null
         // Allow sparse GPS cadences (e.g. 5 s LONG_IDLE or 3–5 s GPX) once the window spans >= 4 s
         val hasEnoughPoints = window.size >= config.minWindowPoints ||
@@ -529,18 +542,23 @@ class SegmentationEngine(
         val vSpeed = deltaAlt / dtSec
 
         var pathHorizMeters = 0.0
+        var activeStepSec = 0.0
         var speedSum = 0.0
         var prev: TrackPoint? = null
         for (pt in window) {
             speedSum += pt.speedMps.toDouble()
             val p = prev
             if (p != null) {
-                pathHorizMeters += GeoMath.haversineDistanceMeters(
-                    p.latitude,
-                    p.longitude,
-                    pt.latitude,
-                    pt.longitude
-                )
+                val stepSec = pt.deltaTimeSecondsFrom(p)
+                if (stepSec > 0.0 && stepSec * 1_000.0 <= config.maxKinematicStepGapMs.toDouble()) {
+                    pathHorizMeters += GeoMath.haversineDistanceMeters(
+                        p.latitude,
+                        p.longitude,
+                        pt.latitude,
+                        pt.longitude
+                    )
+                    activeStepSec += stepSec
+                }
             }
             prev = pt
         }
@@ -551,7 +569,7 @@ class SegmentationEngine(
             last.latitude,
             last.longitude
         )
-        val pathSpeedMps = pathHorizMeters / dtSec
+        val pathSpeedMps = if (activeStepSec > 0.0) pathHorizMeters / activeStepSec else 0.0
         val netSpeedMps = netDisplacementMeters / dtSec
         val avgReportedSpeedMps = speedSum / window.size.toDouble()
 
@@ -631,7 +649,12 @@ class SegmentationEngine(
 
         for (i in 1 until states.size) {
             val gapMs = points[i].timestampEpochMs - points[i - 1].timestampEpochMs
-            if (states[i] != currentType || gapMs > config.maxRecordingGapSplitMs) {
+            val maxAllowedGapMs = if (currentType == SegmentType.SKIING || states[i] == SegmentType.SKIING) {
+                config.maxKinematicStepGapMs
+            } else {
+                config.maxRecordingGapSplitMs
+            }
+            if (states[i] != currentType || gapMs > maxAllowedGapMs) {
                 result.add(MutableInterval(type = currentType, startIdx = start, endIdx = i - 1))
                 start = i
                 currentType = states[i]
@@ -639,6 +662,139 @@ class SegmentationEngine(
         }
         result.add(MutableInterval(type = currentType, startIdx = start, endIdx = states.lastIndex))
         return result
+    }
+
+    /**
+     * Bridges GPS signal dropouts (`15 s < dt <= 10 min`) inside metallic gondola cabins or
+     * underground funicular tunnels whenever the post-dropout altitude proves a real climb of
+     * `>= 30 m` at plausible aerialway 3D chord speed (`0.35 .. 15.0 m/s`), preventing split or
+     * discarded `LIFT` segments without fabricating instantaneous speed spikes.
+     */
+    private fun bridgeLiftSignalDropouts(
+        intervals: List<MutableInterval>,
+        points: List<TrackPoint>
+    ): List<MutableInterval> {
+        if (intervals.size < 2) return intervals
+        var current = intervals.toMutableList()
+        var changed = true
+
+        while (changed) {
+            changed = false
+            val nextList = ArrayList<MutableInterval>(current.size + 2)
+            var i = 0
+            while (i < current.size) {
+                if (i + 1 < current.size) {
+                    val left = current[i]
+                    val right = current[i + 1]
+                    if (isPlausibleLiftDropoutClimb(points[left.endIdx], points[right.startIdx])) {
+                        when {
+                            // Case 1: LIFT -> [gondola/tunnel dropout +30..+800 m] -> LIFT
+                            left.type == SegmentType.LIFT && right.type == SegmentType.LIFT -> {
+                                nextList.add(
+                                    MutableInterval(
+                                        type = SegmentType.LIFT,
+                                        startIdx = left.startIdx,
+                                        endIdx = right.endIdx
+                                    )
+                                )
+                                i += 2
+                                changed = true
+                                continue
+                            }
+
+                            // Case 2: LIFT -> [dropout] -> brief top-station arrival IDLE/SKIING
+                            left.type == SegmentType.LIFT -> {
+                                nextList.add(
+                                    MutableInterval(
+                                        type = SegmentType.LIFT,
+                                        startIdx = left.startIdx,
+                                        endIdx = right.startIdx
+                                    )
+                                )
+                                if (right.startIdx < right.endIdx) {
+                                    nextList.add(right.copy(startIdx = right.startIdx + 1))
+                                }
+                                i += 2
+                                changed = true
+                                continue
+                            }
+
+                            // Case 3: Bottom station IDLE/QUEUE -> [dropout] -> LIFT
+                            right.type == SegmentType.LIFT &&
+                                (left.type == SegmentType.IDLE || left.type == SegmentType.QUEUE) -> {
+                                if (left.startIdx < left.endIdx) {
+                                    nextList.add(left.copy(endIdx = left.endIdx - 1))
+                                }
+                                nextList.add(
+                                    MutableInterval(
+                                        type = SegmentType.LIFT,
+                                        startIdx = left.endIdx,
+                                        endIdx = right.endIdx
+                                    )
+                                )
+                                i += 2
+                                changed = true
+                                continue
+                            }
+
+                            // Case 4: Full enclosed cabin ride between bottom IDLE/QUEUE and top IDLE/SKIING
+                            (left.type == SegmentType.IDLE || left.type == SegmentType.QUEUE) -> {
+                                if (left.startIdx < left.endIdx) {
+                                    nextList.add(left.copy(endIdx = left.endIdx - 1))
+                                }
+                                nextList.add(
+                                    MutableInterval(
+                                        type = SegmentType.LIFT,
+                                        startIdx = left.endIdx,
+                                        endIdx = right.startIdx
+                                    )
+                                )
+                                if (right.startIdx < right.endIdx) {
+                                    nextList.add(right.copy(startIdx = right.startIdx + 1))
+                                }
+                                i += 2
+                                changed = true
+                                continue
+                            }
+                        }
+                    }
+                }
+                nextList.add(current[i])
+                i += 1
+            }
+            current = nextList
+        }
+        return current
+    }
+
+    private fun isPlausibleLiftDropoutClimb(
+        prevPt: TrackPoint,
+        nextPt: TrackPoint
+    ): Boolean {
+        val gapMs = nextPt.timestampEpochMs - prevPt.timestampEpochMs
+        if (gapMs <= config.maxKinematicStepGapMs || gapMs > config.maxLiftDropoutBridgeMs) {
+            return false
+        }
+        val gainMeters = nextPt.fusedAltitudeMeters - prevPt.fusedAltitudeMeters
+        if (gainMeters < config.minLiftDropoutGainMeters) {
+            return false
+        }
+        val dtSec = gapMs / 1_000.0
+        val horizMeters = GeoMath.haversineDistanceMeters(
+            prevPt.latitude,
+            prevPt.longitude,
+            nextPt.latitude,
+            nextPt.longitude
+        )
+        val chord3d = GeoMath.distance3dMeters(
+            horizMeters,
+            prevPt.fusedAltitudeMeters,
+            nextPt.fusedAltitudeMeters
+        )
+        val avgSpeed3d = chord3d / dtSec
+        val avgVertSpeed = gainMeters / dtSec
+        return avgSpeed3d in config.minLiftDropoutAvgSpeed3dMps..config.maxLiftDropoutAvgSpeed3dMps &&
+            avgVertSpeed in 0.12..8.5
     }
 
     private fun mergeStoppedLifts(
@@ -1178,10 +1334,14 @@ class SegmentationEngine(
             } else {
                 Long.MAX_VALUE
             }
+            val canMergeAcrossGap = gapMs <= config.maxRecordingGapSplitMs ||
+                (last != null &&
+                    last.type == SegmentType.LIFT &&
+                    isPlausibleLiftDropoutClimb(points[last.endIdx], points[interval.startIdx]))
             if (last != null &&
                 last.type == interval.type &&
                 last.type != SegmentType.SKIING &&
-                gapMs <= config.maxRecordingGapSplitMs
+                canMergeAcrossGap
             ) {
                 merged[merged.lastIndex] = last.copy(
                     endIdx = interval.endIdx,

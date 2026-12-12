@@ -12,6 +12,7 @@ import app.pistelab.android.data.sensor.LocationDataSource
 import app.pistelab.android.data.sensor.RawLocationFix
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.data.sensor.TrackingSessionController
+import app.pistelab.android.data.sensor.UnfinishedSessionInfo
 import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.GeoMath
@@ -34,6 +35,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -78,6 +81,18 @@ data class OfflineResortButtonUi(
     val progressPercent: Int = 0,
     val label: UiText = UiText.StringResource(R.string.offline_map_download_action)
 )
+
+@Immutable
+data class UnfinishedSessionPromptUi(
+    val sessionId: String,
+    val title: String,
+    val recordedDurationText: UiText,
+    val pointCount: Int
+)
+
+sealed interface LiveTrackingEvent {
+    data class OpenRecoveredSessionDetail(val sessionId: String) : LiveTrackingEvent
+}
 
 @Immutable
 data class LiveTrackingUiState(
@@ -126,6 +141,8 @@ data class LiveTrackingUiState(
     val showSnowConditionSheet: Boolean = false,
     val postSessionSummary: PostSessionSummaryUi? = null,
     val recentlySavedSessionId: String? = null,
+    val unfinishedSessionPrompt: UnfinishedSessionPromptUi? = null,
+    val isFinalizingRecovery: Boolean = false,
     val snowConditionOptions: List<SnowConditionOptionUi> = DEFAULT_SNOW_OPTIONS
 ) {
     companion object {
@@ -179,6 +196,10 @@ class LiveTrackingViewModel @Inject constructor(
     private val previewLocationFixFlow = MutableStateFlow<RawLocationFix?>(null)
     private val throttledMapPointsFlow = MutableStateFlow<List<TrackPoint>>(emptyList())
     private val historicalMaxRunSpeedFlow = MutableStateFlow(0f)
+    private val isFinalizingRecoveryFlow = MutableStateFlow(false)
+
+    private val _events = Channel<LiveTrackingEvent>(capacity = Channel.BUFFERED)
+    val events: Flow<LiveTrackingEvent> = _events.receiveAsFlow()
 
     init {
         loadHistoricalMaxRunSpeed()
@@ -219,7 +240,9 @@ class LiveTrackingViewModel @Inject constructor(
         val gears: List<SkiGear>,
         val offlineState: OfflineDownloadProgressState,
         val pendingSummarySession: app.pistelab.android.domain.model.SkiSession?,
-        val historicalMaxRunSpeedMps: Float
+        val historicalMaxRunSpeedMps: Float,
+        val unfinishedInfo: UnfinishedSessionInfo?,
+        val isFinalizingRecovery: Boolean
     )
 
     private val localControlsFlow = combine(
@@ -284,17 +307,27 @@ class LiveTrackingViewModel @Inject constructor(
             }
         }
 
+    private val recoverySliceFlow: Flow<Pair<UnfinishedSessionInfo?, Boolean>> = combine(
+        trackingController.pendingUnfinishedSession,
+        isFinalizingRecoveryFlow
+    ) { unfinished, finalizing ->
+        unfinished to finalizing
+    }
+
     private val externalMetaFlow: Flow<ExternalMetaSlice> = combine(
         gearRepository.gearItems,
         resortOfflineManager.downloadState,
         pendingSummarySessionFlow,
-        historicalMaxRunSpeedFlow
-    ) { gears, offlineState, pendingSummarySession, historicalMax ->
+        historicalMaxRunSpeedFlow,
+        recoverySliceFlow
+    ) { gears, offlineState, pendingSummarySession, historicalMax, (unfinished, finalizing) ->
         ExternalMetaSlice(
             gears = gears,
             offlineState = offlineState,
             pendingSummarySession = pendingSummarySession,
-            historicalMaxRunSpeedMps = historicalMax
+            historicalMaxRunSpeedMps = historicalMax,
+            unfinishedInfo = unfinished,
+            isFinalizingRecovery = finalizing
         )
     }
 
@@ -586,6 +619,20 @@ class LiveTrackingViewModel @Inject constructor(
             )
         }
 
+        val unfinishedPromptUi = if (isIdle || snap.status == RecordingLifecycleStatus.SAVING) {
+            ext.unfinishedInfo?.let { info ->
+                val spanMs = (info.lastPointEpochMs - info.firstPointEpochMs).coerceAtLeast(0L)
+                UnfinishedSessionPromptUi(
+                    sessionId = info.session.id,
+                    title = info.session.title,
+                    recordedDurationText = UnitFormatter.formatDuration(spanMs),
+                    pointCount = info.pointCount
+                )
+            }
+        } else {
+            null
+        }
+
         LiveTrackingUiState(
             lifecycleStatus = snap.status,
             viewMode = if (isIdle) ActiveTrackingViewMode.HUD else local.viewMode,
@@ -659,7 +706,9 @@ class LiveTrackingViewModel @Inject constructor(
             liveReferenceMaxSpeedMps = snap.maxSpeedMps.coerceAtLeast(12f),
             showSnowConditionSheet = snap.pendingSnowTagSessionId != null,
             postSessionSummary = postSessionSummaryUi,
-            recentlySavedSessionId = snap.recentlySavedSessionId
+            recentlySavedSessionId = snap.recentlySavedSessionId,
+            unfinishedSessionPrompt = unfinishedPromptUi,
+            isFinalizingRecovery = ext.isFinalizingRecovery
         )
     }.stateIn(
         scope = viewModelScope,
@@ -804,6 +853,27 @@ class LiveTrackingViewModel @Inject constructor(
         trackingController.dismissRecentlySavedSessionBanner()
     }
 
+    fun onResumeUnfinishedSessionConfirmed(): Boolean {
+        val targetId = trackingController.pendingUnfinishedSession.value?.session?.id ?: return false
+        hasLocationPermissionFlow.value = trackingController.hasLocationPermission()
+        loadHistoricalMaxRunSpeed()
+        val resumed = trackingController.resumeUnfinishedSessionService(targetId)
+        showPermissionBannerFlow.value = !resumed
+        return resumed
+    }
+
+    fun onFinalizeUnfinishedSessionClicked() {
+        val targetId = trackingController.pendingUnfinishedSession.value?.session?.id ?: return
+        if (isFinalizingRecoveryFlow.value) return
+        isFinalizingRecoveryFlow.value = true
+        trackingController.finalizeUnfinishedSession(targetId) { savedId ->
+            isFinalizingRecoveryFlow.value = false
+            if (!savedId.isNullOrBlank()) {
+                _events.trySend(LiveTrackingEvent.OpenRecoveredSessionDetail(savedId))
+            }
+        }
+    }
+
     private fun observeSessionStatusToResetPocketLock() {
         viewModelScope.launch {
             trackingController.snapshot.collect { snap ->
@@ -846,22 +916,34 @@ class LiveTrackingViewModel @Inject constructor(
 
             combine(
                 isScreenResumedFlow,
-                trackingController.liveTrackPoints
-            ) { resumed, pts ->
-                resumed to pts
-            }.collect { (resumed, pts) ->
-                if (pts.isEmpty()) {
+                viewModeFlow,
+                trackingController.snapshot.map { it.status }.distinctUntilChanged(),
+                trackingController.liveTrackVersion
+            ) { resumed, mode, status, version ->
+                LiveMapObservationTick(resumed, mode, status, version)
+            }.collect { tick ->
+                if (tick.status == RecordingLifecycleStatus.IDLE_READY) {
+                    lastEmitTimeMs = 0L
+                    lastEmittedPoint = null
+                    if (throttledMapPointsFlow.value.isNotEmpty()) {
+                        throttledMapPointsFlow.value = emptyList()
+                    }
+                    return@collect
+                }
+                // Zero allocations while screen is off in pocket OR while viewing HUD numbers
+                if (!tick.resumed || tick.viewMode != ActiveTrackingViewMode.MAP) {
+                    return@collect
+                }
+
+                val newest = trackingController.latestLiveTrackPoint.value
+                if (newest == null) {
                     lastEmitTimeMs = 0L
                     lastEmittedPoint = null
                     throttledMapPointsFlow.value = emptyList()
                     return@collect
                 }
-                if (!resumed) {
-                    return@collect
-                }
 
                 val nowMs = System.currentTimeMillis()
-                val newest = pts.last()
                 val prev = lastEmittedPoint
                 val movedMeters = if (prev != null) {
                     GeoMath.haversineDistanceMeters(
@@ -881,11 +963,18 @@ class LiveTrackingViewModel @Inject constructor(
                 ) {
                     lastEmitTimeMs = nowMs
                     lastEmittedPoint = newest
-                    throttledMapPointsFlow.value = pts
+                    throttledMapPointsFlow.value = trackingController.snapshotLiveTrackPoints()
                 }
             }
         }
     }
+
+    private data class LiveMapObservationTick(
+        val resumed: Boolean,
+        val viewMode: ActiveTrackingViewMode,
+        val status: RecordingLifecycleStatus,
+        val version: Int
+    )
 
     companion object {
         private const val LIVE_MAP_THROTTLE_MS = 1_500L

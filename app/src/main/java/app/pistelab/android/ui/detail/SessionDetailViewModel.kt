@@ -13,6 +13,7 @@ import app.pistelab.android.R
 import app.pistelab.android.data.export.GpxShareHelper
 import app.pistelab.android.data.export.SkiCardGenerator
 import app.pistelab.android.data.export.SkiCardRenderSpec
+import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.osm.OsmSyncOutcome
 import app.pistelab.android.data.remote.strava.PreparedStravaWebUpload
@@ -30,6 +31,7 @@ import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator.DayEfficiencyBreakdown
+import app.pistelab.android.domain.engine.GeoidModel
 import app.pistelab.android.domain.engine.MetricsCalculator
 import app.pistelab.android.domain.engine.PisteLeaderboardCalculator
 import app.pistelab.android.domain.engine.RunGroupingEngine
@@ -65,6 +67,8 @@ import app.pistelab.android.ui.map.ReplayCursorPoint
 import app.pistelab.android.ui.map.SpeedColorInterpolator
 import app.pistelab.android.ui.navigation.SessionDetailRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.text.NumberFormat
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -132,6 +136,16 @@ data class PistePrBadgeUi(
     val totalComparableRuns: Int,
     val badgeText: UiText,
     val prSegmentId: String?
+)
+
+@Immutable
+data class SignalQualityUi(
+    val rawGpsPointCount: Int,
+    val rawGpsPointCountFormatted: String,
+    val medianHorizontalAccuracyMetersFormatted: String,
+    val hasBarometer: Boolean,
+    val geoidUndulationSignedMetersFormatted: String,
+    val isDemAnchored: Boolean
 )
 
 @Immutable
@@ -248,6 +262,7 @@ data class SessionDetailUiState(
     val showGearPickerSheet: Boolean = false,
     val chartAxisMode: ProfileAxisMode = ProfileAxisMode.TIME,
     val dayProfileSamples: List<ProfileSample> = emptyList(),
+    val signalQuality: SignalQualityUi? = null,
     val runs: List<RunDetailItemUi> = emptyList(),
     val showExportSheet: Boolean = false,
     val showSkiCardDialog: Boolean = false,
@@ -317,7 +332,8 @@ private data class LocalDetailControls(
     val stravaUploadErrorText: UiText? = null,
     val isMatchingOsm: Boolean = false,
     val osmMatchStatusText: UiText? = null,
-    val isOsmMatchError: Boolean = false
+    val isOsmMatchError: Boolean = false,
+    val lastDemAnchored: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -335,6 +351,7 @@ class SessionDetailViewModel @Inject constructor(
     private val stravaUploadManager: StravaUploadManager,
     private val stravaDescriptionFormatter: StravaDescriptionFormatter,
     private val stravaWebUploadCoordinator: StravaWebUploadCoordinator,
+    private val terrariumDemSampler: TerrariumDemElevationSampler,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
@@ -405,7 +422,7 @@ class SessionDetailViewModel @Inject constructor(
         val activePoints = if (isTrimmed && allPoints.isNotEmpty()) {
             val minBound = session.trimStartTimeMs ?: allPoints.first().timestampEpochMs
             val maxBound = session.trimEndTimeMs ?: allPoints.last().timestampEpochMs
-            allPoints.filter { it.timestampEpochMs in minBound..maxBound }
+            sliceSortedPointsByTime(allPoints, minBound, maxBound)
         } else {
             allPoints
         }
@@ -427,9 +444,7 @@ class SessionDetailViewModel @Inject constructor(
         val metricsCalculator = MetricsCalculator()
         val enrichedSegments = segments.map { seg ->
             if (seg.type == SegmentType.SKIING && seg.runNumber != null) {
-                val segPts = activePoints.filter {
-                    it.timestampEpochMs in seg.startTimeEpochMs..seg.endTimeEpochMs
-                }
+                val segPts = sliceSortedPointsByTime(activePoints, seg.startTimeEpochMs, seg.endTimeEpochMs)
                 val cleanedMaxSlope = if (segPts.size >= 2) {
                     maxOf(
                         seg.avgSlopeDeg,
@@ -488,9 +503,7 @@ class SessionDetailViewModel @Inject constructor(
                 )
             }
 
-            val runPts = activePoints.filter {
-                it.timestampEpochMs in seg.startTimeEpochMs..seg.endTimeEpochMs
-            }
+            val runPts = sliceSortedPointsByTime(activePoints, seg.startTimeEpochMs, seg.endTimeEpochMs)
 
             val runTurns = seg.turnCount?.takeIf { it > 0 }
             val runLeft = seg.leftTurnCount
@@ -624,9 +637,7 @@ class SessionDetailViewModel @Inject constructor(
                 null
             }
 
-            val runPts = activePoints.filter {
-                it.timestampEpochMs in combined.startTimeEpochMs..combined.endTimeEpochMs
-            }
+            val runPts = sliceSortedPointsByTime(activePoints, combined.startTimeEpochMs, combined.endTimeEpochMs)
 
             val runTurns = combined.turnCount?.takeIf { it > 0 }
             val runLeft = combined.leftTurnCount
@@ -852,6 +863,11 @@ class SessionDetailViewModel @Inject constructor(
         val avalancheTier = AvalancheSlopeClassifier.classify(effectiveDayMaxSlopeDeg)
 
         val assignedGear = gears.firstOrNull { it.id == session.gearId }
+        val signalQualityUi = buildSignalQualityUi(
+            allPoints = allPoints,
+            activePoints = activePoints,
+            forceDemAnchored = controls.lastDemAnchored
+        )
         val silhouetteUi = if (activePoints.size >= 2) {
             TrackSilhouetteBuilder.build(
                 samples = activePoints.map { pt ->
@@ -994,8 +1010,9 @@ class SessionDetailViewModel @Inject constructor(
             dayProfileSamples = buildProfileSamples(
                 points = activePoints,
                 segments = segments,
-                maxSamples = 220
+                maxSamples = 320
             ),
+            signalQuality = signalQualityUi,
             runs = displayedRuns,
             showExportSheet = controls.showExportSheet,
             showSkiCardDialog = controls.showSkiCardDialog,
@@ -1063,13 +1080,21 @@ class SessionDetailViewModel @Inject constructor(
                 if (allPoints.size < 2) return@launch
                 val existingSegments = skiSessionRepository.getSegmentsForSession(sessionId)
 
+                val demLookup = runCatching {
+                    terrariumDemSampler.prepareLookupForPoints(allPoints)
+                }.getOrNull()
+
                 val processed = withContext(defaultDispatcher) {
                     TrimProcessor().processSession(
                         session = session,
                         originalPoints = allPoints,
                         recomputeElevationFusion = true,
-                        existingSegments = existingSegments
+                        existingSegments = existingSegments,
+                        demLookup = demLookup
                     )
+                }
+                if (processed.demAnchoredPointCount > 0) {
+                    localControls.update { it.copy(lastDemAnchored = true) }
                 }
 
                 skiSessionRepository.saveRecalculatedSession(
@@ -1892,5 +1917,101 @@ class SessionDetailViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun buildSignalQualityUi(
+        allPoints: List<TrackPoint>,
+        activePoints: List<TrackPoint>,
+        forceDemAnchored: Boolean
+    ): SignalQualityUi? {
+        if (allPoints.isEmpty()) return null
+        val rawCount = allPoints.size
+        val formattedCount = NumberFormat.getIntegerInstance(Locale.getDefault()).format(rawCount.toLong())
+
+        val stride = (rawCount / 1_500).coerceAtLeast(1)
+        val accuracySamples = ArrayList<Float>((rawCount / stride) + 2)
+        var hasBaro = false
+        var idx = 0
+        while (idx < rawCount) {
+            val pt = allPoints[idx]
+            if (pt.horizontalAccuracyMeters.isFinite() && pt.horizontalAccuracyMeters > 0f) {
+                accuracySamples.add(pt.horizontalAccuracyMeters)
+            }
+            if (!hasBaro && pt.pressureHpa != null && pt.pressureHpa > 10f) {
+                hasBaro = true
+            }
+            idx += stride
+        }
+        if (!hasBaro) {
+            hasBaro = allPoints.any { it.pressureHpa != null && it.pressureHpa > 10f }
+        }
+
+        val medianAccMeters = if (accuracySamples.isEmpty()) {
+            0.0
+        } else {
+            accuracySamples.sort()
+            val mid = accuracySamples.size / 2
+            if (accuracySamples.size % 2 == 1) {
+                accuracySamples[mid].toDouble()
+            } else {
+                0.5 * (accuracySamples[mid - 1].toDouble() + accuracySamples[mid].toDouble())
+            }
+        }
+        val medianAccFormatted = UnitFormatter.formatDecimal(medianAccMeters, fractionDigits = 1)
+
+        val refPt = activePoints.firstOrNull() ?: allPoints.first()
+        val undulationM = GeoidModel.undulationMeters(refPt.latitude, refPt.longitude)
+        val signPrefix = if (undulationM >= 0.0) "+" else "-"
+        val geoidSignedFormatted = signPrefix + UnitFormatter.formatDecimal(
+            kotlin.math.abs(undulationM),
+            fractionDigits = 1
+        )
+
+        val isDemAvailable = forceDemAnchored ||
+            terrariumDemSampler.hasCachedCoverageForPoints(activePoints.ifEmpty { allPoints })
+
+        return SignalQualityUi(
+            rawGpsPointCount = rawCount,
+            rawGpsPointCountFormatted = formattedCount,
+            medianHorizontalAccuracyMetersFormatted = medianAccFormatted,
+            hasBarometer = hasBaro,
+            geoidUndulationSignedMetersFormatted = geoidSignedFormatted,
+            isDemAnchored = isDemAvailable
+        )
+    }
+
+    private fun sliceSortedPointsByTime(
+        sortedPoints: List<TrackPoint>,
+        startEpochMs: Long,
+        endEpochMs: Long
+    ): List<TrackPoint> {
+        if (sortedPoints.isEmpty() || startEpochMs > endEpochMs) return emptyList()
+        var low = 0
+        var high = sortedPoints.lastIndex
+        var firstIdx = sortedPoints.size
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (sortedPoints[mid].timestampEpochMs >= startEpochMs) {
+                firstIdx = mid
+                high = mid - 1
+            } else {
+                low = mid + 1
+            }
+        }
+        if (firstIdx >= sortedPoints.size) return emptyList()
+
+        low = firstIdx
+        high = sortedPoints.lastIndex
+        var lastIdx = firstIdx - 1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (sortedPoints[mid].timestampEpochMs <= endEpochMs) {
+                lastIdx = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return if (lastIdx >= firstIdx) sortedPoints.subList(firstIdx, lastIdx + 1) else emptyList()
     }
 }

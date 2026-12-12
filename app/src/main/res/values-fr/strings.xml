@@ -560,4 +560,20 @@
     </plurals>
     <string name="session_action_recalculate_metrics">Recalculer les mesures</string>
     <string name="session_recalculate_saved_snackbar">Mesures recalculées</string>
+    <string name="recovery_dialog_title">Enregistrement inachevé détecté</string>
+    <string name="recovery_dialog_message">Un enregistrement de ski interrompu (%1$s, %2$d points GPS) a été trouvé. Voulez-vous reprendre ou terminer et enregistrer ?</string>
+    <string name="recovery_dialog_action_resume">Reprendre l\'enregistrement</string>
+    <string name="recovery_dialog_action_finish_save">Terminer et enregistrer</string>
+    <string name="detail_sensor_quality_title">Qualité du signal et des capteurs</string>
+    <string name="detail_sensor_quality_raw_points_label">Points GPS bruts</string>
+    <string name="detail_sensor_quality_median_acc_label">Précision GPS médiane</string>
+    <string name="detail_sensor_quality_median_acc_value">±%1$s m</string>
+    <string name="detail_sensor_quality_baro_label">Baromètre</string>
+    <string name="detail_sensor_quality_baro_active">Actif</string>
+    <string name="detail_sensor_quality_baro_gps_only">GPS uniquement</string>
+    <string name="detail_sensor_quality_geoid_label">Correction géoïde MSL</string>
+    <string name="detail_sensor_quality_geoid_active_format">Active (EGM96 %1$s m)</string>
+    <string name="detail_sensor_quality_dem_label">Ancrage terrain MNT</string>
+    <string name="detail_sensor_quality_dem_anchored">Ancré (Terrarium DEM)</string>
+    <string name="detail_sensor_quality_dem_unavailable">Indisponible (Hors ligne)</string>
 </resources>

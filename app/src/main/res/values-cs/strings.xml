@@ -566,4 +566,20 @@
     </plurals>
     <string name="session_action_recalculate_metrics">Přepočítat metriky</string>
     <string name="session_recalculate_saved_snackbar">Metriky byly přepočítány</string>
+    <string name="recovery_dialog_title">Nalezen nedokončený záznam</string>
+    <string name="recovery_dialog_message">Byl nalezen přerušený lyžařský záznam (%1$s, %2$d GPS bodů). Chceš v záznamu pokračovat, nebo jej ukončit a uložit?</string>
+    <string name="recovery_dialog_action_resume">Pokračovat v záznamu</string>
+    <string name="recovery_dialog_action_finish_save">Ukončit a uložit</string>
+    <string name="detail_sensor_quality_title">Kvalita signálu a senzorů</string>
+    <string name="detail_sensor_quality_raw_points_label">Surové GPS body</string>
+    <string name="detail_sensor_quality_median_acc_label">Medián přesnosti GPS</string>
+    <string name="detail_sensor_quality_median_acc_value">±%1$s m</string>
+    <string name="detail_sensor_quality_baro_label">Barometr</string>
+    <string name="detail_sensor_quality_baro_active">Aktivní</string>
+    <string name="detail_sensor_quality_baro_gps_only">Pouze GPS</string>
+    <string name="detail_sensor_quality_geoid_label">MSL geoidní korekce</string>
+    <string name="detail_sensor_quality_geoid_active_format">Aktivní (EGM96 %1$s m)</string>
+    <string name="detail_sensor_quality_dem_label">DEM ukotvení terénu</string>
+    <string name="detail_sensor_quality_dem_anchored">Ukotveno (Terrarium DEM)</string>
+    <string name="detail_sensor_quality_dem_unavailable">Nedostupné (Offline)</string>
 </resources>

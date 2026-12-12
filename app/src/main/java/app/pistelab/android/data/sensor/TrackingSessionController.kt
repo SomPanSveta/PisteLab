@@ -3,9 +3,11 @@ package app.pistelab.android.data.sensor
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import app.pistelab.android.R
+import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.weather.OpenMeteoWeatherService
 import app.pistelab.android.domain.engine.ElevationFilter
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 enum class RecordingLifecycleStatus {
     IDLE_READY,
@@ -62,6 +65,13 @@ data class CompletedRunSummary(
     val distanceMeters: Double,
     val maxSpeedMps: Float,
     val verticalDropMeters: Double
+)
+
+data class UnfinishedSessionInfo(
+    val session: SkiSession,
+    val pointCount: Int,
+    val firstPointEpochMs: Long,
+    val lastPointEpochMs: Long
 )
 
 data class LiveTelemetrySnapshot(
@@ -108,6 +118,7 @@ class TrackingSessionController @Inject constructor(
     private val gearRepository: GearRepository,
     private val openMeteoWeatherService: OpenMeteoWeatherService,
     private val osmPisteMatchingService: OsmPisteMatchingService,
+    private val terrariumDemSampler: TerrariumDemElevationSampler,
     private val voiceAnnouncer: VoiceAnnouncer
 ) {
 
@@ -116,9 +127,21 @@ class TrackingSessionController @Inject constructor(
     private val _snapshot = MutableStateFlow(LiveTelemetrySnapshot())
     val snapshot: StateFlow<LiveTelemetrySnapshot> = _snapshot.asStateFlow()
 
-    private val _liveTrackPoints = MutableStateFlow<List<TrackPoint>>(emptyList())
-    val liveTrackPoints: StateFlow<List<TrackPoint>> = _liveTrackPoints.asStateFlow()
-    private val livePointsBuffer = ArrayList<TrackPoint>(1024)
+    private val _pendingUnfinishedSession = MutableStateFlow<UnfinishedSessionInfo?>(null)
+    val pendingUnfinishedSession: StateFlow<UnfinishedSessionInfo?> = _pendingUnfinishedSession.asStateFlow()
+
+    // Strict O(1) live track point ring/buffer: avoids O(N) list copies on every 1 Hz GPS tick.
+    private val livePointsBuffer = ArrayList<TrackPoint>(2048)
+    private val _liveTrackVersion = MutableStateFlow(0)
+    val liveTrackVersion: StateFlow<Int> = _liveTrackVersion.asStateFlow()
+    private val _latestLiveTrackPoint = MutableStateFlow<TrackPoint?>(null)
+    val latestLiveTrackPoint: StateFlow<TrackPoint?> = _latestLiveTrackPoint.asStateFlow()
+
+    // Batched Room DB writer buffer (flushed every 20 points or 15 seconds, plus lifecycle events)
+    private val pendingDbMutex = Mutex()
+    private val pendingDbPointsBuffer = ArrayList<TrackPoint>(32)
+    @Volatile
+    private var lastDbFlushMonotonicMs: Long = 0L
 
     private val _samplingMode = MutableStateFlow(LocationSamplingMode.SKIING)
     val samplingMode: StateFlow<LocationSamplingMode> = _samplingMode.asStateFlow()
@@ -197,11 +220,45 @@ class TrackingSessionController @Inject constructor(
     fun hasFineLocationPermission(): Boolean = locationDataSource.hasFineLocationPermission()
 
     /**
-     * Recovers any unfinished `isRecording = true` session left behind if Android killed the
-     * process during a ski day. Finalizes and persists its segments/metrics so the day never
-     * disappears from History.
+     * Thread-safe on-demand snapshot of accumulated live [TrackPoint]s. Invoked only by
+     * `LiveTrackingViewModel` while the UI screen is `RESUMED` and throttled, keeping the
+     * background 1 Hz sensor loop 100% free of `O(N)` list allocations.
      */
-    fun recoverInterruptedSessionsIfNeeded() {
+    fun snapshotLiveTrackPoints(): List<TrackPoint> = synchronized(livePointsBuffer) {
+        if (livePointsBuffer.isEmpty()) emptyList() else ArrayList(livePointsBuffer)
+    }
+
+    /**
+     * Immediately flushes any buffered 1 Hz [TrackPoint]s to Room DB in a single `@Transaction`.
+     */
+    suspend fun flushPendingTrackPoints() {
+        val batchToWrite: List<TrackPoint> = pendingDbMutex.withLock {
+            if (pendingDbPointsBuffer.isEmpty()) {
+                lastDbFlushMonotonicMs = nowMonotonicMs()
+                return
+            }
+            ArrayList(pendingDbPointsBuffer).also {
+                pendingDbPointsBuffer.clear()
+                lastDbFlushMonotonicMs = nowMonotonicMs()
+            }
+        }
+        runCatching {
+            skiSessionRepository.insertTrackPoints(batchToWrite)
+        }
+    }
+
+    fun flushPendingTrackPointsAsync() {
+        backgroundScope.launch {
+            flushPendingTrackPoints()
+        }
+    }
+
+    /**
+     * Detects any unfinished `isRecording = true` session left behind if Android killed the
+     * process in freezing conditions. Exposes it via [pendingUnfinishedSession] so
+     * `LiveTrackingScreen` can offer **Resume recording** or **Finish & Save**.
+     */
+    fun detectInterruptedSessionOnStartup() {
         backgroundScope.launch {
             repeat(MAX_ORPHAN_RECOVERY_BATCH) {
                 if (activeSession != null || _snapshot.value.status != RecordingLifecycleStatus.IDLE_READY) {
@@ -213,27 +270,106 @@ class TrackingSessionController @Inject constructor(
 
                 val points = runCatching { skiSessionRepository.getTrackPoints(orphaned.id) }
                     .getOrDefault(emptyList())
-                if (points.isEmpty()) {
+                if (points.size < 2) {
                     runCatching { skiSessionRepository.deleteSession(orphaned.id) }
                     return@repeat
                 }
 
-                runCatching {
-                    val closedOrphan = orphaned.copy(
+                _pendingUnfinishedSession.value = UnfinishedSessionInfo(
+                    session = orphaned,
+                    pointCount = points.size,
+                    firstPointEpochMs = points.first().timestampEpochMs,
+                    lastPointEpochMs = points.last().timestampEpochMs
+                )
+                return@launch
+            }
+        }
+    }
+
+    fun resumeUnfinishedSessionService(sessionId: String): Boolean {
+        if (!locationDataSource.hasFineLocationPermission()) {
+            return false
+        }
+        val intent = Intent(appContext, TrackingForegroundService::class.java).apply {
+            action = TrackingForegroundService.ACTION_RESUME_RECOVERED
+            putExtra(TrackingForegroundService.EXTRA_SESSION_ID, sessionId)
+        }
+        ContextCompat.startForegroundService(appContext, intent)
+        return true
+    }
+
+    fun finalizeUnfinishedSession(
+        sessionId: String,
+        onCompleted: (String?) -> Unit = {}
+    ) {
+        backgroundScope.launch {
+            val savedId = finalizeMutex.withLock {
+                val target = runCatching { skiSessionRepository.getSessionById(sessionId) }.getOrNull()
+                _pendingUnfinishedSession.value = null
+                if (target == null) return@withLock null
+
+                val points = runCatching { skiSessionRepository.getTrackPoints(target.id) }
+                    .getOrDefault(emptyList())
+                if (points.size < 2) {
+                    runCatching { skiSessionRepository.deleteSession(target.id) }
+                    return@withLock null
+                }
+
+                _snapshot.update { it.copy(status = RecordingLifecycleStatus.SAVING) }
+                try {
+                    val closed = target.copy(
                         endTimeEpochMs = points.last().timestampEpochMs,
                         isRecording = false
                     )
-                    val processed = TrimProcessor().processSession(
-                        session = closedOrphan,
-                        originalPoints = points,
-                        recomputeElevationFusion = true
-                    )
+                    val demLookup = runCatching {
+                        terrariumDemSampler.prepareLookupForPoints(points)
+                    }.getOrNull()
+                    val processed = withContext(Dispatchers.Default) {
+                        trimProcessor.processSession(
+                            session = closed,
+                            originalPoints = points,
+                            recomputeElevationFusion = true,
+                            demLookup = demLookup
+                        )
+                    }
                     skiSessionRepository.saveRecalculatedSession(
                         session = processed.session,
                         updatedPoints = processed.smoothedAllPoints,
                         segments = processed.segments
                     )
-                    osmPisteMatchingService.matchSessionAutomatically(processed.session.id)
+                    launchWeatherAndOsmEnrichment(
+                        sessionId = processed.session.id,
+                        classifiedPoints = processed.classifiedPoints,
+                        hasBarometerSamples = points.any { it.pressureHpa != null }
+                    )
+                    // Clean up any older leftover orphans silently in background if present
+                    closeRemainingStaleOrphansSilently(excludingSessionId = processed.session.id)
+                    processed.session.id
+                } finally {
+                    _snapshot.value = LiveTelemetrySnapshot(
+                        status = RecordingLifecycleStatus.IDLE_READY
+                    )
+                }
+            }
+            onCompleted(savedId)
+        }
+    }
+
+    private suspend fun closeRemainingStaleOrphansSilently(excludingSessionId: String) {
+        repeat(MAX_ORPHAN_RECOVERY_BATCH) {
+            val stale = runCatching { skiSessionRepository.getActiveRecordingSession() }.getOrNull()
+                ?: return
+            if (stale.id == excludingSessionId || activeSession?.id == stale.id) return
+            val pts = runCatching { skiSessionRepository.getTrackPoints(stale.id) }.getOrDefault(emptyList())
+            if (pts.size < 2) {
+                runCatching { skiSessionRepository.deleteSession(stale.id) }
+            } else {
+                runCatching {
+                    val closed = stale.copy(endTimeEpochMs = pts.last().timestampEpochMs, isRecording = false)
+                    val proc = withContext(Dispatchers.Default) {
+                        trimProcessor.processSession(closed, pts, recomputeElevationFusion = true)
+                    }
+                    skiSessionRepository.saveRecalculatedSession(proc.session, proc.smoothedAllPoints, proc.segments)
                 }
             }
         }
@@ -388,11 +524,101 @@ class TrackingSessionController @Inject constructor(
         return session
     }
 
+    internal suspend fun attachAndResumeExistingSession(sessionId: String): SkiSession? {
+        val existing = runCatching { skiSessionRepository.getSessionById(sessionId) }.getOrNull()
+            ?: return null
+        val storedPoints = runCatching { skiSessionRepository.getTrackPoints(sessionId) }
+            .getOrDefault(emptyList())
+
+        resetPipelineState()
+        _pendingUnfinishedSession.value = null
+
+        val reopened = existing.copy(
+            isRecording = true,
+            endTimeEpochMs = null
+        )
+        skiSessionRepository.upsertSession(reopened)
+        activeSession = reopened
+        lastDbFlushMonotonicMs = nowMonotonicMs()
+        _samplingMode.value = LocationSamplingMode.SKIING
+
+        val interimProcessed = if (storedPoints.size >= 2) {
+            withContext(Dispatchers.Default) {
+                trimProcessor.processSession(
+                    session = reopened,
+                    originalPoints = storedPoints,
+                    recomputeElevationFusion = false
+                )
+            }
+        } else {
+            null
+        }
+
+        val lastPt = storedPoints.lastOrNull()
+        if (storedPoints.isNotEmpty()) {
+            synchronized(livePointsBuffer) {
+                livePointsBuffer.clear()
+                livePointsBuffer.addAll(storedPoints)
+            }
+            _latestLiveTrackPoint.value = lastPt
+            _liveTrackVersion.update { it + 1 }
+        }
+
+        val lastSkiSeg = interimProcessed?.segments
+            ?.lastOrNull { it.type == SegmentType.SKIING && it.runNumber != null }
+        val restoredLastRun = lastSkiSeg?.let { seg ->
+            CompletedRunSummary(
+                runNumber = seg.runNumber ?: 1,
+                distanceMeters = seg.distanceMeters,
+                maxSpeedMps = seg.maxSpeedMps,
+                verticalDropMeters = seg.elevationLossMeters
+            )
+        }
+
+        // Leave previousAcceptedPoint = null so the first fresh GPS fix after crash recovery does
+        // not integrate distance or speed across the crash downtime gap.
+        previousAcceptedPoint = null
+
+        val restoredSession = interimProcessed?.session
+        _snapshot.update { prev ->
+            LiveTelemetrySnapshot(
+                status = RecordingLifecycleStatus.RECORDING,
+                isSimulation = false,
+                activeSessionId = reopened.id,
+                sessionStartTimeEpochMs = reopened.startTimeEpochMs,
+                activeMode = reopened.mode,
+                activeGearId = reopened.gearId,
+                activityState = ActivityState.IDLE,
+                gpsQuality = GpsSignalQuality.SEARCHING,
+                hasValidGpsFix = lastPt != null,
+                horizontalAccuracyMeters = lastPt?.horizontalAccuracyMeters,
+                currentSpeedMps = 0f,
+                maxSpeedMps = restoredSession?.maxSpeedMps ?: 0f,
+                currentAltitudeMeters = lastPt?.fusedAltitudeMeters,
+                skiDistanceMeters = restoredSession?.skiDistanceMeters ?: 0.0,
+                totalDescentMeters = restoredSession?.totalDescentMeters ?: 0.0,
+                totalAscentMeters = restoredSession?.totalAscentMeters ?: 0.0,
+                accumulatedSkiDurationMs = restoredSession?.skiDurationMs ?: 0L,
+                runCount = restoredSession?.runCount ?: 0,
+                lastCompletedRun = restoredLastRun,
+                latestLatitude = lastPt?.latitude,
+                latestLongitude = lastPt?.longitude,
+                latestBearingDeg = lastPt?.bearingDeg,
+                pendingSnowTagSessionId = prev.pendingSnowTagSessionId
+            )
+        }
+        backgroundScope.launch {
+            closeRemainingStaleOrphansSilently(excludingSessionId = reopened.id)
+        }
+        return reopened
+    }
+
     internal fun markPaused() {
         if (_snapshot.value.status != RecordingLifecycleStatus.RECORDING) return
         synchronized(turnAnalyzerLock) {
             turnAnalyzer.flushPendingTurn()
         }
+        flushPendingTrackPointsAsync()
         _samplingMode.value = LocationSamplingMode.PAUSED
         _snapshot.update {
             it.copy(
@@ -470,7 +696,8 @@ class TrackingSessionController @Inject constructor(
         hasGpsAltitude: Boolean = true,
         hasDopplerSpeed: Boolean = false,
         speedAccuracyMps: Float? = null,
-        verticalAccuracyMeters: Float? = null
+        verticalAccuracyMeters: Float? = null,
+        elapsedRealtimeNanos: Long? = null
     ) {
         val currentSession = activeSession ?: return
         if (_snapshot.value.status != RecordingLifecycleStatus.RECORDING) return
@@ -491,7 +718,8 @@ class TrackingSessionController @Inject constructor(
             slopeDeg = 0f,
             speedAccuracyMps = speedAccuracyMps,
             verticalAccuracyMeters = verticalAccuracyMeters,
-            hasDopplerSpeed = hasDopplerSpeed
+            hasDopplerSpeed = hasDopplerSpeed,
+            elapsedRealtimeNanos = elapsedRealtimeNanos
         )
 
         val gpsQuality = if (isSimulation) {
@@ -572,11 +800,12 @@ class TrackingSessionController @Inject constructor(
             rawState = displayState,
             lateralG = persistedLateralG
         )
-        skiSessionRepository.insertTrackPoint(persistedPoint)
+        enqueueTrackPointForBatchedDbWrite(persistedPoint)
         synchronized(livePointsBuffer) {
             livePointsBuffer.add(persistedPoint)
-            _liveTrackPoints.value = livePointsBuffer.toList()
         }
+        _latestLiveTrackPoint.value = persistedPoint
+        _liveTrackVersion.update { it + 1 }
 
         // Incremental live metrics (smoothed ENU 3D distance + Peak-to-Trough directional hysteresis)
         val hasBaroNow = persistedPoint.pressureHpa != null && persistedPoint.pressureHpa > 10f
@@ -598,7 +827,9 @@ class TrackingSessionController @Inject constructor(
         var stepSkiDurationMs = 0L
         var stepSkinningDurationMs = 0L
         if (prev != null) {
-            val dtMs = (persistedPoint.timestampEpochMs - prev.timestampEpochMs).coerceIn(0L, 15_000L)
+            val dtMs = (persistedPoint.deltaTimeSecondsFrom(prev) * 1_000.0)
+                .toLong()
+                .coerceIn(0L, 15_000L)
             if (displayState == ActivityState.SKIING) {
                 if (previousDisplayState != ActivityState.SKIING) {
                     liveSkiDescentTracker.reset()
@@ -706,6 +937,7 @@ class TrackingSessionController @Inject constructor(
     }
 
     internal suspend fun finalizeActiveSession() = finalizeMutex.withLock {
+        flushPendingTrackPoints()
         val sessionToFinalize = activeSession
         if (sessionToFinalize == null) {
             if (_snapshot.value.status != RecordingLifecycleStatus.SAVING) {
@@ -739,47 +971,55 @@ class TrackingSessionController @Inject constructor(
             turnAnalyzer.getDetectedTurns()
         }
 
-        val processed = trimProcessor.processSession(
-            session = closedBase,
-            originalPoints = recordedPoints,
-            recomputeElevationFusion = true
-        )
+        val demLookup = runCatching {
+            terrariumDemSampler.prepareLookupForPoints(recordedPoints)
+        }.getOrNull()
 
-        val segmentsWithTurns = if (detectedTurns.isNotEmpty()) {
-            processed.segments.map { segment ->
-                if (segment.type == SegmentType.SKIING && segment.runNumber != null) {
-                    val summary = synchronized(turnAnalyzerLock) {
-                        turnAnalyzer.summarizeForTimeRange(
-                            startEpochMs = segment.startTimeEpochMs,
-                            endEpochMs = segment.endTimeEpochMs,
-                            pointPeakLateralG = segment.maxLateralG
-                        )
-                    }
-                    segment.copy(
-                        turnCount = summary.turnCount,
-                        leftTurnCount = summary.leftTurnCount,
-                        rightTurnCount = summary.rightTurnCount,
-                        maxLateralG = summary.maxLateralG ?: segment.maxLateralG,
-                        avgTurnDurationSec = summary.avgTurnDurationSec,
-                        turnSymmetryPct = summary.turnSymmetryPct
-                    )
-                } else {
-                    segment
-                }
-            }
-        } else {
-            processed.segments
-        }
-
-        val finalSession = if (detectedTurns.isNotEmpty()) {
-            metricsCalculator.aggregateSession(
-                baseSession = processed.session,
-                points = processed.classifiedPoints,
-                segments = segmentsWithTurns,
-                suggestedTrimEndTimeMs = processed.suggestedTrimEndTimeMs
+        val (processed, segmentsWithTurns, finalSession) = withContext(Dispatchers.Default) {
+            val proc = trimProcessor.processSession(
+                session = closedBase,
+                originalPoints = recordedPoints,
+                recomputeElevationFusion = true,
+                demLookup = demLookup
             )
-        } else {
-            processed.session
+
+            val segsWithTurns = if (detectedTurns.isNotEmpty()) {
+                proc.segments.map { segment ->
+                    if (segment.type == SegmentType.SKIING && segment.runNumber != null) {
+                        val summary = synchronized(turnAnalyzerLock) {
+                            turnAnalyzer.summarizeForTimeRange(
+                                startEpochMs = segment.startTimeEpochMs,
+                                endEpochMs = segment.endTimeEpochMs,
+                                pointPeakLateralG = segment.maxLateralG
+                            )
+                        }
+                        segment.copy(
+                            turnCount = summary.turnCount,
+                            leftTurnCount = summary.leftTurnCount,
+                            rightTurnCount = summary.rightTurnCount,
+                            maxLateralG = summary.maxLateralG ?: segment.maxLateralG,
+                            avgTurnDurationSec = summary.avgTurnDurationSec,
+                            turnSymmetryPct = summary.turnSymmetryPct
+                        )
+                    } else {
+                        segment
+                    }
+                }
+            } else {
+                proc.segments
+            }
+
+            val aggSession = if (detectedTurns.isNotEmpty()) {
+                metricsCalculator.aggregateSession(
+                    baseSession = proc.session,
+                    points = proc.classifiedPoints,
+                    segments = segsWithTurns,
+                    suggestedTrimEndTimeMs = proc.suggestedTrimEndTimeMs
+                )
+            } else {
+                proc.session
+            }
+            Triple(proc, segsWithTurns, aggSession)
         }
 
         skiSessionRepository.saveRecalculatedSession(
@@ -796,23 +1036,40 @@ class TrackingSessionController @Inject constructor(
         )
 
         val hasBarometerSamples = recordedPoints.any { it.pressureHpa != null }
-        // Fire-and-forget weather & OSM piste/lift enrichment on IO scope so offline state never blocks save
+        launchWeatherAndOsmEnrichment(
+            sessionId = finalSession.id,
+            classifiedPoints = processed.classifiedPoints,
+            hasBarometerSamples = hasBarometerSamples
+        )
+    }
+
+    private fun launchWeatherAndOsmEnrichment(
+        sessionId: String,
+        classifiedPoints: List<TrackPoint>,
+        hasBarometerSamples: Boolean
+    ) {
         backgroundScope.launch {
             val enrichedWeather = openMeteoWeatherService.enrichSessionWeather(
-                sessionId = finalSession.id,
-                points = processed.classifiedPoints
+                sessionId = sessionId,
+                points = classifiedPoints
             )
             if (enrichedWeather && hasBarometerSamples) {
                 runCatching {
-                    val withWeather = skiSessionRepository.getSessionById(finalSession.id) ?: return@runCatching
-                    val freshPoints = skiSessionRepository.getTrackPoints(finalSession.id)
-                    val freshSegments = skiSessionRepository.getSegmentsForSession(finalSession.id)
-                    val tempRefined = trimProcessor.processSession(
-                        session = withWeather,
-                        originalPoints = freshPoints,
-                        recomputeElevationFusion = true,
-                        existingSegments = freshSegments
-                    )
+                    val withWeather = skiSessionRepository.getSessionById(sessionId) ?: return@runCatching
+                    val freshPoints = skiSessionRepository.getTrackPoints(sessionId)
+                    val freshSegments = skiSessionRepository.getSegmentsForSession(sessionId)
+                    val demLookup = runCatching {
+                        terrariumDemSampler.prepareLookupForPoints(freshPoints)
+                    }.getOrNull()
+                    val tempRefined = withContext(Dispatchers.Default) {
+                        trimProcessor.processSession(
+                            session = withWeather,
+                            originalPoints = freshPoints,
+                            recomputeElevationFusion = true,
+                            existingSegments = freshSegments,
+                            demLookup = demLookup
+                        )
+                    }
                     skiSessionRepository.saveRecalculatedSession(
                         session = tempRefined.session,
                         updatedPoints = tempRefined.smoothedAllPoints,
@@ -821,7 +1078,35 @@ class TrackingSessionController @Inject constructor(
                 }
             }
         }
-        osmPisteMatchingService.matchSessionAutomatically(finalSession.id)
+        osmPisteMatchingService.matchSessionAutomatically(sessionId)
+    }
+
+    private suspend fun enqueueTrackPointForBatchedDbWrite(point: TrackPoint) {
+        val nowMs = nowMonotonicMs()
+        val batchToFlush: List<TrackPoint>? = pendingDbMutex.withLock {
+            if (pendingDbPointsBuffer.isEmpty()) {
+                lastDbFlushMonotonicMs = nowMs
+            }
+            pendingDbPointsBuffer.add(point)
+            val shouldFlush = pendingDbPointsBuffer.size >= DB_BATCH_MAX_POINTS ||
+                (nowMs - lastDbFlushMonotonicMs) >= DB_BATCH_MAX_INTERVAL_MS
+            if (shouldFlush) {
+                ArrayList(pendingDbPointsBuffer).also {
+                    pendingDbPointsBuffer.clear()
+                    lastDbFlushMonotonicMs = nowMs
+                }
+            } else {
+                null
+            }
+        }
+        if (batchToFlush != null) {
+            skiSessionRepository.insertTrackPoints(batchToFlush)
+        }
+    }
+
+    private fun nowMonotonicMs(): Long {
+        val elapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
+        return if (elapsed > 0L) elapsed else System.currentTimeMillis()
     }
 
     private fun evaluateCandidateRunLifecycle(
@@ -921,7 +1206,11 @@ class TrackingSessionController @Inject constructor(
         }
 
         val avgIdleSpeed = if (recentIdleWindow.isNotEmpty()) {
-            recentIdleWindow.map { it.speedMps.toDouble() }.average()
+            var sum = 0.0
+            for (p in recentIdleWindow) {
+                sum += p.speedMps.toDouble()
+            }
+            sum / recentIdleWindow.size.toDouble()
         } else {
             0.0
         }
@@ -978,11 +1267,15 @@ class TrackingSessionController @Inject constructor(
     private fun updateSmoothed3sLiveSpeed(point: TrackPoint): Float {
         liveSpeedWindow.addLast(point)
         while (liveSpeedWindow.size > 1 &&
-            point.timestampEpochMs - liveSpeedWindow.first().timestampEpochMs > 3_000L
+            point.deltaTimeSecondsFrom(liveSpeedWindow.first()) > 3.0
         ) {
             liveSpeedWindow.removeFirst()
         }
-        return liveSpeedWindow.map { it.speedMps.toDouble() }.average().toFloat()
+        var sum = 0.0
+        for (p in liveSpeedWindow) {
+            sum += p.speedMps.toDouble()
+        }
+        return (sum / liveSpeedWindow.size.toDouble()).toFloat()
     }
 
     private fun rememberLiftStartCoordinate(lat: Double, lon: Double) {
@@ -1022,8 +1315,9 @@ class TrackingSessionController @Inject constructor(
         candidateRunExitedAtEpochMs = null
         synchronized(livePointsBuffer) {
             livePointsBuffer.clear()
-            _liveTrackPoints.value = emptyList()
         }
+        _latestLiveTrackPoint.value = null
+        _liveTrackVersion.update { it + 1 }
     }
 
     private fun localizedAppContext(): Context {
@@ -1041,5 +1335,7 @@ class TrackingSessionController @Inject constructor(
     companion object {
         private const val GPS_STALE_TIMEOUT_MS = 15_000L
         private const val MAX_ORPHAN_RECOVERY_BATCH = 10
+        internal const val DB_BATCH_MAX_POINTS = 20
+        internal const val DB_BATCH_MAX_INTERVAL_MS = 15_000L
     }
 }

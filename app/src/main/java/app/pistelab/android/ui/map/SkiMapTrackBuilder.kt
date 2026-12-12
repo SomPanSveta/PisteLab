@@ -1,5 +1,6 @@
 package app.pistelab.android.ui.map
 
+import app.pistelab.android.domain.engine.TrackDecimator
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.SegmentType
 import app.pistelab.android.domain.model.SessionSegment
@@ -92,11 +93,13 @@ object SkiMapTrackBuilder {
         val activePoints = if (trimPreviewWindow != null) {
             val preTrim = sortedPoints.filter { it.timestampEpochMs <= trimPreviewWindow.startEpochMs }
             if (preTrim.size >= 2) {
-                trimmedFeatures.add(Feature.fromGeometry(toLineString(preTrim)))
+                val simplifiedPre = TrackDecimator.simplifyPolylineEnu(preTrim, epsilonMeters = 2.0)
+                trimmedFeatures.add(Feature.fromGeometry(toLineString(simplifiedPre)))
             }
             val postTrim = sortedPoints.filter { it.timestampEpochMs >= trimPreviewWindow.endEpochMs }
             if (postTrim.size >= 2) {
-                trimmedFeatures.add(Feature.fromGeometry(toLineString(postTrim)))
+                val simplifiedPost = TrackDecimator.simplifyPolylineEnu(postTrim, epsilonMeters = 2.0)
+                trimmedFeatures.add(Feature.fromGeometry(toLineString(simplifiedPost)))
             }
             sortedPoints.filter {
                 it.timestampEpochMs in trimPreviewWindow.startEpochMs..trimPreviewWindow.endEpochMs
@@ -105,11 +108,17 @@ object SkiMapTrackBuilder {
             sortedPoints
         }
 
-        // 1. Continuous base connector line spanning all active GPS points (zero gaps Start -> Finish)
+        // 1. Continuous base connector line spanning all active GPS points (RDP simplified on long tracks)
         val connectorFeatures = ArrayList<Feature>(1)
         if (activePoints.size >= 2) {
-            val connectorStride = max(1, activePoints.size / 900)
-            val sampledConnector = downsamplePreservingEndpoints(activePoints, connectorStride)
+            val sampledConnector = if (activePoints.size > RDP_MIN_SESSION_POINTS) {
+                TrackDecimator.simplifyPolylineEnu(
+                    points = activePoints,
+                    epsilonMeters = 2.5
+                )
+            } else {
+                activePoints
+            }
             if (sampledConnector.size >= 2) {
                 connectorFeatures.add(Feature.fromGeometry(toLineString(sampledConnector)))
             }
@@ -141,6 +150,7 @@ object SkiMapTrackBuilder {
         )
 
         if (skiSegments.isNotEmpty() || liftSegments.isNotEmpty() || skinningSegments.isNotEmpty()) {
+            val shouldSimplifySession = activePoints.size > RDP_MIN_SESSION_POINTS
             // Finalized or preview-segmented session mode
             for (lift in liftSegments) {
                 val pts = slicePointsWithBoundaryBridge(
@@ -149,7 +159,12 @@ object SkiMapTrackBuilder {
                     endMs = lift.endTimeEpochMs
                 )
                 if (pts.size >= 2) {
-                    liftFeatures.add(Feature.fromGeometry(toLineString(pts)))
+                    val simplifiedLift = if (shouldSimplifySession && pts.size > RDP_MIN_SEGMENT_POINTS) {
+                        TrackDecimator.simplifyPolylineEnu(pts, epsilonMeters = 1.5)
+                    } else {
+                        pts
+                    }
+                    liftFeatures.add(Feature.fromGeometry(toLineString(simplifiedLift)))
                 }
             }
 
@@ -160,11 +175,15 @@ object SkiMapTrackBuilder {
                     endMs = skin.endTimeEpochMs
                 )
                 if (pts.size >= 2) {
-                    skinningFeatures.add(Feature.fromGeometry(toLineString(pts)))
+                    val simplifiedSkin = if (shouldSimplifySession && pts.size > RDP_MIN_SEGMENT_POINTS) {
+                        TrackDecimator.simplifyPolylineEnu(pts, epsilonMeters = 1.5)
+                    } else {
+                        pts
+                    }
+                    skinningFeatures.add(Feature.fromGeometry(toLineString(simplifiedSkin)))
                 }
             }
 
-            val stride = max(1, activePoints.size / 520)
             for (skiSeg in skiSegments) {
                 val pts = slicePointsWithBoundaryBridge(
                     sortedPoints = activePoints,
@@ -173,25 +192,35 @@ object SkiMapTrackBuilder {
                 )
                 if (pts.size < 2) continue
 
+                val simplifiedSki = if (shouldSimplifySession && pts.size > RDP_MIN_SEGMENT_POINTS) {
+                    TrackDecimator.simplifyPolylineEnu(
+                        points = pts,
+                        epsilonMeters = 1.5,
+                        preserveIndices = findSpeedColorTransitionIndices(pts, peakReference)
+                    )
+                } else {
+                    pts
+                }
                 val isHighlighted = effectiveHighlightedIds.isNotEmpty() && skiSeg.id in effectiveHighlightedIds
                 if (isHighlighted) {
-                    highlightedRunPoints.addAll(pts)
+                    highlightedRunPoints.addAll(simplifiedSki)
                 }
                 val targetList = if (effectiveHighlightedIds.isEmpty() || isHighlighted) {
                     activeSkiFeatures
                 } else {
                     dimmedSkiFeatures
                 }
+                val subStride = max(1, simplifiedSki.size / 64)
                 appendSpeedColoredSubSegments(
-                    points = pts,
-                    stride = stride,
+                    points = simplifiedSki,
+                    stride = subStride,
                     peakReferenceMps = peakReference,
                     outFeatures = targetList
                 )
             }
         } else if (activePoints.size >= 2) {
+            val shouldSimplifyLive = activePoints.size > RDP_MIN_SESSION_POINTS
             // Live tracking mode (segments not yet post-processed): group consecutive rawState runs
-            val stride = max(1, activePoints.size / 480)
             var runStart = 0
             while (runStart < activePoints.size - 1) {
                 val state = activePoints[runStart].rawState
@@ -203,20 +232,35 @@ object SkiMapTrackBuilder {
                 val sliceEndExclusive = min(runEnd + 1, activePoints.size)
                 val runSlice = activePoints.subList(runStart, sliceEndExclusive)
                 if (runSlice.size >= 2) {
+                    val simplifiedSlice = if (shouldSimplifyLive && runSlice.size > RDP_MIN_SEGMENT_POINTS) {
+                        val preserve = if (state == ActivityState.SKIING) {
+                            findSpeedColorTransitionIndices(runSlice, peakReference)
+                        } else {
+                            emptySet()
+                        }
+                        TrackDecimator.simplifyPolylineEnu(
+                            points = runSlice,
+                            epsilonMeters = 1.5,
+                            preserveIndices = preserve
+                        )
+                    } else {
+                        runSlice
+                    }
                     when (state) {
                         ActivityState.SKIING -> {
+                            val subStride = max(1, simplifiedSlice.size / 64)
                             appendSpeedColoredSubSegments(
-                                points = runSlice,
-                                stride = stride,
+                                points = simplifiedSlice,
+                                stride = subStride,
                                 peakReferenceMps = peakReference,
                                 outFeatures = activeSkiFeatures
                             )
                         }
                         ActivityState.LIFT -> {
-                            liftFeatures.add(Feature.fromGeometry(toLineString(runSlice)))
+                            liftFeatures.add(Feature.fromGeometry(toLineString(simplifiedSlice)))
                         }
                         ActivityState.SKINNING -> {
-                            skinningFeatures.add(Feature.fromGeometry(toLineString(runSlice)))
+                            skinningFeatures.add(Feature.fromGeometry(toLineString(simplifiedSlice)))
                         }
                         else -> {
                             // Covered by continuous connectorCollection underneath
@@ -356,6 +400,30 @@ object SkiMapTrackBuilder {
             lastIdx
         }
         return sortedPoints.subList(firstIdx, bridgedLast + 1)
+    }
+
+    private const val RDP_MIN_SESSION_POINTS = 500
+    private const val RDP_MIN_SEGMENT_POINTS = 64
+
+    /**
+     * Preserves speed-tier breakpoints along straight fall-line descents so RDP simplification
+     * never collapses an accelerating straight schuss into a single uniform speed color.
+     */
+    private fun findSpeedColorTransitionIndices(
+        points: List<TrackPoint>,
+        peakReferenceMps: Float
+    ): Set<Int> {
+        if (points.size <= 4 || peakReferenceMps <= 0f) return emptySet()
+        val preserved = HashSet<Int>()
+        var prevBucket = ((points[0].speedMps / peakReferenceMps) * 8f).toInt().coerceIn(0, 8)
+        for (i in 1 until points.lastIndex) {
+            val bucket = ((points[i].speedMps / peakReferenceMps) * 8f).toInt().coerceIn(0, 8)
+            if (kotlin.math.abs(bucket - prevBucket) >= 2) {
+                preserved.add(i)
+                prevBucket = bucket
+            }
+        }
+        return preserved
     }
 
     private fun toLineString(points: List<TrackPoint>): LineString {

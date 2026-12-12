@@ -38,11 +38,15 @@ class ElevationFilter(
         val maxHorizontalAccuracyMeters: Float = 25.0f,
         val maxFirstFixAccuracyMeters: Float = 100.0f,
         val maxSpeedJumpMps: Float = 50.0f,
+        val maxKinematicStepGapSec: Double = 15.0,
         val maxFilterGapResetSec: Double = 30.0,
 
-        // 2D ENU Kalman parameters
+        // 2D ENU Kalman & ZUPT parameters
         val enuProcessAccelStdMps2: Double = 2.5,
         val enuMinAxisStdMeters: Double = 1.5,
+        val zuptMaxSpeedMps: Float = 0.40f,
+        val zuptActivationDurationSec: Double = 3.0,
+        val sigmaAccelZuptMps2: Double = 0.02,
 
         // Barometer low-pass & 3-state Kalman parameters
         val pressureLowPassCutoffHz: Double = 0.25,
@@ -56,6 +60,13 @@ class ElevationFilter(
         val mahalanobisGateChi2: Double = 9.0, // (3 sigma)^2
         val maxBaroStepRateMps: Double = 25.0,
         val goodGpsAccuracyForReanchorMeters: Float = 15.0f,
+
+        // Post-processing DEM ground anchoring & repeated station drift calibration
+        val demGroundSigmaMeters: Double = 3.0,
+        val demLiftTransitionGuardMs: Long = 5_000L,
+        val stationClusterRadiusMeters: Double = 25.0,
+        val stationRevisitMinSpanSec: Double = 1_200.0, // 20 minutes
+        val maxWeatherPressureDriftMps: Double = 0.012, // +-43.2 m/hour physical meteorology bound
 
         // GNSS Doppler & kinematic acceleration gating
         val maxDopplerSpeedAccuracyMps: Float = 2.5f,
@@ -132,9 +143,14 @@ class ElevationFilter(
     private val enuFilter = GeoMath.EnuKalmanFilter2D(
         processAccelStdMps2 = config.enuProcessAccelStdMps2,
         minAxisStdMeters = config.enuMinAxisStdMeters,
-        maxGapResetSec = config.maxFilterGapResetSec
+        maxGapResetSec = config.maxKinematicStepGapSec
     )
     private val altKalman = AltimeterKalman3State()
+
+    var lastDemAnchoredPointCount: Int = 0
+        private set
+    var lastCalibratedDriftMetersPerHour: Double? = null
+        private set
 
     private var lastAcceptedPoint: TrackPoint? = null
     private var lowPassPressureHpa: Double? = null
@@ -144,6 +160,11 @@ class ElevationFilter(
     private var initializedFromBaroOnly: Boolean = false
     private var consecutiveGatedGpsCount: Int = 0
     private val recentGpsAltWindow = ArrayDeque<Double>()
+
+    // Live Zero-Velocity Update (ZUPT) detector state
+    private var liveZuptOriginEast: Double? = null
+    private var liveZuptOriginNorth: Double? = null
+    private var liveZuptAccumulatedSec: Double = 0.0
 
     private data class SpatialTrailSample(
         val timestampEpochMs: Long,
@@ -176,6 +197,9 @@ class ElevationFilter(
         spatialTrail.clear()
         smoothedLiveSlopeDeg = 0f
         hasActiveSlopeMotion = false
+        liveZuptOriginEast = null
+        liveZuptOriginNorth = null
+        liveZuptAccumulatedSec = 0.0
     }
 
     /**
@@ -217,27 +241,36 @@ class ElevationFilter(
      */
     fun smoothTrack(
         rawPoints: List<TrackPoint>,
-        weather: AltimeterWeatherContext = weatherContext
+        weather: AltimeterWeatherContext = weatherContext,
+        demLookup: DemElevationLookup? = null,
+        pointStatesHint: List<ActivityState>? = null
     ): List<TrackPoint> {
         weatherContext = weather
         reset()
+        lastDemAnchoredPointCount = 0
+        lastCalibratedDriftMetersPerHour = null
         if (rawPoints.isEmpty()) return emptyList()
 
-        val sorted = if (isStrictlyIncreasing(rawPoints)) {
-            rawPoints
+        val hasAlignedStateHints = pointStatesHint != null && pointStatesHint.size == rawPoints.size
+        val orderedIndices = if (isStrictlyIncreasing(rawPoints)) {
+            IntArray(rawPoints.size) { it }
         } else {
-            rawPoints.sortedBy { it.timestampEpochMs }
+            rawPoints.indices.sortedBy { rawPoints[it].timestampEpochMs }.toIntArray()
         }
 
         // Step 1: Reject invalid / poor-accuracy / teleporting raw fixes
-        val validRaw = ArrayList<TrackPoint>(sorted.size)
+        val validRaw = ArrayList<TrackPoint>(orderedIndices.size)
+        val validHintStates = ArrayList<ActivityState>(orderedIndices.size)
         var lastValid: TrackPoint? = null
-        for (pt in sorted) {
+        for (rawIdx in orderedIndices) {
+            val pt = rawPoints[rawIdx]
+            val hintState = if (hasAlignedStateHints) pointStatesHint!![rawIdx] else pt.rawState
             if (!isValidNumericSample(pt)) continue
             if (lastValid == null) {
                 if (pt.horizontalAccuracyMeters > config.maxFirstFixAccuracyMeters) continue
                 if (pt.speedMps > config.maxSpeedJumpMps) continue
                 validRaw.add(pt)
+                validHintStates.add(hintState)
                 lastValid = pt
             } else {
                 if (pt.timestampEpochMs <= lastValid.timestampEpochMs) continue
@@ -252,6 +285,7 @@ class ElevationFilter(
                 )
                 if (stepHoriz / dtSec > config.maxSpeedJumpMps) continue
                 validRaw.add(pt)
+                validHintStates.add(hintState)
                 lastValid = pt
             }
         }
@@ -259,20 +293,27 @@ class ElevationFilter(
         val n = validRaw.size
         if (n == 0) return emptyList()
 
-        // Step 2: Project to local WGS-84 ENU and run 2D Kalman + RTS backward pass
+        // Step 2: Project to local WGS-84 ENU, detect ZUPT intervals, and run 2D Kalman + RTS pass
         val firstAnchorAlt = firstReliableOriginAltitude(validRaw)
         val origin = GeoMath.EnuOrigin(
             lat0Deg = validRaw[0].latitude,
             lon0Deg = validRaw[0].longitude,
             alt0Meters = firstAnchorAlt
         )
-        val enuBatch = validRaw.map { pt ->
-            val proj = origin.project(pt.latitude, pt.longitude, firstAnchorAlt)
+        val projectedEnu = Array(n) { i ->
+            origin.project(validRaw[i].latitude, validRaw[i].longitude, firstAnchorAlt)
+        }
+        val (lowMotionFlags, zuptFlags) = computeBatchZuptFlags(validRaw, projectedEnu)
+        val enuBatch = List(n) { i ->
+            val pt = validRaw[i]
+            val proj = projectedEnu[i]
             GeoMath.EnuKalmanFilter2D.EnuBatchSample(
                 timestampEpochMs = pt.timestampEpochMs,
                 eastMeters = proj.eastMeters,
                 northMeters = proj.northMeters,
-                horizontalAccuracyMeters = pt.horizontalAccuracyMeters
+                horizontalAccuracyMeters = pt.horizontalAccuracyMeters,
+                isLowMotionCandidate = lowMotionFlags[i],
+                isZuptActive = zuptFlags[i]
             )
         }
         val smoothedEnu = enuFilter.smoothBatch(enuBatch)
@@ -281,6 +322,25 @@ class ElevationFilter(
         // and GPS-only altitude series with a 5-point sliding median
         val zeroPhasePressures = computeZeroPhaseLowPassPressures(validRaw)
         val medianGpsAltitudes = computeSlidingMedianGpsAltitudes(validRaw, windowRadius = 2)
+
+        // Calibrate slow synoptic weather pressure drift from repeated station clusters (< 25 m, > 20 min)
+        val calibratedDriftRateMps = estimateStationPressureDriftMps(
+            validRaw = validRaw,
+            smoothedEnu = smoothedEnu,
+            zeroPhasePressures = zeroPhasePressures,
+            hintStates = validHintStates
+        )
+        if (calibratedDriftRateMps != null) {
+            lastCalibratedDriftMetersPerHour = calibratedDriftRateMps * 3_600.0
+        }
+        val driftCorrectionMps = calibratedDriftRateMps ?: 0.0
+
+        val demGroundEligible = if (demLookup != null) {
+            computeDemGroundEligibilityMask(validRaw, validHintStates)
+        } else {
+            null
+        }
+        var demAnchoredCount = 0
 
         // Step 3: Forward 3-state Altimeter Kalman pass + record states for RTS backward smoother
         val altRecords = arrayOfNulls<AltRtsRecord>(n)
@@ -294,6 +354,7 @@ class ElevationFilter(
         for (i in 0 until n) {
             val pt = validRaw[i]
             val enuState = smoothedEnu[i]
+            val isZupt = zuptFlags[i]
             val hasGpsAlt = pt.gpsAltitudeMeters != 0.0 && pt.gpsAltitudeMeters.isFinite()
             val dtSec = if (i == 0) {
                 0.0
@@ -311,11 +372,25 @@ class ElevationFilter(
             val filteredPressure = zeroPhasePressures[i]
             val hasBaro = filteredPressure != null
             val effectiveGpsAlt = if (hasBaro) pt.gpsAltitudeMeters else medianGpsAltitudes[i]
-            val approxSpeed3d = estimatePriorSpeed3d(pt, enuState.horizontalSpeedMps, kalman.vz)
+            val approxSpeed3d = if (isZupt) {
+                0.0
+            } else {
+                estimatePriorSpeed3d(pt, enuState.horizontalSpeedMps, kalman.vz)
+            }
             val rGpsVar = computeGpsVerticalVariance(pt, hasBaro = hasBaro)
+            val zDemSample = if (demLookup != null && demGroundEligible?.get(i) == true) {
+                demLookup.sampleElevationMeters(pt.latitude, pt.longitude)?.takeIf { it.isFinite() }
+            } else {
+                null
+            }
 
             if (!altInitialized || isNewBlock) {
                 val initAlt = when {
+                    zDemSample != null -> {
+                        baroOnlyStart = false
+                        demAnchoredCount += 1
+                        zDemSample
+                    }
                     hasGpsAlt -> {
                         baroOnlyStart = false
                         effectiveGpsAlt
@@ -327,7 +402,11 @@ class ElevationFilter(
                     altInitialized -> kalman.h
                     else -> firstAnchorAlt
                 }
-                val initSigmaSq = max(rGpsVar * 4.0, 225.0)
+                val initSigmaSq = if (zDemSample != null) {
+                    config.demGroundSigmaMeters * config.demGroundSigmaMeters
+                } else {
+                    max(rGpsVar * 4.0, 225.0)
+                }
                 val rBaro0 = computeWindAdaptiveBaroVariance(approxSpeed3d)
                 kalman.initialize(
                     initAlt = initAlt,
@@ -349,32 +428,52 @@ class ElevationFilter(
                 hasGpsAlt &&
                 pt.horizontalAccuracyMeters <= config.goodGpsAccuracyForReanchorMeters
             ) {
-                val initSigmaSq = max(rGpsVar * 4.0, 225.0)
+                val anchorAlt = zDemSample ?: effectiveGpsAlt
+                val initSigmaSq = if (zDemSample != null) {
+                    demAnchoredCount += 1
+                    config.demGroundSigmaMeters * config.demGroundSigmaMeters
+                } else {
+                    max(rGpsVar * 4.0, 225.0)
+                }
                 val rBaro0 = computeWindAdaptiveBaroVariance(approxSpeed3d)
                 kalman.initialize(
-                    initAlt = effectiveGpsAlt,
+                    initAlt = anchorAlt,
                     anchorUncertaintyVar = initSigmaSq,
                     baroNoiseVar = rBaro0,
                     hasBaro = hasBaro
                 )
                 if (filteredPressure != null) {
                     prevFilteredPressure = filteredPressure
-                    accumBaroAlt = effectiveGpsAlt
+                    accumBaroAlt = anchorAlt
                 }
                 baroOnlyStart = false
                 altRecords[i] = kalman.snapshotAsBlockStart(dtSec)
                 continue
             }
 
-            // 1. Predict step
-            val sigmaA = selectProcessAccelStd(pt, enuState.horizontalSpeedMps, kalman.vz, hasBaro = hasBaro)
+            // 1. Predict step (low vertical acceleration noise during ZUPT stationary lock)
+            val sigmaA = if (isZupt) {
+                config.sigmaAccelZuptMps2
+            } else {
+                selectProcessAccelStd(
+                    point = pt,
+                    horizSpeedMps = enuState.horizontalSpeedMps,
+                    currentVzMps = kalman.vz,
+                    hasBaro = hasBaro,
+                    overrideState = validHintStates[i]
+                )
+            }
             val predSnap = kalman.predict(
                 dtSec = dtSec,
                 sigmaAccelMps2 = sigmaA,
                 sigmaDriftMetersPerSqrtSec = config.sigmaBaroDriftMetersPerSqrtSec
             )
 
-            // 2. Barometer observation update (if pressure sensor present)
+            if (isZupt) {
+                kalman.updateZeroVerticalVelocity()
+            }
+
+            // 2. Barometer observation update (with synoptic station weather drift compensation)
             if (filteredPressure != null) {
                 val prevP = prevFilteredPressure
                 val prevBaroAlt = accumBaroAlt
@@ -384,18 +483,22 @@ class ElevationFilter(
                         prevPressureHpa = prevP,
                         currPressureHpa = filteredPressure,
                         airTempKelvin = tAirK
-                    )
+                    ) - (driftCorrectionMps * dtSec)
                     val maxBaroStep = max(3.0, config.maxBaroStepRateMps * dtSec.coerceAtLeast(0.25))
                     val clampedDelta = rawDeltaBaro.coerceIn(-maxBaroStep, maxBaroStep)
                     val nextBaroAlt = prevBaroAlt + clampedDelta
                     prevFilteredPressure = filteredPressure
                     accumBaroAlt = nextBaroAlt
 
-                    val rBaro = computeWindAdaptiveBaroVariance(
-                        speed3dMps = approxSpeed3d,
-                        predictedAltMeters = kalman.h + kalman.bp,
-                        measBaroAltMeters = nextBaroAlt
-                    )
+                    val rBaro = if (isZupt) {
+                        config.sigmaBaroBaseMeters * config.sigmaBaroBaseMeters
+                    } else {
+                        computeWindAdaptiveBaroVariance(
+                            speed3dMps = approxSpeed3d,
+                            predictedAltMeters = kalman.h + kalman.bp,
+                            measBaroAltMeters = nextBaroAlt
+                        )
+                    }
                     kalman.updateBaro(zBaroMeters = nextBaroAlt, rBaroVar = rBaro)
                 } else {
                     prevFilteredPressure = filteredPressure
@@ -427,8 +530,19 @@ class ElevationFilter(
                 }
             }
 
+            // 4. Optional Terrarium DEM ground anchoring (ONLY on ground-contact states, NEVER on LIFT)
+            if (zDemSample != null) {
+                val hAcc = pt.horizontalAccuracyMeters.coerceIn(1.0f, 25.0f).toDouble()
+                val rDemVar = config.demGroundSigmaMeters * config.demGroundSigmaMeters +
+                    (0.30 * hAcc) * (0.30 * hAcc)
+                if (kalman.updateDemGroundAnchor(zDemMeters = zDemSample, rDemVar = rDemVar)) {
+                    demAnchoredCount += 1
+                }
+            }
+
             altRecords[i] = kalman.snapshotAfterUpdate(predSnap, dtSec)
         }
+        lastDemAnchoredPointCount = demAnchoredCount
 
         // Step 4: Backward Rauch-Tung-Striebel (RTS) pass from N - 2 down to 0
         val rtsAlt = DoubleArray(n)
@@ -468,17 +582,23 @@ class ElevationFilter(
             smoothedAlt = rtsAlt
         )
 
-        // Step 6: Compute 3D slope-tangent speeds with kinematic acceleration gating
+        // Step 6: Compute 3D slope-tangent speeds with kinematic acceleration gating & ZUPT/dropout guards
         val rawSpeeds3d = DoubleArray(n)
         for (i in 0 until n) {
+            if (zuptFlags[i]) {
+                rawSpeeds3d[i] = 0.0
+                continue
+            }
             val pt = validRaw[i]
             val enu = smoothedEnu[i]
-            val vz = rtsVz[i]
+            val isPostDropout = i > 0 &&
+                (pt.timestampEpochMs - validRaw[i - 1].timestampEpochMs) / 1_000.0 > config.maxKinematicStepGapSec
+            val vz = if (isPostDropout) 0.0 else rtsVz[i]
             rawSpeeds3d[i] = resolveRaw3dSpeedMps(
                 point = pt,
-                enuHorizSpeedMps = enu.horizontalSpeedMps,
+                enuHorizSpeedMps = if (isPostDropout) 0.0 else enu.horizontalSpeedMps,
                 verticalSpeedMps = vz,
-                isFirstSample = i == 0
+                isFirstSample = i == 0 || isPostDropout
             )
         }
         val gatedSpeeds3d = gateTangentialAccelerationsBatch(
@@ -504,13 +624,15 @@ class ElevationFilter(
                 pt.bearingDeg
             }
 
+            val isPostDropout = i > 0 &&
+                (pt.timestampEpochMs - validRaw[i - 1].timestampEpochMs) / 1_000.0 > config.maxKinematicStepGapSec
             result.add(
                 pt.copy(
                     fusedAltitudeMeters = rtsAlt[i],
-                    speedMps = gatedSpeeds3d[i].coerceAtLeast(0.0).toFloat(),
+                    speedMps = if (zuptFlags[i]) 0f else gatedSpeeds3d[i].coerceAtLeast(0.0).toFloat(),
                     bearingDeg = effectiveBearing,
-                    verticalSpeedMps = if (i == 0) 0f else rtsVz[i].toFloat(),
-                    slopeDeg = slopesDeg[i],
+                    verticalSpeedMps = if (i == 0 || isPostDropout || zuptFlags[i]) 0f else rtsVz[i].toFloat(),
+                    slopeDeg = if (isPostDropout || zuptFlags[i]) 0f else slopesDeg[i],
                     hasDopplerSpeed = false,
                     smoothedEastMeters = enu.eastMeters,
                     smoothedNorthMeters = enu.northMeters
@@ -540,7 +662,8 @@ class ElevationFilter(
             dtSec = 0.0
             stepHorizMeters = 0.0
         } else {
-            if (rawPoint.timestampEpochMs <= prev.timestampEpochMs) {
+            dtSec = rawPoint.deltaTimeSecondsFrom(prev)
+            if (dtSec <= 0.0) {
                 return null
             }
             if (rawPoint.horizontalAccuracyMeters > config.maxHorizontalAccuracyMeters) {
@@ -550,7 +673,6 @@ class ElevationFilter(
                 return null
             }
 
-            dtSec = (rawPoint.timestampEpochMs - prev.timestampEpochMs) / 1_000.0
             stepHorizMeters = GeoMath.haversineDistanceMeters(
                 lat1 = prev.latitude,
                 lon1 = prev.longitude,
@@ -563,7 +685,14 @@ class ElevationFilter(
             }
         }
 
-        // 1. Local WGS-84 ENU projection & 2D Kalman smoothing
+        // Preserve monotonic UTC timestamps in DB even if NTP adjusted system clock backwards mid-run
+        val safeTimestampMs = if (prev != null && rawPoint.timestampEpochMs <= prev.timestampEpochMs) {
+            prev.timestampEpochMs + max(1L, (dtSec * 1_000.0).toLong())
+        } else {
+            rawPoint.timestampEpochMs
+        }
+
+        // 1. Local WGS-84 ENU projection, ZUPT evaluation & 2D Kalman smoothing
         val origin = enuOrigin ?: run {
             val initOriginAlt = if (hasValidGpsAltitude && rawPoint.gpsAltitudeMeters != 0.0) {
                 rawPoint.gpsAltitudeMeters
@@ -576,22 +705,36 @@ class ElevationFilter(
                 .also { enuOrigin = it }
         }
         val rawEnu = origin.project(rawPoint.latitude, rawPoint.longitude)
+        val (isLowMotion, isZuptActive) = updateLiveZuptState(
+            point = rawPoint,
+            rawEastMeters = rawEnu.eastMeters,
+            rawNorthMeters = rawEnu.northMeters,
+            stepHorizMeters = stepHorizMeters,
+            dtSec = dtSec
+        )
         val enuState = enuFilter.update(
-            timestampEpochMs = rawPoint.timestampEpochMs,
+            timestampEpochMs = safeTimestampMs,
             measEastMeters = rawEnu.eastMeters,
             measNorthMeters = rawEnu.northMeters,
-            horizontalAccuracyMeters = rawPoint.horizontalAccuracyMeters
+            horizontalAccuracyMeters = rawPoint.horizontalAccuracyMeters,
+            explicitDtSec = dtSec,
+            isLowMotionCandidate = isLowMotion,
+            isZuptActive = isZuptActive
         )
 
         // 2. 3-State Altimeter Kalman update
         val wasAltitudeInitializedBefore = hasInitializedAltitude
         val wasBaroOnlyBefore = initializedFromBaroOnly
+        val isKinematicDropout = prev != null && dtSec > config.maxKinematicStepGapSec
         val isGapReset = prev != null && dtSec > config.maxFilterGapResetSec
         if (isGapReset) {
             lowPassPressureHpa = null
             lowPassPressureRateHpaPerSec = null
             accumulatedBaroAltMeters = null
             consecutiveGatedGpsCount = 0
+            spatialTrail.clear()
+            resetLiveSlopeMotion()
+        } else if (isKinematicDropout) {
             spatialTrail.clear()
             resetLiveSlopeMotion()
         }
@@ -601,14 +744,17 @@ class ElevationFilter(
             dtSec = dtSec,
             enuHorizSpeedMps = enuState.horizontalSpeedMps,
             hasValidGpsAltitude = hasValidGpsAltitude,
-            isGapReset = isGapReset
+            isGapReset = isGapReset,
+            isZuptActive = isZuptActive
         )
 
         val reanchoredFromBaroOnly = wasBaroOnlyBefore && !initializedFromBaroOnly
         val suppressVerticalJump = (!wasAltitudeInitializedBefore && hasInitializedAltitude) ||
             reanchoredFromBaroOnly ||
             prev == null ||
-            isGapReset
+            isGapReset ||
+            isKinematicDropout ||
+            isZuptActive
 
         val verticalSpeedMps = if (suppressVerticalJump) {
             0.0
@@ -618,26 +764,34 @@ class ElevationFilter(
 
         // 3. Spatial-chord calibrated terrain slope over smoothed (E, N, U)
         val calibratedSlopeDeg = updateLiveSpatialSlopeDegrees(
-            timestampEpochMs = rawPoint.timestampEpochMs,
+            timestampEpochMs = safeTimestampMs,
             eastMeters = enuState.eastMeters,
             northMeters = enuState.northMeters,
             upMeters = fusedAltitude,
             suppressSlope = suppressVerticalJump
         )
 
-        // 4. 3D Doppler / ENU speed + tangential acceleration gate
-        val rawSpeed3d = resolveRaw3dSpeedMps(
-            point = rawPoint,
-            enuHorizSpeedMps = if (prev == null) 0.0 else max(enuState.horizontalSpeedMps, stepHorizMeters / dtSec.coerceAtLeast(0.1)),
-            verticalSpeedMps = verticalSpeedMps,
-            isFirstSample = prev == null
-        )
-        val gatedSpeed3d = if (prev != null && !isGapReset && dtSec in 0.05..5.0) {
+        // 4. 3D Doppler / ENU speed + tangential acceleration gate (never across dt > 15 s or ZUPT)
+        val rawSpeed3d = if (isZuptActive) {
+            0.0
+        } else {
+            val fallbackHorizSpeed = if (prev == null || isKinematicDropout) {
+                0.0
+            } else {
+                max(enuState.horizontalSpeedMps, stepHorizMeters / dtSec.coerceAtLeast(0.1))
+            }
+            resolveRaw3dSpeedMps(
+                point = rawPoint,
+                enuHorizSpeedMps = fallbackHorizSpeed,
+                verticalSpeedMps = verticalSpeedMps,
+                isFirstSample = prev == null || isKinematicDropout
+            )
+        }
+        val gatedSpeed3d = if (prev != null && !isGapReset && !isKinematicDropout && !isZuptActive && dtSec in 0.05..5.0) {
             val slopeRad = Math.toRadians(calibratedSlopeDeg.toDouble())
             val maxAccel = GeoMath.STANDARD_GRAVITY_MPS2 * sin(slopeRad) + config.maxExtraForwardPushAccelMps2
             val minSpeed = prev.speedMps.toDouble() + config.minTangentialAccelMps2 * dtSec
             val maxSpeed = prev.speedMps.toDouble() + maxAccel * dtSec
-            // Only clamp extreme single-step bursts (> 2x physical envelope) in causal streaming
             if (rawSpeed3d > maxSpeed + 6.0) {
                 maxSpeed
             } else if (rawSpeed3d < minSpeed - 6.0) {
@@ -649,7 +803,7 @@ class ElevationFilter(
             rawSpeed3d
         }
 
-        val effectiveBearing = if (prev != null && rawPoint.bearingDeg == 0f && stepHorizMeters > 0.5) {
+        val effectiveBearing = if (prev != null && rawPoint.bearingDeg == 0f && stepHorizMeters > 0.5 && !isZuptActive) {
             GeoMath.bearingDegrees(
                 prev.latitude,
                 prev.longitude,
@@ -661,11 +815,12 @@ class ElevationFilter(
         }
 
         val enriched = rawPoint.copy(
+            timestampEpochMs = safeTimestampMs,
             fusedAltitudeMeters = fusedAltitude,
             speedMps = gatedSpeed3d.coerceAtLeast(0.0).toFloat(),
             bearingDeg = effectiveBearing,
             verticalSpeedMps = verticalSpeedMps.toFloat(),
-            slopeDeg = calibratedSlopeDeg,
+            slopeDeg = if (isZuptActive || isKinematicDropout) 0f else calibratedSlopeDeg,
             hasDopplerSpeed = false,
             smoothedEastMeters = enuState.eastMeters,
             smoothedNorthMeters = enuState.northMeters
@@ -680,7 +835,8 @@ class ElevationFilter(
         dtSec: Double,
         enuHorizSpeedMps: Double,
         hasValidGpsAltitude: Boolean,
-        isGapReset: Boolean
+        isGapReset: Boolean,
+        isZuptActive: Boolean
     ): Double {
         val rawPressure = point.pressureHpa?.takeIf { it > 10f && it.isFinite() }?.toDouble()
         val hasBaro = rawPressure != null
@@ -747,12 +903,19 @@ class ElevationFilter(
         }
 
         if (dtSec > 0.0) {
-            val sigmaA = selectProcessAccelStd(point, enuHorizSpeedMps, altKalman.vz, hasBaro = hasBaro)
+            val sigmaA = if (isZuptActive) {
+                config.sigmaAccelZuptMps2
+            } else {
+                selectProcessAccelStd(point, enuHorizSpeedMps, altKalman.vz, hasBaro = hasBaro)
+            }
             altKalman.predict(
                 dtSec = dtSec,
                 sigmaAccelMps2 = sigmaA,
                 sigmaDriftMetersPerSqrtSec = config.sigmaBaroDriftMetersPerSqrtSec
             )
+            if (isZuptActive) {
+                altKalman.updateZeroVerticalVelocity()
+            }
         }
 
         if (rawPressure != null) {
@@ -785,11 +948,15 @@ class ElevationFilter(
                 lowPassPressureHpa = filteredP
                 accumulatedBaroAltMeters = nextBaroAlt
 
-                val rBaro = computeWindAdaptiveBaroVariance(
-                    speed3dMps = approxSpeed3d,
-                    predictedAltMeters = altKalman.h + altKalman.bp,
-                    measBaroAltMeters = nextBaroAlt
-                )
+                val rBaro = if (isZuptActive) {
+                    config.sigmaBaroBaseMeters * config.sigmaBaroBaseMeters
+                } else {
+                    computeWindAdaptiveBaroVariance(
+                        speed3dMps = approxSpeed3d,
+                        predictedAltMeters = altKalman.h + altKalman.bp,
+                        measBaroAltMeters = nextBaroAlt
+                    )
+                }
                 altKalman.updateBaro(zBaroMeters = nextBaroAlt, rBaroVar = rBaro)
             } else {
                 lowPassPressureHpa = rawPressure
@@ -980,7 +1147,7 @@ class ElevationFilter(
         var currentBlock = 0
         for (i in 1 until n) {
             val dtSec = (validRaw[i].timestampEpochMs - validRaw[i - 1].timestampEpochMs) / 1_000.0
-            if (dtSec <= 0.0 || dtSec > config.maxFilterGapResetSec) {
+            if (dtSec <= 0.0 || dtSec > config.maxKinematicStepGapSec) {
                 currentBlock += 1
                 cumArc[i] = 0.0
             } else {
@@ -995,9 +1162,11 @@ class ElevationFilter(
 
         val winLen = config.spatialSlopeWindowMeters
         var blockStart = 0
+        var anchorIdx = 0
         for (j in 1 until n) {
             if (blockId[j] != blockId[blockStart]) {
                 blockStart = j
+                anchorIdx = j
                 out[j] = 0f
                 continue
             }
@@ -1011,25 +1180,20 @@ class ElevationFilter(
 
             val targetArc = cumArc[j] - winLen
             if (targetArc >= cumArc[blockStart]) {
-                // Find interval [i - 1, i] bridging targetArc and interpolate exact 25 m anchor
-                var anchorE = smoothedEnu[blockStart].eastMeters
-                var anchorN = smoothedEnu[blockStart].northMeters
-                var anchorU = smoothedAlt[blockStart]
-                var anchorT = validRaw[blockStart].timestampEpochMs
-                for (i in j downTo (blockStart + 1)) {
-                    if (targetArc in cumArc[i - 1]..cumArc[i]) {
-                        val span = cumArc[i] - cumArc[i - 1]
-                        val f = if (span > 1e-6) ((targetArc - cumArc[i - 1]) / span).coerceIn(0.0, 1.0) else 0.0
-                        anchorE = smoothedEnu[i - 1].eastMeters +
-                            f * (smoothedEnu[i].eastMeters - smoothedEnu[i - 1].eastMeters)
-                        anchorN = smoothedEnu[i - 1].northMeters +
-                            f * (smoothedEnu[i].northMeters - smoothedEnu[i - 1].northMeters)
-                        anchorU = smoothedAlt[i - 1] + f * (smoothedAlt[i] - smoothedAlt[i - 1])
-                        anchorT = validRaw[i - 1].timestampEpochMs +
-                            ((validRaw[i].timestampEpochMs - validRaw[i - 1].timestampEpochMs) * f).toLong()
-                        break
-                    }
+                // O(N) monotone sliding two-pointer across cumArc (immune to multi-hour stationary breaks)
+                while (anchorIdx + 1 < j && cumArc[anchorIdx + 1] <= targetArc) {
+                    anchorIdx += 1
                 }
+                val i = min(anchorIdx + 1, j)
+                val span = cumArc[i] - cumArc[anchorIdx]
+                val f = if (span > 1e-6) ((targetArc - cumArc[anchorIdx]) / span).coerceIn(0.0, 1.0) else 0.0
+                val anchorE = smoothedEnu[anchorIdx].eastMeters +
+                    f * (smoothedEnu[i].eastMeters - smoothedEnu[anchorIdx].eastMeters)
+                val anchorN = smoothedEnu[anchorIdx].northMeters +
+                    f * (smoothedEnu[i].northMeters - smoothedEnu[anchorIdx].northMeters)
+                val anchorU = smoothedAlt[anchorIdx] + f * (smoothedAlt[i] - smoothedAlt[anchorIdx])
+                val anchorT = validRaw[anchorIdx].timestampEpochMs +
+                    ((validRaw[i].timestampEpochMs - validRaw[anchorIdx].timestampEpochMs) * f).toLong()
                 val dtSec = (validRaw[j].timestampEpochMs - anchorT) / 1_000.0
                 val chord = hypot(
                     smoothedEnu[j].eastMeters - anchorE,
@@ -1169,9 +1333,10 @@ class ElevationFilter(
         point: TrackPoint,
         horizSpeedMps: Double,
         currentVzMps: Double,
-        hasBaro: Boolean
+        hasBaro: Boolean,
+        overrideState: ActivityState = point.rawState
     ): Double {
-        val base = when (point.rawState) {
+        val base = when (overrideState) {
             ActivityState.SKIING -> config.sigmaAccelSkiingMps2
             ActivityState.LIFT, ActivityState.SKINNING -> config.sigmaAccelLiftMps2
             ActivityState.IDLE, ActivityState.QUEUE -> config.sigmaAccelIdleMps2
@@ -1185,6 +1350,286 @@ class ElevationFilter(
             }
         }
         return if (hasBaro) base else min(base, 0.85)
+    }
+
+    private fun updateLiveZuptState(
+        point: TrackPoint,
+        rawEastMeters: Double,
+        rawNorthMeters: Double,
+        stepHorizMeters: Double,
+        dtSec: Double
+    ): Pair<Boolean, Boolean> {
+        val lowReportedSpeed = point.speedMps >= 0f && point.speedMps < config.zuptMaxSpeedMps
+        val maxDriftRadius = max(3.5 * point.horizontalAccuracyMeters.toDouble(), 16.0)
+        val hasDoppler = point.hasDopplerSpeed
+        val stepSpeedOk = hasDoppler || dtSec <= 0.0 || (stepHorizMeters / dtSec) < 0.85
+
+        if (!lowReportedSpeed || !stepSpeedOk || dtSec > config.maxKinematicStepGapSec) {
+            liveZuptOriginEast = null
+            liveZuptOriginNorth = null
+            liveZuptAccumulatedSec = 0.0
+            return false to false
+        }
+
+        val anchorE = liveZuptOriginEast
+        val anchorN = liveZuptOriginNorth
+        if (anchorE == null || anchorN == null) {
+            liveZuptOriginEast = rawEastMeters
+            liveZuptOriginNorth = rawNorthMeters
+            liveZuptAccumulatedSec = 0.0
+            return true to false
+        }
+
+        val driftFromAnchor = hypot(rawEastMeters - anchorE, rawNorthMeters - anchorN)
+        if (driftFromAnchor > maxDriftRadius) {
+            liveZuptOriginEast = rawEastMeters
+            liveZuptOriginNorth = rawNorthMeters
+            liveZuptAccumulatedSec = 0.0
+            return false to false
+        }
+
+        liveZuptAccumulatedSec += dtSec.coerceAtLeast(0.0)
+        return true to (liveZuptAccumulatedSec >= config.zuptActivationDurationSec)
+    }
+
+    private fun computeBatchZuptFlags(
+        points: List<TrackPoint>,
+        projectedEnu: Array<GeoMath.EnuCoordinate>
+    ): Pair<BooleanArray, BooleanArray> {
+        val n = points.size
+        val lowMotion = BooleanArray(n)
+        val zupt = BooleanArray(n)
+        if (n == 0) return lowMotion to zupt
+
+        var anchorIdx = -1
+        var accumSec = 0.0
+        for (i in 0 until n) {
+            val pt = points[i]
+            val enu = projectedEnu[i]
+            val dtSec = if (i == 0) 0.0 else (pt.timestampEpochMs - points[i - 1].timestampEpochMs) / 1_000.0
+            val lowReportedSpeed = pt.speedMps >= 0f && pt.speedMps < config.zuptMaxSpeedMps
+            if (!lowReportedSpeed || dtSec < 0.0 || dtSec > config.maxKinematicStepGapSec) {
+                anchorIdx = -1
+                accumSec = 0.0
+                continue
+            }
+
+            if (!pt.hasDopplerSpeed) {
+                // Without Doppler speed (e.g. raw GPX without <speed>), verify multi-second net displacement
+                val probeIdx = min(n - 1, i + 4)
+                val probeSpanSec = (points[probeIdx].timestampEpochMs - pt.timestampEpochMs) / 1_000.0
+                if (probeSpanSec >= 1.5) {
+                    val netChord = hypot(
+                        projectedEnu[probeIdx].eastMeters - enu.eastMeters,
+                        projectedEnu[probeIdx].northMeters - enu.northMeters
+                    )
+                    if (netChord / probeSpanSec > 1.2 &&
+                        netChord > max(2.2 * pt.horizontalAccuracyMeters.toDouble(), 10.0)
+                    ) {
+                        anchorIdx = -1
+                        accumSec = 0.0
+                        continue
+                    }
+                }
+            }
+
+            if (anchorIdx < 0) {
+                anchorIdx = i
+                accumSec = 0.0
+                lowMotion[i] = true
+                continue
+            }
+
+            val anchorEnu = projectedEnu[anchorIdx]
+            val maxRadius = max(3.5 * pt.horizontalAccuracyMeters.toDouble(), 16.0)
+            if (hypot(enu.eastMeters - anchorEnu.eastMeters, enu.northMeters - anchorEnu.northMeters) > maxRadius) {
+                anchorIdx = i
+                accumSec = 0.0
+                lowMotion[i] = true
+                continue
+            }
+
+            lowMotion[i] = true
+            accumSec += dtSec
+            if (accumSec >= config.zuptActivationDurationSec) {
+                if (!zupt[i - 1]) {
+                    // Back-pin the 3 s ZUPT lead-in window to prevent start-of-standstill wander
+                    for (k in anchorIdx..i) {
+                        zupt[k] = true
+                    }
+                } else {
+                    zupt[i] = true
+                }
+            }
+        }
+        return lowMotion to zupt
+    }
+
+    /**
+     * Marks strictly ground-contact points (`SKIING`, `SKINNING`, `QUEUE`, `IDLE`) eligible for
+     * DEM terrain anchoring while excluding `LIFT` points (plus a 5-second safety buffer around
+     * `LIFT` boarding/unloading towers) and unclassified `UNKNOWN` points.
+     */
+    private fun computeDemGroundEligibilityMask(
+        points: List<TrackPoint>,
+        states: List<ActivityState>
+    ): BooleanArray {
+        val n = points.size
+        val eligible = BooleanArray(n)
+        for (i in 0 until n) {
+            val st = states[i]
+            eligible[i] = st == ActivityState.SKIING ||
+                st == ActivityState.SKINNING ||
+                st == ActivityState.QUEUE ||
+                st == ActivityState.IDLE
+        }
+
+        val guardMs = config.demLiftTransitionGuardMs
+        var lastLiftEpochMs: Long? = null
+        for (i in 0 until n) {
+            if (states[i] == ActivityState.LIFT) {
+                lastLiftEpochMs = points[i].timestampEpochMs
+                eligible[i] = false
+            } else if (lastLiftEpochMs != null && points[i].timestampEpochMs - lastLiftEpochMs <= guardMs) {
+                eligible[i] = false
+            }
+        }
+        var nextLiftEpochMs: Long? = null
+        for (i in (n - 1) downTo 0) {
+            if (states[i] == ActivityState.LIFT) {
+                nextLiftEpochMs = points[i].timestampEpochMs
+                eligible[i] = false
+            } else if (nextLiftEpochMs != null && nextLiftEpochMs - points[i].timestampEpochMs <= guardMs) {
+                eligible[i] = false
+            }
+        }
+        return eligible
+    }
+
+    private data class StationVisit(
+        val timeSec: Double,
+        val rawBaroAltMeters: Double
+    )
+
+    private class SpatialStationCluster(
+        var centerEast: Double,
+        var centerNorth: Double,
+        val blockId: Int
+    ) {
+        var sampleCount: Int = 0
+        val visits = ArrayList<StationVisit>(8)
+        var activeVisitLastSec: Double = Double.NEGATIVE_INFINITY
+        val activeVisitAlts = ArrayList<Double>(32)
+        var activeVisitTimeSum: Double = 0.0
+
+        fun addSample(east: Double, north: Double, timeSec: Double, rawBaroAlt: Double) {
+            sampleCount += 1
+            val w = 1.0 / sampleCount.toDouble()
+            centerEast += w * (east - centerEast)
+            centerNorth += w * (north - centerNorth)
+
+            if (activeVisitAlts.isNotEmpty() && timeSec - activeVisitLastSec > 300.0) {
+                flushVisit()
+            }
+            activeVisitLastSec = timeSec
+            activeVisitTimeSum += timeSec
+            activeVisitAlts.add(rawBaroAlt)
+        }
+
+        fun flushVisit() {
+            if (activeVisitAlts.size >= 3) {
+                val meanTime = activeVisitTimeSum / activeVisitAlts.size.toDouble()
+                val sorted = activeVisitAlts.sorted()
+                val mid = sorted.size / 2
+                val medAlt = if (sorted.size % 2 == 1) sorted[mid] else 0.5 * (sorted[mid - 1] + sorted[mid])
+                visits.add(StationVisit(timeSec = meanTime, rawBaroAltMeters = medAlt))
+            }
+            activeVisitAlts.clear()
+            activeVisitTimeSum = 0.0
+        }
+    }
+
+    /**
+     * Estimates slow linear atmospheric weather pressure drift (`m/s`) over the ski day when the
+     * skier revisits the same lift station / lodge spatial cluster (`< 25 m` horizontally) more
+     * than `20 minutes` apart within a continuous barometric recording block.
+     */
+    private fun estimateStationPressureDriftMps(
+        validRaw: List<TrackPoint>,
+        smoothedEnu: List<GeoMath.EnuKinematicsState>,
+        zeroPhasePressures: Array<Double?>,
+        hintStates: List<ActivityState>
+    ): Double? {
+        val n = validRaw.size
+        if (n < 60) return null
+        val t0Ms = validRaw[0].timestampEpochMs
+        if ((validRaw[n - 1].timestampEpochMs - t0Ms) / 1_000.0 < config.stationRevisitMinSpanSec) {
+            return null
+        }
+
+        val clusters = ArrayList<SpatialStationCluster>()
+        var blockId = 0
+        var prevP: Double? = null
+        var rawRelAlt = firstReliableOriginAltitude(validRaw)
+
+        for (i in 0 until n) {
+            val p = zeroPhasePressures[i]
+            val dtSec = if (i == 0) 0.0 else (validRaw[i].timestampEpochMs - validRaw[i - 1].timestampEpochMs) / 1_000.0
+            if (p == null || (i > 0 && (dtSec <= 0.0 || dtSec > config.maxFilterGapResetSec))) {
+                blockId += 1
+                prevP = p
+                continue
+            }
+            if (prevP != null && dtSec > 0.0) {
+                val tAirK = weatherContext.airTemperatureKelvinAt(rawRelAlt)
+                rawRelAlt += GeoMath.hypsometricDeltaAltitudeMeters(prevP, p, tAirK)
+            }
+            prevP = p
+
+            val st = hintStates[i]
+            val enu = smoothedEnu[i]
+            val isStationCandidate = st != ActivityState.LIFT &&
+                st != ActivityState.SKIING &&
+                enu.horizontalSpeedMps <= 1.2 &&
+                validRaw[i].speedMps <= 1.5f
+            if (!isStationCandidate) continue
+
+            val relTimeSec = (validRaw[i].timestampEpochMs - t0Ms) / 1_000.0
+            var matched: SpatialStationCluster? = null
+            for (c in clusters) {
+                if (c.blockId == blockId &&
+                    hypot(enu.eastMeters - c.centerEast, enu.northMeters - c.centerNorth) <= config.stationClusterRadiusMeters
+                ) {
+                    matched = c
+                    break
+                }
+            }
+            if (matched == null) {
+                if (clusters.size >= 64) continue
+                matched = SpatialStationCluster(enu.eastMeters, enu.northMeters, blockId)
+                clusters.add(matched)
+            }
+            matched.addSample(enu.eastMeters, enu.northMeters, relTimeSec, rawRelAlt)
+        }
+
+        val slopeEstimates = ArrayList<Double>()
+        for (c in clusters) {
+            c.flushVisit()
+            if (c.visits.size < 2) continue
+            val firstVisit = c.visits.first()
+            for (vIdx in 1 until c.visits.size) {
+                val laterVisit = c.visits[vIdx]
+                val spanSec = laterVisit.timeSec - firstVisit.timeSec
+                if (spanSec >= config.stationRevisitMinSpanSec) {
+                    val rateMps = (laterVisit.rawBaroAltMeters - firstVisit.rawBaroAltMeters) / spanSec
+                    if (abs(rateMps) <= config.maxWeatherPressureDriftMps) {
+                        slopeEstimates.add(rateMps)
+                    }
+                }
+            }
+        }
+        if (slopeEstimates.isEmpty()) return null
+        return medianOfCollection(slopeEstimates)
     }
 
     private fun computeZeroPhaseLowPassPressures(points: List<TrackPoint>): Array<Double?> {
@@ -1449,6 +1894,45 @@ class ElevationFilter(
                 h2 = 0.0,
                 meas = zGpsMeters,
                 rVar = safeR
+            )
+            return true
+        }
+
+        /** Zero-Velocity Update (`v_z = 0`, `H = [0, 1, 0]`) while stationary to lock baro drift. */
+        fun updateZeroVerticalVelocity(rVzVar: Double = 0.0025) {
+            josephScalarUpdate(
+                h0 = 0.0,
+                h1 = 1.0,
+                h2 = 0.0,
+                meas = 0.0,
+                rVar = rVzVar
+            )
+        }
+
+        /**
+         * Ground-contact DEM terrain observation (`z_dem = h + v_dem`, `H = [1, 0, 0]`, `sigma ~ 3 m`).
+         * Maintains a minimum altitude/bias adaptability floor when systematic offset exists so
+         * barometer bias `b_p` smoothly locks onto DEM terrain without distorting relative `v_z`.
+         */
+        fun updateDemGroundAnchor(
+            zDemMeters: Double,
+            rDemVar: Double,
+            maxSanityOffsetMeters: Double = 250.0
+        ): Boolean {
+            val diff = abs(zDemMeters - h)
+            if (!diff.isFinite() || diff > maxSanityOffsetMeters) return false
+            if (diff > 1.5 && p00 < 1.0) {
+                val boost = min(diff * diff * 0.25, 36.0)
+                p00 += boost
+                p02 -= boost
+                p22 += boost
+            }
+            josephScalarUpdate(
+                h0 = 1.0,
+                h1 = 0.0,
+                h2 = 0.0,
+                meas = zDemMeters,
+                rVar = rDemVar.coerceAtLeast(1.0)
             )
             return true
         }

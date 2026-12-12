@@ -62,7 +62,9 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +84,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -173,6 +176,16 @@ fun LiveTrackingScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var showPreStartGearSheet by rememberSaveable { mutableStateOf(false) }
 
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is LiveTrackingEvent.OpenRecoveredSessionDetail -> {
+                    onOpenSessionDetail(event.sessionId, false)
+                }
+            }
+        }
+    }
+
     // Pause passive preview GPS & live map GeoJSON updates whenever screen is not RESUMED
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -200,6 +213,18 @@ fun LiveTrackingScreen(
         if (fineGranted || viewModel.hasFineLocationPermission()) {
             GloveHapticsHelper.tickAction(context)
             viewModel.onStartConfirmedWithPermissions()
+        } else {
+            viewModel.onPermissionsDenied()
+        }
+    }
+
+    val resumeRecoveredPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grantMap ->
+        val fineGranted = grantMap[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        if (fineGranted || viewModel.hasFineLocationPermission()) {
+            GloveHapticsHelper.tickAction(context)
+            viewModel.onResumeUnfinishedSessionConfirmed()
         } else {
             viewModel.onPermissionsDenied()
         }
@@ -233,6 +258,15 @@ fun LiveTrackingScreen(
             viewModel.onStartConfirmedWithPermissions()
         } else {
             startSessionPermissionsLauncher.launch(buildRequiredPermissionArray())
+        }
+    }
+
+    val requestResumeRecoveredWithPermissions = {
+        if (viewModel.hasFineLocationPermission()) {
+            GloveHapticsHelper.tickAction(context)
+            viewModel.onResumeUnfinishedSessionConfirmed()
+        } else {
+            resumeRecoveredPermissionsLauncher.launch(buildRequiredPermissionArray())
         }
     }
 
@@ -354,6 +388,20 @@ fun LiveTrackingScreen(
                 onDismiss = viewModel::onSkipSnowCondition
             )
         }
+    }
+
+    val recoveryPrompt = state.unfinishedSessionPrompt
+    if (recoveryPrompt != null) {
+        UnfinishedSessionRecoveryDialog(
+            prompt = recoveryPrompt,
+            isSaving = state.isFinalizingRecovery ||
+                state.lifecycleStatus == RecordingLifecycleStatus.SAVING,
+            onResumeClick = { requestResumeRecoveredWithPermissions() },
+            onFinishAndSaveClick = {
+                GloveHapticsHelper.confirmStrongDoublePulse(context)
+                viewModel.onFinalizeUnfinishedSessionClicked()
+            }
+        )
     }
 }
 
@@ -2398,4 +2446,113 @@ private fun PostSessionSummaryAndSnowSheet(
             )
         }
     }
+}
+
+@Composable
+private fun UnfinishedSessionRecoveryDialog(
+    prompt: UnfinishedSessionPromptUi,
+    isSaving: Boolean,
+    onResumeClick: () -> Unit,
+    onFinishAndSaveClick: () -> Unit
+) {
+    val durationStr = prompt.recordedDurationText.asString()
+    AlertDialog(
+        onDismissRequest = { /* Explicit choice required so recorded day is never lost */ },
+        containerColor = SurfaceElevated,
+        titleContentColor = TextPrimary,
+        textContentColor = TextSecondary,
+        icon = {
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = SignalAmber,
+                modifier = Modifier.size(30.dp)
+            )
+        },
+        title = {
+            Text(
+                text = stringResource(R.string.recovery_dialog_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.recovery_dialog_message,
+                        durationStr,
+                        prompt.pointCount
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                Button(
+                    onClick = onResumeClick,
+                    enabled = !isSaving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PisteLabDimens.GlovePrimaryButtonMinHeight),
+                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GlacierCyan,
+                        contentColor = OnGlacierCyan
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.recovery_dialog_action_resume),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = onFinishAndSaveClick,
+                    enabled = !isSaving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PisteLabDimens.GlovePrimaryButtonMinHeight),
+                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                    border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.7f))
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = AlpineGreen
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = AlpineGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.recovery_dialog_action_finish_save),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AlpineGreen,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {}
+    )
 }

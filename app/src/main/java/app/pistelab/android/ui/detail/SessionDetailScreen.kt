@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MoreVert
@@ -500,6 +501,16 @@ fun SessionDetailScreen(
                                             onOpenCompare = {
                                                 onOpenRunCompare(state.sessionId, primaryRunId, "")
                                             },
+                                            modifier = Modifier.padding(horizontal = hPad)
+                                        )
+                                    }
+                                }
+
+                                val sensorQuality = state.signalQuality
+                                if (sensorQuality != null) {
+                                    item(key = "analytics_signal_quality") {
+                                        SignalSensorQualityBentoCard(
+                                            quality = sensorQuality,
                                             modifier = Modifier.padding(horizontal = hPad)
                                         )
                                     }
@@ -3536,5 +3547,165 @@ private fun ExportModeOptionCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SignalSensorQualityBentoCard(
+    quality: SignalQualityUi,
+    modifier: Modifier = Modifier
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val baroStatusText = if (quality.hasBarometer) {
+        stringResource(R.string.detail_sensor_quality_baro_active)
+    } else {
+        stringResource(R.string.detail_sensor_quality_baro_gps_only)
+    }
+    val accuracyValueText = stringResource(
+        R.string.detail_sensor_quality_median_acc_value,
+        quality.medianHorizontalAccuracyMetersFormatted
+    )
+
+    BentoCard(
+        modifier = modifier,
+        containerColor = if (expanded) SurfaceElevated else SurfaceCard,
+        onClick = { expanded = !expanded }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.GpsFixed,
+                        contentDescription = null,
+                        tint = GlacierCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.detail_sensor_quality_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (quality.hasBarometer) {
+                            AlpineGreen.copy(alpha = 0.16f)
+                        } else {
+                            SurfaceElevated
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (quality.hasBarometer) AlpineGreen.copy(alpha = 0.7f) else BorderSubtle
+                        )
+                    ) {
+                        Text(
+                            text = "$baroStatusText • $accuracyValueText",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (quality.hasBarometer) AlpineGreen else TextSecondary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Icon(
+                        imageVector = if (expanded) {
+                            Icons.Outlined.ExpandLess
+                        } else {
+                            Icons.Outlined.ExpandMore
+                        },
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BentoHairlineDivider()
+                    SensorDiagnosticRow(
+                        label = stringResource(R.string.detail_sensor_quality_raw_points_label),
+                        value = quality.rawGpsPointCountFormatted,
+                        valueColor = TextPrimary
+                    )
+                    SensorDiagnosticRow(
+                        label = stringResource(R.string.detail_sensor_quality_median_acc_label),
+                        value = accuracyValueText,
+                        valueColor = GlacierCyan
+                    )
+                    SensorDiagnosticRow(
+                        label = stringResource(R.string.detail_sensor_quality_baro_label),
+                        value = baroStatusText,
+                        valueColor = if (quality.hasBarometer) AlpineGreen else TextSecondary
+                    )
+                    SensorDiagnosticRow(
+                        label = stringResource(R.string.detail_sensor_quality_geoid_label),
+                        value = stringResource(
+                            R.string.detail_sensor_quality_geoid_active_format,
+                            quality.geoidUndulationSignedMetersFormatted
+                        ),
+                        valueColor = AlpineGreen
+                    )
+                    SensorDiagnosticRow(
+                        label = stringResource(R.string.detail_sensor_quality_dem_label),
+                        value = if (quality.isDemAnchored) {
+                            stringResource(R.string.detail_sensor_quality_dem_anchored)
+                        } else {
+                            stringResource(R.string.detail_sensor_quality_dem_unavailable)
+                        },
+                        valueColor = if (quality.isDemAnchored) AlpineGreen else TextSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SensorDiagnosticRow(
+    label: String,
+    value: String,
+    valueColor: Color
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

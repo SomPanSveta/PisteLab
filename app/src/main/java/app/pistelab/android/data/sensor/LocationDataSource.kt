@@ -8,7 +8,7 @@ import android.location.Location
 import android.os.Build
 import android.os.Looper
 import androidx.core.content.ContextCompat
-import app.pistelab.android.domain.engine.GeoidOffsetModel
+import app.pistelab.android.domain.engine.GeoidModel
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -40,7 +40,9 @@ data class RawLocationFix(
     val hasAltitude: Boolean = true,
     val hasSpeed: Boolean = true,
     val speedAccuracyMps: Float? = null,
-    val verticalAccuracyMeters: Float? = null
+    val verticalAccuracyMeters: Float? = null,
+    val elapsedRealtimeNanos: Long? = null,
+    val isNativeMslAltitude: Boolean = false
 )
 
 /**
@@ -223,18 +225,29 @@ class LocationDataSource @Inject constructor(
         }
 
     private fun Location.toRawLocationFix(): RawLocationFix {
+        var useNativeMsl = false
+        var mslAccMeters: Float? = null
         val mslAltMeters = if (hasAltitude()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && hasMslAltitude()) {
+                useNativeMsl = true
+                if (hasMslAltitudeAccuracy()) {
+                    mslAccMeters = mslAltitudeAccuracyMeters.coerceAtLeast(0f)
+                }
                 mslAltitudeMeters
             } else {
-                GeoidOffsetModel.ellipsoidalToMslMeters(
-                    ellipsoidalAltitudeMeters = altitude,
-                    latitudeDeg = latitude,
-                    longitudeDeg = longitude
+                GeoidModel.ellipsoidToMslMeters(
+                    latDeg = latitude,
+                    lonDeg = longitude,
+                    wgs84AltitudeMeters = altitude
                 )
             }
         } else {
             0.0
+        }
+        val resolvedVertAccuracy = mslAccMeters ?: if (hasVerticalAccuracy()) {
+            verticalAccuracyMeters.coerceAtLeast(0f)
+        } else {
+            null
         }
         return RawLocationFix(
             timestampEpochMs = if (time > 0L) time else System.currentTimeMillis(),
@@ -251,11 +264,9 @@ class LocationDataSource @Inject constructor(
             } else {
                 null
             },
-            verticalAccuracyMeters = if (hasVerticalAccuracy()) {
-                verticalAccuracyMeters.coerceAtLeast(0f)
-            } else {
-                null
-            }
+            verticalAccuracyMeters = resolvedVertAccuracy,
+            elapsedRealtimeNanos = elapsedRealtimeNanos.takeIf { it > 0L },
+            isNativeMslAltitude = useNativeMsl
         )
     }
 }

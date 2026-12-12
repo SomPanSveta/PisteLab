@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import app.pistelab.android.data.local.entity.TrackPointEntity
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,7 @@ interface TrackPointDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrackPoint(point: TrackPointEntity): Long
 
+    @Transaction
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrackPoints(points: List<TrackPointEntity>)
 

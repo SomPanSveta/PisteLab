@@ -19,8 +19,9 @@ class PisteLabApp : Application() {
     override fun onCreate() {
         super.onCreate()
         MapLibreInitializer.ensureInitialized(this)
-        // Recover any unfinished session if Android killed the process mid-recording.
-        trackingSessionController.recoverInterruptedSessionsIfNeeded()
+        // Detect any unfinished session left if Android killed the process mid-recording so
+        // LiveTrackingScreen can offer "Resume recording" or "Finish & Save".
+        trackingSessionController.detectInterruptedSessionOnStartup()
         // Heals ski days saved offline: matches pistes on launch and when internet returns.
         osmPisteMatchingService.startAutoSync()
     }

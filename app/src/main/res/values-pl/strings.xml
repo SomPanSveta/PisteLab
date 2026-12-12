@@ -566,4 +566,20 @@
     </plurals>
     <string name="session_action_recalculate_metrics">Przelicz metryki</string>
     <string name="session_recalculate_saved_snackbar">Metryki zostały przeliczone</string>
+    <string name="recovery_dialog_title">Znaleziono niedokończony zapis</string>
+    <string name="recovery_dialog_message">Znaleziono przerwany zapis narciarski (%1$s, %2$d punktów GPS). Czy chcesz kontynuować nagrywanie, czy zakończyć i zapisać?</string>
+    <string name="recovery_dialog_action_resume">Kontynuuj zapis</string>
+    <string name="recovery_dialog_action_finish_save">Zakończ i zapisz</string>
+    <string name="detail_sensor_quality_title">Jakość sygnału i czujników</string>
+    <string name="detail_sensor_quality_raw_points_label">Surowe punkty GPS</string>
+    <string name="detail_sensor_quality_median_acc_label">Mediana dokładności GPS</string>
+    <string name="detail_sensor_quality_median_acc_value">±%1$s m</string>
+    <string name="detail_sensor_quality_baro_label">Barometr</string>
+    <string name="detail_sensor_quality_baro_active">Aktywny</string>
+    <string name="detail_sensor_quality_baro_gps_only">Tylko GPS</string>
+    <string name="detail_sensor_quality_geoid_label">Korekcja geoidy MSL</string>
+    <string name="detail_sensor_quality_geoid_active_format">Aktywna (EGM96 %1$s m)</string>
+    <string name="detail_sensor_quality_dem_label">Kotwiczenie terenu DEM</string>
+    <string name="detail_sensor_quality_dem_anchored">Zakotwiczono (Terrarium DEM)</string>
+    <string name="detail_sensor_quality_dem_unavailable">Niedostępne (Offline)</string>
 </resources>

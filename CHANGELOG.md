@@ -3,6 +3,24 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.6.4] - 2026-12-12
+
+### Added
+- **True MSL Geoid Elevation (`GeoidModel`, `LocationDataSource`):**
+  - Embedded pure-Kotlin offline **EGM96** geoid undulation model (`5°` global grid + `1°` regional mountain sub-grids across the Alps, Carpathians, Rockies, Japan, NZ, and Australia with `Double` bilinear interpolation, `< 1 m` resort accuracy).
+  - Uses native `Location.mslAltitudeMeters` / `mslAltitudeAccuracyMeters` on Android 14+ (API 34+) and automatically applies `GeoidModel.ellipsoidToMslMeters(...)` on API 26–33 so all stored and displayed elevations represent true meters above Mean Sea Level.
+- **Monotonic Clock, Zero-Velocity Update (ZUPT) & Gondola/Tunnel Dropout Bridging (`GeoMath`, `ElevationFilter`, `SegmentationEngine`, `MetricsCalculator`):**
+  - Uses monotonic `location.elapsedRealtimeNanos` for live `dt` integration (immune to NTP/cellular clock jumps) while preserving UTC `timestampEpochMs` for Room DB and GPX exports.
+  - Added ZUPT stationary lock when Doppler speed `< 0.4 m/s` for `>= 3 s`, freezing 2D ENU horizontal coordinate drift (`< 2 m` over 5 minutes of `±4 m` GPS noise) and anchoring 3-state barometric drift at lift stations.
+  - Hardened `dt > 15 s` signal dropouts against false speed/slope spikes and bridged metallic gondola / underground funicular dropouts (`15 s < dt <= 10 min`, climb `>= 30 m`) into continuous `LIFT` segments.
+- **AWS Terrarium DEM Ground Anchoring & Station Weather Drift Calibration (`TerrariumDemElevationSampler`, `ElevationFilter`, `TrimProcessor`):**
+  - Added cached bilinearly interpolated AWS Terrarium DEM elevation sampling (`(R * 256 + G + B / 256) - 32768`) applied strictly to ground-contact states (`SKIING`, `SKINNING`, `QUEUE`, `IDLE`, `sigma = 3 m`) and never during `LIFT`.
+  - Added synoptic weather pressure drift calibration across repeated visits (`> 20 min` apart) to the same `< 25 m` spatial station cluster.
+- **8-Hour Performance, Batched Room Writes, Crash Recovery & Fast Decimation (`TrackingSessionController`, `TrackDecimator`, `LiveTrackingScreen`, `SessionDetailScreen`):**
+  - Replaced per-second single-row SQLite inserts with batched `@Transaction` writes every `20` points or `15 s` (with immediate `flush()` on `PAUSE`, `STOP`, `onTaskRemoved`, `onDestroy`, and `onTrimMemory`), removed `O(N)` list copies from the 1 Hz live loop, and upgraded 25 m spatial slope lookbacks to strict `O(N)` monotone two-pointer scans.
+  - Added OLED **Unfinished recording found** crash-recovery dialog (*Resume recording* vs *Finish & save*) on `LiveTrackingScreen`.
+  - Added `TrackDecimator` (iterative ENU Ramer–Douglas–Peucker `epsilon = 1.5 m` for MapLibre and peak/extrema-preserving LTTB `~320` samples for `ElevationSpeedProfileChart`) and an expandable **Signal & sensor quality** Bento card on `SessionDetailScreen` (`Analytics` tab) across all 10 languages.
+
 ## [0.6.3] - 2026-12-12
 
 ### Added

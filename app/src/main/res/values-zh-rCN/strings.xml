@@ -548,4 +548,20 @@
     </plurals>
     <string name="session_action_recalculate_metrics">重新计算数据</string>
     <string name="session_recalculate_saved_snackbar">数据已重新计算</string>
+    <string name="recovery_dialog_title">发现未完成的记录</string>
+    <string name="recovery_dialog_message">检测到中断的滑雪记录（%1$s，%2$d 个 GPS 点）。要继续记录，还是结束并保存？</string>
+    <string name="recovery_dialog_action_resume">继续记录</string>
+    <string name="recovery_dialog_action_finish_save">结束并保存</string>
+    <string name="detail_sensor_quality_title">信号与传感器质量</string>
+    <string name="detail_sensor_quality_raw_points_label">原始 GPS 点数</string>
+    <string name="detail_sensor_quality_median_acc_label">GPS 精度中位数</string>
+    <string name="detail_sensor_quality_median_acc_value">±%1$s m</string>
+    <string name="detail_sensor_quality_baro_label">气压计</string>
+    <string name="detail_sensor_quality_baro_active">已启用</string>
+    <string name="detail_sensor_quality_baro_gps_only">仅 GPS</string>
+    <string name="detail_sensor_quality_geoid_label">MSL 大地水准面校正</string>
+    <string name="detail_sensor_quality_geoid_active_format">已启用 (EGM96 %1$s m)</string>
+    <string name="detail_sensor_quality_dem_label">DEM 地形锚定</string>
+    <string name="detail_sensor_quality_dem_anchored">已锚定 (Terrarium DEM)</string>
+    <string name="detail_sensor_quality_dem_unavailable">不可用（离线）</string>
 </resources>

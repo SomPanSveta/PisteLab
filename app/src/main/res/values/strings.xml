@@ -578,4 +578,20 @@
     </plurals>
     <string name="session_action_recalculate_metrics">Recalculate metrics</string>
     <string name="session_recalculate_saved_snackbar">Metrics recalculated</string>
+    <string name="recovery_dialog_title">Unfinished recording found</string>
+    <string name="recovery_dialog_message">An interrupted ski recording (%1$s, %2$d GPS points) was found. Do you want to continue recording or finish and save it?</string>
+    <string name="recovery_dialog_action_resume">Resume recording</string>
+    <string name="recovery_dialog_action_finish_save">Finish &amp; save</string>
+    <string name="detail_sensor_quality_title">Signal &amp; sensor quality</string>
+    <string name="detail_sensor_quality_raw_points_label">Raw GPS points</string>
+    <string name="detail_sensor_quality_median_acc_label">Median GPS accuracy</string>
+    <string name="detail_sensor_quality_median_acc_value">±%1$s m</string>
+    <string name="detail_sensor_quality_baro_label">Barometer</string>
+    <string name="detail_sensor_quality_baro_active">Active</string>
+    <string name="detail_sensor_quality_baro_gps_only">GPS only</string>
+    <string name="detail_sensor_quality_geoid_label">MSL Geoid correction</string>
+    <string name="detail_sensor_quality_geoid_active_format">Active (EGM96 %1$s m)</string>
+    <string name="detail_sensor_quality_dem_label">DEM terrain anchoring</string>
+    <string name="detail_sensor_quality_dem_anchored">Anchored (Terrarium DEM)</string>
+    <string name="detail_sensor_quality_dem_unavailable">Unavailable (Offline)</string>
 </resources>

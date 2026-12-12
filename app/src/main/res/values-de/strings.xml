@@ -554,4 +554,20 @@
     </plurals>
     <string name="session_action_recalculate_metrics">Metriken neu berechnen</string>
     <string name="session_recalculate_saved_snackbar">Metriken wurden neu berechnet</string>
+    <string name="recovery_dialog_title">Unvollendete Aufzeichnung gefunden</string>
+    <string name="recovery_dialog_message">Eine unterbrochene Ski-Aufzeichnung (%1$s, %2$d GPS-Punkte) wurde gefunden. Möchtest du fortfahren oder beenden und speichern?</string>
+    <string name="recovery_dialog_action_resume">Aufzeichnung fortsetzen</string>
+    <string name="recovery_dialog_action_finish_save">Beenden &amp; speichern</string>
+    <string name="detail_sensor_quality_title">Signal- &amp; Sensorqualität</string>
+    <string name="detail_sensor_quality_raw_points_label">GPS-Rohpunkte</string>
+    <string name="detail_sensor_quality_median_acc_label">Mediane GPS-Genauigkeit</string>
+    <string name="detail_sensor_quality_median_acc_value">±%1$s m</string>
+    <string name="detail_sensor_quality_baro_label">Barometer</string>
+    <string name="detail_sensor_quality_baro_active">Aktiv</string>
+    <string name="detail_sensor_quality_baro_gps_only">Nur GPS</string>
+    <string name="detail_sensor_quality_geoid_label">MSL-Geoid-Korrektur</string>
+    <string name="detail_sensor_quality_geoid_active_format">Aktiv (EGM96 %1$s m)</string>
+    <string name="detail_sensor_quality_dem_label">DEM-Geländeverankerung</string>
+    <string name="detail_sensor_quality_dem_anchored">Verankert (Terrarium DEM)</string>
+    <string name="detail_sensor_quality_dem_unavailable">Nicht verfügbar (Offline)</string>
 </resources>

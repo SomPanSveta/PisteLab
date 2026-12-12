@@ -88,6 +88,9 @@ class TrackingForegroundService : Service() {
         val requestedGearId = intent.getStringExtra(EXTRA_GEAR_ID)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+        val recoverSessionId = intent.getStringExtra(EXTRA_SESSION_ID)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
 
         when (intent.action) {
             ACTION_START_REAL -> startRecordingPipeline(
@@ -95,6 +98,16 @@ class TrackingForegroundService : Service() {
                 mode = requestedMode,
                 gearId = requestedGearId
             )
+            ACTION_RESUME_RECOVERED -> {
+                if (recoverSessionId != null) {
+                    startRecordingPipeline(
+                        isSimulation = false,
+                        mode = requestedMode,
+                        gearId = requestedGearId,
+                        recoverExistingSessionId = recoverSessionId
+                    )
+                }
+            }
             ACTION_START_SIMULATION -> {
                 if (skiDaySimulator.isSupported) {
                     startRecordingPipeline(
@@ -111,7 +124,23 @@ class TrackingForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        sessionController.flushPendingTrackPointsAsync()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        sessionController.flushPendingTrackPointsAsync()
+        super.onTrimMemory(level)
+    }
+
+    override fun onLowMemory() {
+        sessionController.flushPendingTrackPointsAsync()
+        super.onLowMemory()
+    }
+
     override fun onDestroy() {
+        sessionController.flushPendingTrackPointsAsync()
         telemetryCollectionJob?.cancel()
         notificationSyncJob?.cancel()
         stopJob?.cancel()
@@ -123,7 +152,8 @@ class TrackingForegroundService : Service() {
     private fun startRecordingPipeline(
         isSimulation: Boolean,
         mode: SkiMode = SkiMode.ALPINE,
-        gearId: String? = null
+        gearId: String? = null,
+        recoverExistingSessionId: String? = null
     ) {
         // Guard against glove double-taps or duplicate start intents while already active or saving
         if (telemetryCollectionJob?.isActive == true ||
@@ -181,11 +211,23 @@ class TrackingForegroundService : Service() {
         }
 
         telemetryCollectionJob = serviceScope.launch {
-            sessionController.initializeNewSession(
-                isSimulation = isSimulation,
-                mode = mode,
-                gearId = gearId
-            )
+            if (recoverExistingSessionId != null) {
+                val attached = sessionController.attachAndResumeExistingSession(recoverExistingSessionId)
+                if (attached == null) {
+                    ServiceCompat.stopForeground(
+                        this@TrackingForegroundService,
+                        ServiceCompat.STOP_FOREGROUND_REMOVE
+                    )
+                    stopSelf()
+                    return@launch
+                }
+            } else {
+                sessionController.initializeNewSession(
+                    isSimulation = isSimulation,
+                    mode = mode,
+                    gearId = gearId
+                )
+            }
 
             if (isSimulation) {
                 skiDaySimulator.generateSimulatedDayStream().collect { sample ->
@@ -242,7 +284,8 @@ class TrackingForegroundService : Service() {
                             hasGpsAltitude = fix.hasAltitude,
                             hasDopplerSpeed = fix.hasSpeed,
                             speedAccuracyMps = fix.speedAccuracyMps,
-                            verticalAccuracyMeters = fix.verticalAccuracyMeters
+                            verticalAccuracyMeters = fix.verticalAccuracyMeters,
+                            elapsedRealtimeNanos = fix.elapsedRealtimeNanos
                         )
                     }
             }
@@ -298,12 +341,14 @@ class TrackingForegroundService : Service() {
         internal const val NOTIFICATION_THROTTLE_MS = 3_000L
         private const val GPS_STALENESS_CHECK_INTERVAL_MS = 5_000L
         const val ACTION_START_REAL = "app.pistelab.android.action.START_REAL"
+        const val ACTION_RESUME_RECOVERED = "app.pistelab.android.action.RESUME_RECOVERED"
         const val ACTION_START_SIMULATION = "app.pistelab.android.action.START_SIMULATION"
         const val ACTION_PAUSE = "app.pistelab.android.action.PAUSE"
         const val ACTION_RESUME = "app.pistelab.android.action.RESUME"
         const val ACTION_STOP = "app.pistelab.android.action.STOP"
         const val EXTRA_SKI_MODE = "app.pistelab.android.extra.SKI_MODE"
         const val EXTRA_GEAR_ID = "app.pistelab.android.extra.GEAR_ID"
+        const val EXTRA_SESSION_ID = "app.pistelab.android.extra.SESSION_ID"
     }
 }
 
