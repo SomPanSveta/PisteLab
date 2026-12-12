@@ -413,8 +413,6 @@
     <string name="ski_mode_skitour">Skialp</string>
     <string name="skitour_metric_ascent">Výšlap</string>
     <string name="skitour_metric_vam">VAM</string>
-    <string name="avalanche_slope_warning_caution">Strmý svah 30°+ — zvýšená opatrnost</string>
-    <string name="avalanche_slope_warning_critical">Lavinový terén &gt;35° — kritický sklon</string>
     <string name="pocket_lock_action">Uzamknout displej do kapsy</string>
     <string name="pocket_lock_active_badge">Displej uzamčen</string>
     <string name="pocket_lock_hold_to_unlock">Podrž pro odemknutí</string>
@@ -553,7 +551,7 @@
     <string name="sos_share_chooser_title">Sdílet polohu přes…</string>
     <string name="settings_theme_title">Vzhled</string>
     <string name="settings_theme_system">Podle systému</string>
-    <string name="settings_theme_dark">Tmavý (OLED)</string>
+    <string name="settings_theme_dark">Tmavý</string>
     <string name="settings_theme_light">Světlý</string>
     <string name="settings_theme_hint">Světlý režim je čitelnější na přímém slunci, tmavý OLED šetří baterii.</string>
     <string name="sos_fix_age_format">Poslední poloha před %1$s</string>

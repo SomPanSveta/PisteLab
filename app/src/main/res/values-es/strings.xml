@@ -410,8 +410,6 @@
     <string name="ski_mode_skitour">Travesía</string>
     <string name="skitour_metric_ascent">Ascenso</string>
     <string name="skitour_metric_vam">VAM</string>
-    <string name="avalanche_slope_warning_caution">Pendiente fuerte 30°+ — precaución</string>
-    <string name="avalanche_slope_warning_critical">Terreno de aludes &gt;35° — pendiente crítica</string>
     <string name="pocket_lock_action">Bloquear pantalla (bolsillo)</string>
     <string name="pocket_lock_active_badge">Pantalla bloqueada</string>
     <string name="pocket_lock_hold_to_unlock">Mantén para desbloquear</string>
@@ -548,7 +546,7 @@
     <string name="sos_share_chooser_title">Compartir ubicación mediante…</string>
     <string name="settings_theme_title">Apariencia</string>
     <string name="settings_theme_system">Según el sistema</string>
-    <string name="settings_theme_dark">Oscuro (OLED)</string>
+    <string name="settings_theme_dark">Oscuro</string>
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_hint">El modo claro se lee mejor a pleno sol; el oscuro OLED ahorra batería.</string>
     <string name="sos_fix_age_format">Última posición hace %1$s</string>

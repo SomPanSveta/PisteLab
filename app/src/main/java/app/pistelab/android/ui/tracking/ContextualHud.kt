@@ -141,10 +141,6 @@ private fun SkiingFocusHudBody(state: LiveTrackingUiState) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (state.avalancheSlopeTier == AvalancheSlopeTier.CRITICAL_OVER_35) {
-            CriticalSlopeBanner()
-        }
-
         BentoCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 24.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -514,36 +510,6 @@ private fun HudStateChip(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun CriticalSlopeBanner() {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = RescueRed.copy(alpha = 0.18f),
-        border = BorderStroke(1.dp, RescueRed),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.WarningAmber,
-                contentDescription = null,
-                tint = RescueRed,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = stringResource(R.string.avalanche_slope_warning_critical),
-                style = MaterialTheme.typography.labelLarge,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
             )
         }
     }

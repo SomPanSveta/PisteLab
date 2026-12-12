@@ -1179,16 +1179,8 @@ private fun HeroDayKpiBentoStrip(
 
         BentoHairlineDivider(modifier = Modifier.padding(vertical = 12.dp))
 
-        val slopeAccentColor = when (state.avalancheSlopeTier) {
-            AvalancheSlopeTier.CRITICAL_OVER_35 -> RescueRed
-            AvalancheSlopeTier.CAUTION_30_TO_35 -> SignalAmber
-            AvalancheSlopeTier.NORMAL -> SignalAmber
-        }
-        val slopeValueColor = when (state.avalancheSlopeTier) {
-            AvalancheSlopeTier.CRITICAL_OVER_35 -> RescueRed
-            AvalancheSlopeTier.CAUTION_30_TO_35 -> SignalAmber
-            AvalancheSlopeTier.NORMAL -> TextPrimary
-        }
+        val slopeAccentColor = SignalAmber
+        val slopeValueColor = TextPrimary
 
         // Secondary 4-stat compact strip: Runs • Ski Time • Avg Speed • Max Slope
         Row(
@@ -1259,46 +1251,6 @@ private fun HeroDayKpiBentoStrip(
                     valueStyle = telemetryType.secondaryKpiValue,
                     modifier = Modifier.weight(1f)
                 )
-            }
-        }
-
-        if (state.avalancheSlopeTier == AvalancheSlopeTier.CRITICAL_OVER_35 ||
-            (state.isSkitourMode && state.avalancheSlopeTier == AvalancheSlopeTier.CAUTION_30_TO_35)
-        ) {
-            val isCritical = state.avalancheSlopeTier == AvalancheSlopeTier.CRITICAL_OVER_35
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isCritical) RescueRedContainer else SignalAmberContainer,
-                border = BorderStroke(1.dp, if (isCritical) RescueRed else SignalAmber),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.WarningAmber,
-                        contentDescription = null,
-                        tint = if (isCritical) RescueRed else SignalAmber,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Text(
-                        text = stringResource(
-                            if (isCritical) {
-                                R.string.avalanche_slope_warning_critical
-                            } else {
-                                R.string.avalanche_slope_warning_caution
-                            }
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
         }
     }
@@ -2249,6 +2201,73 @@ private fun DayTurnsAnalyticsBentoCard(
                     accentColor = AlpineGreen,
                     valueStyle = telemetryType.heroKpiValue,
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (state.dayLeftTurnCount != null &&
+                state.dayRightTurnCount != null &&
+                state.dayTurnSymmetryPct != null
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.detail_turns_lr_split_format,
+                                state.dayLeftTurnCount,
+                                state.dayRightTurnCount
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.detail_turns_symmetry_value_format,
+                                state.dayTurnSymmetryPct
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AlpineGreen,
+                            maxLines = 1
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceElevated),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        val leftWeight = state.dayLeftTurnFraction.coerceIn(0.05f, 0.95f)
+                        val rightWeight = (1f - leftWeight).coerceIn(0.05f, 0.95f)
+                        Box(
+                            modifier = Modifier
+                                .weight(leftWeight)
+                                .fillMaxHeight()
+                                .background(GlacierCyan)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(rightWeight)
+                                .fillMaxHeight()
+                                .background(AlpineGreen)
+                        )
+                    }
+                }
+            }
+
+            if (state.dayAvgTurnDurationFormatted != null) {
+                RunDetailStatPair(
+                    label = stringResource(R.string.detail_turns_avg_duration_label),
+                    value = stringResource(
+                        R.string.detail_turns_avg_duration_value,
+                        state.dayAvgTurnDurationFormatted
+                    )
                 )
             }
         }

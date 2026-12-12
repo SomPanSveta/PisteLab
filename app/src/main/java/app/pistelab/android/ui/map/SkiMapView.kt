@@ -796,18 +796,6 @@ private val BASEMAP_OPTIONS = listOf(
         descRes = R.string.map_style_winter_dark_desc
     ),
     BasemapOptionItem(
-        style = SkiMapBaseStyle.LIGHT_VOYAGER,
-        icon = Icons.Outlined.Terrain,
-        titleRes = R.string.map_style_light,
-        descRes = R.string.map_style_light_desc
-    ),
-    BasemapOptionItem(
-        style = SkiMapBaseStyle.DARK_OLED,
-        icon = Icons.Outlined.DarkMode,
-        titleRes = R.string.map_style_dark,
-        descRes = R.string.map_style_dark_desc
-    ),
-    BasemapOptionItem(
         style = SkiMapBaseStyle.SATELLITE,
         icon = Icons.Outlined.Public,
         titleRes = R.string.map_style_satellite,

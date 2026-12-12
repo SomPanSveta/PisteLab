@@ -413,8 +413,6 @@
     <string name="ski_mode_skitour">Skitour</string>
     <string name="skitour_metric_ascent">Podejście</string>
     <string name="skitour_metric_vam">VAM</string>
-    <string name="avalanche_slope_warning_caution">Stromy stok 30°+ — zachowaj ostrożność</string>
-    <string name="avalanche_slope_warning_critical">Teren lawinowy &gt;35° — krytyczne nachylenie</string>
     <string name="pocket_lock_action">Zablokuj ekran do kieszeni</string>
     <string name="pocket_lock_active_badge">Ekran zablokowany</string>
     <string name="pocket_lock_hold_to_unlock">Przytrzymaj, aby odblokować</string>
@@ -553,7 +551,7 @@
     <string name="sos_share_chooser_title">Udostępnij lokalizację przez…</string>
     <string name="settings_theme_title">Wygląd</string>
     <string name="settings_theme_system">Zgodnie z systemem</string>
-    <string name="settings_theme_dark">Ciemny (OLED)</string>
+    <string name="settings_theme_dark">Ciemny</string>
     <string name="settings_theme_light">Jasny</string>
     <string name="settings_theme_hint">Jasny motyw jest czytelniejszy w pełnym słońcu, ciemny OLED oszczędza baterię.</string>
     <string name="sos_fix_age_format">Ostatnia pozycja: %1$s temu</string>

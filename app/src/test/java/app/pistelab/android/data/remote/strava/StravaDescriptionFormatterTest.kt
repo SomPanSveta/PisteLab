@@ -51,7 +51,7 @@ class StravaDescriptionFormatterTest {
 
         assertEquals("Jasná – Chopok", title)
         assertTrue(description.contains("Čisté lyžovanie: 24,50 km"), description)
-        assertTrue(description.contains("Platné zjazdy: 12 zjazdov"), description)
+        assertTrue(description.contains("Počet jázd: 12 jázd"), description)
         assertTrue(description.contains("72,0 km/h"), description)
         assertTrue(description.contains("41,4 km/h"), description)
         assertTrue(description.contains("Lanovky: 1 h 42 min"), description)

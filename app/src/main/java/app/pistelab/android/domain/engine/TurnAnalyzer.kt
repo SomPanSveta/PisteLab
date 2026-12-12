@@ -1,7 +1,9 @@
 package app.pistelab.android.domain.engine
 
+import app.pistelab.android.domain.model.TrackPoint
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -398,5 +400,185 @@ class TurnAnalyzer(
             val z: Double,
             val w: Double
         )
+
+        /**
+         * Pure-Kotlin GPS-trajectory turn estimator used as an automatic fallback when 50 Hz IMU
+         * turn telemetry is unavailable (e.g., GPX imports, trimmed sessions, or devices without a
+         * gyroscope).
+         *
+         * Computes signed heading rate `omega` between consecutive moving GPS samples (`>= 2.2 m/s`,
+         * step `>= 1.5 m`), converts to centripetal lateral G (`v * omega / g`, `+` = right turn,
+         * `-` = left turn), smooths GPS jitter, and counts valid carving turn lobes (`>= 20°`
+         * cumulative heading change, `0.7 s – 12.0 s`, peak `>= 0.12 G`).
+         */
+        fun estimateTurnsFromGps(points: List<TrackPoint>): TurnMetricsSummary {
+            if (points.size < 4) {
+                return TurnMetricsSummary(
+                    turnCount = 0,
+                    leftTurnCount = 0,
+                    rightTurnCount = 0,
+                    maxLateralG = null,
+                    avgTurnDurationSec = null,
+                    turnSymmetryPct = null
+                )
+            }
+
+            val detected = ArrayList<DetectedTurn>()
+            var prevBearingDeg: Double? = null
+            var prevStepMidMs: Long? = null
+            var filteredG = 0.0
+
+            var activeSign = 0
+            var lobeStartMs = 0L
+            var lobeEndMs = 0L
+            var lobeAbsAngleDeg = 0.0
+            var lobePeakG = 0f
+            var overallPeakG = 0f
+
+            fun flushLobe() {
+                if (activeSign == 0) return
+                val durationSec = ((lobeEndMs - lobeStartMs) / 1_000.0).toFloat()
+                if (durationSec in 0.7f..12.0f &&
+                    lobeAbsAngleDeg >= 20.0 &&
+                    lobePeakG >= 0.12f
+                ) {
+                    detected.add(
+                        DetectedTurn(
+                            startEpochMs = lobeStartMs,
+                            endEpochMs = lobeEndMs,
+                            durationSec = durationSec,
+                            peakLateralG = lobePeakG,
+                            isRightTurn = activeSign > 0
+                        )
+                    )
+                    overallPeakG = max(overallPeakG, lobePeakG)
+                }
+                activeSign = 0
+                lobeStartMs = 0L
+                lobeEndMs = 0L
+                lobeAbsAngleDeg = 0.0
+                lobePeakG = 0f
+            }
+
+            for (i in 1 until points.size) {
+                val p0 = points[i - 1]
+                val p1 = points[i]
+                val dtSec = (p1.timestampEpochMs - p0.timestampEpochMs) / 1_000.0
+                if (dtSec < 0.2 || dtSec > 4.0) {
+                    flushLobe()
+                    prevBearingDeg = null
+                    prevStepMidMs = null
+                    filteredG = 0.0
+                    continue
+                }
+
+                val distMeters = GeoMath.haversineDistanceMeters(
+                    lat1 = p0.latitude,
+                    lon1 = p0.longitude,
+                    lat2 = p1.latitude,
+                    lon2 = p1.longitude
+                )
+                val speedMps = (distMeters / dtSec).coerceAtLeast(0.0)
+                if (distMeters < 1.5 || speedMps < 2.2 || speedMps > 45.0) {
+                    flushLobe()
+                    prevBearingDeg = null
+                    prevStepMidMs = null
+                    filteredG = 0.0
+                    continue
+                }
+
+                val currBearingDeg = computeBearingDegrees(
+                    lat1 = p0.latitude,
+                    lon1 = p0.longitude,
+                    lat2 = p1.latitude,
+                    lon2 = p1.longitude
+                )
+                val stepMidMs = (p0.timestampEpochMs + p1.timestampEpochMs) / 2L
+
+                val lastBearing = prevBearingDeg
+                val lastMidMs = prevStepMidMs
+                prevBearingDeg = currBearingDeg
+                prevStepMidMs = stepMidMs
+
+                if (lastBearing == null || lastMidMs == null) continue
+                val turnDtSec = ((stepMidMs - lastMidMs) / 1_000.0).coerceIn(0.2, 4.0)
+
+                var deltaDeg = currBearingDeg - lastBearing
+                while (deltaDeg > 180.0) deltaDeg -= 360.0
+                while (deltaDeg < -180.0) deltaDeg += 360.0
+
+                val omegaRadSec = Math.toRadians(deltaDeg) / turnDtSec
+                val rawG = ((speedMps * omegaRadSec) / STANDARD_GRAVITY_MPS2).coerceIn(-3.5, 3.5)
+                filteredG = filteredG + 0.55 * (rawG - filteredG)
+
+                val absFilteredG = abs(filteredG).toFloat()
+                if (absFilteredG < 0.04f) {
+                    flushLobe()
+                    continue
+                }
+
+                val sign = if (filteredG > 0.0) 1 else -1
+                if (activeSign == 0) {
+                    activeSign = sign
+                    lobeStartMs = lastMidMs
+                    lobeEndMs = stepMidMs
+                    lobeAbsAngleDeg = abs(deltaDeg)
+                    lobePeakG = absFilteredG
+                } else if (sign == activeSign) {
+                    lobeEndMs = stepMidMs
+                    lobeAbsAngleDeg += abs(deltaDeg)
+                    lobePeakG = max(lobePeakG, absFilteredG)
+                } else {
+                    flushLobe()
+                    activeSign = sign
+                    lobeStartMs = lastMidMs
+                    lobeEndMs = stepMidMs
+                    lobeAbsAngleDeg = abs(deltaDeg)
+                    lobePeakG = absFilteredG
+                }
+            }
+            flushLobe()
+
+            if (detected.isEmpty()) {
+                return TurnMetricsSummary(
+                    turnCount = 0,
+                    leftTurnCount = 0,
+                    rightTurnCount = 0,
+                    maxLateralG = null,
+                    avgTurnDurationSec = null,
+                    turnSymmetryPct = null
+                )
+            }
+
+            val leftCount = detected.count { !it.isRightTurn }
+            val rightCount = detected.count { it.isRightTurn }
+            val total = detected.size
+            val avgDuration = detected.map { it.durationSec.toDouble() }.average().toFloat()
+            val symmetryPct = ((1.0f - abs(leftCount - rightCount).toFloat() / total.toFloat()) * 100.0f)
+                .coerceIn(0f, 100f)
+
+            return TurnMetricsSummary(
+                turnCount = total,
+                leftTurnCount = leftCount,
+                rightTurnCount = rightCount,
+                maxLateralG = overallPeakG.takeIf { it > 0.05f },
+                avgTurnDurationSec = avgDuration,
+                turnSymmetryPct = symmetryPct
+            )
+        }
+
+        private fun computeBearingDegrees(
+            lat1: Double,
+            lon1: Double,
+            lat2: Double,
+            lon2: Double
+        ): Double {
+            val phi1 = Math.toRadians(lat1)
+            val phi2 = Math.toRadians(lat2)
+            val dLon = Math.toRadians(lon2 - lon1)
+            val y = sin(dLon) * cos(phi2)
+            val x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLon)
+            return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
+        }
     }
 }

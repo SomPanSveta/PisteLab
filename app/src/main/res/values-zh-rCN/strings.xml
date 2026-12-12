@@ -404,8 +404,6 @@
     <string name="ski_mode_skitour">登山滑雪</string>
     <string name="skitour_metric_ascent">累计爬升</string>
     <string name="skitour_metric_vam">爬升率</string>
-    <string name="avalanche_slope_warning_caution">陡坡 30°+ — 注意雪层稳定</string>
-    <string name="avalanche_slope_warning_critical">雪崩高危地形 &gt;35° — 极陡坡度</string>
     <string name="pocket_lock_action">口袋防误触锁定</string>
     <string name="pocket_lock_active_badge">屏幕已锁定</string>
     <string name="pocket_lock_hold_to_unlock">长按解锁</string>
@@ -538,7 +536,7 @@
     <string name="sos_share_chooser_title">通过以下方式分享位置…</string>
     <string name="settings_theme_title">外观</string>
     <string name="settings_theme_system">跟随系统</string>
-    <string name="settings_theme_dark">深色（OLED）</string>
+    <string name="settings_theme_dark">深色</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_hint">浅色在强烈阳光下更易阅读，深色（OLED）更省电。</string>
     <string name="sos_fix_age_format">上次定位：%1$s前</string>

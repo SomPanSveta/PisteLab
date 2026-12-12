@@ -1038,16 +1038,8 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
     val columns = rememberAdaptiveKpiColumns(preferredColumns = 3)
     val isSkitour = state.selectedSkiMode == SkiMode.SKITOUR
 
-    val slopeAccentColor = when (state.avalancheSlopeTier) {
-        AvalancheSlopeTier.CRITICAL_OVER_35 -> RescueRed
-        AvalancheSlopeTier.CAUTION_30_TO_35 -> SignalAmber
-        AvalancheSlopeTier.NORMAL -> SignalAmber
-    }
-    val slopeValueColor = when (state.avalancheSlopeTier) {
-        AvalancheSlopeTier.CRITICAL_OVER_35 -> RescueRed
-        AvalancheSlopeTier.CAUTION_30_TO_35 -> SignalAmber
-        AvalancheSlopeTier.NORMAL -> TextPrimary
-    }
+    val slopeAccentColor = SignalAmber
+    val slopeValueColor = TextPrimary
 
     Column(
         modifier = Modifier
@@ -1055,44 +1047,6 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Avalanche terrain warning banner (> 30 deg in Skialp, or > 35 deg critical in any mode)
-        if (state.avalancheSlopeTier == AvalancheSlopeTier.CRITICAL_OVER_35 ||
-            (isSkitour && state.avalancheSlopeTier == AvalancheSlopeTier.CAUTION_30_TO_35)
-        ) {
-            val isCritical = state.avalancheSlopeTier == AvalancheSlopeTier.CRITICAL_OVER_35
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = if (isCritical) RescueRedContainer else SignalAmberContainer,
-                border = BorderStroke(1.dp, if (isCritical) RescueRed else SignalAmber),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.WarningAmber,
-                        contentDescription = null,
-                        tint = if (isCritical) RescueRed else SignalAmber,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = stringResource(
-                            if (isCritical) {
-                                R.string.avalanche_slope_warning_critical
-                            } else {
-                                R.string.avalanche_slope_warning_caution
-                            }
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
 
         // 1. Dominant Hero Live Speed Display + Clean Ski / Total Elapsed Time
         BentoCard(

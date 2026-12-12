@@ -404,8 +404,6 @@
     <string name="ski_mode_skitour">バックカントリー</string>
     <string name="skitour_metric_ascent">獲得標高</string>
     <string name="skitour_metric_vam">VAM</string>
-    <string name="avalanche_slope_warning_caution">急斜面 30°+ — 雪崩に注意</string>
-    <string name="avalanche_slope_warning_critical">雪崩警戒斜面 &gt;35° — 高リスク区域</string>
     <string name="pocket_lock_action">ポケット誤操作ロック</string>
     <string name="pocket_lock_active_badge">ポケットロック中</string>
     <string name="pocket_lock_hold_to_unlock">長押しでロック解除</string>
@@ -538,7 +536,7 @@
     <string name="sos_share_chooser_title">現在地を共有する方法…</string>
     <string name="settings_theme_title">外観</string>
     <string name="settings_theme_system">システム設定に従う</string>
-    <string name="settings_theme_dark">ダーク（OLED）</string>
+    <string name="settings_theme_dark">ダーク</string>
     <string name="settings_theme_light">ライト</string>
     <string name="settings_theme_hint">ライトは直射日光下で見やすく、ダーク（OLED）はバッテリーを節約します。</string>
     <string name="sos_fix_age_format">最終測位: %1$s前</string>

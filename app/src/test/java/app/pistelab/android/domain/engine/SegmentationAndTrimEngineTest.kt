@@ -114,7 +114,8 @@ class SegmentationAndTrimEngineTest {
         val points = generator.buildFilteredPoints()
         val result = trimProcessor.processSession(generator.createBaseSession(), points)
 
-        assertEquals(2, result.session.runCount)
+        // 75s pause splits into 2 SKIING segments, while session.runCount reports 1 full top-to-bottom descent
+        assertEquals(1, result.session.runCount)
         assertEquals(
             listOf(SegmentType.SKIING, SegmentType.IDLE, SegmentType.SKIING),
             result.segments.map { it.type }

@@ -3,6 +3,24 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.6.1] - 2026-12-11
+
+### Fixed
+- **Zero-API-Key Map Basemaps Only (`SkiMapStyleBuilder`, `SkiMapView`):**
+  - Removed API-key-requiring CARTO basemaps (`LIGHT_VOYAGER`, `DARK_OLED`) from the basemap picker UI and automatically mapped any previously stored CARTO selection to the free OpenFreeMap `WINTER_LIGHT` / `WINTER_DARK` styles (with free `STANDARD_OSM` raster fallback).
+- **Turn Technique Always Populated (`TurnAnalyzer`, `MetricsCalculator`, `SessionDetailViewModel`, `SessionDetailScreen`):**
+  - Added pure-Kotlin `TurnAnalyzer.estimateTurnsFromGps()` fallback computing signed left/right carving turns, symmetry %, average turn duration, and centripetal lateral G (`v * ω / g`) directly from GPS trajectories whenever 50 Hz IMU data is unavailable (GPX imports, trimmed sessions, devices without a gyroscope, and existing Room DB sessions).
+  - Upgraded the Analytics tab `DayTurnsAnalyticsBentoCard` to display the full Left/Right turn split, symmetry percentage, visual L/R balance bar, and average turn duration.
+- **Full Runs as Default Run Count (`MetricsCalculator`, `SessionDetailViewModel`):**
+  - Standardized `SkiSession.runCount` and `SessionDetailUiState.validRunsNumber` to always report the full top-to-bottom descent count (`RunGroupingEngine.groupIntoFullDescents`) by default across History, Season Stats, and Session Detail.
+- **Slovak Terminology (`res/values-sk/strings.xml`):**
+  - Updated all Slovak run labels and plurals from *zjazd / zjazdy / zjazdov* to natural Slovak *jazda / jazdy / jázd* (`1 jazda`, `2–4 jazdy`, `5+ jázd`, `Počet jázd`, `Celé jazdy`, `Jazda #N`), preserving *zjazdovka* for pistes.
+- **Hardened Max-Slope Calculation (`MetricsCalculator`, `SessionDetailViewModel`):**
+  - Fixed false `60°` max-slope readings caused by uphill GPS altitude glitches and EMA recovery tails inside `SKIING` segments by enforcing downhill-only direction for `SKIING`, widening the rolling window to `8 s` / `25 m` horizontal, rejecting single-step vertical spikes (`> 10 m/s` or `> 1.25×` horizontal step) and GPS gaps (`> 5 s`), and recomputing clean max slope on-the-fly for already-saved sessions.
+- **UI Cleanups (`SessionDetailScreen`, `LiveTrackingScreen`, `ContextualHud`, `strings.xml`):**
+  - Removed the avalanche terrain / critical slope warning banners from Live HUD and Session Detail (and cleaned up unused strings across all 10 locales).
+  - Renamed the Dark theme option from `Dark (OLED)` / `Tmavý (OLED)` to `Dark` / `Tmavý` across all 10 languages.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

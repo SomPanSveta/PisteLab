@@ -30,8 +30,10 @@ import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator.DayEfficiencyBreakdown
+import app.pistelab.android.domain.engine.MetricsCalculator
 import app.pistelab.android.domain.engine.PisteLeaderboardCalculator
 import app.pistelab.android.domain.engine.RunGroupingEngine
+import app.pistelab.android.domain.engine.TurnAnalyzer
 import app.pistelab.android.domain.export.EncodedGpxPayload
 import app.pistelab.android.domain.export.GpxExportMode
 import app.pistelab.android.domain.export.GpxGenerator
@@ -212,6 +214,11 @@ data class SessionDetailUiState(
     val validRunsCountText: UiText = UiText.pluralResource(R.plurals.runs_count, 0, 0),
     val totalTurnsNumber: Int? = null,
     val totalTurnsText: UiText? = null,
+    val dayLeftTurnCount: Int? = null,
+    val dayRightTurnCount: Int? = null,
+    val dayTurnSymmetryPct: Int? = null,
+    val dayLeftTurnFraction: Float = 0.5f,
+    val dayAvgTurnDurationFormatted: String? = null,
     val maxLateralGFormatted: String? = null,
     val maxLateralGSubText: UiText? = null,
     val difficultyBreakdown: List<DifficultyBreakdownItemUi> = emptyList(),
@@ -414,7 +421,44 @@ class SessionDetailViewModel @Inject constructor(
         val efficiency = DayEfficiencyCalculator.calculate(session)
         val firstPt = activePoints.firstOrNull()
 
-        val validSkiRuns = segments
+        val metricsCalculator = MetricsCalculator()
+        val enrichedSegments = segments.map { seg ->
+            if (seg.type == SegmentType.SKIING && seg.runNumber != null) {
+                val segPts = activePoints.filter {
+                    it.timestampEpochMs in seg.startTimeEpochMs..seg.endTimeEpochMs
+                }
+                val cleanedMaxSlope = if (segPts.size >= 2) {
+                    maxOf(
+                        seg.avgSlopeDeg,
+                        metricsCalculator.computeRollingMaxSlopeDeg(SegmentType.SKIING, segPts)
+                    )
+                } else {
+                    seg.maxSlopeDeg
+                }
+                val withCleanSlope = seg.copy(maxSlopeDeg = cleanedMaxSlope)
+                if ((withCleanSlope.turnCount ?: 0) <= 0) {
+                    val gpsTurns = TurnAnalyzer.estimateTurnsFromGps(segPts)
+                    if (gpsTurns.turnCount > 0) {
+                        withCleanSlope.copy(
+                            turnCount = gpsTurns.turnCount,
+                            leftTurnCount = gpsTurns.leftTurnCount,
+                            rightTurnCount = gpsTurns.rightTurnCount,
+                            avgTurnDurationSec = gpsTurns.avgTurnDurationSec,
+                            turnSymmetryPct = gpsTurns.turnSymmetryPct,
+                            maxLateralG = withCleanSlope.maxLateralG ?: gpsTurns.maxLateralG
+                        )
+                    } else {
+                        withCleanSlope
+                    }
+                } else {
+                    withCleanSlope
+                }
+            } else {
+                seg
+            }
+        }
+
+        val validSkiRuns = enrichedSegments
             .filter { it.type == SegmentType.SKIING && it.runNumber != null }
             .sortedBy { it.orderIndex }
 
@@ -536,7 +580,7 @@ class SessionDetailViewModel @Inject constructor(
             )
         }
 
-        val combinedRuns = RunGroupingEngine.groupIntoFullDescents(segments)
+        val combinedRuns = RunGroupingEngine.groupIntoFullDescents(enrichedSegments)
         val fullDescentItems = combinedRuns.map { combined ->
             val runTitle = if (combined.pisteNames.size == 1) {
                 UiText.StringResource(
@@ -672,11 +716,48 @@ class SessionDetailViewModel @Inject constructor(
             null
         }
 
-        val totalTurnsNum = session.totalTurns?.takeIf { it > 0 }
+        val segmentTotalTurns = validSkiRuns.mapNotNull { it.turnCount?.takeIf { c -> c > 0 } }.sum()
+        val totalTurnsNum = (session.totalTurns?.takeIf { it > 0 } ?: segmentTotalTurns).takeIf { it > 0 }
         val totalTurnsUi = totalTurnsNum?.let {
             UiText.pluralResource(R.plurals.turns_count, it, it)
         }
-        val peakGFormatted = session.maxLateralG?.takeIf { it > 0.05f }?.let {
+        val dayLeftTurns = validSkiRuns.mapNotNull { it.leftTurnCount }.takeIf { it.isNotEmpty() }?.sum()
+        val dayRightTurns = validSkiRuns.mapNotNull { it.rightTurnCount }.takeIf { it.isNotEmpty() }?.sum()
+        val daySymmetryPct = if (
+            dayLeftTurns != null && dayRightTurns != null && (dayLeftTurns + dayRightTurns) > 0
+        ) {
+            val lrTotal = (dayLeftTurns + dayRightTurns).toFloat()
+            ((1.0f - kotlin.math.abs(dayLeftTurns - dayRightTurns) / lrTotal) * 100f)
+                .roundToInt()
+                .coerceIn(0, 100)
+        } else {
+            null
+        }
+        val dayLeftFrac = if (
+            dayLeftTurns != null && dayRightTurns != null && (dayLeftTurns + dayRightTurns) > 0
+        ) {
+            (dayLeftTurns.toFloat() / (dayLeftTurns + dayRightTurns).toFloat()).coerceIn(0f, 1f)
+        } else {
+            0.5f
+        }
+        val dayTurnDurNum = validSkiRuns.sumOf { seg ->
+            val cnt = seg.turnCount?.takeIf { it > 0 } ?: 0
+            val dur = seg.avgTurnDurationSec?.toDouble() ?: 0.0
+            cnt * dur
+        }
+        val dayTurnDurDen = validSkiRuns.sumOf { seg ->
+            if (seg.avgTurnDurationSec != null) (seg.turnCount?.takeIf { it > 0 } ?: 0) else 0
+        }
+        val dayAvgTurnDurFormatted = if (dayTurnDurDen > 0) {
+            UnitFormatter.formatDecimal(dayTurnDurNum / dayTurnDurDen, fractionDigits = 1)
+        } else {
+            null
+        }
+        val resolvedPeakG = listOfNotNull(
+            session.maxLateralG?.takeIf { it > 0.05f },
+            validSkiRuns.mapNotNull { it.maxLateralG?.takeIf { g -> g > 0.05f } }.maxOrNull()
+        ).maxOrNull()
+        val peakGFormatted = resolvedPeakG?.let {
             UnitFormatter.formatDecimal(it.toDouble(), fractionDigits = 2)
         }
         val maxLateralGSubUi = peakGFormatted?.let { gStr ->
@@ -760,7 +841,12 @@ class SessionDetailViewModel @Inject constructor(
             elevationGainMeters = skinningGainMeters,
             durationMs = skinningDurationMs
         )
-        val avalancheTier = AvalancheSlopeClassifier.classify(session.maxSlopeDeg)
+        val effectiveDayMaxSlopeDeg = if (activePoints.isNotEmpty() && validSkiRuns.isNotEmpty()) {
+            validSkiRuns.maxOf { it.maxSlopeDeg }
+        } else {
+            session.maxSlopeDeg
+        }
+        val avalancheTier = AvalancheSlopeClassifier.classify(effectiveDayMaxSlopeDeg)
 
         val assignedGear = gears.firstOrNull { it.id == session.gearId }
         val silhouetteUi = if (activePoints.size >= 2) {
@@ -846,18 +932,23 @@ class SessionDetailViewModel @Inject constructor(
                 slopeUnit = slopeUnit
             ),
             maxSlope = UnitFormatter.formatSlope(
-                slopeDegrees = session.maxSlopeDeg,
+                slopeDegrees = effectiveDayMaxSlopeDeg,
                 slopeUnit = slopeUnit
             ),
             avalancheSlopeTier = avalancheTier,
-            validRunsNumber = session.runCount,
+            validRunsNumber = fullDescentItems.size,
             validRunsCountText = UiText.pluralResource(
                 R.plurals.runs_count,
-                session.runCount,
-                session.runCount
+                fullDescentItems.size,
+                fullDescentItems.size
             ),
             totalTurnsNumber = totalTurnsNum,
             totalTurnsText = totalTurnsUi,
+            dayLeftTurnCount = dayLeftTurns,
+            dayRightTurnCount = dayRightTurns,
+            dayTurnSymmetryPct = daySymmetryPct,
+            dayLeftTurnFraction = dayLeftFrac,
+            dayAvgTurnDurationFormatted = dayAvgTurnDurFormatted,
             maxLateralGFormatted = peakGFormatted,
             maxLateralGSubText = maxLateralGSubUi,
             difficultyBreakdown = difficultyItems,

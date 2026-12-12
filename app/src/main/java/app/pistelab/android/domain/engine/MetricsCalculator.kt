@@ -5,6 +5,7 @@ import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.model.TrackPoint
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 
 /**
@@ -19,9 +20,12 @@ class MetricsCalculator(
 
     data class Config(
         val maxSpeedSmoothingWindowMs: Long = 3_000L,
-        val maxSlopeRollingWindowMs: Long = 5_000L,
-        val minHorizDistanceForMaxSlopeMeters: Double = 10.0,
-        val maxRealisticSlopeDeg: Float = 60.0f,
+        val maxSlopeRollingWindowMs: Long = 8_000L,
+        val minHorizDistanceForMaxSlopeMeters: Double = 25.0,
+        val maxSlopeStepGapMs: Long = 5_000L,
+        val maxRealisticVerticalSpeedMps: Double = 10.0,
+        val maxStepVerticalToHorizontalRatio: Double = 1.25,
+        val maxRealisticSlopeDeg: Float = 55.0f,
         val elevationDeadbandMeters: Double = 0.5
     )
 
@@ -120,11 +124,24 @@ class MetricsCalculator(
         }
         val maxSlopeDeg = max(
             avgSlopeDeg,
-            computeRollingMaxSlopeDeg(points, effectivePauses)
+            computeRollingMaxSlopeDeg(type, points, effectivePauses)
         ).coerceIn(0f, config.maxRealisticSlopeDeg)
 
         val pointPeakLateralG = points.mapNotNull { it.lateralG }.maxOrNull()
-        val resolvedMaxLateralG = existingMetadata?.maxLateralG ?: pointPeakLateralG
+        val hasExistingTurns = (existingMetadata?.turnCount ?: 0) > 0
+        val gpsTurnFallback = if (type == SegmentType.SKIING && !hasExistingTurns && points.size >= 4) {
+            TurnAnalyzer.estimateTurnsFromGps(points).takeIf { it.turnCount > 0 }
+        } else {
+            null
+        }
+        val resolvedTurnCount = existingMetadata?.turnCount?.takeIf { it > 0 } ?: gpsTurnFallback?.turnCount
+        val resolvedLeftTurns = existingMetadata?.leftTurnCount ?: gpsTurnFallback?.leftTurnCount
+        val resolvedRightTurns = existingMetadata?.rightTurnCount ?: gpsTurnFallback?.rightTurnCount
+        val resolvedAvgTurnDurationSec = existingMetadata?.avgTurnDurationSec ?: gpsTurnFallback?.avgTurnDurationSec
+        val resolvedTurnSymmetryPct = existingMetadata?.turnSymmetryPct ?: gpsTurnFallback?.turnSymmetryPct
+        val resolvedMaxLateralG = existingMetadata?.maxLateralG
+            ?: pointPeakLateralG
+            ?: gpsTurnFallback?.maxLateralG
 
         return SessionSegment(
             id = id,
@@ -147,12 +164,12 @@ class MetricsCalculator(
             osmFeatureId = existingMetadata?.osmFeatureId,
             featureName = existingMetadata?.featureName,
             pisteDifficulty = existingMetadata?.pisteDifficulty,
-            turnCount = existingMetadata?.turnCount,
-            leftTurnCount = existingMetadata?.leftTurnCount,
-            rightTurnCount = existingMetadata?.rightTurnCount,
+            turnCount = resolvedTurnCount,
+            leftTurnCount = resolvedLeftTurns,
+            rightTurnCount = resolvedRightTurns,
             maxLateralG = resolvedMaxLateralG,
-            avgTurnDurationSec = existingMetadata?.avgTurnDurationSec,
-            turnSymmetryPct = existingMetadata?.turnSymmetryPct
+            avgTurnDurationSec = resolvedAvgTurnDurationSec,
+            turnSymmetryPct = resolvedTurnSymmetryPct
         )
     }
 
@@ -279,7 +296,7 @@ class MetricsCalculator(
             avgSlopeDeg = avgSlopeDeg,
             maxLateralG = maxLateralG,
             totalTurns = totalTurns,
-            runCount = skiSegments.count { it.runNumber != null },
+            runCount = RunGroupingEngine.groupIntoFullDescents(segments).size,
             easyDistanceMeters = easyMeters,
             intermediateDistanceMeters = intermediateMeters,
             advancedDistanceMeters = advancedMeters,
@@ -387,9 +404,10 @@ class MetricsCalculator(
         return maxSmoothed.toFloat()
     }
 
-    private fun computeRollingMaxSlopeDeg(
+    fun computeRollingMaxSlopeDeg(
+        type: SegmentType,
         points: List<TrackPoint>,
-        pausedIntervals: List<PauseInterval>
+        pausedIntervals: List<PauseInterval> = emptyList()
     ): Float {
         if (points.size < 2) return 0f
 
@@ -414,14 +432,32 @@ class MetricsCalculator(
             if (containsPause) continue
 
             var windowHoriz = 0.0
+            var hasGlitch = false
             for (k in (left + 1)..right) {
-                windowHoriz += GeoMath.haversineDistanceMeters(
-                    points[k - 1].latitude,
-                    points[k - 1].longitude,
-                    points[k].latitude,
-                    points[k].longitude
+                val pPrev = points[k - 1]
+                val pCurr = points[k]
+                val stepDtMs = pCurr.timestampEpochMs - pPrev.timestampEpochMs
+                if (stepDtMs <= 0L || stepDtMs > config.maxSlopeStepGapMs) {
+                    hasGlitch = true
+                    break
+                }
+                val stepHoriz = GeoMath.haversineDistanceMeters(
+                    pPrev.latitude,
+                    pPrev.longitude,
+                    pCurr.latitude,
+                    pCurr.longitude
                 )
+                val stepAbsDeltaAlt = abs(pCurr.fusedAltitudeMeters - pPrev.fusedAltitudeMeters)
+                val stepVertSpeedMps = stepAbsDeltaAlt / (stepDtMs / 1_000.0)
+                if (stepVertSpeedMps > config.maxRealisticVerticalSpeedMps ||
+                    stepAbsDeltaAlt > max(stepHoriz * config.maxStepVerticalToHorizontalRatio, 4.0)
+                ) {
+                    hasGlitch = true
+                    break
+                }
+                windowHoriz += stepHoriz
             }
+            if (hasGlitch) continue
 
             val netChordHoriz = GeoMath.haversineDistanceMeters(
                 points[left].latitude,
@@ -430,10 +466,17 @@ class MetricsCalculator(
                 points[right].longitude
             )
 
+            val deltaAlt = points[right].fusedAltitudeMeters - points[left].fusedAltitudeMeters
+            val matchesDirection = when (type) {
+                SegmentType.SKIING -> deltaAlt < 0.0
+                SegmentType.LIFT, SegmentType.SKINNING -> deltaAlt > 0.0
+                SegmentType.QUEUE, SegmentType.IDLE -> true
+            }
+            if (!matchesDirection) continue
+
             if (windowHoriz >= config.minHorizDistanceForMaxSlopeMeters &&
                 netChordHoriz >= config.minHorizDistanceForMaxSlopeMeters * 0.7
             ) {
-                val deltaAlt = points[right].fusedAltitudeMeters - points[left].fusedAltitudeMeters
                 val slope = GeoMath.slopeDegrees(deltaAlt, windowHoriz)
                     .coerceIn(0f, config.maxRealisticSlopeDeg)
                 if (slope > maxSlope) {

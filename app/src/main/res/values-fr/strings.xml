@@ -410,8 +410,6 @@
     <string name="ski_mode_skitour">Rando</string>
     <string name="skitour_metric_ascent">Dénivelé +</string>
     <string name="skitour_metric_vam">VAM</string>
-    <string name="avalanche_slope_warning_caution">Pente raide 30°+ — vigilance nivologie</string>
-    <string name="avalanche_slope_warning_critical">Terrain avalancheux &gt;35° — pente critique</string>
     <string name="pocket_lock_action">Verrouiller l\'écran (poche)</string>
     <string name="pocket_lock_active_badge">Écran verrouillé</string>
     <string name="pocket_lock_hold_to_unlock">Maintenir pour déverrouiller</string>
@@ -548,7 +546,7 @@
     <string name="sos_share_chooser_title">Partager la position via…</string>
     <string name="settings_theme_title">Apparence</string>
     <string name="settings_theme_system">Selon le système</string>
-    <string name="settings_theme_dark">Sombre (OLED)</string>
+    <string name="settings_theme_dark">Sombre</string>
     <string name="settings_theme_light">Clair</string>
     <string name="settings_theme_hint">Le mode clair est plus lisible en plein soleil, le sombre OLED économise la batterie.</string>
     <string name="sos_fix_age_format">Dernière position il y a %1$s</string>

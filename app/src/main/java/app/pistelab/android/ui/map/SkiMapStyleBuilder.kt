@@ -8,28 +8,26 @@ import java.nio.charset.StandardCharsets
 
 enum class SkiMapBaseStyle(
     val isVectorStyle: Boolean,
-    val isDarkTheme: Boolean
+    val isDarkTheme: Boolean,
+    val requiresApiKey: Boolean = false
 ) {
     WINTER_LIGHT(isVectorStyle = true, isDarkTheme = false),
     WINTER_DARK(isVectorStyle = true, isDarkTheme = true),
-    LIGHT_VOYAGER(isVectorStyle = false, isDarkTheme = false),
-    DARK_OLED(isVectorStyle = false, isDarkTheme = true),
+    LIGHT_VOYAGER(isVectorStyle = false, isDarkTheme = false, requiresApiKey = true),
+    DARK_OLED(isVectorStyle = false, isDarkTheme = true, requiresApiKey = true),
     SATELLITE(isVectorStyle = false, isDarkTheme = true),
     STANDARD_OSM(isVectorStyle = false, isDarkTheme = false);
 
-    fun rasterFallback(hasCartoKey: Boolean = BuildConfig.CARTO_API_KEY.isNotBlank()): SkiMapBaseStyle {
-        return when (this) {
-            WINTER_DARK -> if (hasCartoKey) DARK_OLED else STANDARD_OSM
-            WINTER_LIGHT -> if (hasCartoKey) LIGHT_VOYAGER else STANDARD_OSM
-            else -> STANDARD_OSM
-        }
-    }
+    fun rasterFallback(): SkiMapBaseStyle = STANDARD_OSM
 
     companion object {
         fun fromStoredName(raw: String?): SkiMapBaseStyle {
             if (raw.isNullOrBlank()) return WINTER_LIGHT
-            if (raw == "TOPO") return WINTER_LIGHT
-            return entries.firstOrNull { it.name == raw } ?: WINTER_LIGHT
+            return when (raw) {
+                "TOPO", "LIGHT_VOYAGER" -> WINTER_LIGHT
+                "DARK_OLED" -> WINTER_DARK
+                else -> entries.firstOrNull { it.name == raw && !it.requiresApiKey } ?: WINTER_LIGHT
+            }
         }
     }
 }

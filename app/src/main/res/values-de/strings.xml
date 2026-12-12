@@ -407,8 +407,6 @@
     <string name="ski_mode_skitour">Skitour</string>
     <string name="skitour_metric_ascent">Aufstieg</string>
     <string name="skitour_metric_vam">VAM</string>
-    <string name="avalanche_slope_warning_caution">Steilgelände 30°+ — Lawinenlage beachten</string>
-    <string name="avalanche_slope_warning_critical">Lawinengelände &gt;35° — kritische Steilheit</string>
     <string name="pocket_lock_action">Display für Tasche sperren</string>
     <string name="pocket_lock_active_badge">Taschensperre aktiv</string>
     <string name="pocket_lock_hold_to_unlock">Halten zum Entsperren</string>
@@ -543,7 +541,7 @@
     <string name="sos_share_chooser_title">Standort teilen über…</string>
     <string name="settings_theme_title">Darstellung</string>
     <string name="settings_theme_system">Wie System</string>
-    <string name="settings_theme_dark">Dunkel (OLED)</string>
+    <string name="settings_theme_dark">Dunkel</string>
     <string name="settings_theme_light">Hell</string>
     <string name="settings_theme_hint">Hell ist bei direkter Sonne besser lesbar, Dunkel (OLED) spart Akku.</string>
     <string name="sos_fix_age_format">Letzte Position vor %1$s</string>

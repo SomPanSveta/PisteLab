@@ -143,7 +143,8 @@ class SkiMapStyleBuilderTest {
         assertEquals(SkiMapBaseStyle.WINTER_LIGHT, SkiMapBaseStyle.fromStoredName(""))
         assertEquals(SkiMapBaseStyle.WINTER_LIGHT, SkiMapBaseStyle.fromStoredName("TOPO"))
         assertEquals(SkiMapBaseStyle.WINTER_DARK, SkiMapBaseStyle.fromStoredName("WINTER_DARK"))
-        assertEquals(SkiMapBaseStyle.LIGHT_VOYAGER, SkiMapBaseStyle.fromStoredName("LIGHT_VOYAGER"))
+        assertEquals(SkiMapBaseStyle.WINTER_LIGHT, SkiMapBaseStyle.fromStoredName("LIGHT_VOYAGER"))
+        assertEquals(SkiMapBaseStyle.WINTER_DARK, SkiMapBaseStyle.fromStoredName("DARK_OLED"))
         assertEquals(SkiMapBaseStyle.SATELLITE, SkiMapBaseStyle.fromStoredName("SATELLITE"))
     }
 }

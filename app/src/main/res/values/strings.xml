@@ -422,8 +422,6 @@
     <string name="ski_mode_skitour">Ski Tour</string>
     <string name="skitour_metric_ascent">Ascent</string>
     <string name="skitour_metric_vam">VAM</string>
-    <string name="avalanche_slope_warning_caution">Steep terrain 30°+ — check snowpack</string>
-    <string name="avalanche_slope_warning_critical">Avalanche terrain &gt;35° — high risk zone</string>
     <string name="pocket_lock_action">Lock screen for pocket</string>
     <string name="pocket_lock_active_badge">Pocket Touch Lock</string>
     <string name="pocket_lock_hold_to_unlock">Hold to unlock</string>
@@ -567,7 +565,7 @@
     <string name="sos_share_chooser_title">Share location via…</string>
     <string name="settings_theme_title">Appearance</string>
     <string name="settings_theme_system">System default</string>
-    <string name="settings_theme_dark">Dark (OLED)</string>
+    <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_hint">Light reads better in direct sun; dark OLED saves battery.</string>
     <string name="sos_fix_age_format">Last fix: %1$s ago</string>
