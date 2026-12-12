@@ -576,4 +576,6 @@
         <item quantity="one">%1$d segment</item>
         <item quantity="other">%1$d segments</item>
     </plurals>
+    <string name="session_action_recalculate_metrics">Recalculate metrics</string>
+    <string name="session_recalculate_saved_snackbar">Metrics recalculated</string>
 </resources>

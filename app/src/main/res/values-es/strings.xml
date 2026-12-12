@@ -558,4 +558,6 @@
         <item quantity="many">%1$d tramos</item>
         <item quantity="other">%1$d tramos</item>
     </plurals>
+    <string name="session_action_recalculate_metrics">Recalcular métricas</string>
+    <string name="session_recalculate_saved_snackbar">Métricas recalculadas</string>
 </resources>

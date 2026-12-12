@@ -23,6 +23,7 @@ class SyntheticSkiDayGenerator(
     private val includeBarometer: Boolean = true,
     private val gpsAltitudeNoiseStdMeters: Double = 0.0,
     private val barometerDriftHpaPerHour: Double = 0.0,
+    private val airTemperatureCelsius: Double = -3.0,
     seed: Long = 42L
 ) {
 
@@ -347,7 +348,8 @@ class SyntheticSkiDayGenerator(
         val pressureHpa = if (includeBarometer) {
             val elapsedHours = (currentEpochMs - initialEpochMs) / 3_600_000.0
             val weatherDriftHpa = barometerDriftHpaPerHour * elapsedHours
-            (GeoMath.standardAltitudeToPressureHpa(currentTrueAltMeters) + weatherDriftHpa).toFloat()
+            val airTempK = airTemperatureCelsius + GeoMath.CELSIUS_TO_KELVIN_OFFSET
+            (GeoMath.altitudeToHypsometricPressureHpa(currentTrueAltMeters, airTempK) + weatherDriftHpa).toFloat()
         } else {
             null
         }

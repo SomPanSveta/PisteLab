@@ -3,6 +3,18 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.6.3] - 2026-12-12
+
+### Added
+- **PisteLab Physics Engine v2 (`GeoMath`, `ElevationFilter`, `MetricsCalculator`, `SegmentationEngine`, `TurnAnalyzer`, `TrimProcessor`, `LocationDataSource`):**
+  - **Local WGS-84 ENU Geodesy & 2D Kalman/RTS Smoother:** Projects `(lat, lon, alt)` into local Cartesian `(E, N, U)` using prime-vertical (`R_N`) and meridional (`R_M`) curvature radii with `(R + h0)` elevation scaling, removing horizontal GPS zig-zag before computing 3D distances and slopes.
+  - **Temperature- & Wind-Compensated 3-State Altimeter (`[h, v_z, b_p]^T`):** Replaces summer ISA barometry with a `0.25 Hz` pressure low-pass filter, differential winter hypsometry interpolated from Open-Meteo `peakTempC` / `valleyTempC` (`-3 °C` fallback), wind-adaptive barometer variance `R_baro = sigma_0^2 + (k_wind * v_3D^2)^2`, `3-sigma` Mahalanobis GNSS gating, Joseph-form covariance updates, and bidirectional Rauch–Tung–Striebel (RTS) post-processing.
+  - **Noise-Free Vertical Drop & Ascent:** Replaces `0.5 m` step-deadband accumulation (~14 % noise inflation) with velocity-compensated 3–5 s boundary medians (*Per-Run Net Drop* for `ALPINE`, `0 m` false ski climb) and *Peak-to-Trough Directional Hysteresis* (`H = 4.0 m` baro / `8.0 m` GPS) for `SKITOUR` and live HUD counters.
+  - **3D GNSS Doppler Speed, Savitzky–Golay Max Speed & Run-Out Trimming:** Reads `speedAccuracyMetersPerSecond` and `verticalAccuracyMeters`, upgrades 2D GNSS Doppler to true 3D slope-tangent speed `sqrt(v_h^2 + v_z^2)` with tangential acceleration gating `[-15.0, g_0*sin(alpha) + 4.5] m/s^2`, 3-point median + 5-point quadratic Savitzky–Golay max-speed filtering, and automatic trimming of slow flat run-outs (`< 1.8 m/s`, `|slope| < 2°`, `>= 5 s`) before lift queues.
+  - **25 m Spatial Chord Slope & Upgraded Carving Turn Physics:** Evaluates piste steepness over an interpolated `25 m` spatial arc chord, upgrades `TurnAnalyzer` with zero-allocation Rodrigues rotation, a 2nd-order Butterworth `1.5 Hz` biquad, GNSS yaw-rate cross-validation (`v_h > 4 m/s`, `>= 18°`), effective lean angle `theta_lean`, turn radius `R`, and L/R `gSymmetryPct`.
+- **1-Click Metric Recalculation (`SessionDetailScreen`, `SessionDetailViewModel`):**
+  - Added **Recalculate metrics** (*Prepočítať metriky*) to the Session Detail top-right `⋮` menu across all 10 languages to re-run Physics Engine v2 and RTS smoothing non-destructively over any previously recorded or imported ski day (Room schema unchanged at `version = 1`).
+
 ## [0.6.2] - 2026-12-12
 
 ### Fixed

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import app.pistelab.android.data.local.entity.TrackPointEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -22,6 +23,9 @@ interface TrackPointDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrackPoints(points: List<TrackPointEntity>)
+
+    @Update
+    suspend fun updateTrackPoints(points: List<TrackPointEntity>)
 
     @Query("SELECT * FROM track_points WHERE sessionId = :sessionId ORDER BY timestampEpochMs ASC")
     fun observeTrackPointsForSession(sessionId: String): Flow<List<TrackPointEntity>>

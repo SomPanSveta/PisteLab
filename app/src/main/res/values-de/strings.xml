@@ -552,4 +552,6 @@
         <item quantity="one">%1$d Abschnitt</item>
         <item quantity="other">%1$d Abschnitte</item>
     </plurals>
+    <string name="session_action_recalculate_metrics">Metriken neu berechnen</string>
+    <string name="session_recalculate_saved_snackbar">Metriken wurden neu berechnet</string>
 </resources>

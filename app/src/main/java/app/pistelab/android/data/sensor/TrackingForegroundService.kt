@@ -199,7 +199,10 @@ class TrackingForegroundService : Service() {
                         bearingDeg = sample.bearingDeg,
                         pressureHpa = sample.pressureHpa,
                         isSimulation = true,
-                        simulatedImuSamples = sample.simulatedImuSamples
+                        simulatedImuSamples = sample.simulatedImuSamples,
+                        hasDopplerSpeed = sample.hasDopplerSpeed,
+                        speedAccuracyMps = sample.speedAccuracyMps,
+                        verticalAccuracyMeters = sample.verticalAccuracyMeters
                     )
                 }
             } else {
@@ -236,7 +239,10 @@ class TrackingForegroundService : Service() {
                             bearingDeg = fix.bearingDeg,
                             pressureHpa = latestBarometerHpa,
                             isSimulation = false,
-                            hasGpsAltitude = fix.hasAltitude
+                            hasGpsAltitude = fix.hasAltitude,
+                            hasDopplerSpeed = fix.hasSpeed,
+                            speedAccuracyMps = fix.speedAccuracyMps,
+                            verticalAccuracyMeters = fix.verticalAccuracyMeters
                         )
                     }
             }

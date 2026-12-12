@@ -170,7 +170,7 @@ class ElevationFilterTest {
             gpsAlt = 0.0,
             accuracy = 12.0f,
             speedMps = 0f
-        ).copy(pressureHpa = GeoMath.standardAltitudeToPressureHpa(realAlt).toFloat())
+        ).copy(pressureHpa = GeoMath.altitudeToHypsometricPressureHpa(realAlt).toFloat())
         val p0 = filter.process(first2dFix, hasValidGpsAltitude = false)!!
         assertEquals(0f, p0.slopeDeg, 1e-4f)
 
@@ -193,7 +193,7 @@ class ElevationFilterTest {
                 horizontalAccuracyMeters = 4.5f,
                 speedMps = 0.15f,
                 bearingDeg = 0f,
-                pressureHpa = GeoMath.standardAltitudeToPressureHpa(handWaveAlt).toFloat(),
+                pressureHpa = GeoMath.altitudeToHypsometricPressureHpa(handWaveAlt).toFloat(),
                 verticalSpeedMps = 0f,
                 slopeDeg = 0f
             )
@@ -280,7 +280,7 @@ class ElevationFilterTest {
         horizontalAccuracyMeters = accuracy,
         speedMps = speedMps,
         bearingDeg = 0f,
-        pressureHpa = GeoMath.standardAltitudeToPressureHpa(gpsAlt).toFloat(),
+        pressureHpa = GeoMath.altitudeToHypsometricPressureHpa(gpsAlt).toFloat(),
         verticalSpeedMps = 0f,
         slopeDeg = 0f
     )

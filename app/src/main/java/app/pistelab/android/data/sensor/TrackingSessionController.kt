@@ -170,6 +170,15 @@ class TrackingSessionController @Inject constructor(
     // Live 3-second rolling window for smoothed live max speed
     private val liveSpeedWindow = ArrayDeque<TrackPoint>()
 
+    // Live Peak-to-Trough directional hysteresis trackers (eliminates 1 Hz altitude noise on live HUD)
+    private var liveSkiDescentTracker = MetricsCalculator.DirectionalHysteresisTracker(
+        MetricsCalculator.HYSTERESIS_BARO_METERS
+    )
+    private var liveClimbTracker = MetricsCalculator.DirectionalHysteresisTracker(
+        MetricsCalculator.HYSTERESIS_BARO_METERS
+    )
+    private var liveHysteresisUsesBaro: Boolean? = null
+
     // Known lift base coordinates for real-time QUEUE hints
     private val knownLiftBaseCoordinates = ArrayList<Pair<Double, Double>>()
     private val recentIdleWindow = ArrayDeque<TrackPoint>()
@@ -210,28 +219,21 @@ class TrackingSessionController @Inject constructor(
                 }
 
                 runCatching {
-                    val engine = SegmentationEngine()
-                    val calc = MetricsCalculator()
-                    val analysis = engine.analyze(
-                        points = points,
-                        sessionId = orphaned.id,
-                        mode = orphaned.mode
+                    val closedOrphan = orphaned.copy(
+                        endTimeEpochMs = points.last().timestampEpochMs,
+                        isRecording = false
                     )
-                    val recoveredSession = calc.aggregateSession(
-                        baseSession = orphaned.copy(
-                            endTimeEpochMs = points.last().timestampEpochMs,
-                            isRecording = false
-                        ),
-                        points = analysis.classifiedPoints,
-                        segments = analysis.segments,
-                        suggestedTrimEndTimeMs = analysis.suggestedTrimEndTimeMs
+                    val processed = TrimProcessor().processSession(
+                        session = closedOrphan,
+                        originalPoints = points,
+                        recomputeElevationFusion = true
                     )
-                    skiSessionRepository.upsertSession(recoveredSession)
-                    skiSessionRepository.replaceSegmentsForSession(
-                        sessionId = recoveredSession.id,
-                        segments = analysis.segments
+                    skiSessionRepository.saveRecalculatedSession(
+                        session = processed.session,
+                        updatedPoints = processed.smoothedAllPoints,
+                        segments = processed.segments
                     )
-                    osmPisteMatchingService.matchSessionAutomatically(recoveredSession.id)
+                    osmPisteMatchingService.matchSessionAutomatically(processed.session.id)
                 }
             }
         }
@@ -465,7 +467,10 @@ class TrackingSessionController @Inject constructor(
         pressureHpa: Float?,
         isSimulation: Boolean,
         simulatedImuSamples: List<TurnAnalyzer.ImuSample> = emptyList(),
-        hasGpsAltitude: Boolean = true
+        hasGpsAltitude: Boolean = true,
+        hasDopplerSpeed: Boolean = false,
+        speedAccuracyMps: Float? = null,
+        verticalAccuracyMeters: Float? = null
     ) {
         val currentSession = activeSession ?: return
         if (_snapshot.value.status != RecordingLifecycleStatus.RECORDING) return
@@ -483,7 +488,10 @@ class TrackingSessionController @Inject constructor(
             bearingDeg = bearingDeg,
             pressureHpa = pressureHpa,
             verticalSpeedMps = 0f,
-            slopeDeg = 0f
+            slopeDeg = 0f,
+            speedAccuracyMps = speedAccuracyMps,
+            verticalAccuracyMeters = verticalAccuracyMeters,
+            hasDopplerSpeed = hasDopplerSpeed
         )
 
         val gpsQuality = if (isSimulation) {
@@ -530,6 +538,19 @@ class TrackingSessionController @Inject constructor(
         latestAcceptedBearingDeg = filtered.bearingDeg
 
         val drainedPeakLateralG = synchronized(turnAnalyzerLock) {
+            if (displayState == ActivityState.SKIING) {
+                val horizApprox = kotlin.math.sqrt(
+                    (filtered.speedMps * filtered.speedMps -
+                        filtered.verticalSpeedMps * filtered.verticalSpeedMps)
+                        .coerceAtLeast(0f)
+                )
+                turnAnalyzer.updateGnssKinematics(
+                    timestampEpochMs = filtered.timestampEpochMs,
+                    horizontalSpeedMps = horizApprox,
+                    bearingDeg = filtered.bearingDeg,
+                    speed3dMps = filtered.speedMps
+                )
+            }
             if (isSimulation && displayState == ActivityState.SKIING && simulatedImuSamples.isNotEmpty()) {
                 for (imuSample in simulatedImuSamples) {
                     turnAnalyzer.processSample(imuSample)
@@ -539,6 +560,7 @@ class TrackingSessionController @Inject constructor(
             }
             turnAnalyzer.consumeWindowPeakLateralG()
         }
+        val previousDisplayState = lastDisplayState
         lastDisplayState = displayState
         val persistedLateralG = if (displayState == ActivityState.SKIING) {
             drainedPeakLateralG
@@ -556,7 +578,19 @@ class TrackingSessionController @Inject constructor(
             _liveTrackPoints.value = livePointsBuffer.toList()
         }
 
-        // Incremental live metrics
+        // Incremental live metrics (smoothed ENU 3D distance + Peak-to-Trough directional hysteresis)
+        val hasBaroNow = persistedPoint.pressureHpa != null && persistedPoint.pressureHpa > 10f
+        if (liveHysteresisUsesBaro == null) {
+            liveHysteresisUsesBaro = hasBaroNow
+            val threshold = if (hasBaroNow) {
+                MetricsCalculator.HYSTERESIS_BARO_METERS
+            } else {
+                MetricsCalculator.HYSTERESIS_GPS_ONLY_METERS
+            }
+            liveSkiDescentTracker = MetricsCalculator.DirectionalHysteresisTracker(threshold)
+            liveClimbTracker = MetricsCalculator.DirectionalHysteresisTracker(threshold)
+        }
+
         val prev = previousAcceptedPoint
         var step3dMeters = 0.0
         var stepDescentMeters = 0.0
@@ -566,31 +600,45 @@ class TrackingSessionController @Inject constructor(
         if (prev != null) {
             val dtMs = (persistedPoint.timestampEpochMs - prev.timestampEpochMs).coerceIn(0L, 15_000L)
             if (displayState == ActivityState.SKIING) {
-                val horiz = GeoMath.haversineDistanceMeters(
-                    prev.latitude,
-                    prev.longitude,
-                    persistedPoint.latitude,
-                    persistedPoint.longitude
-                )
-                step3dMeters = GeoMath.distance3dMeters(
+                if (previousDisplayState != ActivityState.SKIING) {
+                    liveSkiDescentTracker.reset()
+                    liveSkiDescentTracker.update(prev.fusedAltitudeMeters)
+                }
+                val horiz = if (prev.smoothedEastMeters != null && prev.smoothedNorthMeters != null &&
+                    persistedPoint.smoothedEastMeters != null && persistedPoint.smoothedNorthMeters != null
+                ) {
+                    kotlin.math.hypot(
+                        persistedPoint.smoothedEastMeters - prev.smoothedEastMeters,
+                        persistedPoint.smoothedNorthMeters - prev.smoothedNorthMeters
+                    )
+                } else {
+                    GeoMath.haversineDistanceMeters(
+                        prev.latitude,
+                        prev.longitude,
+                        persistedPoint.latitude,
+                        persistedPoint.longitude
+                    )
+                }
+                step3dMeters = GeoMath.clampedDistance3dMeters(
                     horiz,
                     prev.fusedAltitudeMeters,
                     persistedPoint.fusedAltitudeMeters
                 )
-                val altDiff = prev.fusedAltitudeMeters - persistedPoint.fusedAltitudeMeters
-                if (altDiff > 0.0) {
-                    stepDescentMeters = altDiff
-                }
+                stepDescentMeters = liveSkiDescentTracker.update(persistedPoint.fusedAltitudeMeters).second
                 stepSkiDurationMs = dtMs
             } else if (displayState == ActivityState.SKINNING || displayState == ActivityState.LIFT) {
-                val altGain = persistedPoint.fusedAltitudeMeters - prev.fusedAltitudeMeters
-                if (altGain > 0.08) {
-                    stepAscentMeters = altGain
+                if (previousDisplayState != ActivityState.SKINNING && previousDisplayState != ActivityState.LIFT) {
+                    liveClimbTracker.reset()
+                    liveClimbTracker.update(prev.fusedAltitudeMeters)
                 }
+                stepAscentMeters = liveClimbTracker.update(persistedPoint.fusedAltitudeMeters).first
                 if (displayState == ActivityState.SKINNING) {
                     stepSkinningDurationMs = dtMs
                 }
             }
+        } else {
+            liveSkiDescentTracker.update(persistedPoint.fusedAltitudeMeters)
+            liveClimbTracker.update(persistedPoint.fusedAltitudeMeters)
         }
         previousAcceptedPoint = persistedPoint
 
@@ -694,7 +742,7 @@ class TrackingSessionController @Inject constructor(
         val processed = trimProcessor.processSession(
             session = closedBase,
             originalPoints = recordedPoints,
-            recomputeElevationFusion = false
+            recomputeElevationFusion = true
         )
 
         val segmentsWithTurns = if (detectedTurns.isNotEmpty()) {
@@ -734,9 +782,9 @@ class TrackingSessionController @Inject constructor(
             processed.session
         }
 
-        skiSessionRepository.upsertSession(finalSession)
-        skiSessionRepository.replaceSegmentsForSession(
-            sessionId = finalSession.id,
+        skiSessionRepository.saveRecalculatedSession(
+            session = finalSession,
+            updatedPoints = processed.smoothedAllPoints,
             segments = segmentsWithTurns
         )
 
@@ -747,12 +795,31 @@ class TrackingSessionController @Inject constructor(
             pendingSnowTagSessionId = finalSession.id
         )
 
+        val hasBarometerSamples = recordedPoints.any { it.pressureHpa != null }
         // Fire-and-forget weather & OSM piste/lift enrichment on IO scope so offline state never blocks save
         backgroundScope.launch {
-            openMeteoWeatherService.enrichSessionWeather(
+            val enrichedWeather = openMeteoWeatherService.enrichSessionWeather(
                 sessionId = finalSession.id,
                 points = processed.classifiedPoints
             )
+            if (enrichedWeather && hasBarometerSamples) {
+                runCatching {
+                    val withWeather = skiSessionRepository.getSessionById(finalSession.id) ?: return@runCatching
+                    val freshPoints = skiSessionRepository.getTrackPoints(finalSession.id)
+                    val freshSegments = skiSessionRepository.getSegmentsForSession(finalSession.id)
+                    val tempRefined = trimProcessor.processSession(
+                        session = withWeather,
+                        originalPoints = freshPoints,
+                        recomputeElevationFusion = true,
+                        existingSegments = freshSegments
+                    )
+                    skiSessionRepository.saveRecalculatedSession(
+                        session = tempRefined.session,
+                        updatedPoints = tempRefined.smoothedAllPoints,
+                        segments = tempRefined.segments
+                    )
+                }
+            }
         }
         osmPisteMatchingService.matchSessionAutomatically(finalSession.id)
     }
@@ -945,6 +1012,9 @@ class TrackingSessionController @Inject constructor(
         lastDisplayState = ActivityState.UNKNOWN
         latestAcceptedBearingDeg = 0f
         liveSpeedWindow.clear()
+        liveSkiDescentTracker.reset()
+        liveClimbTracker.reset()
+        liveHysteresisUsesBaro = null
         recentIdleWindow.clear()
         knownLiftBaseCoordinates.clear()
         lastEngineState = ActivityState.UNKNOWN

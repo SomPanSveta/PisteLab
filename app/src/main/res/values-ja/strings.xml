@@ -546,4 +546,6 @@
     <plurals name="detail_run_segments_count">
         <item quantity="other">%1$d区間</item>
     </plurals>
+    <string name="session_action_recalculate_metrics">メトリクスを再計算</string>
+    <string name="session_recalculate_saved_snackbar">メトリクスを再計算しました</string>
 </resources>

@@ -132,7 +132,12 @@ data class TrackPoint(
     val lateralG: Float? = null,
     val rawState: ActivityState = ActivityState.UNKNOWN,
     val segmentId: String? = null,
-    val heartRateBpm: Int? = null
+    val heartRateBpm: Int? = null,
+    val speedAccuracyMps: Float? = null,
+    val verticalAccuracyMeters: Float? = null,
+    val hasDopplerSpeed: Boolean = false,
+    val smoothedEastMeters: Double? = null,
+    val smoothedNorthMeters: Double? = null
 )
 
 /**

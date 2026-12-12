@@ -41,7 +41,10 @@ class DebugSkiDaySimulatorTest {
                     bearingDeg = s.bearingDeg,
                     pressureHpa = s.pressureHpa,
                     verticalSpeedMps = 0f,
-                    slopeDeg = 0f
+                    slopeDeg = 0f,
+                    speedAccuracyMps = s.speedAccuracyMps,
+                    verticalAccuracyMeters = s.verticalAccuracyMeters,
+                    hasDopplerSpeed = s.hasDopplerSpeed
                 )
             )
         }
@@ -53,9 +56,16 @@ class DebugSkiDaySimulatorTest {
         assertEquals(1, skiRuns.size)
         assertEquals(420.0, skiRuns.single().elevationLossMeters, 10.0)
 
-        // Verify simulated 25 Hz sinusoidal pocket-IMU frames produce balanced carving turns
+        // Verify simulated 25 Hz sinusoidal pocket-IMU frames + GNSS yaw-rate cross-validation produce balanced turns
         val turnAnalyzer = TurnAnalyzer()
         rawSamples.forEach { sample ->
+            if (sample.simulatedImuSamples.isNotEmpty()) {
+                turnAnalyzer.updateGnssKinematics(
+                    timestampEpochMs = sample.timestampEpochMs,
+                    horizontalSpeedMps = sample.speedMps,
+                    bearingDeg = sample.bearingDeg
+                )
+            }
             sample.simulatedImuSamples.forEach(turnAnalyzer::processSample)
         }
         turnAnalyzer.flushPendingTurn()

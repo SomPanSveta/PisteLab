@@ -564,4 +564,6 @@
         <item quantity="many">%1$d odcinków</item>
         <item quantity="other">%1$d odcinka</item>
     </plurals>
+    <string name="session_action_recalculate_metrics">Przelicz metryki</string>
+    <string name="session_recalculate_saved_snackbar">Metryki zostały przeliczone</string>
 </resources>

@@ -283,6 +283,7 @@ fun SessionDetailScreen(
                         state = state,
                         recenterTrigger = recenterTrigger,
                         onNavigateBack = onNavigateBack,
+                        onRecalculateMetrics = viewModel::onRecalculateMetricsClick,
                         onOpenRename = viewModel::onOpenRenameDialog,
                         onOpenDelete = viewModel::onOpenDeleteDialog,
                         onToggleHideLifts = viewModel::onToggleHideLifts,
@@ -653,6 +654,7 @@ private fun EdgeToEdgeHeroMapHeader(
     state: SessionDetailUiState,
     recenterTrigger: Int,
     onNavigateBack: () -> Unit,
+    onRecalculateMetrics: () -> Unit,
     onOpenRename: () -> Unit,
     onOpenDelete: () -> Unit,
     onToggleHideLifts: () -> Unit,
@@ -745,6 +747,21 @@ private fun EdgeToEdgeHeroMapHeader(
                 onDismissRequest = { menuExpanded = false },
                 containerColor = SurfaceElevated
             ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.session_action_recalculate_metrics)) },
+                    enabled = !state.isRecalculatingMetrics && state.activeTrackPoints.size >= 2,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = null,
+                            tint = GlacierCyan
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onRecalculateMetrics()
+                    }
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.session_action_rename)) },
                     leadingIcon = {

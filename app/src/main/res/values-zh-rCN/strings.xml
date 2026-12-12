@@ -546,4 +546,6 @@
     <plurals name="detail_run_segments_count">
         <item quantity="other">%1$d个分段</item>
     </plurals>
+    <string name="session_action_recalculate_metrics">重新计算数据</string>
+    <string name="session_recalculate_saved_snackbar">数据已重新计算</string>
 </resources>

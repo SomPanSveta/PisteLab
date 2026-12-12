@@ -12,7 +12,10 @@ data class SimulatedTelemetrySample(
     val speedMps: Float,
     val bearingDeg: Float,
     val pressureHpa: Float,
-    val simulatedImuSamples: List<TurnAnalyzer.ImuSample> = emptyList()
+    val simulatedImuSamples: List<TurnAnalyzer.ImuSample> = emptyList(),
+    val hasDopplerSpeed: Boolean = true,
+    val speedAccuracyMps: Float? = 0.25f,
+    val verticalAccuracyMeters: Float? = 6.0f
 )
 
 /**

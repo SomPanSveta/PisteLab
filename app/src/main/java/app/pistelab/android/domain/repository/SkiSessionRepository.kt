@@ -101,6 +101,14 @@ interface SkiSessionRepository {
         segments: List<SessionSegment>
     )
 
+    suspend fun saveRecalculatedSession(
+        session: SkiSession,
+        updatedPoints: List<TrackPoint>,
+        segments: List<SessionSegment>
+    ) {
+        saveTrimmedSession(session = session, segments = segments)
+    }
+
     suspend fun saveImportedSession(
         session: SkiSession,
         points: List<TrackPoint>,

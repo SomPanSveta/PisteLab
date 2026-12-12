@@ -259,6 +259,23 @@ class RoomSkiSessionRepository @Inject constructor(
         }
     }
 
+    override suspend fun saveRecalculatedSession(
+        session: SkiSession,
+        updatedPoints: List<TrackPoint>,
+        segments: List<SessionSegment>
+    ) {
+        database.withTransaction {
+            skiSessionDao.upsertSession(session.toEntity())
+            updatedPoints
+                .filter { it.id > 0L }
+                .chunked(500)
+                .forEach { batch ->
+                    trackPointDao.updateTrackPoints(batch.map { it.toEntity() })
+                }
+            replaceSegmentsInternal(session.id, segments)
+        }
+    }
+
     override suspend fun saveImportedSession(
         session: SkiSession,
         points: List<TrackPoint>,

@@ -5,12 +5,13 @@ import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.model.TrackPoint
 
 /**
- * Non-destructive session trim and full metric recalculation processor implementing
- * `docs/SEGMENTATION_ENGINE.md` Section 4.
+ * Non-destructive session trim and full Physics Engine v2 metric recalculation processor.
  *
- * Original [TrackPoint] records are never deleted or mutated; instead, `trimStartTimeMs` and
- * `trimEndTimeMs` define an inclusive time window over which [SegmentationEngine] and
- * [MetricsCalculator] recompute all segments and session statistics.
+ * Original [TrackPoint] coordinates, raw `gpsAltitudeMeters`, and `pressureHpa` are never deleted;
+ * when `recomputeElevationFusion = true`, [ElevationFilter.smoothTrack] executes bidirectional
+ * 2D ENU + 3-state Altimeter Rauch-Tung-Striebel (RTS) smoothing using stored session weather
+ * temperatures (`peakTempC` / `valleyTempC`) before re-running [SegmentationEngine] and
+ * [MetricsCalculator].
  */
 class TrimProcessor(
     private val segmentationEngine: SegmentationEngine = SegmentationEngine(),
@@ -22,7 +23,8 @@ class TrimProcessor(
         val session: SkiSession,
         val segments: List<SessionSegment>,
         val classifiedPoints: List<TrackPoint>,
-        val suggestedTrimEndTimeMs: Long?
+        val suggestedTrimEndTimeMs: Long?,
+        val smoothedAllPoints: List<TrackPoint> = classifiedPoints
     )
 
     /**
@@ -69,12 +71,14 @@ class TrimProcessor(
                 session = emptyUpdated,
                 segments = emptyList(),
                 classifiedPoints = emptyList(),
-                suggestedTrimEndTimeMs = null
+                suggestedTrimEndTimeMs = null,
+                smoothedAllPoints = emptyList()
             )
         }
 
+        val weather = ElevationFilter.AltimeterWeatherContext.fromSession(session)
         val preparedPoints = if (recomputeElevationFusion) {
-            elevationFilterFactory().filterAll(originalPoints)
+            elevationFilterFactory().smoothTrack(originalPoints, weather = weather)
         } else {
             originalPoints.sortedBy { it.timestampEpochMs }
         }
@@ -93,7 +97,8 @@ class TrimProcessor(
                 session = emptyUpdated,
                 segments = emptyList(),
                 classifiedPoints = emptyList(),
-                suggestedTrimEndTimeMs = null
+                suggestedTrimEndTimeMs = null,
+                smoothedAllPoints = emptyList()
             )
         }
 
@@ -141,11 +146,17 @@ class TrimProcessor(
             suggestedTrimEndTimeMs = analysis.suggestedTrimEndTimeMs
         )
 
+        val classifiedByTimestamp = analysis.classifiedPoints.associateBy { it.timestampEpochMs }
+        val mergedAllPoints = preparedPoints.map { pt ->
+            classifiedByTimestamp[pt.timestampEpochMs] ?: pt
+        }
+
         return SessionProcessingResult(
             session = updatedSession,
             segments = enrichedSegments,
             classifiedPoints = analysis.classifiedPoints,
-            suggestedTrimEndTimeMs = analysis.suggestedTrimEndTimeMs
+            suggestedTrimEndTimeMs = analysis.suggestedTrimEndTimeMs,
+            smoothedAllPoints = mergedAllPoints
         )
     }
 
@@ -170,20 +181,20 @@ class TrimProcessor(
                 val overlapEnd = minOf(newSeg.endTimeEpochMs, bestPrior.endTimeEpochMs)
                 val overlapMs = (overlapEnd - overlapStart).coerceAtLeast(0L)
                 val priorSpan = (bestPrior.endTimeEpochMs - bestPrior.startTimeEpochMs).coerceAtLeast(1L)
-                val isSamePhysicalInterval = overlapMs.toDouble() / newSpan.toDouble() >= 0.85 &&
-                    overlapMs.toDouble() / priorSpan.toDouble() >= 0.85
+                val isSamePhysicalInterval = overlapMs.toDouble() / newSpan.toDouble() >= 0.78 &&
+                    overlapMs.toDouble() / priorSpan.toDouble() >= 0.78
 
                 if (isSamePhysicalInterval) {
                     newSeg.copy(
                         osmFeatureId = newSeg.osmFeatureId ?: bestPrior.osmFeatureId,
                         featureName = newSeg.featureName ?: bestPrior.featureName,
                         pisteDifficulty = newSeg.pisteDifficulty ?: bestPrior.pisteDifficulty,
-                        turnCount = newSeg.turnCount ?: bestPrior.turnCount,
-                        leftTurnCount = newSeg.leftTurnCount ?: bestPrior.leftTurnCount,
-                        rightTurnCount = newSeg.rightTurnCount ?: bestPrior.rightTurnCount,
-                        maxLateralG = newSeg.maxLateralG ?: bestPrior.maxLateralG,
-                        avgTurnDurationSec = newSeg.avgTurnDurationSec ?: bestPrior.avgTurnDurationSec,
-                        turnSymmetryPct = newSeg.turnSymmetryPct ?: bestPrior.turnSymmetryPct
+                        turnCount = bestPrior.turnCount ?: newSeg.turnCount,
+                        leftTurnCount = bestPrior.leftTurnCount ?: newSeg.leftTurnCount,
+                        rightTurnCount = bestPrior.rightTurnCount ?: newSeg.rightTurnCount,
+                        maxLateralG = bestPrior.maxLateralG ?: newSeg.maxLateralG,
+                        avgTurnDurationSec = bestPrior.avgTurnDurationSec ?: newSeg.avgTurnDurationSec,
+                        turnSymmetryPct = bestPrior.turnSymmetryPct ?: newSeg.turnSymmetryPct
                     )
                 } else {
                     newSeg.copy(

@@ -558,4 +558,6 @@
         <item quantity="many">%1$d tratti</item>
         <item quantity="other">%1$d tratti</item>
     </plurals>
+    <string name="session_action_recalculate_metrics">Ricalcola metriche</string>
+    <string name="session_recalculate_saved_snackbar">Metriche ricalcolate</string>
 </resources>

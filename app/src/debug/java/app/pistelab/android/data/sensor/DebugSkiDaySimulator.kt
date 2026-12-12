@@ -6,7 +6,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -17,8 +16,9 @@ import kotlinx.coroutines.isActive
 /**
  * Debug-only 10x accelerated synthetic ski-day telemetry generator on Chopok (Jasná, Slovakia).
  * Cycles through `QUEUE -> LIFT -> SKIING -> QUEUE -> LIFT -> SKIING -> IDLE` and generates
- * realistic 25 Hz sinusoidal left/right carving turns (`0.45 – 0.85 G`) rotated into a tilted
- * jacket-pocket phone orientation during `SKIING` intervals.
+ * physically coupled 25 Hz sinusoidal left/right carving turns (`0.52 – 0.88 G`) rotated into a
+ * tilted jacket-pocket phone orientation together with phase-locked GNSS heading curvature
+ * (`psi_dot = a_lat / v_h`) and winter hypsometric pressure (`-3 °C`).
  */
 @Singleton
 class DebugSkiDaySimulator @Inject constructor() : SkiDaySimulator {
@@ -40,15 +40,43 @@ class DebugSkiDaySimulator @Inject constructor() : SkiDaySimulator {
         suspend fun emitStep(
             horizSpeedMps: Double,
             deltaAltMeters: Double,
-            bearingDeg: Float,
+            nominalBearingDeg: Float,
             accuracyMeters: Float = 4.0f,
             carvingPeakG: Double = 0.0
         ) {
             val prevEpochMs = simulatedEpochMs
             simulatedEpochMs += 1_000L
             alt += deltaAltMeters
+
+            val omega = (2.0 * PI) / FULL_CARVE_CYCLE_PERIOD_SEC
+            val imuBatch: List<TurnAnalyzer.ImuSample>
+            val instantaneousBearingDeg: Float
+
+            if (carvingPeakG > 0.0 && horizSpeedMps > 1.0) {
+                val (batch, nextPhase) = buildSyntheticCarvingBatch(
+                    windowStartEpochMs = prevEpochMs,
+                    nominalBearingDeg = nominalBearingDeg,
+                    horizSpeedMps = horizSpeedMps,
+                    peakG = carvingPeakG,
+                    initialPhaseRad = carvingPhaseRad
+                )
+                imuBatch = batch
+                carvingPhaseRad = nextPhase
+                instantaneousBearingDeg = computeCarvingBearingDegrees(
+                    nominalBearingDeg = nominalBearingDeg,
+                    horizSpeedMps = horizSpeedMps,
+                    peakG = carvingPeakG,
+                    omegaRadSec = omega,
+                    phaseRad = nextPhase
+                )
+            } else {
+                carvingPhaseRad = 0.0
+                imuBatch = emptyList()
+                instantaneousBearingDeg = nominalBearingDeg
+            }
+
             if (horizSpeedMps > 0.0) {
-                val rad = Math.toRadians(bearingDeg.toDouble())
+                val rad = Math.toRadians(instantaneousBearingDeg.toDouble())
                 val dNorth = horizSpeedMps * cos(rad)
                 val dEast = horizSpeedMps * sin(rad)
                 val metersPerDegLat = 111_194.9266
@@ -56,22 +84,11 @@ class DebugSkiDaySimulator @Inject constructor() : SkiDaySimulator {
                 lat += dNorth / metersPerDegLat
                 lon += dEast / metersPerDegLon
             }
-            val speed3d = hypot(horizSpeedMps, deltaAltMeters).toFloat()
-            val pressure = GeoMath.standardAltitudeToPressureHpa(alt).toFloat()
 
-            val imuBatch = if (carvingPeakG > 0.0) {
-                buildSyntheticCarvingBatch(
-                    windowStartEpochMs = prevEpochMs,
-                    bearingDeg = bearingDeg,
-                    peakG = carvingPeakG,
-                    initialPhaseRad = carvingPhaseRad
-                ).also { (_, nextPhase) ->
-                    carvingPhaseRad = nextPhase
-                }.first
-            } else {
-                carvingPhaseRad = 0.0
-                emptyList()
-            }
+            val pressure = GeoMath.altitudeToHypsometricPressureHpa(
+                altitudeMeters = alt,
+                airTempKelvin = GeoMath.WINTER_FALLBACK_AIR_TEMP_KELVIN
+            ).toFloat()
 
             emit(
                 SimulatedTelemetrySample(
@@ -80,10 +97,13 @@ class DebugSkiDaySimulator @Inject constructor() : SkiDaySimulator {
                     longitude = lon,
                     gpsAltitudeMeters = alt,
                     horizontalAccuracyMeters = accuracyMeters,
-                    speedMps = speed3d,
-                    bearingDeg = bearingDeg,
+                    speedMps = horizSpeedMps.toFloat(),
+                    bearingDeg = instantaneousBearingDeg,
                     pressureHpa = pressure,
-                    simulatedImuSamples = imuBatch
+                    simulatedImuSamples = imuBatch,
+                    hasDopplerSpeed = true,
+                    speedAccuracyMps = 0.25f,
+                    verticalAccuracyMeters = 6.0f
                 )
             )
             delay(stepDelayMs)
@@ -92,15 +112,15 @@ class DebugSkiDaySimulator @Inject constructor() : SkiDaySimulator {
         while (currentCoroutineContext().isActive) {
             // 1. Lift queue at Biela Púť / Záhradky (45 simulated seconds = 4.5 s real time)
             repeat(45) {
-                emitStep(horizSpeedMps = 0.28, deltaAltMeters = 0.0, bearingDeg = 180f)
+                emitStep(horizSpeedMps = 0.28, deltaAltMeters = 0.0, nominalBearingDeg = 180f)
             }
 
             // 2. Chairlift ascent: 1050 m -> 1470 m (+420 m over 160 simulated seconds = 16 s real time)
             repeat(160) {
-                emitStep(horizSpeedMps = 3.9, deltaAltMeters = 420.0 / 160.0, bearingDeg = 180f)
+                emitStep(horizSpeedMps = 3.9, deltaAltMeters = 420.0 / 160.0, nominalBearingDeg = 180f)
             }
 
-            // 3. Ski Run #1: 1470 m -> 1050 m (-420 m over 140 simulated seconds, carving 0.50–0.82 G)
+            // 3. Ski Run #1: 1470 m -> 1050 m (-420 m over 140 simulated seconds, carving 0.52–0.82 G)
             for (sec in 1..140) {
                 val isSteepPitch = sec in 55..80
                 val hSpeed = if (isSteepPitch) 18.6 else 13.8
@@ -108,22 +128,22 @@ class DebugSkiDaySimulator @Inject constructor() : SkiDaySimulator {
                 emitStep(
                     horizSpeedMps = hSpeed,
                     deltaAltMeters = -420.0 / 140.0,
-                    bearingDeg = 0f,
+                    nominalBearingDeg = 0f,
                     carvingPeakG = peakG
                 )
             }
 
             // 4. Second lift queue (40 simulated seconds -> triggers Run #1 TTS announcement & notification!)
             repeat(40) {
-                emitStep(horizSpeedMps = 0.25, deltaAltMeters = 0.0, bearingDeg = 185f)
+                emitStep(horizSpeedMps = 0.25, deltaAltMeters = 0.0, nominalBearingDeg = 185f)
             }
 
             // 5. Gondola to Chopok peak: 1050 m -> 2004 m (+954 m over 220 simulated seconds = 22 s real time)
             repeat(220) {
-                emitStep(horizSpeedMps = 5.4, deltaAltMeters = 954.0 / 220.0, bearingDeg = 185f)
+                emitStep(horizSpeedMps = 5.4, deltaAltMeters = 954.0 / 220.0, nominalBearingDeg = 185f)
             }
 
-            // 6. Ski Run #2 from Chopok summit: 2004 m -> 1050 m (-954 m over 210 simulated seconds, carving 0.55–0.88 G)
+            // 6. Ski Run #2 from Chopok summit: 2004 m -> 1050 m (-954 m over 210 simulated seconds, carving 0.56–0.88 G)
             for (sec in 1..210) {
                 val isSummitHeadwall = sec in 80..110
                 val hSpeed = if (isSummitHeadwall) 20.2 else 14.5
@@ -131,41 +151,48 @@ class DebugSkiDaySimulator @Inject constructor() : SkiDaySimulator {
                 emitStep(
                     horizSpeedMps = hSpeed,
                     deltaAltMeters = -954.0 / 210.0,
-                    bearingDeg = 5f,
+                    nominalBearingDeg = 5f,
                     carvingPeakG = peakG
                 )
             }
 
             // 7. Chalet break (> 100 m away, 90 simulated seconds -> triggers Run #2 TTS after 20 simulated s!)
             repeat(30) {
-                emitStep(horizSpeedMps = 0.65, deltaAltMeters = 0.0, bearingDeg = 90f)
+                emitStep(horizSpeedMps = 0.65, deltaAltMeters = 0.0, nominalBearingDeg = 90f)
             }
             repeat(60) {
-                emitStep(horizSpeedMps = 0.03, deltaAltMeters = 0.0, bearingDeg = 90f)
+                emitStep(horizSpeedMps = 0.03, deltaAltMeters = 0.0, nominalBearingDeg = 90f)
             }
         }
     }
 
     private fun buildSyntheticCarvingBatch(
         windowStartEpochMs: Long,
-        bearingDeg: Float,
+        nominalBearingDeg: Float,
+        horizSpeedMps: Double,
         peakG: Double,
         initialPhaseRad: Double
     ): Pair<List<TurnAnalyzer.ImuSample>, Double> {
         val samples = ArrayList<TurnAnalyzer.ImuSample>(IMU_HZ)
         val dtSec = 1.0 / IMU_HZ.toDouble()
-        // Full L+R cycle period = 4.4 s (~2.2 s per turn)
         val omega = (2.0 * PI) / FULL_CARVE_CYCLE_PERIOD_SEC
-        val bearingRad = Math.toRadians(bearingDeg.toDouble())
-        val rightUnitEast = cos(bearingRad)
-        val rightUnitNorth = -sin(bearingRad)
 
         var phase = initialPhaseRad
         for (idx in 1..IMU_HZ) {
             phase += omega * dtSec
             val frameEpochMs = windowStartEpochMs + idx * (1_000L / IMU_HZ.toLong())
-            val lateralAccelMps2 = peakG * TurnAnalyzer.STANDARD_GRAVITY_MPS2 * sin(phase)
+            val frameBearingDeg = computeCarvingBearingDegrees(
+                nominalBearingDeg = nominalBearingDeg,
+                horizSpeedMps = horizSpeedMps,
+                peakG = peakG,
+                omegaRadSec = omega,
+                phaseRad = phase
+            )
+            val bearingRad = Math.toRadians(frameBearingDeg.toDouble())
+            val rightUnitEast = cos(bearingRad)
+            val rightUnitNorth = -sin(bearingRad)
 
+            val lateralAccelMps2 = peakG * TurnAnalyzer.STANDARD_GRAVITY_MPS2 * sin(phase)
             val worldEast = lateralAccelMps2 * rightUnitEast
             val worldNorth = lateralAccelMps2 * rightUnitNorth
             val worldUp = 0.0
@@ -191,11 +218,29 @@ class DebugSkiDaySimulator @Inject constructor() : SkiDaySimulator {
                     quatY = POCKET_QUAT_Y.toFloat(),
                     quatZ = POCKET_QUAT_Z.toFloat(),
                     quatW = POCKET_QUAT_W.toFloat(),
-                    bearingDeg = bearingDeg
+                    bearingDeg = frameBearingDeg,
+                    horizontalSpeedMps = horizSpeedMps.toFloat()
                 )
             )
         }
         return samples to (phase % (2.0 * PI))
+    }
+
+    private fun computeCarvingBearingDegrees(
+        nominalBearingDeg: Float,
+        horizSpeedMps: Double,
+        peakG: Double,
+        omegaRadSec: Double,
+        phaseRad: Double
+    ): Float {
+        // psi_dot = a_lat / v_h = (peakG * g_0 / v_h) * sin(phase)
+        // -> psi(phase) = psi_0 - (peakG * g_0 / (v_h * omega)) * cos(phase)
+        val peakAccelMps2 = peakG * TurnAnalyzer.STANDARD_GRAVITY_MPS2
+        val maxYawSwingRad = (peakAccelMps2 / (horizSpeedMps.coerceAtLeast(3.0) * omegaRadSec))
+            .coerceIn(0.0, 0.70)
+        val deltaDeg = -Math.toDegrees(maxYawSwingRad * cos(phaseRad))
+        val wrapped = ((nominalBearingDeg.toDouble() + deltaDeg) % 360.0 + 360.0) % 360.0
+        return wrapped.toFloat()
     }
 
     companion object {

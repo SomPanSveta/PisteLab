@@ -38,7 +38,9 @@ data class RawLocationFix(
     val speedMps: Float,
     val bearingDeg: Float,
     val hasAltitude: Boolean = true,
-    val hasSpeed: Boolean = true
+    val hasSpeed: Boolean = true,
+    val speedAccuracyMps: Float? = null,
+    val verticalAccuracyMeters: Float? = null
 )
 
 /**
@@ -243,7 +245,17 @@ class LocationDataSource @Inject constructor(
             speedMps = if (hasSpeed()) speed.coerceAtLeast(0f) else 0f,
             bearingDeg = if (hasBearing()) bearing else 0f,
             hasAltitude = hasAltitude(),
-            hasSpeed = hasSpeed()
+            hasSpeed = hasSpeed(),
+            speedAccuracyMps = if (hasSpeedAccuracy()) {
+                speedAccuracyMetersPerSecond.coerceAtLeast(0f)
+            } else {
+                null
+            },
+            verticalAccuracyMeters = if (hasVerticalAccuracy()) {
+                verticalAccuracyMeters.coerceAtLeast(0f)
+            } else {
+                null
+            }
         )
     }
 }

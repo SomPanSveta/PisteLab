@@ -3,21 +3,32 @@ package app.pistelab.android.domain.engine
 import app.pistelab.android.domain.model.TrackPoint
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 /**
- * Pure-Kotlin in-memory IMU ski turn analyzer implementing `docs/SEGMENTATION_ENGINE.md` Section 7.
+ * Pure-Kotlin Physics Engine v2 in-memory IMU + GNSS carving turn analyzer.
  *
- * Transforms linear acceleration from the phone's arbitrary pocket orientation into the world
- * East-North-Up (ENU) horizontal plane using the orientation quaternion (`TYPE_ROTATION_VECTOR`),
- * extracts the transverse component perpendicular to GPS `bearingDeg`, applies a 1.5 Hz low-pass
- * filter against ice chatter, detects valid carving turns via sign-changing zero-crossings
- * (`peak >= 0.25 G`, `duration 0.6 s – 8.0 s`), and emits 1-second peak `lateralG` without persisting
- * raw 50 Hz samples to SQLite.
+ * Key physics upgrades:
+ * 1. **Zero-allocation Rodrigues Quaternion Rotation:** Rotates 50 Hz phone-frame linear
+ *    acceleration into the world East-North-Up (ENU) horizontal plane using primitive scalars
+ *    (`a_ENU = a_body + w*t + (v x t)`), zero heap allocations per frame.
+ * 2. **2nd-Order Butterworth Low-Pass Biquad (`f_c = 1.5 Hz`):** Bilinear-transformed biquad
+ *    dynamically adapted to the actual sampling rate `f_s` (`-40 dB/decade` roll-off against
+ *    12–20 Hz ice chatter).
+ * 3. **GNSS Yaw-Rate Cross-Validation (`a_lat,GNSS = v_h * psi_dot`):** When moving faster than
+ *    `4.0 m/s`, confirms an IMU turn lobe only if GNSS trajectory curvature agrees in sign or
+ *    accumulates `>= 18°` heading change, rejecting pole plants and jacket bumps on straight runs.
+ * 4. **Carving Dynamics:** Computes effective lean angle `theta_lean = arctan(|a_lat| / g_0)`,
+ *    effective turn radius `R = v_3D^2 / |a_lat|` (`v_3D > 3 m/s`, `|a_lat| > 1.5 m/s^2`), and
+ *    left/right G-force symmetry `gSymmetryPct`.
  */
 class TurnAnalyzer(
     private val config: Config = Config()
@@ -25,11 +36,17 @@ class TurnAnalyzer(
 
     data class Config(
         val lowPassCutoffHz: Double = 1.5,
+        val nominalSampleRateHz: Double = 50.0,
         val minTurnPeakG: Float = 0.25f,
         val minTurnDurationSec: Float = 0.6f,
         val maxTurnDurationSec: Float = 8.0f,
         val zeroCrossingDeadbandG: Double = 0.02,
-        val maxSampleGapResetMs: Long = 1_500L
+        val maxSampleGapResetMs: Long = 1_500L,
+        val gnssValidationMinHorizSpeedMps: Double = 4.0,
+        val gnssMinHeadingDeltaDeg: Double = 18.0,
+        val gnssMinAgreedLateralAccelMps2: Double = 0.35,
+        val minSpeed3dForRadiusMps: Double = 3.0,
+        val minLateralAccelForRadiusMps2: Double = 1.5
     )
 
     data class ImuSample(
@@ -41,7 +58,9 @@ class TurnAnalyzer(
         val quatY: Float,
         val quatZ: Float,
         val quatW: Float,
-        val bearingDeg: Float
+        val bearingDeg: Float,
+        val horizontalSpeedMps: Float? = null,
+        val speed3dMps: Float? = null
     )
 
     data class DetectedTurn(
@@ -50,7 +69,9 @@ class TurnAnalyzer(
         val durationSec: Float,
         val peakLateralG: Float,
         /** `true` = right turn (`lateralAccel > 0`), `false` = left turn (`lateralAccel < 0`). */
-        val isRightTurn: Boolean
+        val isRightTurn: Boolean,
+        val peakLeanAngleDeg: Float = computeLeanAngleDegrees(peakLateralG),
+        val effectiveRadiusMeters: Float? = null
     )
 
     data class TurnMetricsSummary(
@@ -59,13 +80,39 @@ class TurnAnalyzer(
         val rightTurnCount: Int,
         val maxLateralG: Float?,
         val avgTurnDurationSec: Float?,
-        val turnSymmetryPct: Float?
+        val turnSymmetryPct: Float?,
+        val gSymmetryPct: Float? = null,
+        val maxLeanAngleDeg: Float? = null,
+        val avgLeanAngleDeg: Float? = null,
+        val avgTurnRadiusMeters: Float? = null,
+        val minTurnRadiusMeters: Float? = null
+    )
+
+    private data class GnssKinematicsStep(
+        val timestampEpochMs: Long,
+        val horizontalSpeedMps: Double,
+        val speed3dMps: Double,
+        val bearingDeg: Double,
+        val deltaBearingDeg: Double,
+        val gnssLateralAccelMps2: Double
     )
 
     private val completedTurns = ArrayList<DetectedTurn>()
+    private val gnssHistory = ArrayDeque<GnssKinematicsStep>()
 
     private var lastSampleEpochMs: Long? = null
     private var filteredLateralG: Double = 0.0
+
+    // 2nd-order Butterworth Direct Form II Transposed biquad state
+    private var biquadInitialized: Boolean = false
+    private var cachedSampleRateHz: Double = 0.0
+    private var b0: Double = 0.0
+    private var b1: Double = 0.0
+    private var b2: Double = 0.0
+    private var a1: Double = 0.0
+    private var a2: Double = 0.0
+    private var biquadZ1: Double = 0.0
+    private var biquadZ2: Double = 0.0
 
     // Active half-wave lobe between zero-crossings (+1 right, -1 left, 0 idle)
     private var activeLobeSign: Int = 0
@@ -73,9 +120,60 @@ class TurnAnalyzer(
     private var activeLobeLastEpochMs: Long = 0L
     private var activeLobeLastOutsideDeadbandEpochMs: Long = 0L
     private var activeLobePeakAbsG: Float = 0f
+    private var activeLobeSpeed3dSum: Double = 0.0
+    private var activeLobeSpeed3dCount: Int = 0
 
     // 1-second peak lateralG accumulator for 1 Hz TrackPointEntity persistence
     private var windowPeakLateralG: Float? = null
+
+    /**
+     * Feeds 1 Hz GNSS horizontal speed, 3D speed, and bearing for yaw-rate cross-validation
+     * (`a_lat,GNSS = v_h * psi_dot`) and effective turn-radius calculation (`R = v_3D^2 / |a_lat|`).
+     */
+    fun updateGnssKinematics(
+        timestampEpochMs: Long,
+        horizontalSpeedMps: Float,
+        bearingDeg: Float,
+        speed3dMps: Float = horizontalSpeedMps
+    ) {
+        if (!horizontalSpeedMps.isFinite() || !bearingDeg.isFinite() || !speed3dMps.isFinite()) {
+            return
+        }
+        val vh = horizontalSpeedMps.coerceAtLeast(0f).toDouble()
+        val v3d = max(vh, speed3dMps.coerceAtLeast(0f).toDouble())
+        val normBearing = ((bearingDeg.toDouble() % 360.0) + 360.0) % 360.0
+
+        val prev = gnssHistory.lastOrNull()
+        var deltaDeg = 0.0
+        var gnssLatAccel = 0.0
+        if (prev != null) {
+            val dtSec = (timestampEpochMs - prev.timestampEpochMs) / 1_000.0
+            if (dtSec in 0.1..5.0) {
+                deltaDeg = wrapAngleDeltaDegrees(normBearing - prev.bearingDeg)
+                val psiDotRadSec = Math.toRadians(deltaDeg) / dtSec
+                val meanVh = 0.5 * (vh + prev.horizontalSpeedMps)
+                gnssLatAccel = meanVh * psiDotRadSec
+            } else if (dtSec > 15.0) {
+                gnssHistory.clear()
+            }
+        }
+
+        gnssHistory.addLast(
+            GnssKinematicsStep(
+                timestampEpochMs = timestampEpochMs,
+                horizontalSpeedMps = vh,
+                speed3dMps = v3d,
+                bearingDeg = normBearing,
+                deltaBearingDeg = deltaDeg,
+                gnssLateralAccelMps2 = gnssLatAccel
+            )
+        )
+        while (gnssHistory.size > 2 &&
+            timestampEpochMs - gnssHistory.first().timestampEpochMs > GNSS_HISTORY_RETENTION_MS
+        ) {
+            gnssHistory.removeFirst()
+        }
+    }
 
     fun processSample(sample: ImuSample): Float {
         if (!sample.linearAccelX.isFinite() ||
@@ -98,23 +196,27 @@ class TurnAnalyzer(
         val prevTime = lastSampleEpochMs
         if (prevTime != null && sample.timestampEpochMs - prevTime > config.maxSampleGapResetMs) {
             flushActiveLobeIfValid(prevTime)
+            resetBiquadState()
             filteredLateralG = 0.0
             lastSampleEpochMs = null
         }
 
         val dtSec = if (lastSampleEpochMs == null) {
-            NOMINAL_INITIAL_DT_SEC
+            1.0 / config.nominalSampleRateHz
         } else {
             ((sample.timestampEpochMs - lastSampleEpochMs!!) / 1_000.0)
-                .coerceIn(0.001, 0.25)
+                .coerceIn(0.002, 0.25)
         }
+        val instantFsHz = (1.0 / dtSec).coerceIn(10.0, 250.0)
+        ensureButterworthBiquadCoefficients(instantFsHz)
 
         val prevFilteredG = filteredLateralG
         val prevTimestampMs = lastSampleEpochMs ?: sample.timestampEpochMs
 
-        val rc = 1.0 / (2.0 * PI * config.lowPassCutoffHz)
-        val alpha = dtSec / (rc + dtSec)
-        val nextFilteredG = prevFilteredG + alpha * (rawLateralG - prevFilteredG)
+        // Direct Form II Transposed 2nd-order Butterworth update
+        val nextFilteredG = b0 * rawLateralG + biquadZ1
+        biquadZ1 = b1 * rawLateralG - a1 * nextFilteredG + biquadZ2
+        biquadZ2 = b2 * rawLateralG - a2 * nextFilteredG
 
         filteredLateralG = nextFilteredG
         lastSampleEpochMs = sample.timestampEpochMs
@@ -122,11 +224,15 @@ class TurnAnalyzer(
         val absFilteredFloat = abs(nextFilteredG).toFloat()
         windowPeakLateralG = max(windowPeakLateralG ?: 0f, absFilteredFloat)
 
+        val sampleSpeed3d = sample.speed3dMps?.takeIf { it.isFinite() && it > 0f }?.toDouble()
+            ?: sample.horizontalSpeedMps?.takeIf { it.isFinite() && it > 0f }?.toDouble()
+
         evaluateZeroCrossingLobe(
             prevEpochMs = prevTimestampMs,
             prevG = prevFilteredG,
             currEpochMs = sample.timestampEpochMs,
-            currG = nextFilteredG
+            currG = nextFilteredG,
+            sampleSpeed3dMps = sampleSpeed3d
         )
 
         return nextFilteredG.toFloat()
@@ -147,6 +253,7 @@ class TurnAnalyzer(
     fun flushPendingTurn() {
         val endMs = lastSampleEpochMs ?: activeLobeLastEpochMs
         flushActiveLobeIfValid(endMs)
+        resetBiquadState()
         filteredLateralG = 0.0
         lastSampleEpochMs = null
     }
@@ -169,21 +276,68 @@ class TurnAnalyzer(
 
     fun reset() {
         completedTurns.clear()
+        gnssHistory.clear()
         lastSampleEpochMs = null
         filteredLateralG = 0.0
+        resetBiquadState()
+        clearActiveLobe()
+        windowPeakLateralG = null
+    }
+
+    private fun ensureButterworthBiquadCoefficients(sampleRateHz: Double) {
+        val safeFs = sampleRateHz.coerceIn(10.0, 250.0)
+        if (biquadInitialized &&
+            abs(safeFs - cachedSampleRateHz) <= 0.15 * cachedSampleRateHz
+        ) {
+            return
+        }
+        val safeFc = min(config.lowPassCutoffHz, 0.42 * safeFs).coerceAtLeast(0.1)
+        val k = tan(PI * safeFc / safeFs)
+        val k2 = k * k
+        val norm = 1.0 / (1.0 + SQRT_2 * k + k2)
+
+        b0 = k2 * norm
+        b1 = 2.0 * b0
+        b2 = b0
+        a1 = 2.0 * (k2 - 1.0) * norm
+        a2 = (1.0 - SQRT_2 * k + k2) * norm
+        cachedSampleRateHz = safeFs
+
+        if (!biquadInitialized) {
+            biquadZ1 = 0.0
+            biquadZ2 = 0.0
+            biquadInitialized = true
+        } else {
+            // Re-seat internal delay lines smoothly to current output level
+            val y = filteredLateralG
+            biquadZ1 = (1.0 - b0) * y
+            biquadZ2 = (b2 - a2) * y
+        }
+    }
+
+    private fun resetBiquadState() {
+        biquadInitialized = false
+        cachedSampleRateHz = 0.0
+        biquadZ1 = 0.0
+        biquadZ2 = 0.0
+    }
+
+    private fun clearActiveLobe() {
         activeLobeSign = 0
         activeLobeStartEpochMs = 0L
         activeLobeLastEpochMs = 0L
         activeLobeLastOutsideDeadbandEpochMs = 0L
         activeLobePeakAbsG = 0f
-        windowPeakLateralG = null
+        activeLobeSpeed3dSum = 0.0
+        activeLobeSpeed3dCount = 0
     }
 
     private fun evaluateZeroCrossingLobe(
         prevEpochMs: Long,
         prevG: Double,
         currEpochMs: Long,
-        currG: Double
+        currG: Double,
+        sampleSpeed3dMps: Double?
     ) {
         val deadband = config.zeroCrossingDeadbandG
 
@@ -194,6 +348,8 @@ class TurnAnalyzer(
                 activeLobeLastEpochMs = currEpochMs
                 activeLobeLastOutsideDeadbandEpochMs = currEpochMs
                 activeLobePeakAbsG = abs(currG).toFloat()
+                activeLobeSpeed3dSum = sampleSpeed3dMps ?: 0.0
+                activeLobeSpeed3dCount = if (sampleSpeed3dMps != null) 1 else 0
             }
             return
         }
@@ -203,28 +359,32 @@ class TurnAnalyzer(
             activeLobePeakAbsG = max(activeLobePeakAbsG, abs(currG).toFloat())
             activeLobeLastEpochMs = currEpochMs
             activeLobeLastOutsideDeadbandEpochMs = currEpochMs
+            if (sampleSpeed3dMps != null) {
+                activeLobeSpeed3dSum += sampleSpeed3dMps
+                activeLobeSpeed3dCount += 1
+            }
             return
         }
 
         if (signedValue >= -deadband) {
-            // Inside deadband (straight skiing / transition): close a valid turn after brief hold
-            // so straight traverses do not discard valid turns or inflate turn duration.
             activeLobeLastEpochMs = currEpochMs
             if (activeLobePeakAbsG >= config.minTurnPeakG &&
                 currEpochMs - activeLobeLastOutsideDeadbandEpochMs >= STRAIGHT_EXIT_HOLD_MS
             ) {
                 val closeEndMs = activeLobeLastOutsideDeadbandEpochMs.coerceAtLeast(activeLobeStartEpochMs)
+                val meanSampleSpeed = if (activeLobeSpeed3dCount > 0) {
+                    activeLobeSpeed3dSum / activeLobeSpeed3dCount.toDouble()
+                } else {
+                    null
+                }
                 commitLobeIfValid(
                     sign = activeLobeSign,
                     startMs = activeLobeStartEpochMs,
                     endMs = closeEndMs,
-                    peakAbsG = activeLobePeakAbsG
+                    peakAbsG = activeLobePeakAbsG,
+                    fallbackSpeed3dMps = meanSampleSpeed
                 )
-                activeLobeSign = 0
-                activeLobeStartEpochMs = 0L
-                activeLobeLastEpochMs = 0L
-                activeLobeLastOutsideDeadbandEpochMs = 0L
-                activeLobePeakAbsG = 0f
+                clearActiveLobe()
             }
             return
         }
@@ -239,15 +399,20 @@ class TurnAnalyzer(
             }
             prevEpochMs + ((currEpochMs - prevEpochMs) * fraction).toLong()
         } else {
-            // prevG had already entered the negative deadband side on an earlier sample
             activeLobeLastOutsideDeadbandEpochMs.coerceIn(activeLobeStartEpochMs, currEpochMs)
         }
 
+        val meanSampleSpeed = if (activeLobeSpeed3dCount > 0) {
+            activeLobeSpeed3dSum / activeLobeSpeed3dCount.toDouble()
+        } else {
+            null
+        }
         commitLobeIfValid(
             sign = activeLobeSign,
             startMs = activeLobeStartEpochMs,
             endMs = crossingEpochMs,
-            peakAbsG = activeLobePeakAbsG
+            peakAbsG = activeLobePeakAbsG,
+            fallbackSpeed3dMps = meanSampleSpeed
         )
 
         activeLobeSign = if (currG > 0.0) 1 else -1
@@ -255,111 +420,162 @@ class TurnAnalyzer(
         activeLobeLastEpochMs = currEpochMs
         activeLobeLastOutsideDeadbandEpochMs = currEpochMs
         activeLobePeakAbsG = abs(currG).toFloat()
+        activeLobeSpeed3dSum = sampleSpeed3dMps ?: 0.0
+        activeLobeSpeed3dCount = if (sampleSpeed3dMps != null) 1 else 0
     }
 
     private fun flushActiveLobeIfValid(endEpochMs: Long) {
         if (activeLobeSign != 0 && endEpochMs > activeLobeStartEpochMs) {
+            val meanSampleSpeed = if (activeLobeSpeed3dCount > 0) {
+                activeLobeSpeed3dSum / activeLobeSpeed3dCount.toDouble()
+            } else {
+                null
+            }
             commitLobeIfValid(
                 sign = activeLobeSign,
                 startMs = activeLobeStartEpochMs,
                 endMs = endEpochMs,
-                peakAbsG = activeLobePeakAbsG
+                peakAbsG = activeLobePeakAbsG,
+                fallbackSpeed3dMps = meanSampleSpeed
             )
         }
-        activeLobeSign = 0
-        activeLobeStartEpochMs = 0L
-        activeLobeLastEpochMs = 0L
-        activeLobeLastOutsideDeadbandEpochMs = 0L
-        activeLobePeakAbsG = 0f
+        clearActiveLobe()
     }
 
     private fun commitLobeIfValid(
         sign: Int,
         startMs: Long,
         endMs: Long,
-        peakAbsG: Float
+        peakAbsG: Float,
+        fallbackSpeed3dMps: Double?
     ) {
         val durationSec = ((endMs - startMs).coerceAtLeast(0L) / 1_000.0).toFloat()
-        if (peakAbsG >= config.minTurnPeakG &&
-            durationSec >= config.minTurnDurationSec &&
-            durationSec <= config.maxTurnDurationSec
+        if (peakAbsG < config.minTurnPeakG ||
+            durationSec < config.minTurnDurationSec ||
+            durationSec > config.maxTurnDurationSec
         ) {
-            completedTurns.add(
-                DetectedTurn(
-                    startEpochMs = startMs,
-                    endEpochMs = endMs,
-                    durationSec = durationSec,
-                    peakLateralG = peakAbsG,
-                    isRightTurn = sign > 0
-                )
+            return
+        }
+
+        // Cross-validate against GNSS yaw-rate / heading curvature when GNSS kinematics are active
+        val overlappingGnss = if (gnssHistory.isNotEmpty()) {
+            gnssHistory.filter { it.timestampEpochMs in (startMs - 750L)..(endMs + 750L) }
+        } else {
+            emptyList()
+        }
+
+        if (overlappingGnss.size >= 2) {
+            val meanVh = overlappingGnss.map { it.horizontalSpeedMps }.average()
+            if (meanVh > config.gnssValidationMinHorizSpeedMps) {
+                val peakSignedGnssAccel = overlappingGnss.maxOf { it.gnssLateralAccelMps2 * sign }
+                val signedStepHeadingSum = overlappingGnss.drop(1)
+                    .sumOf { (it.deltaBearingDeg * sign).coerceAtLeast(0.0) }
+                val netSignedHeading = wrapAngleDeltaDegrees(
+                    overlappingGnss.last().bearingDeg - overlappingGnss.first().bearingDeg
+                ) * sign
+                val bestSignedHeadingDeg = max(signedStepHeadingSum, netSignedHeading)
+
+                val confirmedByGnss = peakSignedGnssAccel >= config.gnssMinAgreedLateralAccelMps2 ||
+                    bestSignedHeadingDeg >= config.gnssMinHeadingDeltaDeg
+                if (!confirmedByGnss) {
+                    return
+                }
+            }
+        }
+
+        val repSpeed3d = overlappingGnss.takeIf { it.isNotEmpty() }
+            ?.map { it.speed3dMps }
+            ?.average()
+            ?: fallbackSpeed3dMps
+
+        val peakLateralAccelMps2 = peakAbsG.toDouble() * STANDARD_GRAVITY_MPS2
+        val effectiveRadius = if (repSpeed3d != null &&
+            repSpeed3d > config.minSpeed3dForRadiusMps &&
+            peakLateralAccelMps2 > config.minLateralAccelForRadiusMps2
+        ) {
+            ((repSpeed3d * repSpeed3d) / peakLateralAccelMps2).toFloat()
+        } else {
+            null
+        }
+
+        completedTurns.add(
+            DetectedTurn(
+                startEpochMs = startMs,
+                endEpochMs = endMs,
+                durationSec = durationSec,
+                peakLateralG = peakAbsG,
+                isRightTurn = sign > 0,
+                peakLeanAngleDeg = computeLeanAngleDegrees(peakAbsG),
+                effectiveRadiusMeters = effectiveRadius
             )
-        }
-    }
-
-    private fun summarizeTurns(
-        turns: List<DetectedTurn>,
-        extraPeakG: Float?
-    ): TurnMetricsSummary {
-        val rightCount = turns.count { it.isRightTurn }
-        val leftCount = turns.size - rightCount
-        val total = turns.size
-
-        val turnPeakG = turns.maxOfOrNull { it.peakLateralG }
-        val resolvedPeakG = when {
-            turnPeakG != null && extraPeakG != null -> max(turnPeakG, extraPeakG)
-            turnPeakG != null -> turnPeakG
-            else -> extraPeakG
-        }
-
-        if (total == 0) {
-            return TurnMetricsSummary(
-                turnCount = 0,
-                leftTurnCount = 0,
-                rightTurnCount = 0,
-                maxLateralG = resolvedPeakG,
-                avgTurnDurationSec = null,
-                turnSymmetryPct = null
-            )
-        }
-
-        val avgDuration = turns.map { it.durationSec.toDouble() }.average().toFloat()
-        val symmetryPct = (1.0f - abs(leftCount - rightCount).toFloat() / total.toFloat()) * 100.0f
-
-        return TurnMetricsSummary(
-            turnCount = total,
-            leftTurnCount = leftCount,
-            rightTurnCount = rightCount,
-            maxLateralG = resolvedPeakG,
-            avgTurnDurationSec = avgDuration,
-            turnSymmetryPct = symmetryPct.coerceIn(0f, 100f)
         )
     }
 
     companion object {
         const val STANDARD_GRAVITY_MPS2 = 9.80665
-        private const val NOMINAL_INITIAL_DT_SEC = 0.02
+        private const val SQRT_2 = 1.4142135623730951
         private const val STRAIGHT_EXIT_HOLD_MS = 400L
+        private const val GNSS_HISTORY_RETENTION_MS = 20_000L
+
+        fun computeLeanAngleDegrees(lateralG: Float): Float =
+            Math.toDegrees(atan(abs(lateralG.toDouble()))).toFloat()
+
+        fun computeEffectiveTurnRadiusMeters(
+            speed3dMps: Double,
+            lateralAccelMps2: Double,
+            minSpeed3dMps: Double = 3.0,
+            minLateralAccelMps2: Double = 1.5
+        ): Float? {
+            val absAccel = abs(lateralAccelMps2)
+            if (!speed3dMps.isFinite() || !absAccel.isFinite() ||
+                speed3dMps <= minSpeed3dMps || absAccel <= minLateralAccelMps2
+            ) {
+                return null
+            }
+            return ((speed3dMps * speed3dMps) / absAccel).toFloat()
+        }
 
         /**
-         * Rotates phone-frame linear acceleration `(linearAccelX, linearAccelY, linearAccelZ)` into
-         * the world East-North-Up (ENU) frame via the unit orientation quaternion `(qx, qy, qz, qw)`,
-         * then projects onto the horizontal right-hand vector perpendicular to GPS `bearingDeg`
-         * (`0° = North`, `90° = East`) and converts to `G`.
+         * Zero-allocation Rodrigues quaternion rotation from arbitrary phone-pocket frame into
+         * world East-North-Up (ENU), projected perpendicular to GPS `bearingDeg` (`+` = right, `-` = left).
          */
         fun projectBodyAccelToLateralG(sample: ImuSample): Double {
-            val (aEast, aNorth, _) = rotateBodyToWorldEnu(
-                vx = sample.linearAccelX.toDouble(),
-                vy = sample.linearAccelY.toDouble(),
-                vz = sample.linearAccelZ.toDouble(),
-                qxRaw = sample.quatX.toDouble(),
-                qyRaw = sample.quatY.toDouble(),
-                qzRaw = sample.quatZ.toDouble(),
-                qwRaw = sample.quatW.toDouble()
-            )
+            val vx = sample.linearAccelX.toDouble()
+            val vy = sample.linearAccelY.toDouble()
+            val vz = sample.linearAccelZ.toDouble()
+
+            val qxRaw = sample.quatX.toDouble()
+            val qyRaw = sample.quatY.toDouble()
+            val qzRaw = sample.quatZ.toDouble()
+            val qwRaw = sample.quatW.toDouble()
+
+            val normSq = qxRaw * qxRaw + qyRaw * qyRaw + qzRaw * qzRaw + qwRaw * qwRaw
+            val qx: Double
+            val qy: Double
+            val qz: Double
+            val qw: Double
+            if (normSq > 1e-12) {
+                val invNorm = 1.0 / sqrt(normSq)
+                qx = qxRaw * invNorm
+                qy = qyRaw * invNorm
+                qz = qzRaw * invNorm
+                qw = qwRaw * invNorm
+            } else {
+                qx = 0.0
+                qy = 0.0
+                qz = 0.0
+                qw = 1.0
+            }
+
+            // Rodrigues vector form: t = 2 * (q_vec x v), a_ENU = v + qw * t + (q_vec x t)
+            val tx = 2.0 * (qy * vz - qz * vy)
+            val ty = 2.0 * (qz * vx - qx * vz)
+            val tz = 2.0 * (qx * vy - qy * vx)
+
+            val aEast = vx + qw * tx + (qy * tz - qz * ty)
+            val aNorth = vy + qw * ty + (qz * tx - qx * tz)
 
             val bearingRad = Math.toRadians(sample.bearingDeg.toDouble())
-            // Travel unit vector in ENU: (sin(bearing), cos(bearing))
-            // Right-hand perpendicular unit vector (+90° CW): (cos(bearing), -sin(bearing))
             val lateralAccelMps2 = aEast * cos(bearingRad) - aNorth * sin(bearingRad)
             return lateralAccelMps2 / STANDARD_GRAVITY_MPS2
         }
@@ -374,19 +590,27 @@ class TurnAnalyzer(
             qwRaw: Double
         ): Triple<Double, Double, Double> {
             val normSq = qxRaw * qxRaw + qyRaw * qyRaw + qzRaw * qzRaw + qwRaw * qwRaw
-            val (qx, qy, qz, qw) = if (normSq > 1e-12) {
+            val qx: Double
+            val qy: Double
+            val qz: Double
+            val qw: Double
+            if (normSq > 1e-12) {
                 val invNorm = 1.0 / sqrt(normSq)
-                Quadruple(qxRaw * invNorm, qyRaw * invNorm, qzRaw * invNorm, qwRaw * invNorm)
+                qx = qxRaw * invNorm
+                qy = qyRaw * invNorm
+                qz = qzRaw * invNorm
+                qw = qwRaw * invNorm
             } else {
-                Quadruple(0.0, 0.0, 0.0, 1.0)
+                qx = 0.0
+                qy = 0.0
+                qz = 0.0
+                qw = 1.0
             }
 
-            // t = 2 * (q_vec x v)
             val tx = 2.0 * (qy * vz - qz * vy)
             val ty = 2.0 * (qz * vx - qx * vz)
             val tz = 2.0 * (qx * vy - qy * vx)
 
-            // v' = v + qw * t + (q_vec x t)
             val wx = vx + qw * tx + (qy * tz - qz * ty)
             val wy = vy + qw * ty + (qz * tx - qx * tz)
             val wz = vz + qw * tz + (qx * ty - qy * tx)
@@ -394,22 +618,85 @@ class TurnAnalyzer(
             return Triple(wx, wy, wz)
         }
 
-        private data class Quadruple(
-            val x: Double,
-            val y: Double,
-            val z: Double,
-            val w: Double
-        )
+        private fun summarizeTurns(
+            turns: List<DetectedTurn>,
+            extraPeakG: Float?
+        ): TurnMetricsSummary {
+            val rightTurns = turns.filter { it.isRightTurn }
+            val leftTurns = turns.filter { !it.isRightTurn }
+            val rightCount = rightTurns.size
+            val leftCount = leftTurns.size
+            val total = turns.size
+
+            val turnPeakG = turns.maxOfOrNull { it.peakLateralG }
+            val resolvedPeakG = when {
+                turnPeakG != null && extraPeakG != null -> max(turnPeakG, extraPeakG)
+                turnPeakG != null -> turnPeakG
+                else -> extraPeakG
+            }
+
+            if (total == 0) {
+                return TurnMetricsSummary(
+                    turnCount = 0,
+                    leftTurnCount = 0,
+                    rightTurnCount = 0,
+                    maxLateralG = resolvedPeakG,
+                    avgTurnDurationSec = null,
+                    turnSymmetryPct = null,
+                    gSymmetryPct = null,
+                    maxLeanAngleDeg = resolvedPeakG?.let(::computeLeanAngleDegrees),
+                    avgLeanAngleDeg = null,
+                    avgTurnRadiusMeters = null,
+                    minTurnRadiusMeters = null
+                )
+            }
+
+            val avgDuration = turns.map { it.durationSec.toDouble() }.average().toFloat()
+            val symmetryPct = ((1.0f - abs(leftCount - rightCount).toFloat() / total.toFloat()) * 100.0f)
+                .coerceIn(0f, 100f)
+
+            val gSymmetryPct = if (leftTurns.isNotEmpty() && rightTurns.isNotEmpty()) {
+                val avgLeftG = leftTurns.map { it.peakLateralG.toDouble() }.average()
+                val avgRightG = rightTurns.map { it.peakLateralG.toDouble() }.average()
+                val denom = avgLeftG + avgRightG
+                if (denom > 1e-6) {
+                    ((1.0 - abs(avgLeftG - avgRightG) / denom) * 100.0)
+                        .toFloat()
+                        .coerceIn(0f, 100f)
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+
+            val maxLean = turns.maxOfOrNull { it.peakLeanAngleDeg }
+            val avgLean = turns.map { it.peakLeanAngleDeg.toDouble() }.average().toFloat()
+            val validRadii = turns.mapNotNull { it.effectiveRadiusMeters }
+            val avgRadius = validRadii.takeIf { it.isNotEmpty() }
+                ?.map { it.toDouble() }
+                ?.average()
+                ?.toFloat()
+            val minRadius = validRadii.minOrNull()
+
+            return TurnMetricsSummary(
+                turnCount = total,
+                leftTurnCount = leftCount,
+                rightTurnCount = rightCount,
+                maxLateralG = resolvedPeakG,
+                avgTurnDurationSec = avgDuration,
+                turnSymmetryPct = symmetryPct,
+                gSymmetryPct = gSymmetryPct,
+                maxLeanAngleDeg = maxLean,
+                avgLeanAngleDeg = avgLean,
+                avgTurnRadiusMeters = avgRadius,
+                minTurnRadiusMeters = minRadius
+            )
+        }
 
         /**
-         * Pure-Kotlin GPS-trajectory turn estimator used as an automatic fallback when 50 Hz IMU
-         * turn telemetry is unavailable (e.g., GPX imports, trimmed sessions, or devices without a
-         * gyroscope).
-         *
-         * Computes signed heading rate `omega` between consecutive moving GPS samples (`>= 2.2 m/s`,
-         * step `>= 1.5 m`), converts to centripetal lateral G (`v * omega / g`, `+` = right turn,
-         * `-` = left turn), smooths GPS jitter, and counts valid carving turn lobes (`>= 20°`
-         * cumulative heading change, `0.7 s – 12.0 s`, peak `>= 0.12 G`).
+         * Pure-Kotlin GPS-trajectory turn estimator used when 50 Hz IMU turn telemetry is
+         * unavailable (GPX imports, trimmed sessions, or devices without a gyroscope).
          */
         fun estimateTurnsFromGps(points: List<TrackPoint>): TurnMetricsSummary {
             if (points.size < 4) {
@@ -433,7 +720,8 @@ class TurnAnalyzer(
             var lobeEndMs = 0L
             var lobeAbsAngleDeg = 0.0
             var lobePeakG = 0f
-            var overallPeakG = 0f
+            var lobeSpeed3dSum = 0.0
+            var lobeSpeed3dCount = 0
 
             fun flushLobe() {
                 if (activeSign == 0) return
@@ -442,22 +730,34 @@ class TurnAnalyzer(
                     lobeAbsAngleDeg >= 20.0 &&
                     lobePeakG >= 0.12f
                 ) {
+                    val meanSpeed3d = if (lobeSpeed3dCount > 0) {
+                        lobeSpeed3dSum / lobeSpeed3dCount.toDouble()
+                    } else {
+                        0.0
+                    }
+                    val radius = computeEffectiveTurnRadiusMeters(
+                        speed3dMps = meanSpeed3d,
+                        lateralAccelMps2 = lobePeakG.toDouble() * STANDARD_GRAVITY_MPS2
+                    )
                     detected.add(
                         DetectedTurn(
                             startEpochMs = lobeStartMs,
                             endEpochMs = lobeEndMs,
                             durationSec = durationSec,
                             peakLateralG = lobePeakG,
-                            isRightTurn = activeSign > 0
+                            isRightTurn = activeSign > 0,
+                            peakLeanAngleDeg = computeLeanAngleDegrees(lobePeakG),
+                            effectiveRadiusMeters = radius
                         )
                     )
-                    overallPeakG = max(overallPeakG, lobePeakG)
                 }
                 activeSign = 0
                 lobeStartMs = 0L
                 lobeEndMs = 0L
                 lobeAbsAngleDeg = 0.0
                 lobePeakG = 0f
+                lobeSpeed3dSum = 0.0
+                lobeSpeed3dCount = 0
             }
 
             for (i in 1 until points.size) {
@@ -478,13 +778,18 @@ class TurnAnalyzer(
                     lat2 = p1.latitude,
                     lon2 = p1.longitude
                 )
-                val speedMps = (distMeters / dtSec).coerceAtLeast(0.0)
-                if (distMeters < 1.5 || speedMps < 2.2 || speedMps > 45.0) {
+                val horizSpeedMps = (distMeters / dtSec).coerceAtLeast(0.0)
+                if (distMeters < 1.5 || horizSpeedMps < 2.2 || horizSpeedMps > 45.0) {
                     flushLobe()
                     prevBearingDeg = null
                     prevStepMidMs = null
                     filteredG = 0.0
                     continue
+                }
+                val speed3dMps = if (p1.speedMps > 0f) {
+                    p1.speedMps.toDouble()
+                } else {
+                    hypot(horizSpeedMps, (p1.fusedAltitudeMeters - p0.fusedAltitudeMeters) / dtSec)
                 }
 
                 val currBearingDeg = computeBearingDegrees(
@@ -503,12 +808,9 @@ class TurnAnalyzer(
                 if (lastBearing == null || lastMidMs == null) continue
                 val turnDtSec = ((stepMidMs - lastMidMs) / 1_000.0).coerceIn(0.2, 4.0)
 
-                var deltaDeg = currBearingDeg - lastBearing
-                while (deltaDeg > 180.0) deltaDeg -= 360.0
-                while (deltaDeg < -180.0) deltaDeg += 360.0
-
+                val deltaDeg = wrapAngleDeltaDegrees(currBearingDeg - lastBearing)
                 val omegaRadSec = Math.toRadians(deltaDeg) / turnDtSec
-                val rawG = ((speedMps * omegaRadSec) / STANDARD_GRAVITY_MPS2).coerceIn(-3.5, 3.5)
+                val rawG = ((horizSpeedMps * omegaRadSec) / STANDARD_GRAVITY_MPS2).coerceIn(-3.5, 3.5)
                 filteredG = filteredG + 0.55 * (rawG - filteredG)
 
                 val absFilteredG = abs(filteredG).toFloat()
@@ -524,10 +826,14 @@ class TurnAnalyzer(
                     lobeEndMs = stepMidMs
                     lobeAbsAngleDeg = abs(deltaDeg)
                     lobePeakG = absFilteredG
+                    lobeSpeed3dSum = speed3dMps
+                    lobeSpeed3dCount = 1
                 } else if (sign == activeSign) {
                     lobeEndMs = stepMidMs
                     lobeAbsAngleDeg += abs(deltaDeg)
                     lobePeakG = max(lobePeakG, absFilteredG)
+                    lobeSpeed3dSum += speed3dMps
+                    lobeSpeed3dCount += 1
                 } else {
                     flushLobe()
                     activeSign = sign
@@ -535,36 +841,26 @@ class TurnAnalyzer(
                     lobeEndMs = stepMidMs
                     lobeAbsAngleDeg = abs(deltaDeg)
                     lobePeakG = absFilteredG
+                    lobeSpeed3dSum = speed3dMps
+                    lobeSpeed3dCount = 1
                 }
             }
             flushLobe()
 
-            if (detected.isEmpty()) {
-                return TurnMetricsSummary(
-                    turnCount = 0,
-                    leftTurnCount = 0,
-                    rightTurnCount = 0,
-                    maxLateralG = null,
-                    avgTurnDurationSec = null,
-                    turnSymmetryPct = null
-                )
+            return summarizeTurns(detected, extraPeakG = null).let { summary ->
+                if (summary.maxLateralG != null && summary.maxLateralG <= 0.05f) {
+                    summary.copy(maxLateralG = null)
+                } else {
+                    summary
+                }
             }
+        }
 
-            val leftCount = detected.count { !it.isRightTurn }
-            val rightCount = detected.count { it.isRightTurn }
-            val total = detected.size
-            val avgDuration = detected.map { it.durationSec.toDouble() }.average().toFloat()
-            val symmetryPct = ((1.0f - abs(leftCount - rightCount).toFloat() / total.toFloat()) * 100.0f)
-                .coerceIn(0f, 100f)
-
-            return TurnMetricsSummary(
-                turnCount = total,
-                leftTurnCount = leftCount,
-                rightTurnCount = rightCount,
-                maxLateralG = overallPeakG.takeIf { it > 0.05f },
-                avgTurnDurationSec = avgDuration,
-                turnSymmetryPct = symmetryPct
-            )
+        private fun wrapAngleDeltaDegrees(rawDelta: Double): Double {
+            var d = rawDelta
+            while (d > 180.0) d -= 360.0
+            while (d < -180.0) d += 360.0
+            return d
         }
 
         private fun computeBearingDegrees(

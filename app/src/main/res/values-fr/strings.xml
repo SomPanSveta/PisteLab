@@ -558,4 +558,6 @@
         <item quantity="many">%1$d tronçons</item>
         <item quantity="other">%1$d tronçons</item>
     </plurals>
+    <string name="session_action_recalculate_metrics">Recalculer les mesures</string>
+    <string name="session_recalculate_saved_snackbar">Mesures recalculées</string>
 </resources>

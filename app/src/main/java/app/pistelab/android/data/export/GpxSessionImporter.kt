@@ -85,7 +85,7 @@ class GpxSessionImporter @Inject constructor(
         }
 
         val (finalSession, finalSegments, classifiedPoints) = withContext(defaultDispatcher) {
-            val filteredPoints = ElevationFilter().filterAll(parsed.points)
+            val filteredPoints = ElevationFilter().smoothTrack(parsed.points)
             if (filteredPoints.size < 2) {
                 return@withContext Triple(null, emptyList(), emptyList())
             }

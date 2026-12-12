@@ -564,4 +564,6 @@
         <item quantity="many">%1$d úseku</item>
         <item quantity="other">%1$d úsekov</item>
     </plurals>
+    <string name="session_action_recalculate_metrics">Prepočítať metriky</string>
+    <string name="session_recalculate_saved_snackbar">Metriky boli prepočítané</string>
 </resources>

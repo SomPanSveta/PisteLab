@@ -72,6 +72,9 @@ class SegmentationEngine(
         val maxShortUphillDurationMs: Long = 15_000L,
         val minValidRunElevationLossMeters: Double = 25.0,
         val minValidRunDistanceMeters: Double = 150.0,
+        val runOutTrimMaxSpeed3dMps: Float = 1.8f,
+        val runOutTrimMaxAbsSlopeDeg: Float = 2.0f,
+        val runOutTrimMinDurationMs: Long = 5_000L,
 
         // Queue detection parameters
         val queueMaxRadiusFromLiftStartMeters: Double = 100.0,
@@ -242,8 +245,11 @@ class SegmentationEngine(
         // Stage 4: Merge short mid-run ski pauses (SKIING + IDLE < 45 s + SKIING), tracking pausedIntervals
         intervals = mergeShortSkiPauses(intervals, orderedPoints)
 
+        // Stage 4b: Trim slow flat run-out / skating to lift (< 1.8 m/s & |slope| < 2° for >= 5 s) into IDLE/QUEUE
+        intervals = trimSlowFlatSkiRunOuts(intervals, orderedPoints)
+
         // Stage 5: Enforce minimum valid ski run criteria (elevationLoss >= 25 m AND distance >= 150 m)
-        intervals = filterInvalidShortSkiRuns(intervals, orderedPoints, sessionId)
+        intervals = filterInvalidShortSkiRuns(intervals, orderedPoints, sessionId, mode)
 
         // Stage 6: Detect lift queues (IDLE immediately preceding LIFT within <= 100 m radius -> QUEUE)
         intervals = detectLiftQueues(intervals, orderedPoints)
@@ -273,7 +279,8 @@ class SegmentationEngine(
                 runNumber = runNum,
                 type = interval.type,
                 points = slice,
-                pausedIntervals = interval.pausedIntervals
+                pausedIntervals = interval.pausedIntervals,
+                mode = mode
             )
             finalSegments.add(segment)
 
@@ -832,10 +839,128 @@ class SegmentationEngine(
         return current
     }
 
+    private fun trimSlowFlatSkiRunOuts(
+        intervals: List<MutableInterval>,
+        points: List<TrackPoint>
+    ): List<MutableInterval> {
+        if (intervals.isEmpty()) return intervals
+        val out = ArrayList<MutableInterval>(intervals.size + 4)
+
+        for (i in intervals.indices) {
+            val current = intervals[i]
+            val following = intervals.getOrNull(i + 1)
+            val precedesStopOrLift = following == null ||
+                following.type == SegmentType.IDLE ||
+                following.type == SegmentType.QUEUE ||
+                following.type == SegmentType.LIFT
+
+            if (current.type != SegmentType.SKIING ||
+                !precedesStopOrLift ||
+                current.endIdx - current.startIdx < 4
+            ) {
+                out.add(current)
+                continue
+            }
+
+            var tailStartIdx = current.endIdx + 1
+            for (k in current.endIdx downTo (current.startIdx + 2)) {
+                val pt = points[k]
+                val prevPt = points[k - 1]
+                val stepHoriz = GeoMath.haversineDistanceMeters(
+                    prevPt.latitude,
+                    prevPt.longitude,
+                    pt.latitude,
+                    pt.longitude
+                )
+                val stepDeltaAlt = pt.fusedAltitudeMeters - prevPt.fusedAltitudeMeters
+                val localStepSlopeDeg = if (stepHoriz > 0.25) {
+                    GeoMath.slopeDegrees(stepDeltaAlt, stepHoriz)
+                } else {
+                    val vhApprox = kotlin.math.sqrt(
+                        (pt.speedMps * pt.speedMps - pt.verticalSpeedMps * pt.verticalSpeedMps)
+                            .coerceAtLeast(0f)
+                    ).toDouble()
+                    if (vhApprox > 0.25) {
+                        GeoMath.slopeDegrees(pt.verticalSpeedMps.toDouble(), vhApprox)
+                    } else {
+                        0f
+                    }
+                }
+                val isSlowAndFlatSample = pt.speedMps < config.runOutTrimMaxSpeed3dMps &&
+                    abs(localStepSlopeDeg) < config.runOutTrimMaxAbsSlopeDeg
+                if (isSlowAndFlatSample) {
+                    tailStartIdx = k
+                } else {
+                    break
+                }
+            }
+
+            if (tailStartIdx <= current.endIdx) {
+                val tailSpanMs = points[current.endIdx].timestampEpochMs -
+                    points[tailStartIdx].timestampEpochMs
+                if (tailSpanMs >= config.runOutTrimMinDurationMs) {
+                    var tailHoriz = 0.0
+                    for (m in (tailStartIdx + 1)..current.endIdx) {
+                        tailHoriz += GeoMath.haversineDistanceMeters(
+                            points[m - 1].latitude,
+                            points[m - 1].longitude,
+                            points[m].latitude,
+                            points[m].longitude
+                        )
+                    }
+                    val tailDeltaAlt = points[current.endIdx].fusedAltitudeMeters -
+                        points[tailStartIdx].fusedAltitudeMeters
+                    val tailSlopeDeg = GeoMath.slopeDegrees(tailDeltaAlt, tailHoriz)
+                    val tailSpeed3d = GeoMath.clampedDistance3dMeters(
+                        tailHoriz,
+                        points[tailStartIdx].fusedAltitudeMeters,
+                        points[current.endIdx].fusedAltitudeMeters
+                    ) / (tailSpanMs / 1_000.0)
+
+                    if (tailSlopeDeg < config.runOutTrimMaxAbsSlopeDeg &&
+                        tailSpeed3d < config.runOutTrimMaxSpeed3dMps
+                    ) {
+                        val trimmedSkiEndIdx = tailStartIdx - 1
+                        val trimmedSkiEndMs = points[trimmedSkiEndIdx].timestampEpochMs
+                        val prunedPauses = current.pausedIntervals.mapNotNull { p ->
+                            if (p.startEpochMs >= trimmedSkiEndMs) {
+                                null
+                            } else {
+                                MetricsCalculator.PauseInterval(
+                                    startEpochMs = p.startEpochMs,
+                                    endEpochMs = min(p.endEpochMs, trimmedSkiEndMs)
+                                )
+                            }
+                        }
+                        out.add(
+                            current.copy(
+                                endIdx = trimmedSkiEndIdx,
+                                pausedIntervals = prunedPauses
+                            )
+                        )
+                        out.add(
+                            MutableInterval(
+                                type = SegmentType.IDLE,
+                                startIdx = tailStartIdx,
+                                endIdx = current.endIdx
+                            )
+                        )
+                        continue
+                    }
+                }
+            }
+
+            out.add(current)
+        }
+
+        return coalesceAdjacentIdenticalIntervals(out, points)
+    }
+
     private fun filterInvalidShortSkiRuns(
         intervals: List<MutableInterval>,
         points: List<TrackPoint>,
-        sessionId: String
+        sessionId: String,
+        mode: SkiMode = SkiMode.ALPINE
     ): List<MutableInterval> {
         return intervals.mapIndexed { idx, interval ->
             if (interval.type != SegmentType.SKIING) {
@@ -849,7 +974,8 @@ class SegmentationEngine(
                     runNumber = 1,
                     type = SegmentType.SKIING,
                     points = slice,
-                    pausedIntervals = interval.pausedIntervals
+                    pausedIntervals = interval.pausedIntervals,
+                    mode = mode
                 )
                 val isValidRun = probe.elevationLossMeters >= config.minValidRunElevationLossMeters &&
                     probe.distanceMeters >= config.minValidRunDistanceMeters

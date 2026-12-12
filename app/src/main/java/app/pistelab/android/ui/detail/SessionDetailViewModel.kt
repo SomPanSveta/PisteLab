@@ -33,6 +33,7 @@ import app.pistelab.android.domain.engine.DayEfficiencyCalculator.DayEfficiencyB
 import app.pistelab.android.domain.engine.MetricsCalculator
 import app.pistelab.android.domain.engine.PisteLeaderboardCalculator
 import app.pistelab.android.domain.engine.RunGroupingEngine
+import app.pistelab.android.domain.engine.TrimProcessor
 import app.pistelab.android.domain.engine.TurnAnalyzer
 import app.pistelab.android.domain.export.EncodedGpxPayload
 import app.pistelab.android.domain.export.GpxExportMode
@@ -183,6 +184,7 @@ data class SessionDetailUiState(
     val selectedTab: DetailSectionTab = DetailSectionTab.OVERVIEW,
     val showRenameDialog: Boolean = false,
     val showDeleteDialog: Boolean = false,
+    val isRecalculatingMetrics: Boolean = false,
     val measurementSystem: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
     val activeTrackPoints: List<TrackPoint> = emptyList(),
     val segments: List<SessionSegment> = emptyList(),
@@ -294,6 +296,7 @@ private data class LocalDetailControls(
     val runGroupingMode: RunGroupingMode = RunGroupingMode.FULL_DESCENTS,
     val showRenameDialog: Boolean = false,
     val showDeleteDialog: Boolean = false,
+    val isRecalculatingMetrics: Boolean = false,
     val hideLifts: Boolean = false,
     val expandedRunSegmentId: String? = null,
     val highlightedSegmentId: String? = null,
@@ -882,6 +885,7 @@ class SessionDetailViewModel @Inject constructor(
             selectedTab = controls.selectedTab,
             showRenameDialog = controls.showRenameDialog,
             showDeleteDialog = controls.showDeleteDialog,
+            isRecalculatingMetrics = controls.isRecalculatingMetrics,
             measurementSystem = measurement,
             activeTrackPoints = activePoints,
             segments = segments,
@@ -1047,6 +1051,41 @@ class SessionDetailViewModel @Inject constructor(
 
     fun onOpenRenameDialog() {
         localControls.update { it.copy(showRenameDialog = true) }
+    }
+
+    fun onRecalculateMetricsClick() {
+        if (sessionId.isBlank() || localControls.value.isRecalculatingMetrics) return
+        localControls.update { it.copy(isRecalculatingMetrics = true) }
+        viewModelScope.launch {
+            try {
+                val session = skiSessionRepository.getSessionById(sessionId) ?: return@launch
+                val allPoints = skiSessionRepository.getTrackPoints(sessionId)
+                if (allPoints.size < 2) return@launch
+                val existingSegments = skiSessionRepository.getSegmentsForSession(sessionId)
+
+                val processed = withContext(defaultDispatcher) {
+                    TrimProcessor().processSession(
+                        session = session,
+                        originalPoints = allPoints,
+                        recomputeElevationFusion = true,
+                        existingSegments = existingSegments
+                    )
+                }
+
+                skiSessionRepository.saveRecalculatedSession(
+                    session = processed.session,
+                    updatedPoints = processed.smoothedAllPoints,
+                    segments = processed.segments
+                )
+                eventChannel.trySend(
+                    SessionDetailEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.session_recalculate_saved_snackbar)
+                    )
+                )
+            } finally {
+                localControls.update { it.copy(isRecalculatingMetrics = false) }
+            }
+        }
     }
 
     fun onDismissRenameDialog() {
