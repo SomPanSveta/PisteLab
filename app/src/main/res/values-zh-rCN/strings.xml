@@ -699,4 +699,53 @@
     <string name="settings_support_revolut_action">通过 Revolut 支持</string>
     <string name="settings_support_revolut_qr_desc">显示 Revolut 二维码</string>
     <string name="settings_support_paypal_action">通过 PayPal 支持</string>
+    <!-- === SEASON PASSPORT & HEALTH CONNECT === -->
+    <string name="history_season_passport_action">雪季</string>
+    <string name="season_passport_title">雪季护照</string>
+    <string name="season_passport_all_seasons">全部雪季</string>
+    <string name="season_passport_active_time">有效滑行时间</string>
+    <string name="season_passport_vs_previous_title">与 %1$s 对比</string>
+    <string name="season_passport_no_previous_season">上一雪季暂无记录可供对比。</string>
+    <string name="season_passport_monthly_chart_title">月度统计 (%1$s)</string>
+    <string name="season_passport_chart_empty">记录或导入滑雪日即可查看月度变化图表。</string>
+    <string name="season_passport_resorts_title">雪场护照 (%1$d)</string>
+    <string name="season_passport_resorts_empty">匹配 OSM 雪道或设置雪场名称后，将在护照地图上标记雪场。</string>
+    <string name="season_passport_open_latest_session">打开最近滑雪日</string>
+    <string name="season_passport_calendar_title">冬季滑雪日历</string>
+    <string name="season_passport_prev_month_desc">上个月</string>
+    <string name="season_passport_next_month_desc">下个月</string>
+    <string name="season_passport_calendar_tap_hint">点击高亮日期即可查看当天完整遥测数据。</string>
+    <string name="season_export_csv_action">导出雪季 CSV</string>
+    <string name="season_export_csv_chooser_title">分享雪季 CSV</string>
+    <string name="season_export_csv_empty">该雪季没有可导出的已完成滑雪记录。</string>
+    <string name="season_export_csv_failed">导出雪季 CSV 失败。</string>
+    <plurals name="season_passport_visits_count">
+        <item quantity="other">%1$d 次到访</item>
+    </plurals>
+
+    <string name="health_connect_section_title">Health Connect</string>
+    <string name="health_connect_card_title">Android Health Connect</string>
+    <string name="health_connect_card_subtitle">将高山滑雪和登山滑雪训练、净滑行距离、落差、估算卡路里及心率直接同步至 Health Connect。</string>
+    <string name="health_connect_status_connected">已连接 • 已授予写入权限</string>
+    <string name="health_connect_status_permissions_needed">已安装 • 需要授权</string>
+    <string name="health_connect_status_update_required">需要更新 Health Connect</string>
+    <string name="health_connect_status_unavailable">此设备未安装</string>
+    <string name="health_connect_privacy_info_action">隐私说明</string>
+    <string name="health_connect_grant_permissions_action">授予 Health Connect 权限</string>
+    <string name="health_connect_install_or_open_action">打开 Play 商店 / Health Connect</string>
+    <string name="health_connect_open_settings_action">打开 Health Connect 设置</string>
+    <string name="health_connect_auto_sync_label">自动同步已完成记录</string>
+    <string name="health_connect_auto_sync_hint">保存完成的滑雪日时自动写入 Health Connect。</string>
+    <string name="health_connect_rationale_title">Health Connect 数据与隐私</string>
+    <string name="health_connect_rationale_intro">PisteLab 使用 Android Health Connect 写入您的滑雪与登山滑雪训练，使其同步至 Google Fit、Samsung Health 等应用。</string>
+    <string name="health_connect_rationale_permissions_list">使用的写入权限：\n• 运动记录（高山滑雪 / 登山滑雪）\n• 净滑行距离\n• 爬升/落差高度\n• 估算消耗卡路里\n• 心率样本（连接 BLE 心率带时）</string>
+    <string name="health_connect_rationale_privacy_note">PisteLab 仅写入您记录或手动同步的运动数据，不会读取其他健康信息，也不会与第三方共享。</string>
+    <string name="health_connect_rationale_close">关闭</string>
+    <string name="health_connect_sync_session_action">同步至 Health Connect</string>
+    <string name="health_connect_syncing_action">正在同步至 Health Connect…</string>
+    <string name="health_connect_synced_resync_action">已同步 • 重新同步</string>
+    <string name="health_connect_sync_success">已将训练同步至 Health Connect。</string>
+    <string name="health_connect_sync_unavailable">Health Connect 未安装或需要更新。</string>
+    <string name="health_connect_permissions_denied">需要 Health Connect 写入权限才能同步此记录。</string>
+    <string name="health_connect_sync_failed">同步至 Health Connect 失败，请重试。</string>
 </resources>

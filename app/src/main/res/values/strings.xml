@@ -728,4 +728,54 @@
     <string name="settings_support_revolut_action">Support via Revolut</string>
     <string name="settings_support_revolut_qr_desc">Show Revolut QR code</string>
     <string name="settings_support_paypal_action">Support via PayPal</string>
+    <!-- === SEASON PASSPORT & HEALTH CONNECT === -->
+    <string name="history_season_passport_action">Season</string>
+    <string name="season_passport_title">Season Passport</string>
+    <string name="season_passport_all_seasons">All Seasons</string>
+    <string name="season_passport_active_time">Active ski time</string>
+    <string name="season_passport_vs_previous_title">Compared to %1$s</string>
+    <string name="season_passport_no_previous_season">No recorded sessions in the previous season to compare yet.</string>
+    <string name="season_passport_monthly_chart_title">Monthly breakdown (%1$s)</string>
+    <string name="season_passport_chart_empty">Record or import ski days to see your monthly progression.</string>
+    <string name="season_passport_resorts_title">Resort Passport (%1$d)</string>
+    <string name="season_passport_resorts_empty">Match runs with OSM or set a resort name to stamp resorts on your passport map.</string>
+    <string name="season_passport_open_latest_session">Open latest ski day</string>
+    <string name="season_passport_calendar_title">Winter Ski Calendar</string>
+    <string name="season_passport_prev_month_desc">Previous month</string>
+    <string name="season_passport_next_month_desc">Next month</string>
+    <string name="season_passport_calendar_tap_hint">Tap any highlighted ski day to open its full telemetry.</string>
+    <string name="season_export_csv_action">Export Season CSV</string>
+    <string name="season_export_csv_chooser_title">Share Season CSV</string>
+    <string name="season_export_csv_empty">No completed ski days in this season to export.</string>
+    <string name="season_export_csv_failed">Failed to export season CSV.</string>
+    <plurals name="season_passport_visits_count">
+        <item quantity="one">%1$d visit</item>
+        <item quantity="other">%1$d visits</item>
+    </plurals>
+
+    <string name="health_connect_section_title">Health Connect</string>
+    <string name="health_connect_card_title">Android Health Connect</string>
+    <string name="health_connect_card_subtitle">Sync Alpine skiing and ski touring workouts, clean ski distance, vertical, estimated calories, and heart rate directly to Health Connect.</string>
+    <string name="health_connect_status_connected">Connected • Write permissions granted</string>
+    <string name="health_connect_status_permissions_needed">Installed • Permissions needed</string>
+    <string name="health_connect_status_update_required">Health Connect update required</string>
+    <string name="health_connect_status_unavailable">Not installed on this device</string>
+    <string name="health_connect_privacy_info_action">Privacy</string>
+    <string name="health_connect_grant_permissions_action">Grant Health Connect Permissions</string>
+    <string name="health_connect_install_or_open_action">Open Play Store / Health Connect</string>
+    <string name="health_connect_open_settings_action">Open Health Connect Settings</string>
+    <string name="health_connect_auto_sync_label">Auto-sync finished sessions</string>
+    <string name="health_connect_auto_sync_hint">Automatically write completed ski days to Health Connect when saved.</string>
+    <string name="health_connect_rationale_title">Health Connect Data &amp; Privacy</string>
+    <string name="health_connect_rationale_intro">PisteLab uses Android Health Connect to write your ski and ski-touring workouts so they appear in Google Fit, Samsung Health, and other connected apps.</string>
+    <string name="health_connect_rationale_permissions_list">Write permissions used:\n• Exercise sessions (Alpine Skiing / Ski Touring)\n• Clean ski distance\n• Elevation gained / vertical\n• Estimated total calories burned\n• Heart rate samples (when a BLE strap is paired)</string>
+    <string name="health_connect_rationale_privacy_note">PisteLab only writes workouts you record or explicitly sync. It never reads unrelated health data and never sells or shares your data with third parties.</string>
+    <string name="health_connect_rationale_close">Close</string>
+    <string name="health_connect_sync_session_action">Sync to Health Connect</string>
+    <string name="health_connect_syncing_action">Syncing to Health Connect…</string>
+    <string name="health_connect_synced_resync_action">Synced to Health Connect • Re-sync</string>
+    <string name="health_connect_sync_success">Workout synced to Health Connect.</string>
+    <string name="health_connect_sync_unavailable">Health Connect is not installed or needs an update.</string>
+    <string name="health_connect_permissions_denied">Health Connect write permissions are required to sync this session.</string>
+    <string name="health_connect_sync_failed">Could not sync workout to Health Connect. Please try again.</string>
 </resources>

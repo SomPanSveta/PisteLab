@@ -717,4 +717,56 @@
     <string name="settings_support_revolut_action">Wesprzyj przez Revolut</string>
     <string name="settings_support_revolut_qr_desc">Pokaż kod QR Revolut</string>
     <string name="settings_support_paypal_action">Wesprzyj przez PayPal</string>
+    <!-- === SEASON PASSPORT & HEALTH CONNECT === -->
+    <string name="history_season_passport_action">Sezon</string>
+    <string name="season_passport_title">Paszport sezonu</string>
+    <string name="season_passport_all_seasons">Wszystkie sezony</string>
+    <string name="season_passport_active_time">Aktywny czas jazdy</string>
+    <string name="season_passport_vs_previous_title">Porównanie z sezonem %1$s</string>
+    <string name="season_passport_no_previous_season">Brak zapisanych dni w poprzednim sezonie do porównania.</string>
+    <string name="season_passport_monthly_chart_title">Podsumowanie miesięczne (%1$s)</string>
+    <string name="season_passport_chart_empty">Zapisz lub zaimportuj dni na nartach, aby zobaczyć postęp miesięczny.</string>
+    <string name="season_passport_resorts_title">Paszport ośrodków (%1$d)</string>
+    <string name="season_passport_resorts_empty">Dopasuj zjazdy z OSM lub ustaw nazwę ośrodka, aby dodać go do mapy paszportu.</string>
+    <string name="season_passport_open_latest_session">Otwórz ostatni dzień</string>
+    <string name="season_passport_calendar_title">Zimowy kalendarz narciarski</string>
+    <string name="season_passport_prev_month_desc">Poprzedni miesiąc</string>
+    <string name="season_passport_next_month_desc">Następny miesiąc</string>
+    <string name="season_passport_calendar_tap_hint">Dotknij wyróżnionego dnia, aby otworzyć pełną telemetrię.</string>
+    <string name="season_export_csv_action">Eksportuj sezon do CSV</string>
+    <string name="season_export_csv_chooser_title">Udostępnij CSV sezonu</string>
+    <string name="season_export_csv_empty">Brak ukończonych dni w tym sezonie do eksportu.</string>
+    <string name="season_export_csv_failed">Nie udało się wyeksportować sezonu do CSV.</string>
+    <plurals name="season_passport_visits_count">
+        <item quantity="one">%1$d wizyta</item>
+        <item quantity="few">%1$d wizyty</item>
+        <item quantity="many">%1$d wizyt</item>
+        <item quantity="other">%1$d wizyty</item>
+    </plurals>
+
+    <string name="health_connect_section_title">Health Connect</string>
+    <string name="health_connect_card_title">Android Health Connect</string>
+    <string name="health_connect_card_subtitle">Synchronizuj treningi narciarskie i skiturowe, czysty dystans, przewyższenie, szacowane kalorie oraz tętno bezpośrednio z Health Connect.</string>
+    <string name="health_connect_status_connected">Połączono • Przyznano uprawnienia zapisu</string>
+    <string name="health_connect_status_permissions_needed">Zainstalowano • Wymagane uprawnienia</string>
+    <string name="health_connect_status_update_required">Wymagana aktualizacja Health Connect</string>
+    <string name="health_connect_status_unavailable">Nie zainstalowano na tym urządzeniu</string>
+    <string name="health_connect_privacy_info_action">Prywatność</string>
+    <string name="health_connect_grant_permissions_action">Przyznaj uprawnienia Health Connect</string>
+    <string name="health_connect_install_or_open_action">Otwórz Sklep Play / Health Connect</string>
+    <string name="health_connect_open_settings_action">Otwórz ustawienia Health Connect</string>
+    <string name="health_connect_auto_sync_label">Automatyczna synchronizacja po zapisaniu</string>
+    <string name="health_connect_auto_sync_hint">Automatycznie zapisuje ukończone dni narciarskie w Health Connect.</string>
+    <string name="health_connect_rationale_title">Dane i prywatność Health Connect</string>
+    <string name="health_connect_rationale_intro">PisteLab używa Android Health Connect do zapisywania treningów narciarskich i skiturowych w Google Fit, Samsung Health i innych aplikacjach.</string>
+    <string name="health_connect_rationale_permissions_list">Używane uprawnienia zapisu:\n• Treningi (Narciarstwo alpejskie / Skitouring)\n• Czysty dystans zjazdowy\n• Przewyższenie\n• Szacowane spalone kalorie\n• Tętno (przy użyciu pasa BLE)</string>
+    <string name="health_connect_rationale_privacy_note">PisteLab zapisuje wyłącznie aktywności nagrane lub zsynchronizowane ręcznie. Nie odczytuje innych danych zdrowotnych i nie udostępnia ich podmiotom trzecim.</string>
+    <string name="health_connect_rationale_close">Zamknij</string>
+    <string name="health_connect_sync_session_action">Synchronizuj z Health Connect</string>
+    <string name="health_connect_syncing_action">Synchronizowanie z Health Connect…</string>
+    <string name="health_connect_synced_resync_action">Zsynchronizowano • Odśwież</string>
+    <string name="health_connect_sync_success">Trening został zsynchronizowany z Health Connect.</string>
+    <string name="health_connect_sync_unavailable">Health Connect nie jest zainstalowane lub wymaga aktualizacji.</string>
+    <string name="health_connect_permissions_denied">Do synchronizacji tej sesji wymagane są uprawnienia zapisu Health Connect.</string>
+    <string name="health_connect_sync_failed">Nie udało się zsynchronizować treningu z Health Connect. Spróbuj ponownie.</string>
 </resources>

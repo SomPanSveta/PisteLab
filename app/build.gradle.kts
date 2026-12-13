@@ -160,6 +160,7 @@ dependencies {
     implementation(libs.okhttp.core)
     implementation(libs.maplibre.android.sdk)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.health.connect.client)
     implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit4)

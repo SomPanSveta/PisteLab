@@ -717,4 +717,56 @@
     <string name="settings_support_revolut_action">Podporiť cez Revolut</string>
     <string name="settings_support_revolut_qr_desc">Zobraziť Revolut QR kód</string>
     <string name="settings_support_paypal_action">Podporiť cez PayPal</string>
+    <!-- === SEASON PASSPORT & HEALTH CONNECT === -->
+    <string name="history_season_passport_action">Sezóna</string>
+    <string name="season_passport_title">Sezónny pas</string>
+    <string name="season_passport_all_seasons">Všetky sezóny</string>
+    <string name="season_passport_active_time">Aktívny čas lyžovania</string>
+    <string name="season_passport_vs_previous_title">Porovnanie so sezónou %1$s</string>
+    <string name="season_passport_no_previous_season">V predchádzajúcej sezóne zatiaľ nemáte zaznamenané žiadne dni na porovnanie.</string>
+    <string name="season_passport_monthly_chart_title">Mesačný prehľad (%1$s)</string>
+    <string name="season_passport_chart_empty">Zaznamenajte alebo importujte lyžiarske dni pre zobrazenie mesačného vývoja.</string>
+    <string name="season_passport_resorts_title">Pas stredísk (%1$d)</string>
+    <string name="season_passport_resorts_empty">Spárujte zjazdy s OSM alebo nastavte stredisko, aby sa strediská zobrazili na mape pasu.</string>
+    <string name="season_passport_open_latest_session">Otvoriť posledný deň</string>
+    <string name="season_passport_calendar_title">Zimný lyžiarsky kalendár</string>
+    <string name="season_passport_prev_month_desc">Predchádzajúci mesiac</string>
+    <string name="season_passport_next_month_desc">Nasledujúci mesiac</string>
+    <string name="season_passport_calendar_tap_hint">Ťuknutím na zvýraznený deň otvoríte jeho kompletnú telemetriu.</string>
+    <string name="season_export_csv_action">Exportovať sezónu do CSV</string>
+    <string name="season_export_csv_chooser_title">Zdieľať CSV sezóny</string>
+    <string name="season_export_csv_empty">V tejto sezóne nie sú žiadne dokončené dni na export.</string>
+    <string name="season_export_csv_failed">Export sezóny do CSV zlyhal.</string>
+    <plurals name="season_passport_visits_count">
+        <item quantity="one">%1$d návšteva</item>
+        <item quantity="few">%1$d návštevy</item>
+        <item quantity="many">%1$d návštevy</item>
+        <item quantity="other">%1$d návštev</item>
+    </plurals>
+
+    <string name="health_connect_section_title">Health Connect</string>
+    <string name="health_connect_card_title">Android Health Connect</string>
+    <string name="health_connect_card_subtitle">Synchronizujte alpské lyžovanie aj skialp, čistú vzdialenosť, prevýšenie, odhadované kalórie a tep priamo do Health Connect.</string>
+    <string name="health_connect_status_connected">Pripojené • Povolenia zápisu udelené</string>
+    <string name="health_connect_status_permissions_needed">Nainštalované • Vyžaduje povolenia</string>
+    <string name="health_connect_status_update_required">Vyžaduje sa aktualizácia Health Connect</string>
+    <string name="health_connect_status_unavailable">Nie je nainštalované na tomto zariadení</string>
+    <string name="health_connect_privacy_info_action">Súkromie</string>
+    <string name="health_connect_grant_permissions_action">Udeliť povolenia Health Connect</string>
+    <string name="health_connect_install_or_open_action">Otvoriť Obchod Play / Health Connect</string>
+    <string name="health_connect_open_settings_action">Otvoriť nastavenia Health Connect</string>
+    <string name="health_connect_auto_sync_label">Automatická synchronizácia po uložení</string>
+    <string name="health_connect_auto_sync_hint">Automaticky zapíše dokončené lyžiarske dni do Health Connect.</string>
+    <string name="health_connect_rationale_title">Dáta a súkromie Health Connect</string>
+    <string name="health_connect_rationale_intro">PisteLab používa Android Health Connect na zápis vašich lyžiarskych a skialp aktivít, aby sa zobrazili v Google Fit, Samsung Health a ďalších aplikáciách.</string>
+    <string name="health_connect_rationale_permissions_list">Používané povolenia zápisu:\n• Športové aktivity (Alpské lyžovanie / Skialp)\n• Čistá vzdialenosť lyžovania\n• Prevýšenie\n• Odhadované spálené kalórie\n• Tepová frekvencia (pri použití BLE pásu)</string>
+    <string name="health_connect_rationale_privacy_note">PisteLab zapisuje iba aktivity, ktoré zaznamenáte alebo manuálne synchronizujete. Nečíta iné zdravotné dáta a nezdieľa ich s tretími stranami.</string>
+    <string name="health_connect_rationale_close">Zavrieť</string>
+    <string name="health_connect_sync_session_action">Synchronizovať do Health Connect</string>
+    <string name="health_connect_syncing_action">Synchronizujem do Health Connect…</string>
+    <string name="health_connect_synced_resync_action">Synchronizované • Aktualizovať</string>
+    <string name="health_connect_sync_success">Aktivita bola synchronizovaná do Health Connect.</string>
+    <string name="health_connect_sync_unavailable">Health Connect nie je nainštalované alebo vyžaduje aktualizáciu.</string>
+    <string name="health_connect_permissions_denied">Na synchronizáciu tohto dňa sú potrebné povolenia zápisu Health Connect.</string>
+    <string name="health_connect_sync_failed">Synchronizácia do Health Connect zlyhala. Skúste to znova.</string>
 </resources>

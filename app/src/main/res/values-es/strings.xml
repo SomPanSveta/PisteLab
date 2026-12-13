@@ -711,4 +711,55 @@
     <string name="settings_support_revolut_action">Apoyar vía Revolut</string>
     <string name="settings_support_revolut_qr_desc">Mostrar código QR de Revolut</string>
     <string name="settings_support_paypal_action">Apoyar vía PayPal</string>
+    <!-- === SEASON PASSPORT & HEALTH CONNECT === -->
+    <string name="history_season_passport_action">Temporada</string>
+    <string name="season_passport_title">Pasaporte de temporada</string>
+    <string name="season_passport_all_seasons">Todas las temporadas</string>
+    <string name="season_passport_active_time">Tiempo activo esquiando</string>
+    <string name="season_passport_vs_previous_title">Comparado con %1$s</string>
+    <string name="season_passport_no_previous_season">Aún no hay jornadas registradas en la temporada anterior para comparar.</string>
+    <string name="season_passport_monthly_chart_title">Desglose mensual (%1$s)</string>
+    <string name="season_passport_chart_empty">Graba o importa días de esquí para ver tu progresión mensual.</string>
+    <string name="season_passport_resorts_title">Pasaporte de estaciones (%1$d)</string>
+    <string name="season_passport_resorts_empty">Asocia pistas con OSM o indica una estación para marcarla en tu mapa.</string>
+    <string name="season_passport_open_latest_session">Abrir última jornada</string>
+    <string name="season_passport_calendar_title">Calendario de esquí de invierno</string>
+    <string name="season_passport_prev_month_desc">Mes anterior</string>
+    <string name="season_passport_next_month_desc">Mes siguiente</string>
+    <string name="season_passport_calendar_tap_hint">Toca cualquier día resaltado para abrir su telemetría completa.</string>
+    <string name="season_export_csv_action">Exportar temporada en CSV</string>
+    <string name="season_export_csv_chooser_title">Compartir CSV de temporada</string>
+    <string name="season_export_csv_empty">No hay jornadas completadas en esta temporada para exportar.</string>
+    <string name="season_export_csv_failed">No se pudo exportar el CSV de la temporada.</string>
+    <plurals name="season_passport_visits_count">
+        <item quantity="one">%1$d visita</item>
+        <item quantity="many">%1$d visitas</item>
+        <item quantity="other">%1$d visitas</item>
+    </plurals>
+
+    <string name="health_connect_section_title">Health Connect</string>
+    <string name="health_connect_card_title">Android Health Connect</string>
+    <string name="health_connect_card_subtitle">Sincroniza entrenamientos de esquí alpino y travesía, distancia esquiada, desnivel, calorías estimadas y pulso directamente con Health Connect.</string>
+    <string name="health_connect_status_connected">Conectado • Permisos de escritura concedidos</string>
+    <string name="health_connect_status_permissions_needed">Instalado • Permisos necesarios</string>
+    <string name="health_connect_status_update_required">Actualización de Health Connect requerida</string>
+    <string name="health_connect_status_unavailable">No instalado en este dispositivo</string>
+    <string name="health_connect_privacy_info_action">Privacidad</string>
+    <string name="health_connect_grant_permissions_action">Conceder permisos de Health Connect</string>
+    <string name="health_connect_install_or_open_action">Abrir Play Store / Health Connect</string>
+    <string name="health_connect_open_settings_action">Abrir ajustes de Health Connect</string>
+    <string name="health_connect_auto_sync_label">Sincronización automática</string>
+    <string name="health_connect_auto_sync_hint">Guarda automáticamente las jornadas completadas en Health Connect.</string>
+    <string name="health_connect_rationale_title">Datos y privacidad de Health Connect</string>
+    <string name="health_connect_rationale_intro">PisteLab usa Android Health Connect para guardar tus sesiones de esquí en Google Fit, Samsung Health y otras apps conectadas.</string>
+    <string name="health_connect_rationale_permissions_list">Permisos de escritura utilizados:\n• Sesiones de ejercicio (Esquí alpino / Travesía)\n• Distancia pura de esquí\n• Desnivel acumulado\n• Calorías totales estimadas\n• Frecuencia cardíaca (con banda BLE)</string>
+    <string name="health_connect_rationale_privacy_note">PisteLab solo escribe entrenamientos que grabas o sincronizas. Nunca lee otros datos de salud ni los comparte con terceros.</string>
+    <string name="health_connect_rationale_close">Cerrar</string>
+    <string name="health_connect_sync_session_action">Sincronizar con Health Connect</string>
+    <string name="health_connect_syncing_action">Sincronizando con Health Connect…</string>
+    <string name="health_connect_synced_resync_action">Sincronizado • Resincronizar</string>
+    <string name="health_connect_sync_success">Entrenamiento sincronizado con Health Connect.</string>
+    <string name="health_connect_sync_unavailable">Health Connect no está instalado o necesita actualizarse.</string>
+    <string name="health_connect_permissions_denied">Se requieren permisos de escritura de Health Connect para sincronizar esta sesión.</string>
+    <string name="health_connect_sync_failed">No se pudo sincronizar con Health Connect. Inténtalo de nuevo.</string>
 </resources>

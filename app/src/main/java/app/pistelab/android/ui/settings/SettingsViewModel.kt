@@ -1,6 +1,8 @@
 package app.pistelab.android.ui.settings
 
+import android.content.Intent
 import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Immutable
 import androidx.core.os.LocaleListCompat
@@ -8,6 +10,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
 import app.pistelab.android.data.export.SeasonBackupManager
+import app.pistelab.android.data.health.HealthConnectAvailability
+import app.pistelab.android.data.health.HealthConnectManager
 import app.pistelab.android.data.remote.offline.DownloadedResortPack
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
 import app.pistelab.android.data.remote.strava.StravaAuthError
@@ -134,6 +138,9 @@ data class SettingsUiState(
     val backupStatusMessage: UiText? = null,
     val isBackupError: Boolean = false,
     val appUpdateState: AppUpdateState = AppUpdateState(),
+    val healthConnectAvailability: HealthConnectAvailability = HealthConnectAvailability.UNAVAILABLE,
+    val hasHealthConnectPermissions: Boolean = false,
+    val healthConnectAutoSync: Boolean = false,
     val isDebugSimulatorSupported: Boolean = false,
     val isDebugSimulationRunning: Boolean = false
 ) {
@@ -195,7 +202,8 @@ class SettingsViewModel @Inject constructor(
     private val bleHeartRateDataSource: BleHeartRateDataSource,
     private val enduranceMonitor: EnduranceMonitor,
     private val seasonBackupManager: SeasonBackupManager,
-    private val appUpdateChecker: AppUpdateChecker
+    private val appUpdateChecker: AppUpdateChecker,
+    private val healthConnectManager: HealthConnectManager
 ) : ViewModel() {
 
     private val selectedLanguageTagFlow = MutableStateFlow(readCurrentAppLanguageTag())
@@ -239,6 +247,7 @@ class SettingsViewModel @Inject constructor(
 
     init {
         resortOfflineManager.refreshDownloadedPacks()
+        refreshHealthConnectStatus()
     }
 
     private data class GearAndOfflineSlice(
@@ -430,8 +439,14 @@ class SettingsViewModel @Inject constructor(
             backupStatusMessage = hwBackup.backup.message,
             isBackupError = hwBackup.backup.isError,
             appUpdateState = hwBackup.appUpdate,
+            healthConnectAutoSync = prefs.healthConnectAutoSync,
             isDebugSimulatorSupported = skiDaySimulator.isSupported,
             isDebugSimulationRunning = isSimRunning
+        )
+    }.combine(healthConnectManager.status) { baseState, hcStatus ->
+        baseState.copy(
+            healthConnectAvailability = hcStatus.availability,
+            hasHealthConnectPermissions = hcStatus.hasWritePermissions
         )
     }.stateIn(
         scope = viewModelScope,
@@ -452,6 +467,30 @@ class SettingsViewModel @Inject constructor(
 
     fun refreshOfflinePacks() {
         resortOfflineManager.refreshDownloadedPacks()
+    }
+
+    fun refreshHealthConnectStatus() {
+        viewModelScope.launch {
+            healthConnectManager.refreshStatus()
+        }
+    }
+
+    fun healthConnectPermissionContract(): ActivityResultContract<Set<String>, Set<String>> =
+        healthConnectManager.createRequestPermissionsContract()
+
+    fun buildHealthConnectInstallOrSettingsIntent(): Intent =
+        healthConnectManager.buildInstallOrSettingsIntent()
+
+    fun onHealthConnectPermissionsResult(
+        @Suppress("UNUSED_PARAMETER") granted: Set<String>
+    ) {
+        refreshHealthConnectStatus()
+    }
+
+    fun onToggleHealthConnectAutoSync(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setHealthConnectAutoSync(enabled)
+        }
     }
 
     fun onSelectLanguage(languageTag: String?) {

@@ -699,4 +699,53 @@
     <string name="settings_support_revolut_action">Revolut で支援</string>
     <string name="settings_support_revolut_qr_desc">Revolut の QR コードを表示</string>
     <string name="settings_support_paypal_action">PayPal で支援</string>
+    <!-- === SEASON PASSPORT & HEALTH CONNECT === -->
+    <string name="history_season_passport_action">シーズン</string>
+    <string name="season_passport_title">シーズンパスポート</string>
+    <string name="season_passport_all_seasons">全シーズン</string>
+    <string name="season_passport_active_time">実滑走時間</string>
+    <string name="season_passport_vs_previous_title">%1$s との比較</string>
+    <string name="season_passport_no_previous_season">前シーズンの記録がまだないため比較できません。</string>
+    <string name="season_passport_monthly_chart_title">月別推移 (%1$s)</string>
+    <string name="season_passport_chart_empty">滑走日を記録またはインポートすると月別グラフが表示されます。</string>
+    <string name="season_passport_resorts_title">リゾートパスポート (%1$d)</string>
+    <string name="season_passport_resorts_empty">OSM マッチングまたはスキー場名を設定するとパスポート地図に表示されます。</string>
+    <string name="season_passport_open_latest_session">最新の滑走日を開く</string>
+    <string name="season_passport_calendar_title">ウィンター滑走カレンダー</string>
+    <string name="season_passport_prev_month_desc">前の月</string>
+    <string name="season_passport_next_month_desc">次の月</string>
+    <string name="season_passport_calendar_tap_hint">色付きの日付をタップすると詳細テレメトリを開きます。</string>
+    <string name="season_export_csv_action">シーズンを CSV で書き出す</string>
+    <string name="season_export_csv_chooser_title">シーズン CSV を共有</string>
+    <string name="season_export_csv_empty">このシーズンに書き出す滑走記録がありません。</string>
+    <string name="season_export_csv_failed">シーズン CSV の書き出しに失敗しました。</string>
+    <plurals name="season_passport_visits_count">
+        <item quantity="other">%1$d 回訪問</item>
+    </plurals>
+
+    <string name="health_connect_section_title">Health Connect</string>
+    <string name="health_connect_card_title">Android Health Connect</string>
+    <string name="health_connect_card_subtitle">アルペンスキー・バックカントリーのワークアウト、滑走距離、標高差、推定消費カロリー、心拍数を Health Connect へ同期します。</string>
+    <string name="health_connect_status_connected">接続済み • 書き込み権限を許可済み</string>
+    <string name="health_connect_status_permissions_needed">インストール済み • 権限が必要です</string>
+    <string name="health_connect_status_update_required">Health Connect の更新が必要です</string>
+    <string name="health_connect_status_unavailable">この端末にはインストールされていません</string>
+    <string name="health_connect_privacy_info_action">プライバシー</string>
+    <string name="health_connect_grant_permissions_action">Health Connect の権限を許可</string>
+    <string name="health_connect_install_or_open_action">Play ストア / Health Connect を開く</string>
+    <string name="health_connect_open_settings_action">Health Connect 設定を開く</string>
+    <string name="health_connect_auto_sync_label">終了した滑走を自動同期</string>
+    <string name="health_connect_auto_sync_hint">記録保存時に Health Connect へ自動で書き込みます。</string>
+    <string name="health_connect_rationale_title">Health Connect のデータとプライバシー</string>
+    <string name="health_connect_rationale_intro">PisteLab は Android Health Connect を使用してスキー・スキーツアーの記録を Google Fit や Samsung Health などのアプリに連携します。</string>
+    <string name="health_connect_rationale_permissions_list">使用する書き込み権限:\n• エクササイズ記録 (スキー / スキーツアー)\n• 純滑走距離\n• 獲得標高 / 標高差\n• 推定消費カロリー\n• 心拍数データ (BLE 心拍計接続時)</string>
+    <string name="health_connect_rationale_privacy_note">PisteLab は記録または手動同期したワークアウトのみを書き込みます。他の健康データを読み取ったり第三者へ共有することはありません。</string>
+    <string name="health_connect_rationale_close">閉じる</string>
+    <string name="health_connect_sync_session_action">Health Connect に同期</string>
+    <string name="health_connect_syncing_action">Health Connect に同期中…</string>
+    <string name="health_connect_synced_resync_action">同期済み • 再同期</string>
+    <string name="health_connect_sync_success">ワークアウトを Health Connect に同期しました。</string>
+    <string name="health_connect_sync_unavailable">Health Connect が未インストールか更新が必要です。</string>
+    <string name="health_connect_permissions_denied">同期するには Health Connect の書き込み権限が必要です。</string>
+    <string name="health_connect_sync_failed">Health Connect への同期に失敗しました。再試行してください。</string>
 </resources>

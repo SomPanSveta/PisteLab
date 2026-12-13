@@ -3,6 +3,7 @@ package app.pistelab.android.ui.detail
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -11,6 +12,9 @@ import androidx.navigation.toRoute
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
 import app.pistelab.android.data.export.SkiCardRenderSpec
+import app.pistelab.android.data.health.HealthConnectAvailability
+import app.pistelab.android.data.health.HealthConnectManager
+import app.pistelab.android.data.health.HealthConnectSyncResult
 import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.osm.OsmSyncOutcome
@@ -112,6 +116,8 @@ sealed interface SessionDetailEvent {
     data class LaunchShareChooser(val chooserIntent: Intent) : SessionDetailEvent
     data class LaunchSafCreateGpxDocument(val suggestedFileName: String) : SessionDetailEvent
     data class OpenExternalUrl(val url: String, val preferCustomTab: Boolean = false) : SessionDetailEvent
+    data class RequestHealthConnectPermissions(val permissions: Set<String>) : SessionDetailEvent
+    data class OpenHealthConnectSettingsOrStore(val intent: Intent) : SessionDetailEvent
     data class ShowSnackbar(val message: UiText) : SessionDetailEvent
     data object NavigateBackAfterDelete : SessionDetailEvent
 }
@@ -328,7 +334,9 @@ data class SessionDetailUiState(
     val webUploadDialog: StravaWebUploadDialogUi? = null,
     val isUploadingToStrava: Boolean = false,
     val stravaUploadStatusText: UiText? = null,
-    val stravaUploadErrorText: UiText? = null
+    val stravaUploadErrorText: UiText? = null,
+    val isSyncedToHealthConnect: Boolean = false,
+    val isSyncingHealthConnect: Boolean = false
 ) {
     val isUploadedToStrava: Boolean
         get() = stravaActivityId != null &&
@@ -382,7 +390,8 @@ internal data class LocalDetailControls(
     val isMatchingOsm: Boolean = false,
     val osmMatchStatusText: UiText? = null,
     val isOsmMatchError: Boolean = false,
-    val lastDemAnchored: Boolean = false
+    val lastDemAnchored: Boolean = false,
+    val isSyncingHealthConnect: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -398,6 +407,7 @@ class SessionDetailViewModel @Inject constructor(
     private val sessionPhotoRepository: SessionPhotoRepository,
     private val exportDelegate: SessionExportDelegate,
     private val stravaDelegate: SessionStravaDelegate,
+    private val healthConnectManager: HealthConnectManager,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
@@ -1155,15 +1165,25 @@ class SessionDetailViewModel @Inject constructor(
             webUploadDialog = controls.webUploadDialog,
             isUploadingToStrava = controls.isUploadingToStrava,
             stravaUploadStatusText = controls.stravaUploadStatusText,
-            stravaUploadErrorText = controls.stravaUploadErrorText
+            stravaUploadErrorText = controls.stravaUploadErrorText,
+            isSyncingHealthConnect = controls.isSyncingHealthConnect
         )
     }.flowOn(defaultDispatcher)
 
     val uiState: StateFlow<SessionDetailUiState> = combine(
         baseUiStateFlow,
-        replayCursorFlow
-    ) { base, cursor ->
-        if (base.replayCursor == cursor) base else base.copy(replayCursor = cursor)
+        replayCursorFlow,
+        healthConnectManager.status
+    ) { base, cursor, hcStatus ->
+        val synced = sessionId in hcStatus.syncedSessionIds
+        if (base.replayCursor == cursor && base.isSyncedToHealthConnect == synced) {
+            base
+        } else {
+            base.copy(
+                replayCursor = cursor,
+                isSyncedToHealthConnect = synced
+            )
+        }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
@@ -1172,6 +1192,79 @@ class SessionDetailViewModel @Inject constructor(
 
     fun onSelectTab(tab: DetailSectionTab) {
         localControls.update { it.copy(selectedTab = tab) }
+    }
+
+    fun healthConnectPermissionContract(): ActivityResultContract<Set<String>, Set<String>> =
+        healthConnectManager.createRequestPermissionsContract()
+
+    fun onSyncToHealthConnectClick() {
+        if (sessionId.isBlank() || localControls.value.isSyncingHealthConnect) return
+        viewModelScope.launch {
+            val status = healthConnectManager.refreshStatus()
+            when {
+                status.availability != HealthConnectAvailability.AVAILABLE -> {
+                    eventChannel.trySend(
+                        SessionDetailEvent.ShowSnackbar(
+                            UiText.StringResource(R.string.health_connect_sync_unavailable)
+                        )
+                    )
+                    eventChannel.trySend(
+                        SessionDetailEvent.OpenHealthConnectSettingsOrStore(
+                            healthConnectManager.buildInstallOrSettingsIntent()
+                        )
+                    )
+                }
+
+                !status.hasWritePermissions -> {
+                    eventChannel.trySend(
+                        SessionDetailEvent.RequestHealthConnectPermissions(
+                            HealthConnectManager.REQUIRED_WRITE_PERMISSIONS
+                        )
+                    )
+                }
+
+                else -> {
+                    performHealthConnectSync()
+                }
+            }
+        }
+    }
+
+    fun onHealthConnectPermissionsResult(granted: Set<String>) {
+        viewModelScope.launch {
+            healthConnectManager.refreshStatus()
+            if (granted.containsAll(HealthConnectManager.REQUIRED_WRITE_PERMISSIONS)) {
+                performHealthConnectSync()
+            } else {
+                eventChannel.trySend(
+                    SessionDetailEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.health_connect_permissions_denied)
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun performHealthConnectSync() {
+        localControls.update { it.copy(isSyncingHealthConnect = true) }
+        val result = healthConnectManager.syncSession(sessionId)
+        localControls.update { it.copy(isSyncingHealthConnect = false) }
+        val msg = when (result) {
+            is HealthConnectSyncResult.Success -> {
+                UiText.StringResource(R.string.health_connect_sync_success)
+            }
+            HealthConnectSyncResult.Unavailable -> {
+                UiText.StringResource(R.string.health_connect_sync_unavailable)
+            }
+            HealthConnectSyncResult.MissingPermissions -> {
+                UiText.StringResource(R.string.health_connect_permissions_denied)
+            }
+            HealthConnectSyncResult.SessionNotFound,
+            is HealthConnectSyncResult.Failure -> {
+                UiText.StringResource(R.string.health_connect_sync_failed)
+            }
+        }
+        eventChannel.trySend(SessionDetailEvent.ShowSnackbar(msg))
     }
 
     fun onRunGroupingModeChanged(mode: RunGroupingMode) {

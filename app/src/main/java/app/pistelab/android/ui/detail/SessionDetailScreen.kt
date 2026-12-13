@@ -63,6 +63,7 @@ import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.DeleteSessionConfirmDialog
 import app.pistelab.android.ui.components.RenameSessionDialog
 import app.pistelab.android.ui.components.StravaCredentialsSetupDialog
+import app.pistelab.android.ui.health.HealthConnectSessionSyncRow
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.SkiMapFullscreenDialog
@@ -110,6 +111,12 @@ fun SessionDetailScreen(
         }
     }
 
+    val healthConnectPermissionLauncher = rememberLauncherForActivityResult(
+        contract = viewModel.healthConnectPermissionContract()
+    ) { granted ->
+        viewModel.onHealthConnectPermissionsResult(granted)
+    }
+
     LaunchedEffect(viewModel, context) {
         viewModel.events.collect { event ->
             when (event) {
@@ -137,6 +144,17 @@ fun SessionDetailScreen(
                         }
                         runCatching { context.startActivity(viewIntent) }
                     }
+                }
+
+                is SessionDetailEvent.RequestHealthConnectPermissions -> {
+                    runCatching { healthConnectPermissionLauncher.launch(event.permissions) }
+                }
+
+                is SessionDetailEvent.OpenHealthConnectSettingsOrStore -> {
+                    val intent = event.intent.apply {
+                        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { context.startActivity(intent) }
                 }
 
                 is SessionDetailEvent.ShowSnackbar -> {
@@ -340,13 +358,22 @@ fun SessionDetailScreen(
                                 }
 
                                 item(key = "tab_overview_actions") {
-                                    OverviewBottomActionRow(
-                                        hasTrackPoints = state.activeTrackPoints.isNotEmpty(),
-                                        isUploadedToStrava = state.isUploadedToStrava,
-                                        onTrimClick = { onOpenTrim(state.sessionId) },
-                                        onExportClick = viewModel::onOpenExportSheet,
-                                        modifier = Modifier.padding(horizontal = hPad)
-                                    )
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = hPad),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        OverviewBottomActionRow(
+                                            hasTrackPoints = state.activeTrackPoints.isNotEmpty(),
+                                            isUploadedToStrava = state.isUploadedToStrava,
+                                            onTrimClick = { onOpenTrim(state.sessionId) },
+                                            onExportClick = viewModel::onOpenExportSheet
+                                        )
+                                        HealthConnectSessionSyncRow(
+                                            isSynced = state.isSyncedToHealthConnect,
+                                            isSyncing = state.isSyncingHealthConnect,
+                                            onSyncClick = viewModel::onSyncToHealthConnectClick
+                                        )
+                                    }
                                 }
                             }
 
