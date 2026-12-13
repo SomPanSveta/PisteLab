@@ -655,7 +655,15 @@
     <string name="widget_action_sos">SOS</string>
     <string name="qs_tile_label">PisteLab スキー</string>
     <string name="group_screen_title">みんな今どこ？</string>
-    <string name="group_demo_mode_notice">ローカルデモモード：サーバー未設定のため付近のデモ仲間を表示中です。ライブ同期には GROUP_SYNC_URL を設定してください。</string>
+    <string name="group_e2ee_notice">アカウントやサーバー設定不要のエンドツーエンド暗号化（AES-256）ライブ同期。24時間後に自動終了します。</string>
+    <string name="group_refresh_action">グループの位置を更新</string>
+    <string name="group_location_permission_hint">グループに現在地を共有するため、位置情報へのアクセスを許可してください。</string>
+    <string name="group_fit_all_map_desc">全員をマップに表示</string>
+    <string name="group_update_my_location_action">現在地を送信</string>
+    <string name="group_waiting_for_buddies_hint">6文字のコードまたはQRコードを仲間に共有すると、参加した瞬間にマップへピンが表示されます。</string>
+    <string name="group_status_live_e2ee">ライブ • E2EE</string>
+    <string name="group_status_offline_retrying">オフライン • 再試行中</string>
+    <string name="group_status_connecting">接続中…</string>
     <string name="group_subtitle_24h">24時間限定のスキーグループルーム</string>
     <string name="group_display_name_label">表示名</string>
     <string name="group_create_room_action">24時間ルームを作成</string>

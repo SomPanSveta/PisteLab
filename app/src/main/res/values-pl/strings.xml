@@ -673,7 +673,15 @@
     <string name="widget_action_sos">SOS</string>
     <string name="qs_tile_label">PisteLab Narty</string>
     <string name="group_screen_title">Gdzie jesteście?</string>
-    <string name="group_demo_mode_notice">Lokalny tryb demo: brak adresu serwera — pokazano symulowanych znajomych. Ustaw GROUP_SYNC_URL, aby włączyć synchronizację na żywo.</string>
+    <string name="group_e2ee_notice">Szyfrowana synchronizacja na żywo (AES-256) bez konta i konfiguracji serwera. Wygasa po 24 godzinach.</string>
+    <string name="group_refresh_action">Odśwież lokalizacje grupy</string>
+    <string name="group_location_permission_hint">Zezwól na dostęp do lokalizacji, aby udostępniać swoją pozycję grupie na mapie.</string>
+    <string name="group_fit_all_map_desc">Pokaż całą grupę na mapie</string>
+    <string name="group_update_my_location_action">Aktualizuj pozycję</string>
+    <string name="group_waiting_for_buddies_hint">Udostępnij 6-znakowy kod lub kod QR znajomym — ich pinezki pojawią się na mapie zaraz po dołączeniu.</string>
+    <string name="group_status_live_e2ee">Na żywo • E2EE</string>
+    <string name="group_status_offline_retrying">Offline • Ponawiam</string>
+    <string name="group_status_connecting">Łączenie…</string>
     <string name="group_subtitle_24h">Tymczasowy 24-godzinny pokój grupy</string>
     <string name="group_display_name_label">Twoje imię</string>
     <string name="group_create_room_action">Utwórz pokój 24h</string>

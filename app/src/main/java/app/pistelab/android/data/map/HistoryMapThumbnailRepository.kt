@@ -41,12 +41,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Lightweight, smooth-scrolling static basemap thumbnail stitcher & 2-tier cache (in-memory LRU +
- * disk PNG cache for both stitched thumbnails and raw 256 px tiles) for `HistoryScreen` day cards.
+ * Lightweight, smooth-scrolling static alpine basemap thumbnail stitcher & 2-tier cache (in-memory
+ * LRU + disk PNG cache for stitched thumbnails and raw 256 px tiles) for `HistoryScreen` day cards
+ * and `GhostSectorMapCard`.
  *
- * Uses 100% free, zero-API-key OpenStreetMap raster tiles (with OpenTopoMap fallback) + cached
- * local OSM piste & lift vectors, with soft dark-mode OLED tone adaptation and zero MapLibre GL
- * overhead inside `LazyColumn`.
+ * Uses 100% free, zero-API-key **OpenTopoMap** alpine relief tiles (contours, hillshade, summits)
+ * with automatic **OpenStreetMap** fallback, topped with cached local OSM piste & lift vectors
+ * (offline-capable) or transparent **OpenSnowMap / Waymarked Trails** ski piste overlay tiles when
+ * no local resort cache exists yet.
  */
 @Singleton
 class HistoryMapThumbnailRepository @Inject constructor(
@@ -57,9 +59,9 @@ class HistoryMapThumbnailRepository @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
     private val tileHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
-        .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .writeTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .writeTimeout(4, TimeUnit.SECONDS)
         .build()
 
     private val memoryCache = object : LruCache<String, Bitmap>(MAX_MEMORY_CACHE_KB) {
@@ -80,8 +82,9 @@ class HistoryMapThumbnailRepository @Inject constructor(
 
     private fun purgeLegacyCartoCacheDirs() {
         runCatching {
-            File(context.cacheDir, LEGACY_THUMBS_CACHE_DIR_NAME).takeIf { it.exists() }?.deleteRecursively()
-            File(context.cacheDir, LEGACY_RAW_TILES_CACHE_DIR_NAME).takeIf { it.exists() }?.deleteRecursively()
+            LEGACY_CACHE_DIR_NAMES.forEach { legacyDirName ->
+                File(context.cacheDir, legacyDirName).takeIf { it.exists() }?.deleteRecursively()
+            }
         }
     }
 
@@ -145,10 +148,17 @@ class HistoryMapThumbnailRepository @Inject constructor(
             }
         }
 
+        val shouldFetchPisteRasterOverlay = localOsmFeatures.isEmpty()
         val fetchedTiles = coroutineScope {
             viewport.tiles.map { tileCoord ->
                 async(ioDispatcher) {
-                    tileCoord to fetchOrLoadRawTile(tileCoord)
+                    val base = fetchOrLoadBaseTile(tileCoord)
+                    val pisteOverlay = if (shouldFetchPisteRasterOverlay && base != null) {
+                        fetchOrLoadPisteOverlayTile(tileCoord)
+                    } else {
+                        null
+                    }
+                    Triple(tileCoord, base, pisteOverlay)
                 }
             }.awaitAll()
         }
@@ -169,10 +179,16 @@ class HistoryMapThumbnailRepository @Inject constructor(
                 colorFilter = buildDarkInvertColorFilter()
             }
         }
+        val pisteOverlayPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+            alpha = PISTE_RASTER_OVERLAY_ALPHA
+        }
 
         val destRect = RectF()
-        for ((coord, loadedBitmap) in fetchedTiles) {
-            if (loadedBitmap == null) continue
+        for ((coord, loadedBitmap, pisteBitmap) in fetchedTiles) {
+            if (loadedBitmap == null) {
+                pisteBitmap?.recycle()
+                continue
+            }
             destRect.set(
                 coord.destLeftNorm * widthPx,
                 coord.destTopNorm * heightPx,
@@ -181,6 +197,10 @@ class HistoryMapThumbnailRepository @Inject constructor(
             )
             canvas.drawBitmap(loadedBitmap, null, destRect, tilePaint)
             loadedBitmap.recycle()
+            if (pisteBitmap != null) {
+                canvas.drawBitmap(pisteBitmap, null, destRect, pisteOverlayPaint)
+                pisteBitmap.recycle()
+            }
         }
 
         if (localOsmFeatures.isNotEmpty()) {
@@ -304,18 +324,31 @@ class HistoryMapThumbnailRepository @Inject constructor(
         }
     }
 
-    private fun fetchOrLoadRawTile(tile: HistoryMapTileCoord): Bitmap? {
-        val osmTileFile = File(rawTilesCacheDir, "osm_${tile.z}_${tile.x}_${tile.y}.png")
-        decodeTileFile(osmTileFile)?.let { return it }
-
-        val osmUrl = buildOsmTileUrl(tile)
-        downloadAndCacheTile(osmUrl, osmTileFile)?.let { return it }
-
+    private fun fetchOrLoadBaseTile(tile: HistoryMapTileCoord): Bitmap? {
         val topoTileFile = File(rawTilesCacheDir, "topo_${tile.z}_${tile.x}_${tile.y}.png")
         decodeTileFile(topoTileFile)?.let { return it }
 
-        val topoUrl = buildOpenTopoFallbackTileUrl(tile)
+        val topoUrl = buildOpenTopoTileUrl(tile)
         downloadAndCacheTile(topoUrl, topoTileFile)?.let { return it }
+
+        val osmTileFile = File(rawTilesCacheDir, "osm_${tile.z}_${tile.x}_${tile.y}.png")
+        decodeTileFile(osmTileFile)?.let { return it }
+
+        val osmUrl = buildOsmFallbackTileUrl(tile)
+        downloadAndCacheTile(osmUrl, osmTileFile)?.let { return it }
+
+        return null
+    }
+
+    private fun fetchOrLoadPisteOverlayTile(tile: HistoryMapTileCoord): Bitmap? {
+        val pisteTileFile = File(rawTilesCacheDir, "piste_${tile.z}_${tile.x}_${tile.y}.png")
+        decodeTileFile(pisteTileFile)?.let { return it }
+
+        val openSnowMapUrl = buildOpenSnowMapPistesTileUrl(tile)
+        downloadAndCacheTile(openSnowMapUrl, pisteTileFile)?.let { return it }
+
+        val waymarkedUrl = buildWaymarkedSlopesFallbackTileUrl(tile)
+        downloadAndCacheTile(waymarkedUrl, pisteTileFile)?.let { return it }
 
         return null
     }
@@ -390,21 +423,35 @@ class HistoryMapThumbnailRepository @Inject constructor(
     }
 
     companion object {
-        private const val LEGACY_THUMBS_CACHE_DIR_NAME = "history_map_thumbs"
-        private const val LEGACY_RAW_TILES_CACHE_DIR_NAME = "history_map_tiles"
-        private const val THUMBS_CACHE_DIR_NAME = "history_map_thumbs_v2"
-        private const val RAW_TILES_CACHE_DIR_NAME = "history_map_tiles_v2"
+        private val LEGACY_CACHE_DIR_NAMES = arrayOf(
+            "history_map_thumbs",
+            "history_map_tiles",
+            "history_map_thumbs_v2",
+            "history_map_tiles_v2"
+        )
+        private const val THUMBS_CACHE_DIR_NAME = "history_map_thumbs_v3"
+        private const val RAW_TILES_CACHE_DIR_NAME = "history_map_tiles_v3"
         private const val MAX_MEMORY_CACHE_KB = 6 * 1024 // ~6 MB (~24-30 ARGB thumbnails)
         private const val MAX_DISK_THUMBNAILS = 80
-        private const val MAX_DISK_RAW_TILES = 280
+        private const val MAX_DISK_RAW_TILES = 360
+        private const val PISTE_RASTER_OVERLAY_ALPHA = 185
         private const val DARK_BASE_FILL_ARGB = 0xFF0D141F.toInt()
         private const val LIGHT_BASE_FILL_ARGB = 0xFFE8EFF6.toInt()
+        private val OPENTOPO_SUBDOMAINS = arrayOf("a", "b", "c")
 
-        internal fun buildOsmTileUrl(tile: HistoryMapTileCoord): String =
+        internal fun buildOpenTopoTileUrl(tile: HistoryMapTileCoord): String {
+            val sub = OPENTOPO_SUBDOMAINS[Math.floorMod(tile.x + tile.y, OPENTOPO_SUBDOMAINS.size)]
+            return "https://$sub.tile.opentopomap.org/${tile.z}/${tile.x}/${tile.y}.png"
+        }
+
+        internal fun buildOsmFallbackTileUrl(tile: HistoryMapTileCoord): String =
             "https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png"
 
-        internal fun buildOpenTopoFallbackTileUrl(tile: HistoryMapTileCoord): String =
-            "https://tile.opentopomap.org/${tile.z}/${tile.x}/${tile.y}.png"
+        internal fun buildOpenSnowMapPistesTileUrl(tile: HistoryMapTileCoord): String =
+            "https://tiles.opensnowmap.org/pistes/${tile.z}/${tile.x}/${tile.y}.png"
+
+        internal fun buildWaymarkedSlopesFallbackTileUrl(tile: HistoryMapTileCoord): String =
+            "https://tile.waymarkedtrails.org/slopes/${tile.z}/${tile.x}/${tile.y}.png"
 
         private fun sha1Hex(input: String): String {
             val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(Charsets.UTF_8))

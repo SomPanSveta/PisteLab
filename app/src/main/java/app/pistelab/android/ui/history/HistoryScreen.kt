@@ -1041,23 +1041,24 @@ private fun SpeedGradientTrackSilhouette(
     val shape = RoundedCornerShape(14.dp)
     val pal = LocalPisteLabPalette.current
     val viewport = silhouette?.mapViewport
-    val viewportKey = remember(viewport, pal.isDark) {
-        viewport?.cacheKey(pal.isDark)
+    val useDarkMapTiles = false
+    val viewportKey = remember(viewport) {
+        viewport?.cacheKey(useDarkMapTiles)
     }
 
     var mapBitmap by remember(viewportKey) {
         mutableStateOf(
-            if (viewport != null) getCachedMapThumbnail(viewport, pal.isDark) else null
+            if (viewport != null) getCachedMapThumbnail(viewport, useDarkMapTiles) else null
         )
     }
 
     LaunchedEffect(viewportKey) {
         if (mapBitmap == null && viewport != null) {
-            mapBitmap = loadMapThumbnail(viewport, pal.isDark)
+            mapBitmap = loadMapThumbnail(viewport, useDarkMapTiles)
         }
     }
 
-    val placeholderBg = if (pal.isDark) Color(0xFF0D141F) else Color(0xFFE8EFF6)
+    val placeholderBg = Color(0xFFE8EFF6)
 
     Box(
         modifier = modifier
@@ -1075,17 +1076,11 @@ private fun SpeedGradientTrackSilhouette(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // Subtle contrast scrim so the speed-gradient polyline stays vivid on both dark and light tiles
+            // Subtle contrast scrim so the speed-gradient polyline stays vivid over light OSM tiles
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        if (pal.isDark) {
-                            Color.Black.copy(alpha = 0.14f)
-                        } else {
-                            Color.White.copy(alpha = 0.08f)
-                        }
-                    )
+                    .background(Color.White.copy(alpha = 0.08f))
             )
         }
 
@@ -1105,7 +1100,7 @@ private fun SpeedGradientTrackSilhouette(
             Icon(
                 imageVector = Icons.Outlined.Terrain,
                 contentDescription = null,
-                tint = TextMuted.copy(alpha = 0.5f),
+                tint = Color(0xFF475569).copy(alpha = 0.6f),
                 modifier = Modifier.size(24.dp)
             )
         } else {
@@ -1115,11 +1110,7 @@ private fun SpeedGradientTrackSilhouette(
                 }
             }
 
-            val casingColor = if (pal.isDark) {
-                Color(0xE0070B12)
-            } else {
-                Color(0xE60F172A)
-            }
+            val casingColor = Color(0xE60F172A)
             Canvas(
                 modifier = if (useMapAligned) {
                     Modifier.fillMaxSize()
@@ -1132,7 +1123,7 @@ private fun SpeedGradientTrackSilhouette(
                 val w = size.width
                 val h = size.height
                 val strokePx = 2.3.dp.toPx()
-                val casingPx = if (pal.isDark) 4.1.dp.toPx() else 4.6.dp.toPx()
+                val casingPx = 4.6.dp.toPx()
 
                 // High-contrast dark casing so crossing segments pop over both light and dark map tiles
                 for ((seg, _) in coloredSegments) {

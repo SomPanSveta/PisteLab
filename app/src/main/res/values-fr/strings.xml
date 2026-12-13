@@ -667,7 +667,15 @@
     <string name="widget_action_sos">SOS</string>
     <string name="qs_tile_label">PisteLab Ski</string>
     <string name="group_screen_title">Où êtes-vous ?</string>
-    <string name="group_demo_mode_notice">Mode démo local : aucune URL serveur configurée — affichage d\'amis simulés. Définissez GROUP_SYNC_URL pour la synchro en direct.</string>
+    <string name="group_e2ee_notice">Synchronisation en direct chiffrée de bout en bout (AES-256), sans compte ni serveur. Expire après 24 heures.</string>
+    <string name="group_refresh_action">Actualiser les positions du groupe</string>
+    <string name="group_location_permission_hint">Autorisez la localisation pour partager votre position en direct sur la carte.</string>
+    <string name="group_fit_all_map_desc">Centrer sur tout le groupe</string>
+    <string name="group_update_my_location_action">Mettre à jour</string>
+    <string name="group_waiting_for_buddies_hint">Partagez le code à 6 caractères ou le QR code avec vos amis — leurs positions apparaîtront dès qu\'ils rejoignent.</string>
+    <string name="group_status_live_e2ee">En direct • E2EE</string>
+    <string name="group_status_offline_retrying">Hors ligne • Nouvelle tentative</string>
+    <string name="group_status_connecting">Connexion…</string>
     <string name="group_subtitle_24h">Salon de groupe temporaire (24 h)</string>
     <string name="group_display_name_label">Votre prénom</string>
     <string name="group_create_room_action">Créer un salon 24h</string>

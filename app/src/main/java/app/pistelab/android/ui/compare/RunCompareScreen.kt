@@ -308,13 +308,14 @@ private fun GhostSectorMapCard(
     }
 
     val pal = LocalPisteLabPalette.current
-    val viewportKey = remember(viewport, pal.isDark) { viewport.cacheKey(pal.isDark) }
+    val useDarkMapTiles = false
+    val viewportKey = remember(viewport) { viewport.cacheKey(useDarkMapTiles) }
     var mapBitmap by remember(viewportKey) {
-        mutableStateOf(getCachedMapThumbnail(viewport, pal.isDark))
+        mutableStateOf(getCachedMapThumbnail(viewport, useDarkMapTiles))
     }
     LaunchedEffect(viewportKey) {
         if (mapBitmap == null) {
-            mapBitmap = loadMapThumbnail(viewport, pal.isDark)
+            mapBitmap = loadMapThumbnail(viewport, useDarkMapTiles)
         }
     }
 
@@ -359,7 +360,7 @@ private fun GhostSectorMapCard(
             }
 
             val shape = RoundedCornerShape(14.dp)
-            val placeholderBg = if (pal.isDark) Color(0xFF0D141F) else Color(0xFFE8EFF6)
+            val placeholderBg = Color(0xFFE8EFF6)
 
             Box(
                 modifier = Modifier

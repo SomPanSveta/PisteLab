@@ -667,7 +667,15 @@
     <string name="widget_action_sos">SOS</string>
     <string name="qs_tile_label">PisteLab Sci</string>
     <string name="group_screen_title">Dove siete?</string>
-    <string name="group_demo_mode_notice">Modalità Demo locale: nessun URL server configurato — mostrati amici simulati. Imposta GROUP_SYNC_URL per la sincronizzazione live.</string>
+    <string name="group_e2ee_notice">Sincronizzazione live crittografata end-to-end (AES-256), senza account né server. Scade dopo 24 ore.</string>
+    <string name="group_refresh_action">Aggiorna posizioni del gruppo</string>
+    <string name="group_location_permission_hint">Consenti la posizione per condividere il tuo punto live sulla mappa con il gruppo.</string>
+    <string name="group_fit_all_map_desc">Mostra tutto il gruppo sulla mappa</string>
+    <string name="group_update_my_location_action">Aggiorna posizione</string>
+    <string name="group_waiting_for_buddies_hint">Condividi il codice di 6 caratteri o il QR con i tuoi amici — i loro pin live appariranno appena si uniscono.</string>
+    <string name="group_status_live_e2ee">Live • E2EE</string>
+    <string name="group_status_offline_retrying">Offline • Riprovo</string>
+    <string name="group_status_connecting">Connessione…</string>
     <string name="group_subtitle_24h">Stanza di gruppo temporanea 24 ore</string>
     <string name="group_display_name_label">Il tuo nome</string>
     <string name="group_create_room_action">Crea stanza 24h</string>

@@ -684,7 +684,15 @@
     <string name="widget_action_sos">SOS</string>
     <string name="qs_tile_label">PisteLab Ski</string>
     <string name="group_screen_title">Where are you?</string>
-    <string name="group_demo_mode_notice">Local Demo Mode: no backend URL configured — showing simulated nearby ski buddies. Set GROUP_SYNC_URL for live multi-device sync.</string>
+    <string name="group_e2ee_notice">End-to-end encrypted (AES-256) live sync — no account or server setup needed. Auto-expires after 24 hours.</string>
+    <string name="group_refresh_action">Refresh group locations</string>
+    <string name="group_location_permission_hint">Allow location access to share your live position with your ski group.</string>
+    <string name="group_fit_all_map_desc">Fit all group members on map</string>
+    <string name="group_update_my_location_action">Update my location</string>
+    <string name="group_waiting_for_buddies_hint">Share the 6-character code or QR code with your ski buddies — their live pins will appear on the map as soon as they join.</string>
+    <string name="group_status_live_e2ee">Live • E2EE</string>
+    <string name="group_status_offline_retrying">Offline • Retrying</string>
+    <string name="group_status_connecting">Connecting…</string>
     <string name="group_subtitle_24h">Temporary 24-hour ski group room</string>
     <string name="group_display_name_label">Your name</string>
     <string name="group_create_room_action">Create 24h room</string>

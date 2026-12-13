@@ -999,10 +999,10 @@ class TrackingSessionController @Inject constructor(
         val activeGroupRoom = groupLocationRepository.activeRoomCode.value
         if (!activeGroupRoom.isNullOrBlank()) {
             val nowMono = nowMonotonicMs()
-            if (nowMono - lastGroupPublishMonotonicMs >= GROUP_PUBLISH_INTERVAL_MS) {
+            if (nowMono - lastGroupPublishMonotonicMs >= GROUP_PUBLISH_CHECK_INTERVAL_MS) {
                 lastGroupPublishMonotonicMs = nowMono
                 backgroundScope.launch {
-                    groupLocationRepository.publishLocation(
+                    groupLocationRepository.publishLocationIfNeeded(
                         roomCode = activeGroupRoom,
                         latitude = persistedPoint.latitude,
                         longitude = persistedPoint.longitude,
@@ -1413,6 +1413,6 @@ class TrackingSessionController @Inject constructor(
         internal const val DB_BATCH_MAX_INTERVAL_ENDURANCE_MS = 45_000L
         private const val LONG_IDLE_DELAY_NORMAL_MS = 120_000L
         private const val LONG_IDLE_DELAY_ENDURANCE_MS = 30_000L
-        private const val GROUP_PUBLISH_INTERVAL_MS = 20_000L
+        private const val GROUP_PUBLISH_CHECK_INTERVAL_MS = 5_000L
     }
 }

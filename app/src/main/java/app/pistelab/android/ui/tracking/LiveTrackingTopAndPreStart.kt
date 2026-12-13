@@ -368,20 +368,38 @@ internal fun LiveCompactTopBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val isInGroup = !state.activeGroupRoomCode.isNullOrBlank()
+            val peerCount = state.groupPins.size
             Surface(
                 onClick = onOpenGroupClick,
-                modifier = Modifier.size(34.dp),
-                shape = CircleShape,
+                modifier = if (isInGroup && peerCount > 0) Modifier.height(34.dp) else Modifier.size(34.dp),
+                shape = RoundedCornerShape(17.dp),
                 color = if (isInGroup) GlacierCyan.copy(alpha = 0.18f) else SurfaceCard,
                 border = BorderStroke(1.dp, if (isInGroup) GlacierCyan else BorderSubtle)
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = if (isInGroup && peerCount > 0) {
+                        Modifier.padding(horizontal = 9.dp)
+                    } else {
+                        Modifier
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.Groups,
                         contentDescription = stringResource(R.string.group_screen_title),
                         tint = if (isInGroup) GlacierCyan else TextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
+                    if (isInGroup && peerCount > 0) {
+                        Text(
+                            text = peerCount.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = GlacierCyan,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 

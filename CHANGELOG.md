@@ -3,6 +3,20 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.10.0] - 2026-12-13
+
+### Added
+- **Zero-Config End-to-End Encrypted Live Ski Groups — "Where are you?" (`GroupRoomCrypto`, `HttpGroupLocationRepository`, `GroupViewModel`, `GroupScreen`, `SkiMapView`):**
+  - Replaced Local Demo Mode with real multi-device live location sharing out of the box via an **End-to-End Encrypted (AES-256-GCM)** serverless HTTPS relay (`ntfy.sh`) with SHA-256 derived unguessable topic IDs, incremental `since=<id>` polling, encrypted leave tombstones, and adaptive movement/state-change throttling (optional custom `GROUP_SYNC_URL` override remains supported).
+  - Persisted active 24-hour room membership, display name, and stable skier ID across app restarts in `SharedPreferences`.
+  - Added a live interactive **Group Map** directly inside `GroupScreen` (plus fullscreen map and tap-member-to-focus camera animation) alongside live member pins and active peer counter on `LiveTrackingScreen` (including fullscreen live map).
+  - Added foreground GPS publishing when in a group even before starting a recording, plus 1-tap **Update my location** and runtime location permission handling.
+
+### Improved
+- **Alpine OpenTopoMap + Ski Pistes Overlay & Light Basemap for History & Ghost Thumbnails (`HistoryMapThumbnailRepository`, `HistoryScreen`, `RunCompareScreen`):**
+  - Switched static map thumbnails to 100% API-key-free **OpenTopoMap** alpine relief tiles (contour lines, hillshade, summits) with automatic **OpenStreetMap** fallback, composited with cached local OSM piste & lift vectors (offline-capable) or transparent **OpenSnowMap / Waymarked Trails** ski piste overlay tiles.
+  - Updated History and Ghost Compare map thumbnails to always render the crisp light alpine basemap (`useDarkMapTiles = false`) with `#E8EFF6` placeholder and high-contrast dark track casing in both Light Mode and Dark Mode, migrating cache to `history_map_thumbs_v3` / `history_map_tiles_v3`.
+
 ## [0.9.2] - 2026-12-13
 
 ### Fixed

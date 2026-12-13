@@ -655,7 +655,15 @@
     <string name="widget_action_sos">SOS</string>
     <string name="qs_tile_label">PisteLab 滑雪</string>
     <string name="group_screen_title">你们在哪？</string>
-    <string name="group_demo_mode_notice">本地演示模式：未配置服务器地址 — 当前显示附近模拟雪友。配置 GROUP_SYNC_URL 即可开启多设备实时同步。</string>
+    <string name="group_e2ee_notice">端到端加密（AES-256）实时位置同步，无需账号或服务器配置，24 小时后自动失效。</string>
+    <string name="group_refresh_action">刷新群组位置</string>
+    <string name="group_location_permission_hint">允许位置权限，即可在雪道地图上与雪友实时共享你的位置。</string>
+    <string name="group_fit_all_map_desc">在地图上显示所有成员</string>
+    <string name="group_update_my_location_action">更新我的位置</string>
+    <string name="group_waiting_for_buddies_hint">将 6 位房间码或二维码分享给雪友 — 他们加入后位置图钉会立即显示在地图上。</string>
+    <string name="group_status_live_e2ee">实时 • E2EE</string>
+    <string name="group_status_offline_retrying">离线 • 重试中</string>
+    <string name="group_status_connecting">连接中…</string>
     <string name="group_subtitle_24h">临时 24 小时滑雪群组房间</string>
     <string name="group_display_name_label">你的昵称</string>
     <string name="group_create_room_action">创建 24 小时房间</string>

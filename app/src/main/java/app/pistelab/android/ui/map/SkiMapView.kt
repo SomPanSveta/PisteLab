@@ -429,6 +429,8 @@ fun SkiMapFullscreenDialog(
     liveUserLocation: LiveUserLocationMarker? = null,
     replayCursor: ReplayCursorPoint? = null,
     annotationPins: List<MapAnnotationPin> = emptyList(),
+    focusCoordinate: Pair<Double, Double>? = null,
+    focusTrigger: Int = 0,
     includeFinishMarker: Boolean = true,
     initialFollowUser: Boolean = false
 ) {
@@ -458,6 +460,7 @@ fun SkiMapFullscreenDialog(
                 recenterTrigger = recenterTrigger,
                 liveUserLocation = liveUserLocation,
                 replayCursor = replayCursor,
+                annotationPins = annotationPins,
                 includeFinishMarker = includeFinishMarker,
                 followUserLocation = isFollowingUser,
                 onUserMapGesture = {
@@ -1285,6 +1288,8 @@ fun SkiMapView(
     liveUserLocation: LiveUserLocationMarker? = null,
     replayCursor: ReplayCursorPoint? = null,
     annotationPins: List<MapAnnotationPin> = emptyList(),
+    focusCoordinate: Pair<Double, Double>? = null,
+    focusTrigger: Int = 0,
     includeFinishMarker: Boolean = true,
     followUserLocation: Boolean = false,
     onUserMapGesture: (() -> Unit)? = null,
@@ -1701,7 +1706,7 @@ fun SkiMapView(
             )
         }
 
-        if (liveUserLocation != null) {
+        if (liveUserLocation != null && (followUserLocation || annotationPins.isEmpty())) {
             val recenterRequested = lastAppliedRecenter != recenterTrigger
             if (followUserLocation || !initialCameraFitted || recenterRequested) {
                 val target = LatLng(liveUserLocation.latitude, liveUserLocation.longitude)
@@ -1731,10 +1736,15 @@ fun SkiMapView(
     }
 
     // Update Photo & Group Member Annotation Pins independently of track/replay updates
-    LaunchedEffect(mapLibreMap, styleReadyEpoch, annotationPins) {
+    LaunchedEffect(mapLibreMap, styleReadyEpoch, annotationPins, liveUserLocation, recenterTrigger) {
         val map = mapLibreMap ?: return@LaunchedEffect
         if (styleReadyEpoch == 0) return@LaunchedEffect
         map.getStyle { activeStyle ->
+            ensureOverlayLayersInstalled(
+                style = activeStyle,
+                hideLifts = hideLifts,
+                isDarkMap = effectiveBaseStyle.isDarkTheme
+            )
             val pinsCollection = FeatureCollection.fromFeatures(
                 annotationPins.map { pin ->
                     Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
@@ -1746,6 +1756,63 @@ fun SkiMapView(
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_CUSTOM_PINS)
                 ?.setGeoJson(pinsCollection)
         }
+
+        // Fit group/photo pins into camera when no GPS track is displayed and user isn't locked on self
+        if (allPoints.isEmpty() && !followUserLocation && annotationPins.isNotEmpty()) {
+            val recenterRequested = lastAppliedRecenter != recenterTrigger
+            if (!initialCameraFitted || recenterRequested) {
+                val allCoords = buildList {
+                    annotationPins.forEach { add(LatLng(it.latitude, it.longitude)) }
+                    if (liveUserLocation != null) {
+                        add(LatLng(liveUserLocation.latitude, liveUserLocation.longitude))
+                    }
+                }
+                val desiredTilt = if (is3dPitchEnabled) PITCH_3D_DEGREES else PITCH_2D_DEGREES
+                val animate = initialCameraFitted
+                lifecycleHolder.mapView.post {
+                    runCatching {
+                        if (allCoords.size == 1) {
+                            val single = allCoords.first()
+                            val update = CameraUpdateFactory.newCameraPosition(
+                                CameraPosition.Builder(map.cameraPosition)
+                                    .target(single)
+                                    .zoom(15.2)
+                                    .tilt(desiredTilt)
+                                    .build()
+                            )
+                            if (animate) map.easeCamera(update, 420) else map.moveCamera(update)
+                        } else {
+                            val boundsBuilder = LatLngBounds.Builder()
+                            allCoords.forEach { boundsBuilder.include(it) }
+                            val bounds = boundsBuilder.build()
+                            val update = CameraUpdateFactory.newLatLngBounds(bounds, cameraPaddingPx)
+                            if (animate) map.easeCamera(update, 480) else map.moveCamera(update)
+                        }
+                    }
+                }
+                initialCameraFitted = true
+                lastAppliedRecenter = recenterTrigger
+            }
+        }
+    }
+
+    // Fly camera directly onto a tapped group member or photo pin
+    LaunchedEffect(mapLibreMap, styleReadyEpoch, focusCoordinate, focusTrigger) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        val targetCoord = focusCoordinate ?: return@LaunchedEffect
+        if (styleReadyEpoch == 0 || focusTrigger <= 0) return@LaunchedEffect
+        val desiredTilt = if (is3dPitchEnabled) PITCH_3D_DEGREES else PITCH_2D_DEGREES
+        val update = CameraUpdateFactory.newCameraPosition(
+            CameraPosition.Builder(map.cameraPosition)
+                .target(LatLng(targetCoord.first, targetCoord.second))
+                .zoom(max(map.cameraPosition.zoom, 15.6))
+                .tilt(desiredTilt)
+                .build()
+        )
+        lifecycleHolder.mapView.post {
+            runCatching { map.easeCamera(update, 450) }
+        }
+        initialCameraFitted = true
     }
 
     // O(1) Lift layer visibility toggle (hides ONLY user GPS lift casing + lift dashed line)
@@ -2641,21 +2708,21 @@ private fun ensureOverlayLayersInstalled(
     style.addLayer(
         CircleLayer(LAYER_CUSTOM_PINS_CIRCLE, SOURCE_CUSTOM_PINS).withProperties(
             PropertyFactory.circleColor(Expression.toColor(Expression.get(PROP_PIN_ACCENT))),
-            PropertyFactory.circleRadius(7.0f),
+            PropertyFactory.circleRadius(8.0f),
             PropertyFactory.circleStrokeColor("#FFFFFF"),
-            PropertyFactory.circleStrokeWidth(2.4f)
+            PropertyFactory.circleStrokeWidth(2.6f)
         )
     )
     style.addLayer(
         SymbolLayer(LAYER_CUSTOM_PINS_LABEL, SOURCE_CUSTOM_PINS).withProperties(
             PropertyFactory.textField(Expression.get(PROP_PIN_LABEL)),
             PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-            PropertyFactory.textSize(11.0f),
+            PropertyFactory.textSize(12.0f),
             PropertyFactory.textOffset(arrayOf(0f, 1.45f)),
             PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
             PropertyFactory.textColor("#FFFFFF"),
             PropertyFactory.textHaloColor("#070B12"),
-            PropertyFactory.textHaloWidth(1.5f),
+            PropertyFactory.textHaloWidth(2.0f),
             PropertyFactory.textAllowOverlap(true),
             PropertyFactory.textIgnorePlacement(true)
         )

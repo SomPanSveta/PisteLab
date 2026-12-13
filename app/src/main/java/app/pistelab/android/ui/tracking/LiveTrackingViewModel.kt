@@ -1015,6 +1015,17 @@ class LiveTrackingViewModel @Inject constructor(
                 }
                 .collect { fix ->
                     previewLocationFixFlow.value = fix
+                    val activeRoom = groupLocationRepository.activeRoomCode.value
+                    if (!activeRoom.isNullOrBlank()) {
+                        groupLocationRepository.publishLocationIfNeeded(
+                            roomCode = activeRoom,
+                            latitude = fix.latitude,
+                            longitude = fix.longitude,
+                            altitudeMeters = fix.gpsAltitudeMeters,
+                            state = ActivityState.IDLE,
+                            timestampEpochMs = System.currentTimeMillis()
+                        )
+                    }
                 }
         }
     }

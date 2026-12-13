@@ -673,7 +673,15 @@
     <string name="widget_action_sos">SOS</string>
     <string name="qs_tile_label">PisteLab Lyžovanie</string>
     <string name="group_screen_title">Kde ste?</string>
-    <string name="group_demo_mode_notice">Lokálny Demo režim: nie je nastavená adresa servera — zobrazujú sa simulovaní parťáci v okolí. Pre živú synchronizáciu nastavte GROUP_SYNC_URL.</string>
+    <string name="group_e2ee_notice">Živá end-to-end šifrovaná (AES-256) synchronizácia bez registrácie či nastavovania servera. Platnosť 24 hodín.</string>
+    <string name="group_refresh_action">Obnoviť polohy skupiny</string>
+    <string name="group_location_permission_hint">Povoľ prístup k polohe, aby ťa parťáci v skupine videli naživo na mape.</string>
+    <string name="group_fit_all_map_desc">Zobraziť celú skupinu na mape</string>
+    <string name="group_update_my_location_action">Aktualizovať polohu</string>
+    <string name="group_waiting_for_buddies_hint">Pošli 6-znakový kód alebo QR kód parťákom — hneď ako sa pripoja, uvidíš ich naživo na mape.</string>
+    <string name="group_status_live_e2ee">Naživo • E2EE</string>
+    <string name="group_status_offline_retrying">Offline • Skúšam znova</string>
+    <string name="group_status_connecting">Pripájam…</string>
     <string name="group_subtitle_24h">Dočasná 24-hodinová lyžiarska skupina</string>
     <string name="group_display_name_label">Vaše meno</string>
     <string name="group_create_room_action">Vytvoriť 24h miestnosť</string>

@@ -250,11 +250,15 @@ class SkiMapAndSilhouetteTest {
         assertTrue(projected.all { it.x in 0.10f..0.90f && it.y in 0.10f..0.90f })
 
         val sampleTile = vp.tiles.first()
-        val osmUrl = HistoryMapThumbnailRepository.buildOsmTileUrl(sampleTile)
-        val topoUrl = HistoryMapThumbnailRepository.buildOpenTopoFallbackTileUrl(sampleTile)
+        val topoUrl = HistoryMapThumbnailRepository.buildOpenTopoTileUrl(sampleTile)
+        val osmUrl = HistoryMapThumbnailRepository.buildOsmFallbackTileUrl(sampleTile)
+        val pisteUrl = HistoryMapThumbnailRepository.buildOpenSnowMapPistesTileUrl(sampleTile)
+        val waymarkedUrl = HistoryMapThumbnailRepository.buildWaymarkedSlopesFallbackTileUrl(sampleTile)
+        assertTrue(topoUrl.contains(".tile.opentopomap.org/"))
         assertTrue(osmUrl.startsWith("https://tile.openstreetmap.org/"))
-        assertTrue(topoUrl.startsWith("https://tile.opentopomap.org/"))
-        assertTrue(!osmUrl.contains("cartocdn") && !osmUrl.contains("key="))
+        assertTrue(pisteUrl.startsWith("https://tiles.opensnowmap.org/pistes/"))
+        assertTrue(waymarkedUrl.startsWith("https://tile.waymarkedtrails.org/slopes/"))
+        assertTrue(listOf(topoUrl, osmUrl, pisteUrl, waymarkedUrl).none { it.contains("cartocdn") || it.contains("key=") })
         assertTrue(vp.cacheKey(isDarkTheme = false) != vp.cacheKey(isDarkTheme = true))
     }
 
