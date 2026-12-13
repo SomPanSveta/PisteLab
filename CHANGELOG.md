@@ -3,6 +3,26 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.13.0] - 2026-12-13
+
+### Added
+- **Live Piste & Lift HUD + Live Current-Run Metrics (`LivePisteMatcher`, `LiveCurrentRunTracker`, `LivePisteHudCard`, `TrackingSessionController`, `TrackingNotificationHelper`, `LiveTrackingActiveMap`):**
+  - Added pure-domain real-time OSM spatial matching with bounding-box pre-filtering (`<=45 m` pistes / `<=55 m` lifts) and anti-flicker hysteresis (2-fix confirmation / significant closer margin), loading cached offline resort data first with opportunistic Overpass refresh on start and `>2 km` movement.
+  - Added live current-run vertical drop, distance, max speed, and day-best detection (`DAY BEST`) with clean reset on lift/queue/prolonged idle, displayed on both the live HUD card (`LivePisteHudCard`) and map overlay pill (`LivePisteMapOverlayPill`) with regional EU/US/JP difficulty colors and shapes.
+  - Updated the persistent lock-screen tracking notification (`TrackingNotificationHelper`, `TrackingForegroundService`) to show the active piste/lift name, difficulty, and live speed immediately on piste change, and wired `livePisteContext.displayLabel` directly to Wear OS telemetry (`WearLiveTelemetrySnapshot.currentPisteLabel`).
+- **First-Launch Onboarding & OEM Background GPS/Battery Protection (`BatteryOptimizationAdvisor`, `OnboardingScreen`, `OnboardingViewModel`, `BatteryOptimizationHelper`, `SettingsBatteryProtectionSection`):**
+  - Added a 3-step glove-friendly first-launch onboarding flow (Units & Piste Style with live color/shape preview, 100% on-device privacy + skippable Location/Notification permissions, and live Background GPS Battery Check) persisted in DataStore (`onboardingCompleted`) with automatic skip for existing users.
+  - Added pure-domain OEM battery advisor covering Xiaomi/Redmi/POCO, Samsung One UI, Huawei/Honor, OnePlus/OPPO/Realme, vivo/iQOO, and standard Android, plus a compact live status card in **Settings** with 1-tap jump to battery check or Setup Guide.
+- **Android 12+ Splash Screen & Material You Monochrome Icon (`MainActivity`, `themes.xml`, `ic_splash_logo.xml`, `ic_launcher_monochrome.xml`):**
+  - Added `androidx.core:core-splashscreen` with Light (`#F8FAFC`) and OLED Night (`#000000`) `Theme.PisteLab.Starting` themes, theme-aware splash logo, and bounded initial-load `setKeepOnScreenCondition` (1.5 s safety guard).
+  - Verified Material You monochrome adaptive icon (`ic_launcher_monochrome.xml`) wired across both `ic_launcher.xml` and `ic_launcher_round.xml`.
+- **Wear OS Companion App (`:wear` Module, Wear OS Tile, Watch HR Streaming & Phone Data Layer Bridge):**
+  - Added pure-domain `WearSyncCodec` (SI units, compact JSON, physiological `30..240` BPM HR validation) and GMS-safe phone bridge (`WearDataLayerBridge`, `WearPhoneListenerService`) so non-GMS devices never crash.
+  - Wired Wear OS wrist heart rate into `TrackingSessionController` as an automatic fallback whenever no BLE chest strap is connected (recorded into trackpoints, HUD, 5 HR zones, and Health Connect), and added a **Wear OS Watch** status card in **Settings** (`SettingsWearOsSection`).
+  - Created the standalone `:wear` module (`app.pistelab.android`, `minSdk = 30`) featuring pure `#000000` OLED Wear Compose UI (`WearMainScreen`), giant speed, live piste/lift label, 2×2 KPI grid (`Vertical`, `Runs`, `Max`, `♥ HR`), remote Start/Pause/Resume/Stop controls, wrist `BODY_SENSORS` HR streaming (`WearHeartRateMonitor`), glanceable ProtoLayout Tile (`PisteLabWearTileService`), and EN/SK Wear localization.
+- **Full 10-Language Localization (`app/src/main/res/values*/strings.xml`):**
+  - Localized Live Piste HUD, Onboarding & OEM Battery Protection, and Wear OS Companion strings across all 10 supported languages (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`).
+
 ## [0.12.0] - 2026-12-13
 
 ### Added

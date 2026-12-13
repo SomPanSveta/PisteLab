@@ -1,0 +1,5 @@
+- Živý Piste & Lift HUD: prevýšenie, dĺžka, max. rýchlosť zjazdu, odznak DAY BEST a názov zjazdovky v notifikácii.
+- Wear OS aplikácia (:wear): OLED HUD, názov zjazdovky, ovládanie Štart/Pauza/Stop, záložný tep z hodiniek a Wear OS dlaždica.
+- 3-krokový onboarding s kontrolou GPS na pozadí a OEM návodmi batérie (Xiaomi, Samsung, Huawei, OnePlus, vivo).
+- Android 12+ Splash Screen a Material You monochromatická ikona.
+- Plná lokalizácia do 10 jazykov.

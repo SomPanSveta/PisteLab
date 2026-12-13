@@ -1,4 +1,4 @@
-# PRD: PisteLab – Lyžiarska telemetrická Android aplikácia (`v0.12.0`)
+# PRD: PisteLab – Lyžiarska telemetrická Android aplikácia (`v0.13.0`)
 
 ## 1. Cieľ, identita a vízia
 - **Názov aplikácie:** `PisteLab`
@@ -64,7 +64,7 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 
 ---
 
-## 5. Stav dodávky (`v0.12.0`)
+## 5. Stav dodávky (`v0.13.0`)
 
 | Fáza / Modul | Stav | Poznámka |
 | :--- | :---: | :--- |
@@ -84,4 +84,8 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 | **Animovaný 2D/3D Replay Flyover & 9:16 MP4 export videa** | **Hotové** | Interaktívny 2D/3D prelet dňa aj zjazdu + `MediaCodec`/`MediaMuxer` MP4 export |
 | **Sezónny pas (Season Passport), mapa stredísk, kalendár & CSV export** | **Hotové** | Mesačné grafy, mapa stredísk, zimný kalendár a RFC 4180 CSV |
 | **Android Health Connect Sync** | **Hotové** | Idempotentný zápis tréningov, vzdialenosti, kalórií, výšky a HR + Auto-sync |
+| **Živý Piste & Lift HUD + metriky aktuálnej jazdy** | **Hotové** | Real-time OSM priradenie s hysterézou, denný rekord (`DAY BEST`), notifikácia aj Wear OS |
+| **Úvodný Onboarding & OEM ochrana batérie/GPS** | **Hotové** | 3-krokový sprievodca, stav optimalizácie batérie a návody pre Xiaomi/Samsung/Huawei/OnePlus/vivo |
+| **Android 12+ Splash Screen & Material You monochromatická ikona** | **Hotové** | `core-splashscreen` (Svetlý `#F8FAFC` / OLED `#000000`) + `ic_launcher_monochrome` |
+| **Wear OS Companion aplikácia (`:wear`), dlaždica & tep z hodiniek** | **Hotové** | OLED Wear Compose UI, diaľkové ovládanie, ProtoLayout Tile, fallback tep z hodiniek, GMS-safe Data Layer |
 | **Pasívna detekcia tvrdého pádu (Fall Detection)** | **Mimo rozsahu** | Zámerne vylúčené na želanie používateľa |

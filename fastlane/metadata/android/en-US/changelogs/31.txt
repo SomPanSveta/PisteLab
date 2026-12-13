@@ -1,0 +1,5 @@
+- Live Piste & Lift HUD with current-run drop, distance, max speed, DAY BEST badge & lock-screen notification updates.
+- Wear OS companion app (:wear) with pure OLED HUD, live piste name, remote Start/Pause/Stop controls, wrist HR fallback & Wear OS Tile.
+- 3-step first-launch onboarding with live background GPS check & OEM battery guidance (Xiaomi, Samsung, Huawei, OnePlus, vivo).
+- Android 12+ Splash Screen (Light & OLED Dark) & Material You monochrome icon.
+- Full 10-language localization.
