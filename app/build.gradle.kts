@@ -29,7 +29,6 @@ fun readLocalOrEnvBuildProperty(key: String): String {
 
 val stravaClientId = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("STRAVA_CLIENT_ID"))
 val stravaClientSecret = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("STRAVA_CLIENT_SECRET"))
-val cartoApiKey = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("CARTO_API_KEY"))
 val skiPmTilesUrl = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("SKI_PMTILES_URL"))
 val groupSyncUrl = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("GROUP_SYNC_URL"))
 val groupSyncApiKey = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("GROUP_SYNC_API_KEY"))
@@ -42,14 +41,13 @@ android {
         applicationId = "app.pistelab.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.9.0"
+        versionCode = 24
+        versionName = "0.9.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "STRAVA_CLIENT_ID", "\"$stravaClientId\"")
         buildConfigField("String", "STRAVA_CLIENT_SECRET", "\"$stravaClientSecret\"")
-        buildConfigField("String", "CARTO_API_KEY", "\"$cartoApiKey\"")
         buildConfigField("String", "SKI_PMTILES_URL", "\"$skiPmTilesUrl\"")
         buildConfigField("String", "GROUP_SYNC_URL", "\"$groupSyncUrl\"")
         buildConfigField("String", "GROUP_SYNC_API_KEY", "\"$groupSyncApiKey\"")

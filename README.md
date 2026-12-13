@@ -23,7 +23,7 @@
 - **Ghost Overlay Run Comparison (`GhostComparator`):** Elevation-normalized (5 m grid) speed and split-time comparison between any two ski runs.
 
 ### Production Vector & 3D Ski Map Engine (`ui/map/`)
-- **OpenFreeMap Winter Vector Basemaps:** Custom `WINTER_LIGHT` and `WINTER_DARK` OLED vector styles with highlighted summit elevations, 3D alpine building extrusions, plus authenticated CARTO Voyager/Dark Matter, Satellite, and classic OSM fallbacks.
+- **OpenFreeMap Winter Vector Basemaps:** Custom `WINTER_LIGHT` and `WINTER_DARK` OLED vector styles with highlighted summit elevations, 3D alpine building extrusions, plus Satellite and classic OpenStreetMap fallbacks (100% API-key-free).
 - **Relief & 2D/3D Pitch Toggle:** Native AWS Terrain Tiles (`Mapzen Terrarium`) `raster-dem` hillshade relief and smooth `2D / 3D` (`0°` ↔ `52°`) camera pitch toggle with 2-finger tilt and rotate gestures.
 - **Ski Pistes & Lifts:** Self-hosted `OpenSkiData` PMTiles v3 HTTP `Range` reader (`PmTilesClient` + 64 MB disk LRU cache) with automatic zero-backend fallback to OpenSnowMap Pistes + interactive local Overpass OSM GeoJSON (`OsmAreaCache`).
 - **Tap-to-Inspect & Offline Resort Packs:** Tap any piste or lift to inspect its name, `ref`, regional difficulty badge (**EU / North America / Japan**), length/capacity, and your run/ride stats for the day. One-tap offline resort caching for valley coverage.
@@ -90,9 +90,6 @@ app/src/main/java/app/pistelab/android/
 The project compiles and runs out of the box without any API keys. Optional keys can be added to the git-ignored `local.properties` in the project root:
 
 ```properties
-# Optional: Authenticated CARTO Voyager / Dark Matter raster basemaps
-CARTO_API_KEY=your_carto_api_key
-
 # Optional: Self-hosted OpenSkiData PMTiles v3 archive (see tools/ski-tiles/README.md)
 SKI_PMTILES_URL=https://tiles.pistelab.app/pistelab-ski.pmtiles
 

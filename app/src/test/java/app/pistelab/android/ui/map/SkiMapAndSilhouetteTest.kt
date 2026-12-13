@@ -250,10 +250,11 @@ class SkiMapAndSilhouetteTest {
         assertTrue(projected.all { it.x in 0.10f..0.90f && it.y in 0.10f..0.90f })
 
         val sampleTile = vp.tiles.first()
-        val lightUrl = HistoryMapThumbnailRepository.buildCartoTileUrl(sampleTile, isDarkTheme = false, cartoApiKey = "")
-        val darkUrl = HistoryMapThumbnailRepository.buildCartoTileUrl(sampleTile, isDarkTheme = true, cartoApiKey = "")
-        assertTrue(lightUrl.contains("/rastertiles/voyager/"))
-        assertTrue(darkUrl.contains("/rastertiles/dark_all/"))
+        val osmUrl = HistoryMapThumbnailRepository.buildOsmTileUrl(sampleTile)
+        val topoUrl = HistoryMapThumbnailRepository.buildOpenTopoFallbackTileUrl(sampleTile)
+        assertTrue(osmUrl.startsWith("https://tile.openstreetmap.org/"))
+        assertTrue(topoUrl.startsWith("https://tile.opentopomap.org/"))
+        assertTrue(!osmUrl.contains("cartocdn") && !osmUrl.contains("key="))
         assertTrue(vp.cacheKey(isDarkTheme = false) != vp.cacheKey(isDarkTheme = true))
     }
 

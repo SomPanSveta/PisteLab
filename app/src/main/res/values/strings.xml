@@ -512,7 +512,6 @@
     <string name="map_attribution_openfreemap" translatable="false">© OpenFreeMap</string>
     <string name="map_attribution_openskidata" translatable="false">© OpenSkiData / OpenSnowMap (CC-BY-SA)</string>
     <string name="map_attribution_terrarium" translatable="false">Elevation data: AWS Terrain Tiles (Mapzen Terrarium)</string>
-    <string name="map_attribution_carto" translatable="false">© CARTO</string>
     <string name="map_feature_unnamed_piste">Unnamed piste</string>
     <string name="map_feature_unnamed_lift">Ski lift</string>
     <string name="map_feature_piste_type_label">Trail type</string>

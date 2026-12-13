@@ -12,7 +12,6 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.util.LruCache
 import androidx.core.graphics.createBitmap
-import app.pistelab.android.BuildConfig
 import app.pistelab.android.data.remote.osm.OverpassApiClient
 import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.engine.OsmFeature
@@ -21,7 +20,6 @@ import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.ui.history.HistoryMapThumbnailMath
 import app.pistelab.android.ui.history.HistoryMapTileCoord
 import app.pistelab.android.ui.history.HistoryMapViewportSpec
-import app.pistelab.android.ui.map.SkiMapStyleBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
@@ -46,9 +44,9 @@ import okhttp3.Request
  * Lightweight, smooth-scrolling static basemap thumbnail stitcher & 2-tier cache (in-memory LRU +
  * disk PNG cache for both stitched thumbnails and raw 256 px tiles) for `HistoryScreen` day cards.
  *
- * Uses free CARTO Voyager (light mode) / CARTO Dark Matter (dark mode) raster tiles with automatic
- * OpenStreetMap fallback, respecting the app's `User-Agent` header and zero MapLibre GL overhead
- * inside `LazyColumn`.
+ * Uses 100% free, zero-API-key OpenStreetMap raster tiles (with OpenTopoMap fallback) + cached
+ * local OSM piste & lift vectors, with soft dark-mode OLED tone adaptation and zero MapLibre GL
+ * overhead inside `LazyColumn`.
  */
 @Singleton
 class HistoryMapThumbnailRepository @Inject constructor(
@@ -72,10 +70,19 @@ class HistoryMapThumbnailRepository @Inject constructor(
     private val inFlightLoads = ConcurrentHashMap<String, Deferred<Bitmap?>>()
 
     private val thumbsCacheDir: File by lazy {
+        purgeLegacyCartoCacheDirs()
         File(context.cacheDir, THUMBS_CACHE_DIR_NAME).apply { mkdirs() }
     }
     private val rawTilesCacheDir: File by lazy {
+        purgeLegacyCartoCacheDirs()
         File(context.cacheDir, RAW_TILES_CACHE_DIR_NAME).apply { mkdirs() }
+    }
+
+    private fun purgeLegacyCartoCacheDirs() {
+        runCatching {
+            File(context.cacheDir, LEGACY_THUMBS_CACHE_DIR_NAME).takeIf { it.exists() }?.deleteRecursively()
+            File(context.cacheDir, LEGACY_RAW_TILES_CACHE_DIR_NAME).takeIf { it.exists() }?.deleteRecursively()
+        }
     }
 
     fun getCachedThumbnail(
@@ -141,7 +148,7 @@ class HistoryMapThumbnailRepository @Inject constructor(
         val fetchedTiles = coroutineScope {
             viewport.tiles.map { tileCoord ->
                 async(ioDispatcher) {
-                    tileCoord to fetchOrLoadRawTile(tileCoord, isDarkTheme)
+                    tileCoord to fetchOrLoadRawTile(tileCoord)
                 }
             }.awaitAll()
         }
@@ -157,27 +164,23 @@ class HistoryMapThumbnailRepository @Inject constructor(
         val canvas = Canvas(output)
         canvas.drawColor(if (isDarkTheme) DARK_BASE_FILL_ARGB else LIGHT_BASE_FILL_ARGB)
 
-        val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        val osmDarkPaint = if (isDarkTheme) {
-            Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+        val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+            if (isDarkTheme) {
                 colorFilter = buildDarkInvertColorFilter()
             }
-        } else {
-            tilePaint
         }
 
         val destRect = RectF()
-        for ((coord, loaded) in fetchedTiles) {
-            if (loaded == null) continue
+        for ((coord, loadedBitmap) in fetchedTiles) {
+            if (loadedBitmap == null) continue
             destRect.set(
                 coord.destLeftNorm * widthPx,
                 coord.destTopNorm * heightPx,
                 coord.destRightNorm * widthPx,
                 coord.destBottomNorm * heightPx
             )
-            val paintToUse = if (loaded.isOsmFallback && isDarkTheme) osmDarkPaint else tilePaint
-            canvas.drawBitmap(loaded.bitmap, null, destRect, paintToUse)
-            loaded.bitmap.recycle()
+            canvas.drawBitmap(loadedBitmap, null, destRect, tilePaint)
+            loadedBitmap.recycle()
         }
 
         if (localOsmFeatures.isNotEmpty()) {
@@ -301,32 +304,18 @@ class HistoryMapThumbnailRepository @Inject constructor(
         }
     }
 
-    private data class LoadedTile(
-        val bitmap: Bitmap,
-        val isOsmFallback: Boolean
-    )
-
-    private fun fetchOrLoadRawTile(
-        tile: HistoryMapTileCoord,
-        isDarkTheme: Boolean
-    ): LoadedTile? {
-        val stylePrefix = if (isDarkTheme) "d" else "l"
-        val primaryTileFile = File(rawTilesCacheDir, "${stylePrefix}_${tile.z}_${tile.x}_${tile.y}.png")
+    private fun fetchOrLoadRawTile(tile: HistoryMapTileCoord): Bitmap? {
         val osmTileFile = File(rawTilesCacheDir, "osm_${tile.z}_${tile.x}_${tile.y}.png")
+        decodeTileFile(osmTileFile)?.let { return it }
 
-        decodeTileFile(primaryTileFile)?.let { return LoadedTile(it, isOsmFallback = false) }
+        val osmUrl = buildOsmTileUrl(tile)
+        downloadAndCacheTile(osmUrl, osmTileFile)?.let { return it }
 
-        val cartoUrl = buildCartoTileUrl(tile, isDarkTheme)
-        downloadAndCacheTile(cartoUrl, primaryTileFile)?.let {
-            return LoadedTile(it, isOsmFallback = false)
-        }
+        val topoTileFile = File(rawTilesCacheDir, "topo_${tile.z}_${tile.x}_${tile.y}.png")
+        decodeTileFile(topoTileFile)?.let { return it }
 
-        decodeTileFile(osmTileFile)?.let { return LoadedTile(it, isOsmFallback = true) }
-
-        val osmUrl = buildOsmFallbackTileUrl(tile)
-        downloadAndCacheTile(osmUrl, osmTileFile)?.let {
-            return LoadedTile(it, isOsmFallback = true)
-        }
+        val topoUrl = buildOpenTopoFallbackTileUrl(tile)
+        downloadAndCacheTile(topoUrl, topoTileFile)?.let { return it }
 
         return null
     }
@@ -401,29 +390,21 @@ class HistoryMapThumbnailRepository @Inject constructor(
     }
 
     companion object {
-        private const val THUMBS_CACHE_DIR_NAME = "history_map_thumbs"
-        private const val RAW_TILES_CACHE_DIR_NAME = "history_map_tiles"
+        private const val LEGACY_THUMBS_CACHE_DIR_NAME = "history_map_thumbs"
+        private const val LEGACY_RAW_TILES_CACHE_DIR_NAME = "history_map_tiles"
+        private const val THUMBS_CACHE_DIR_NAME = "history_map_thumbs_v2"
+        private const val RAW_TILES_CACHE_DIR_NAME = "history_map_tiles_v2"
         private const val MAX_MEMORY_CACHE_KB = 6 * 1024 // ~6 MB (~24-30 ARGB thumbnails)
         private const val MAX_DISK_THUMBNAILS = 80
         private const val MAX_DISK_RAW_TILES = 280
         private const val DARK_BASE_FILL_ARGB = 0xFF0D141F.toInt()
         private const val LIGHT_BASE_FILL_ARGB = 0xFFE8EFF6.toInt()
 
-        private val CARTO_SUBDOMAINS = arrayOf("a", "b", "c", "d")
-
-        internal fun buildCartoTileUrl(
-            tile: HistoryMapTileCoord,
-            isDarkTheme: Boolean,
-            cartoApiKey: String = BuildConfig.CARTO_API_KEY
-        ): String {
-            val subdomain = CARTO_SUBDOMAINS[(tile.x + tile.y).and(3)]
-            val stylePath = if (isDarkTheme) "dark_all" else "voyager"
-            val suffix = SkiMapStyleBuilder.buildCartoKeyQuerySuffix(cartoApiKey)
-            return "https://$subdomain.basemaps.cartocdn.com/rastertiles/$stylePath/${tile.z}/${tile.x}/${tile.y}.png$suffix"
-        }
-
-        internal fun buildOsmFallbackTileUrl(tile: HistoryMapTileCoord): String =
+        internal fun buildOsmTileUrl(tile: HistoryMapTileCoord): String =
             "https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png"
+
+        internal fun buildOpenTopoFallbackTileUrl(tile: HistoryMapTileCoord): String =
+            "https://tile.opentopomap.org/${tile.z}/${tile.x}/${tile.y}.png"
 
         private fun sha1Hex(input: String): String {
             val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(Charsets.UTF_8))

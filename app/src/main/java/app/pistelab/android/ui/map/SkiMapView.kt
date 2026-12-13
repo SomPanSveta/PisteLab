@@ -649,10 +649,6 @@ private val ATTRIBUTION_ENTRIES = listOf(
     AttributionProviderEntry(
         labelRes = R.string.map_attribution_terrarium,
         url = "https://registry.opendata.aws/terrain-tiles/"
-    ),
-    AttributionProviderEntry(
-        labelRes = R.string.map_attribution_carto,
-        url = "https://carto.com/attributions"
     )
 )
 
@@ -1015,12 +1011,6 @@ private fun BasemapVisualSwatch(
             SkiMapBaseStyle.WINTER_DARK -> Brush.linearGradient(
                 colors = listOf(Color(0xFF0C1524), Color(0xFF162235))
             )
-            SkiMapBaseStyle.LIGHT_VOYAGER -> Brush.linearGradient(
-                colors = listOf(Color(0xFFF4F1E8), Color(0xFFE3EAD9))
-            )
-            SkiMapBaseStyle.DARK_OLED -> Brush.linearGradient(
-                colors = listOf(Color(0xFF04060A), Color(0xFF0E141E))
-            )
             SkiMapBaseStyle.SATELLITE -> Brush.linearGradient(
                 colors = listOf(Color(0xFF1F382B), Color(0xFF2D4337), Color(0xFF6B7B85))
             )
@@ -1044,8 +1034,6 @@ private fun BasemapVisualSwatch(
         val ridgeFill = when (style) {
             SkiMapBaseStyle.WINTER_LIGHT -> Color(0xFFCBD9E8).copy(alpha = 0.55f)
             SkiMapBaseStyle.WINTER_DARK -> Color(0xFF1E2D45).copy(alpha = 0.70f)
-            SkiMapBaseStyle.LIGHT_VOYAGER -> Color(0xFFCFE0C3).copy(alpha = 0.65f)
-            SkiMapBaseStyle.DARK_OLED -> Color(0xFF141B26).copy(alpha = 0.80f)
             SkiMapBaseStyle.SATELLITE -> Color(0xFFCBD5E1).copy(alpha = 0.38f)
             SkiMapBaseStyle.STANDARD_OSM -> Color(0xFFC6DFB3).copy(alpha = 0.72f)
         }
@@ -1054,10 +1042,8 @@ private fun BasemapVisualSwatch(
         // Topographic contour arcs
         val contourColor = when (style) {
             SkiMapBaseStyle.WINTER_LIGHT,
-            SkiMapBaseStyle.LIGHT_VOYAGER,
             SkiMapBaseStyle.STANDARD_OSM -> Color(0xFF64748B).copy(alpha = 0.28f)
             SkiMapBaseStyle.WINTER_DARK,
-            SkiMapBaseStyle.DARK_OLED,
             SkiMapBaseStyle.SATELLITE -> Color(0xFF94A3B8).copy(alpha = 0.24f)
         }
         for (i in 1..3) {
@@ -1091,7 +1077,7 @@ private fun BasemapVisualSwatch(
         }
         drawPath(
             path = redPiste,
-            color = if (style == SkiMapBaseStyle.DARK_OLED) Color(0xFF00E5FF) else Color(0xFFEF4444),
+            color = Color(0xFFEF4444),
             style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
         )
 

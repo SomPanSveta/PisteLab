@@ -18,15 +18,16 @@ class SkiMapStyleBuilderTest {
     private val jsonParser = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `all six basemap styles produce valid Style v8 JSON with strict bottom-to-top Z-order in fallback mode`() {
-        assertEquals(6, SkiMapBaseStyle.entries.size)
+    fun `all four API-key-free basemap styles produce valid Style v8 JSON with strict bottom-to-top Z-order in fallback mode`() {
+        assertEquals(4, SkiMapBaseStyle.entries.size)
 
         SkiMapBaseStyle.entries.forEach { style ->
             val rawJson = SkiMapStyleBuilder.buildStyleJson(
                 baseStyle = style,
-                cartoApiKey = "",
                 skiPmTilesUrl = ""
             )
+            assertFalse(rawJson.contains("cartocdn.com"), "CARTO basemaps requiring API keys must never be referenced")
+            assertFalse(rawJson.contains("?key="), "Map styles must never require API query keys")
             val parsed = jsonParser.parseToJsonElement(rawJson).jsonObject
             assertEquals("8", parsed["version"]?.jsonPrimitive?.content)
             assertEquals(
@@ -64,13 +65,11 @@ class SkiMapStyleBuilderTest {
     fun `PMTiles mode replaces OpenSnowMap raster with OpenSkiData vector runs lifts and ski_areas using regional colors`() {
         val euLightJson = SkiMapStyleBuilder.buildStyleJson(
             baseStyle = SkiMapBaseStyle.WINTER_LIGHT,
-            cartoApiKey = "",
             skiPmTilesUrl = "https://tiles.pistelab.app/pistelab-ski.pmtiles",
             resolvedPisteScheme = ResolvedPisteColorScheme.EUROPE
         )
         val naDarkJson = SkiMapStyleBuilder.buildStyleJson(
             baseStyle = SkiMapBaseStyle.WINTER_DARK,
-            cartoApiKey = "",
             skiPmTilesUrl = "https://tiles.pistelab.app/pistelab-ski.pmtiles",
             resolvedPisteScheme = ResolvedPisteColorScheme.NORTH_AMERICA
         )
@@ -105,28 +104,15 @@ class SkiMapStyleBuilderTest {
     }
 
     @Test
-    fun `CARTO API key is appended exclusively to CARTO styles and offline mode omits fair-use restricted overlays`() {
-        val sampleKey = "test_carto_key_123"
-        val voyagerJson = SkiMapStyleBuilder.buildStyleJson(
-            baseStyle = SkiMapBaseStyle.LIGHT_VOYAGER,
-            cartoApiKey = sampleKey,
-            skiPmTilesUrl = ""
-        )
-        val darkJson = SkiMapStyleBuilder.buildStyleJson(
-            baseStyle = SkiMapBaseStyle.DARK_OLED,
-            cartoApiKey = sampleKey,
-            skiPmTilesUrl = ""
-        )
+    fun `offline mode omits fair-use restricted overlays and Waymarked fallback URL is well-formed`() {
         val winterVectorJson = SkiMapStyleBuilder.buildStyleJson(
             baseStyle = SkiMapBaseStyle.WINTER_LIGHT,
-            cartoApiKey = sampleKey,
             skiPmTilesUrl = "",
             includeFairUseRestrictedRasterOverlays = false
         )
 
-        assertTrue(voyagerJson.contains("voyager/{z}/{x}/{y}@2x.png?key=$sampleKey"))
-        assertTrue(darkJson.contains("dark_all/{z}/{x}/{y}@2x.png?key=$sampleKey"))
-        assertFalse(winterVectorJson.contains("?key="), "OpenFreeMap vector style must never leak CARTO key")
+        assertFalse(winterVectorJson.contains("cartocdn.com"))
+        assertFalse(winterVectorJson.contains("?key="))
         assertFalse(
             winterVectorJson.contains(SkiMapStyleBuilder.SOURCE_OPENSKIMAP),
             "Bulk offline style must exclude tiles.opensnowmap.org for fair-use compliance"

@@ -3,6 +3,17 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.9.1] - 2026-12-13
+
+### Removed
+- **CARTO & API-Key-Dependent Map Basemaps (`HistoryMapThumbnailRepository`, `SkiMapStyleBuilder`, `MapLibreInitializer`, `SkiMapView`, `app/build.gradle.kts`):**
+  - Completely removed CARTO (`*.basemaps.cartocdn.com`), `CARTO_API_KEY`, `SkiMapBaseStyle.LIGHT_VOYAGER`, `SkiMapBaseStyle.DARK_OLED`, and CARTO attribution so every map and thumbnail in PisteLab works 100% out-of-the-box with zero map API keys.
+
+### Fixed
+- **API-Key-Free History & Ghost Map Thumbnails (`HistoryMapThumbnailRepository`):**
+  - Switched History and Ghost Compare static map thumbnails to 100% free **OpenStreetMap** raster tiles (with **OpenTopoMap** fallback) plus cached local OSM pistes & lifts overlay and OLED dark-mode tone adaptation.
+  - Migrated thumbnail/tile cache directories to `history_map_thumbs_v2` / `history_map_tiles_v2` and automatically purged legacy cached CARTO tiles so stale API-key watermark tiles disappear immediately after upgrade.
+
 ## [0.9.0] - 2026-12-13
 
 ### Added

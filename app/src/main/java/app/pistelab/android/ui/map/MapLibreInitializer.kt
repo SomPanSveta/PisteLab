@@ -27,7 +27,6 @@ import org.maplibre.android.module.http.HttpRequestUtil
 /**
  * Idempotent initializer for MapLibre Native Android that:
  * - Enforces mandatory `User-Agent: PisteLab-Android/1.0` and `Referer: https://pistelab.app/` headers,
- * - Appends authenticated `CARTO_API_KEY` on `*.cartocdn.com` requests,
  * - Streams self-hosted `OpenSkiData` PMTiles v3 via HTTP `Range` requests + 64 MB disk LRU cache,
  * - Provides automatic fair-use fallback from `tiles.opensnowmap.org` to `tile.waymarkedtrails.org` on failure,
  * - Persists the user's selected [SkiMapBaseStyle] and `2D / 3D` pitch preference across app restarts.
@@ -120,21 +119,8 @@ object MapLibreInitializer {
             .addInterceptor { chain ->
                 val original = chain.request()
                 val host = original.url.host.lowercase(Locale.ROOT)
-                val cartoKey = BuildConfig.CARTO_API_KEY.trim()
-                val resolvedUrl = if (
-                    cartoKey.isNotEmpty() &&
-                    (host == "cartocdn.com" || host.endsWith(".cartocdn.com")) &&
-                    original.url.queryParameter("key").isNullOrBlank()
-                ) {
-                    original.url.newBuilder()
-                        .addQueryParameter("key", cartoKey)
-                        .build()
-                } else {
-                    original.url
-                }
 
                 val primaryRequest = original.newBuilder()
-                    .url(resolvedUrl)
                     .header("User-Agent", PisteLabConfig.HTTP_USER_AGENT)
                     .header("Referer", "https://${PisteLabConfig.APP_DOMAIN}/")
                     .build()

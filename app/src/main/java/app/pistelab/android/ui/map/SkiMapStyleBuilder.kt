@@ -3,18 +3,13 @@ package app.pistelab.android.ui.map
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.data.map.PmTilesInterceptor
 import app.pistelab.android.domain.model.ResolvedPisteColorScheme
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 enum class SkiMapBaseStyle(
     val isVectorStyle: Boolean,
-    val isDarkTheme: Boolean,
-    val requiresApiKey: Boolean = false
+    val isDarkTheme: Boolean
 ) {
     WINTER_LIGHT(isVectorStyle = true, isDarkTheme = false),
     WINTER_DARK(isVectorStyle = true, isDarkTheme = true),
-    LIGHT_VOYAGER(isVectorStyle = false, isDarkTheme = false, requiresApiKey = true),
-    DARK_OLED(isVectorStyle = false, isDarkTheme = true, requiresApiKey = true),
     SATELLITE(isVectorStyle = false, isDarkTheme = true),
     STANDARD_OSM(isVectorStyle = false, isDarkTheme = false);
 
@@ -26,16 +21,16 @@ enum class SkiMapBaseStyle(
             return when (raw) {
                 "TOPO", "LIGHT_VOYAGER" -> WINTER_LIGHT
                 "DARK_OLED" -> WINTER_DARK
-                else -> entries.firstOrNull { it.name == raw && !it.requiresApiKey } ?: WINTER_LIGHT
+                else -> entries.firstOrNull { it.name == raw } ?: WINTER_LIGHT
             }
         }
     }
 }
 
 /**
- * Builds the MapLibre Style v8 JSON specification combining:
+ * Builds the MapLibre Style v8 JSON specification combining 100% API-key-free open map sources:
  * 1. Custom **OpenFreeMap** winter vector basemaps (`WINTER_LIGHT` `#EEF3F8`, `WINTER_DARK` `#0B1018`)
- *    plus authenticated CARTO, Satellite, and classic OSM raster fallbacks,
+ *    plus Satellite (Esri World Imagery) and classic OpenStreetMap raster fallbacks,
  * 2. **AWS Terrain Tiles (Mapzen Terrarium)** `raster-dem` source + native `hillshade` relief layer,
  * 3. **Ski Pistes & Lifts** layer:
  *    - When `skiPmTilesUrl` is configured: self-hosted `OpenSkiData` PMTiles v3 vector layers (`runs`,
@@ -78,7 +73,6 @@ object SkiMapStyleBuilder {
 
     fun buildStyleJson(
         baseStyle: SkiMapBaseStyle = SkiMapBaseStyle.WINTER_LIGHT,
-        cartoApiKey: String = BuildConfig.CARTO_API_KEY,
         skiPmTilesUrl: String = BuildConfig.SKI_PMTILES_URL,
         resolvedPisteScheme: ResolvedPisteColorScheme = ResolvedPisteColorScheme.EUROPE,
         includeFairUseRestrictedRasterOverlays: Boolean = true
@@ -101,7 +95,7 @@ object SkiMapStyleBuilder {
             )
             layersList.addAll(buildOpenFreeMapWinterVectorLayers(isDark = isDark))
         } else {
-            val rasterCfg = resolveRasterBaseConfig(baseStyle, cartoApiKey)
+            val rasterCfg = resolveRasterBaseConfig(baseStyle)
             sourcesList.add(
                 """
                 "$SOURCE_BASE": {
@@ -184,8 +178,6 @@ object SkiMapStyleBuilder {
             val skiOverlayOpacity = when (baseStyle) {
                 SkiMapBaseStyle.WINTER_LIGHT -> 0.92f
                 SkiMapBaseStyle.WINTER_DARK -> 0.96f
-                SkiMapBaseStyle.LIGHT_VOYAGER -> 0.88f
-                SkiMapBaseStyle.DARK_OLED -> 0.94f
                 SkiMapBaseStyle.SATELLITE -> 0.96f
                 SkiMapBaseStyle.STANDARD_OSM -> 0.88f
             }
@@ -267,13 +259,6 @@ object SkiMapStyleBuilder {
             freerideHex = freerideHex,
             unknownHex = unknownHex
         )
-    }
-
-    internal fun buildCartoKeyQuerySuffix(rawApiKey: String): String {
-        val trimmed = rawApiKey.trim()
-        if (trimmed.isEmpty()) return ""
-        val encoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
-        return "?key=$encoded"
     }
 
     private fun buildOpenFreeMapWinterVectorLayers(isDark: Boolean): List<String> {
@@ -495,13 +480,6 @@ object SkiMapStyleBuilder {
                 highlightHex = "#29384C",
                 accentHex = "#162231"
             )
-            SkiMapBaseStyle.DARK_OLED -> HillshadeTuning(
-                exaggeration = 0.28f,
-                shadowHex = "#000000",
-                highlightHex = "#243244",
-                accentHex = "#141E2B"
-            )
-            SkiMapBaseStyle.LIGHT_VOYAGER,
             SkiMapBaseStyle.STANDARD_OSM,
             SkiMapBaseStyle.SATELLITE -> HillshadeTuning(
                 exaggeration = 0.22f,
@@ -707,24 +685,9 @@ object SkiMapStyleBuilder {
     }
 
     private fun resolveRasterBaseConfig(
-        baseStyle: SkiMapBaseStyle,
-        cartoApiKey: String
+        baseStyle: SkiMapBaseStyle
     ): BaseLayerConfig {
-        val cartoQuerySuffix = buildCartoKeyQuerySuffix(cartoApiKey)
         return when (baseStyle) {
-            SkiMapBaseStyle.LIGHT_VOYAGER,
-            SkiMapBaseStyle.WINTER_LIGHT -> BaseLayerConfig(
-                tilesJson = """
-                    "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png$cartoQuerySuffix",
-                    "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png$cartoQuerySuffix",
-                    "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png$cartoQuerySuffix",
-                    "https://d.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png$cartoQuerySuffix"
-                """.trimIndent(),
-                maxZoom = 19,
-                attribution = "© CARTO • © OpenStreetMap",
-                backgroundHex = "#10151E"
-            )
-
             SkiMapBaseStyle.SATELLITE -> BaseLayerConfig(
                 tilesJson = """
                     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
@@ -734,26 +697,15 @@ object SkiMapStyleBuilder {
                 backgroundHex = "#070B12"
             )
 
-            SkiMapBaseStyle.STANDARD_OSM -> BaseLayerConfig(
+            SkiMapBaseStyle.STANDARD_OSM,
+            SkiMapBaseStyle.WINTER_LIGHT,
+            SkiMapBaseStyle.WINTER_DARK -> BaseLayerConfig(
                 tilesJson = """
                     "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
                 """.trimIndent(),
                 maxZoom = 19,
                 attribution = "© OpenStreetMap contributors",
-                backgroundHex = "#10151E"
-            )
-
-            SkiMapBaseStyle.DARK_OLED,
-            SkiMapBaseStyle.WINTER_DARK -> BaseLayerConfig(
-                tilesJson = """
-                    "https://a.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png$cartoQuerySuffix",
-                    "https://b.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png$cartoQuerySuffix",
-                    "https://c.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png$cartoQuerySuffix",
-                    "https://d.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png$cartoQuerySuffix"
-                """.trimIndent(),
-                maxZoom = 19,
-                attribution = "© CARTO • © OpenStreetMap",
-                backgroundHex = "#070B12"
+                backgroundHex = if (baseStyle.isDarkTheme) "#070B12" else "#10151E"
             )
         }
     }
