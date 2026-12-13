@@ -5,6 +5,9 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
 
 ## [0.10.0] - 2026-12-13
 
+### Documentation
+- Added 5 app screenshots to `docs/screenshots/`, created a detailed visual walkthrough in `docs/SCREENSHOTS.md`, and embedded a screenshot gallery with feature descriptions in `README.md`.
+
 ### Added
 - **Zero-Config End-to-End Encrypted Live Ski Groups — "Where are you?" (`GroupRoomCrypto`, `HttpGroupLocationRepository`, `GroupViewModel`, `GroupScreen`, `SkiMapView`):**
   - Replaced Local Demo Mode with real multi-device live location sharing out of the box via an **End-to-End Encrypted (AES-256-GCM)** serverless HTTPS relay (`ntfy.sh`) with SHA-256 derived unguessable topic IDs, incremental `since=<id>` polling, encrypted leave tombstones, and adaptive movement/state-change throttling (optional custom `GROUP_SYNC_URL` override remains supported).
