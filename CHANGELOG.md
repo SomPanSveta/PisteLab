@@ -3,6 +3,14 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.13.1] - 2026-12-13
+
+### Changed
+- **Season Passport (`SeasonPassportScreen`, `SeasonPassportViewModel`, `SeasonPassportCalculator`):**
+  - Focused Season Passport metrics strictly on clean ski distance (`Čisté km` / `km` or `mi`): removed vertical drop from the hero summary KPI, season-to-season comparison, monthly bar chart (removed the redundant metric toggle chips so monthly breakdown always displays clean distance), and resort passport rows, and aligned calendar intensity shading with daily clean distance.
+- **History Season Card (`HistoryScreen`):**
+  - Moved the **Season** (`Sezóna`) Passport action button out of the top screen header into the top-right corner of the **Season** (`Sezóna 2026/27`) summary card for a cleaner header layout.
+
 ## [0.13.0] - 2026-12-13
 
 ### Added

@@ -49,11 +49,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class SeasonChartMetric {
-    VERTICAL_DROP,
-    CLEAN_DISTANCE
-}
-
 sealed interface SeasonPassportEvent {
     data class LaunchCsvShareChooser(val chooserIntent: Intent) : SeasonPassportEvent
     data class ShowSnackbar(val message: UiText) : SeasonPassportEvent
@@ -136,8 +131,7 @@ data class SeasonPassportUiState(
     val maxSpeed: FormattedQuantity = UnitFormatter.formatDetailSpeed(0f, MeasurementSystem.METRIC),
     val activeSkiDurationText: UiText = UnitFormatter.formatDuration(0L),
     val comparison: SeasonComparisonUi? = null,
-    val chartMetric: SeasonChartMetric = SeasonChartMetric.VERTICAL_DROP,
-    val chartUnitResId: Int = R.string.unit_m,
+    val chartUnitResId: Int = R.string.unit_km,
     val monthlyBars: List<MonthlyBarItemUi> = emptyList(),
     val resortPassports: List<ResortPassportItemUi> = emptyList(),
     val resortMapPins: List<MapAnnotationPin> = emptyList(),
@@ -155,7 +149,6 @@ private sealed interface PassportSeasonSelection {
 
 private data class LocalPassportControls(
     val seasonSelection: PassportSeasonSelection = PassportSeasonSelection.DefaultLatest,
-    val chartMetric: SeasonChartMetric = SeasonChartMetric.VERTICAL_DROP,
     val selectedCalendarMonth: YearMonth? = null,
     val isExportingCsv: Boolean = false
 )
@@ -206,10 +199,6 @@ class SeasonPassportViewModel @Inject constructor(
                 selectedCalendarMonth = null
             )
         }
-    }
-
-    fun onSelectChartMetric(metric: SeasonChartMetric) {
-        controlsFlow.update { it.copy(chartMetric = metric) }
     }
 
     fun onSelectCalendarMonth(yearMonth: YearMonth) {
@@ -354,10 +343,7 @@ class SeasonPassportViewModel @Inject constructor(
             )
         }
 
-        val chartUnitResId = when (controls.chartMetric) {
-            SeasonChartMetric.VERTICAL_DROP -> if (isImperial) R.string.unit_ft else R.string.unit_m
-            SeasonChartMetric.CLEAN_DISTANCE -> if (isImperial) R.string.unit_mi else R.string.unit_km
-        }
+        val chartUnitResId = if (isImperial) R.string.unit_mi else R.string.unit_km
 
         val resortPassportsUi = report.resortPassports.map { entry ->
             ResortPassportItemUi(
@@ -453,7 +439,6 @@ class SeasonPassportViewModel @Inject constructor(
             maxSpeed = UnitFormatter.formatDetailSpeed(report.maxSpeedMps, measurement, locale),
             activeSkiDurationText = UnitFormatter.formatDuration(report.activeSkiDurationMs),
             comparison = comparisonUi,
-            chartMetric = controls.chartMetric,
             chartUnitResId = chartUnitResId,
             monthlyBars = monthlyBars,
             resortPassports = resortPassportsUi,
@@ -477,17 +462,6 @@ class SeasonPassportViewModel @Inject constructor(
             comp.deltaSkiDays > 0 -> "+${comp.deltaSkiDays}"
             else -> comp.deltaSkiDays.toString()
         }
-
-        val vertDeltaValue = if (isImperial) {
-            comp.deltaVerticalDropMeters * FEET_PER_METER
-        } else {
-            comp.deltaVerticalDropMeters
-        }
-        val vertUnit = UiText.StringResource(if (isImperial) R.string.unit_ft else R.string.unit_m)
-        val vertDeltaText = UiText.StringResource(
-            R.string.format_value_with_unit,
-            listOf(UnitFormatter.formatSignedDecimal(vertDeltaValue, fractionDigits = 0, locale = locale), vertUnit)
-        )
 
         val distDeltaValue = if (isImperial) {
             comp.deltaCleanDistanceMeters / METERS_PER_MILE
@@ -520,12 +494,6 @@ class SeasonPassportViewModel @Inject constructor(
                     deltaText = UiText.DynamicString(daysDeltaStr),
                     isPositive = comp.deltaSkiDays > 0,
                     isNeutral = comp.deltaSkiDays == 0
-                ),
-                SeasonDeltaItemUi(
-                    label = UiText.StringResource(R.string.history_season_metric_descent),
-                    deltaText = vertDeltaText,
-                    isPositive = comp.deltaVerticalDropMeters > 0.5,
-                    isNeutral = abs(comp.deltaVerticalDropMeters) <= 0.5
                 ),
                 SeasonDeltaItemUi(
                     label = UiText.StringResource(R.string.history_season_metric_distance),

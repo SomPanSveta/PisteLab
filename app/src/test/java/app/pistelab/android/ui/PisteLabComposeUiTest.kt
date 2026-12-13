@@ -25,6 +25,12 @@ import app.pistelab.android.ui.detail.RunDetailItemUi
 import app.pistelab.android.ui.history.PersonalBestItemUi
 import app.pistelab.android.ui.history.PersonalBestKind
 import app.pistelab.android.ui.history.PersonalBestsBentoCard
+import app.pistelab.android.ui.history.SeasonStatsBentoCard
+import app.pistelab.android.ui.history.SeasonStatsCardUi
+import app.pistelab.android.ui.season.MonthlyBarItemUi
+import app.pistelab.android.ui.season.MonthlySeasonBarChartCard
+import app.pistelab.android.ui.season.SeasonPassportUiState
+import app.pistelab.android.ui.season.SeasonSummaryAndComparisonCard
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.theme.PisteLabTheme
@@ -248,5 +254,68 @@ class PisteLabComposeUiTest {
         composeRule.onNodeWithText("Personal Bests").performClick()
         composeRule.onNodeWithText("82.4 km/h").assertIsDisplayed().performClick()
         assertEquals("session-pb-1", openedSessionId)
+    }
+
+    @Test
+    @Config(qualifiers = "sk")
+    fun seasonStatsCard_rendersSeasonPassportButtonInTopRightHeader_inSlovak() {
+        var passportOpened = false
+        val stats = SeasonStatsCardUi(
+            cardTitle = UiText.DynamicString("Sezóna 2026/27"),
+            totalCleanDistance = UnitFormatter.formatDistance(42_500.0, MeasurementSystem.METRIC),
+            totalVerticalDrop = UnitFormatter.formatAltitude(9_200.0, MeasurementSystem.METRIC)
+        )
+
+        composeRule.setContent {
+            PisteLabTheme(themeMode = ThemeMode.DARK) {
+                SeasonStatsBentoCard(
+                    stats = stats,
+                    seasonOptions = emptyList(),
+                    onSelectSeason = {},
+                    onOpenSeasonPassport = { passportOpened = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Sezóna 2026/27").assertIsDisplayed()
+        composeRule.onNodeWithText("Sezóna").assertIsDisplayed().performClick()
+        assertEquals(true, passportOpened)
+    }
+
+    @Test
+    @Config(qualifiers = "sk")
+    fun seasonPassport_displaysOnlyCleanKilometers_inSlovak() {
+        val state = SeasonPassportUiState(
+            selectedSeasonTitle = UiText.DynamicString("Sezóna 2026/2027"),
+            totalCleanDistance = UnitFormatter.formatDistance(53_000.0, MeasurementSystem.METRIC),
+            chartUnitResId = R.string.unit_km,
+            monthlyBars = listOf(
+                MonthlyBarItemUi(
+                    key = "2026-12",
+                    monthLabel = "dec",
+                    verticalDisplayValue = 4500f,
+                    distanceDisplayValue = 53.0f,
+                    verticalCompactText = "4.5k",
+                    distanceCompactText = "53.0",
+                    skiDays = 2
+                )
+            )
+        )
+
+        composeRule.setContent {
+            PisteLabTheme(themeMode = ThemeMode.DARK) {
+                androidx.compose.foundation.layout.Column {
+                    SeasonSummaryAndComparisonCard(state = state)
+                    MonthlySeasonBarChartCard(
+                        bars = state.monthlyBars,
+                        unitLabel = "km"
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Čisté km").assertIsDisplayed()
+        composeRule.onNodeWithText("Mesačný prehľad (km)").assertIsDisplayed()
+        composeRule.onNodeWithText("Klesanie").assertDoesNotExist()
     }
 }

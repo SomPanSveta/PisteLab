@@ -453,9 +453,9 @@ object SeasonPassportCalculator {
             grouped.getOrPut(date) { mutableListOf() }.add(session)
         }
 
-        val maxDailyVertical = grouped.values
+        val maxDailyDistance = grouped.values
             .maxOfOrNull { daySessions ->
-                daySessions.sumOf { it.totalDescentMeters.coerceAtLeast(0.0) }
+                daySessions.sumOf { it.skiDistanceMeters.coerceAtLeast(0.0) }
             }
             ?.coerceAtLeast(1.0)
             ?: 1.0
@@ -463,11 +463,11 @@ object SeasonPassportCalculator {
         val result = LinkedHashMap<LocalDate, SkiCalendarDay>(grouped.size)
         for ((date, daySessions) in grouped) {
             val sortedDay = daySessions.sortedByDescending { it.startTimeEpochMs }
-            val primary = sortedDay.maxByOrNull { it.totalDescentMeters } ?: sortedDay.first()
+            val primary = sortedDay.maxByOrNull { it.skiDistanceMeters } ?: sortedDay.first()
             val totalVertical = sortedDay.sumOf { it.totalDescentMeters.coerceAtLeast(0.0) }
             val totalDistance = sortedDay.sumOf { it.skiDistanceMeters.coerceAtLeast(0.0) }
             val totalRuns = sortedDay.sumOf { it.runCount.coerceAtLeast(0) }
-            val rawRatio = (totalVertical / maxDailyVertical).toFloat().coerceIn(0f, 1f)
+            val rawRatio = (totalDistance / maxDailyDistance).toFloat().coerceIn(0f, 1f)
             // Keep recorded ski days clearly distinguishable even on light warm-up days
             val intensity = (0.25f + 0.75f * rawRatio).coerceIn(0.25f, 1f)
 

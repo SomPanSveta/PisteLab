@@ -1,0 +1,2 @@
+- Sezónny pas zobrazuje čisto najazdené kilometre v súhrne, mesačnom grafe, pase stredísk aj kalendári.
+- Tlačidlo Sezóna bolo presunuté do pravého horného rohu karty Sezóna na obrazovke História dní.

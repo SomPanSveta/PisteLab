@@ -258,12 +258,10 @@ fun SeasonPassportScreen(
                 SeasonSummaryAndComparisonCard(state = state)
             }
 
-            item(key = "monthly_vertical_chart") {
+            item(key = "monthly_clean_distance_chart") {
                 MonthlySeasonBarChartCard(
                     bars = state.monthlyBars,
-                    selectedMetric = state.chartMetric,
-                    unitLabel = stringResource(state.chartUnitResId),
-                    onSelectMetric = viewModel::onSelectChartMetric
+                    unitLabel = stringResource(state.chartUnitResId)
                 )
             }
 
@@ -338,7 +336,7 @@ fun SeasonPassportScreen(
 }
 
 @Composable
-private fun SeasonSummaryAndComparisonCard(state: SeasonPassportUiState) {
+internal fun SeasonSummaryAndComparisonCard(state: SeasonPassportUiState) {
     val telemetryType = LocalTelemetryTypography.current
 
     BentoCard {
@@ -351,29 +349,15 @@ private fun SeasonSummaryAndComparisonCard(state: SeasonPassportUiState) {
                 overflow = TextOverflow.Ellipsis
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                BentoKpiMetric(
-                    label = stringResource(R.string.history_season_metric_descent),
-                    valueText = state.totalVerticalDrop.numericText,
-                    unitText = stringResource(state.totalVerticalDrop.unitResId),
-                    accentColor = AlpineGreen,
-                    valueColor = TextPrimary,
-                    valueStyle = telemetryType.heroKpiValue,
-                    modifier = Modifier.weight(1f)
-                )
-                BentoKpiMetric(
-                    label = stringResource(R.string.history_season_metric_distance),
-                    valueText = state.totalCleanDistance.numericText,
-                    unitText = stringResource(state.totalCleanDistance.unitResId),
-                    accentColor = GlacierCyan,
-                    valueColor = GlacierCyan,
-                    valueStyle = telemetryType.heroKpiValue,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            BentoKpiMetric(
+                label = stringResource(R.string.history_season_metric_distance),
+                valueText = state.totalCleanDistance.numericText,
+                unitText = stringResource(state.totalCleanDistance.unitResId),
+                accentColor = GlacierCyan,
+                valueColor = GlacierCyan,
+                valueStyle = telemetryType.heroKpiValue,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             BentoHairlineDivider()
 
@@ -449,43 +433,41 @@ private fun SeasonSummaryAndComparisonCard(state: SeasonPassportUiState) {
                         color = TextSecondary
                     )
                 } else {
-                    comp.deltas.chunked(2).forEach { rowDeltas ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowDeltas.forEach { delta ->
-                                val deltaColor = when {
-                                    delta.isNeutral -> TextSecondary
-                                    delta.isPositive -> AlpineGreen
-                                    else -> RescueRed
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = SurfaceElevated,
-                                    border = BorderStroke(1.dp, BorderSubtle),
-                                    modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        comp.deltas.forEach { delta ->
+                            val deltaColor = when {
+                                delta.isNeutral -> TextSecondary
+                                delta.isPositive -> AlpineGreen
+                                else -> RescueRed
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = SurfaceElevated,
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = delta.label.asString(),
-                                            style = telemetryType.kpiLabel,
-                                            color = TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = delta.deltaText.asString(),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = deltaColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = delta.label.asString(),
+                                        style = telemetryType.kpiLabel,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = delta.deltaText.asString(),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = deltaColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -536,13 +518,11 @@ private fun PassportMiniStat(
 }
 
 @Composable
-private fun MonthlySeasonBarChartCard(
+internal fun MonthlySeasonBarChartCard(
     bars: List<MonthlyBarItemUi>,
-    selectedMetric: SeasonChartMetric,
-    unitLabel: String,
-    onSelectMetric: (SeasonChartMetric) -> Unit
+    unitLabel: String
 ) {
-    val barColor = if (selectedMetric == SeasonChartMetric.VERTICAL_DROP) AlpineGreen else GlacierCyan
+    val barColor = GlacierCyan
     val gridColor = BorderSubtle
 
     BentoCard {
@@ -573,50 +553,7 @@ private fun MonthlySeasonBarChartCard(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = selectedMetric == SeasonChartMetric.VERTICAL_DROP,
-                    onClick = { onSelectMetric(SeasonChartMetric.VERTICAL_DROP) },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.history_season_metric_descent),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = SurfaceElevated,
-                        labelColor = TextSecondary,
-                        selectedContainerColor = AlpineGreen,
-                        selectedLabelColor = OnGlacierCyan
-                    )
-                )
-                FilterChip(
-                    selected = selectedMetric == SeasonChartMetric.CLEAN_DISTANCE,
-                    onClick = { onSelectMetric(SeasonChartMetric.CLEAN_DISTANCE) },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.history_season_metric_distance),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = SurfaceElevated,
-                        labelColor = TextSecondary,
-                        selectedContainerColor = GlacierCyan,
-                        selectedLabelColor = OnGlacierCyan
-                    )
-                )
-            }
-
-            val values = bars.map {
-                if (selectedMetric == SeasonChartMetric.VERTICAL_DROP) {
-                    it.verticalDisplayValue
-                } else {
-                    it.distanceDisplayValue
-                }
-            }
+            val values = bars.map { it.distanceDisplayValue }
             val maxValue = values.maxOrNull()?.coerceAtLeast(1f) ?: 1f
 
             if (bars.isEmpty() || values.all { it <= 0f }) {
@@ -632,9 +569,7 @@ private fun MonthlySeasonBarChartCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     bars.forEach { bar ->
-                        val topText = if (selectedMetric == SeasonChartMetric.VERTICAL_DROP) {
-                            bar.verticalCompactText
-                        } else if (bar.distanceDisplayValue > 0f) {
+                        val topText = if (bar.distanceDisplayValue > 0f) {
                             bar.distanceCompactText
                         } else {
                             ""
@@ -890,7 +825,7 @@ private fun ResortPassportMapAndListCard(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "${resort.verticalDrop.toUiText().asString()} • ${resort.cleanDistance.toUiText().asString()}",
+                                        text = resort.cleanDistance.toUiText().asString(),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextPrimary,
                                         maxLines = 1,

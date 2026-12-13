@@ -1,0 +1,2 @@
+- Season Passport now focuses strictly on clean ski distance (km / mi) across the summary, monthly bar chart, resort list, and calendar.
+- Moved the Season Passport button into the top-right corner of the Season summary card on the History screen.

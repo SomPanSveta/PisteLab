@@ -198,74 +198,42 @@ fun HistoryScreen(
                         )
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        onClick = launchGpxPicker,
+                        shape = RoundedCornerShape(18.dp),
+                        color = SurfaceElevated,
+                        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.7f))
                     ) {
-                        Surface(
-                            onClick = onOpenSeasonPassport,
-                            shape = RoundedCornerShape(18.dp),
-                            color = SurfaceElevated,
-                            border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.7f))
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
+                            if (state.isImportingGpx) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(15.dp),
+                                    strokeWidth = 2.dp,
+                                    color = GlacierCyan
+                                )
+                            } else {
                                 Icon(
-                                    imageVector = Icons.Outlined.Public,
+                                    imageVector = Icons.Outlined.FileOpen,
                                     contentDescription = null,
-                                    tint = AlpineGreen,
+                                    tint = GlacierCyan,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Text(
-                                    text = stringResource(R.string.history_season_passport_action),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = AlpineGreen,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
-                        }
-
-                        Surface(
-                            onClick = launchGpxPicker,
-                            shape = RoundedCornerShape(18.dp),
-                            color = SurfaceElevated,
-                            border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.7f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (state.isImportingGpx) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(15.dp),
-                                        strokeWidth = 2.dp,
-                                        color = GlacierCyan
-                                    )
+                            Text(
+                                text = if (state.isImportingGpx) {
+                                    state.importProgressText?.asString()
+                                        ?: stringResource(R.string.gpx_import_in_progress)
                                 } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.FileOpen,
-                                        contentDescription = null,
-                                        tint = GlacierCyan,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Text(
-                                    text = if (state.isImportingGpx) {
-                                        state.importProgressText?.asString()
-                                            ?: stringResource(R.string.gpx_import_in_progress)
-                                    } else {
-                                        stringResource(R.string.gpx_import_action)
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = GlacierCyan,
-                                    maxLines = 1
-                                )
-                            }
+                                    stringResource(R.string.gpx_import_action)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = GlacierCyan,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -275,7 +243,8 @@ fun HistoryScreen(
                 SeasonStatsBentoCard(
                     stats = state.seasonStats,
                     seasonOptions = state.seasonOptions,
-                    onSelectSeason = { viewModel.onSelectSeason(it) }
+                    onSelectSeason = { viewModel.onSelectSeason(it) },
+                    onOpenSeasonPassport = onOpenSeasonPassport
                 )
             }
 
@@ -589,10 +558,11 @@ private fun PersonalBestTile(
 }
 
 @Composable
-private fun SeasonStatsBentoCard(
+internal fun SeasonStatsBentoCard(
     stats: SeasonStatsCardUi,
     seasonOptions: List<SeasonOptionUi>,
-    onSelectSeason: (app.pistelab.android.domain.engine.WinterSeason?) -> Unit
+    onSelectSeason: (app.pistelab.android.domain.engine.WinterSeason?) -> Unit,
+    onOpenSeasonPassport: () -> Unit
 ) {
     val telemetryType = LocalTelemetryTypography.current
 
@@ -602,13 +572,49 @@ private fun SeasonStatsBentoCard(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stats.cardTitle.asString(),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = GlacierCyan,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stats.cardTitle.asString(),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = GlacierCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+
+                    Surface(
+                        onClick = onOpenSeasonPassport,
+                        shape = RoundedCornerShape(16.dp),
+                        color = SurfaceElevated,
+                        border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.7f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Public,
+                                contentDescription = null,
+                                tint = AlpineGreen,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.history_season_passport_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AlpineGreen,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
 
                 if (seasonOptions.isNotEmpty()) {
                     LazyRow(
