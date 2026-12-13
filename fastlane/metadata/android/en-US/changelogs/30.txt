@@ -1,0 +1,3 @@
+- In-app 1-tap APK self-updater with live download progress, SHA-256 integrity verification, and Android installer handoff.
+- IzzyOnDroid / F-Droid ecosystem readiness: clean APK builds without Google DependencyInfo block and complete Fastlane metadata.
+- Additional v0.12.0 stability, winter UX, and telemetry improvements across tracking, history, and group sync.

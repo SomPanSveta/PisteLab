@@ -15,11 +15,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.BluetoothSearching
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BatterySaver
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Refresh
@@ -28,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -50,18 +55,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pistelab.android.R
+import app.pistelab.android.data.remote.update.AvailableAppUpdate
 import app.pistelab.android.data.sensor.BleHrConnectionStatus
+import app.pistelab.android.domain.engine.AppUpdateDownloadState
 import app.pistelab.android.domain.engine.EnduranceReason
 import app.pistelab.android.domain.engine.QrMatrixGenerator
 import app.pistelab.android.domain.model.PisteLabConfig
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.PisteLabSwitch
+import app.pistelab.android.ui.components.formatDownloadProgressText
+import app.pistelab.android.ui.components.shortSha256Fingerprint
+import app.pistelab.android.ui.components.updateErrorMessageRes
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
 import app.pistelab.android.ui.theme.IdleSlate
+import app.pistelab.android.ui.theme.OnAlpineGreen
 import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.PisteLabDimens
 import app.pistelab.android.ui.theme.RescueRed
@@ -70,6 +81,7 @@ import app.pistelab.android.ui.theme.SignalAmberContainer
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextPrimary
 import app.pistelab.android.ui.theme.TextSecondary
+import java.io.File
 
 @Composable
 internal fun SettingsSensorsAndBatterySection(
@@ -461,12 +473,51 @@ internal fun SettingsSeasonBackupSection(
 @Composable
 internal fun SettingsAppUpdatesSection(
     state: SettingsUiState,
+    showInstallPermissionHint: Boolean = false,
+    installLaunchFailed: Boolean = false,
     onCheckForUpdatesClick: () -> Unit,
-    onDownloadUpdateClick: (String) -> Unit,
+    onDownloadUpdateClick: (AvailableAppUpdate) -> Unit,
+    onCancelDownloadClick: () -> Unit = {},
+    onInstallUpdateClick: (File, String) -> Unit = { _, _ -> },
+    onOpenInBrowserClick: (String) -> Unit = {},
     onOpenReleaseNotesClick: (String) -> Unit
 ) {
     val updateState = state.appUpdateState
     val available = updateState.availableUpdate
+    val rawDownloadState = state.appUpdateDownloadState
+    val downloadState = if (available == null) {
+        AppUpdateDownloadState.Idle
+    } else {
+        when (rawDownloadState) {
+            AppUpdateDownloadState.Idle -> AppUpdateDownloadState.Idle
+            is AppUpdateDownloadState.Downloading ->
+                if (rawDownloadState.versionTag.isEmpty() || rawDownloadState.versionTag == available.tagName) {
+                    rawDownloadState
+                } else {
+                    AppUpdateDownloadState.Idle
+                }
+            is AppUpdateDownloadState.Verifying ->
+                if (rawDownloadState.versionTag.isEmpty() || rawDownloadState.versionTag == available.tagName) {
+                    rawDownloadState
+                } else {
+                    AppUpdateDownloadState.Idle
+                }
+            is AppUpdateDownloadState.ReadyToInstall ->
+                if (rawDownloadState.versionTag.isEmpty() || rawDownloadState.versionTag == available.tagName) {
+                    rawDownloadState
+                } else {
+                    AppUpdateDownloadState.Idle
+                }
+            is AppUpdateDownloadState.Error ->
+                if (rawDownloadState.versionTag.isEmpty() || rawDownloadState.versionTag == available.tagName) {
+                    rawDownloadState
+                } else {
+                    AppUpdateDownloadState.Idle
+                }
+        }
+    }
+    val isDownloadBusy = downloadState is AppUpdateDownloadState.Downloading ||
+        downloadState is AppUpdateDownloadState.Verifying
 
     Text(
         text = stringResource(R.string.settings_section_updates),
@@ -504,10 +555,11 @@ internal fun SettingsAppUpdatesSection(
 
             when {
                 available != null -> {
+                    val displayVersion = "v${available.versionName}"
                     Text(
                         text = stringResource(
                             R.string.update_available_title,
-                            "v${available.versionName}"
+                            displayVersion
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -520,40 +572,263 @@ internal fun SettingsAppUpdatesSection(
                             color = TextSecondary
                         )
                     }
-                    Button(
-                        onClick = { onDownloadUpdateClick(available.directApkUrl) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
-                        shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = GlacierCyan,
-                            contentColor = OnGlacierCyan
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CloudDownload,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.update_download_action),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
+
+                    when (downloadState) {
+                        AppUpdateDownloadState.Idle -> {
+                            Button(
+                                onClick = { onDownloadUpdateClick(available) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GlacierCyan,
+                                    contentColor = OnGlacierCyan
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudDownload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.update_download_action),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
+                            }
+                        }
+
+                        is AppUpdateDownloadState.Downloading -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.update_downloading_title,
+                                            displayVersion
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = formatDownloadProgressText(downloadState),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = GlacierCyan,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                }
+                                if (downloadState.isIndeterminate) {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = GlacierCyan,
+                                        trackColor = BorderSubtle
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        progress = { downloadState.percent.coerceIn(0, 100) / 100f },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = GlacierCyan,
+                                        trackColor = BorderSubtle
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onCancelDownloadClick,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                                    border = BorderStroke(1.dp, BorderSubtle)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = null,
+                                        tint = TextPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.update_cancel_action),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        is AppUpdateDownloadState.Verifying -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = stringResource(R.string.update_verifying_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = GlacierCyan,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = GlacierCyan,
+                                    trackColor = BorderSubtle
+                                )
+                            }
+                        }
+
+                        is AppUpdateDownloadState.ReadyToInstall -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CheckCircle,
+                                    contentDescription = null,
+                                    tint = AlpineGreen,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.update_ready_title, displayVersion),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = AlpineGreen,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.update_ready_verified_hint,
+                                            shortSha256Fingerprint(downloadState.sha256)
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            if (showInstallPermissionHint) {
+                                Text(
+                                    text = stringResource(R.string.update_permission_required_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SignalAmber
+                                )
+                            }
+
+                            if (installLaunchFailed) {
+                                Text(
+                                    text = stringResource(R.string.update_error_install_failed),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = RescueRed
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    onInstallUpdateClick(downloadState.file, available.directApkUrl)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AlpineGreen,
+                                    contentColor = OnAlpineGreen
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.InstallMobile,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.update_install_action),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
+                            }
+                        }
+
+                        is AppUpdateDownloadState.Error -> {
+                            Text(
+                                text = stringResource(updateErrorMessageRes(downloadState.errorKind)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = RescueRed
+                            )
+                            Button(
+                                onClick = { onDownloadUpdateClick(available) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GlacierCyan,
+                                    contentColor = OnGlacierCyan
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.update_retry_action),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
+                            }
+                        }
                     }
-                    TextButton(
-                        onClick = { onOpenReleaseNotesClick(available.releasePageUrl) },
-                        modifier = Modifier.fillMaxWidth()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = stringResource(R.string.update_release_notes_action),
-                            color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        TextButton(
+                            onClick = { onOpenInBrowserClick(available.directApkUrl) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.update_open_in_browser_action),
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
+                        TextButton(
+                            onClick = { onOpenReleaseNotesClick(available.releasePageUrl) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_release_notes_action),
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
                 updateState.lastCheckFailed -> {
@@ -574,7 +849,7 @@ internal fun SettingsAppUpdatesSection(
 
             OutlinedButton(
                 onClick = onCheckForUpdatesClick,
-                enabled = !updateState.isChecking,
+                enabled = !updateState.isChecking && !isDownloadBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),

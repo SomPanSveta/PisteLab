@@ -110,6 +110,13 @@ android {
         }
     }
 
+    dependenciesInfo {
+        // Exclude Google's proprietary encrypted DependencyInfo signing block
+        // for reproducible, scanner-clean IzzyOnDroid / F-Droid APK builds.
+        includeInApk = false
+        includeInBundle = false
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

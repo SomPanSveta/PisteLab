@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.di.IoDispatcher
+import app.pistelab.android.domain.engine.ApkIntegrityVerifier
 import app.pistelab.android.domain.engine.AppVersionComparator
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -31,8 +32,15 @@ data class AvailableAppUpdate(
     val tagName: String,
     val directApkUrl: String,
     val releasePageUrl: String,
-    val releaseSummary: String
-)
+    val releaseSummary: String,
+    val apkFileName: String? = null,
+    val expectedSizeBytes: Long? = null,
+    val expectedSha256: String? = null,
+    val checksumAssetUrl: String? = null
+) {
+    val hasDirectApkAsset: Boolean
+        get() = directApkUrl.endsWith(".apk", ignoreCase = true) || !apkFileName.isNullOrBlank()
+}
 
 @Immutable
 data class AppUpdateState(
@@ -60,7 +68,9 @@ internal data class GitHubReleaseDto(
 @Serializable
 internal data class GitHubReleaseAssetDto(
     @SerialName("name") val name: String = "",
-    @SerialName("browser_download_url") val browserDownloadUrl: String = ""
+    @SerialName("browser_download_url") val browserDownloadUrl: String = "",
+    @SerialName("size") val size: Long = 0L,
+    @SerialName("digest") val digest: String? = null
 )
 
 /**
@@ -140,9 +150,17 @@ class AppUpdateChecker @Inject constructor(
                 val releasePageUrl = dto.htmlUrl
                     .takeIf { it.startsWith("https://", ignoreCase = true) }
                     ?: FALLBACK_RELEASES_URL
+                val assetPairs = dto.assets.map { it.name to it.browserDownloadUrl }
                 val directApkUrl = AppVersionComparator.selectPreferredDownloadUrl(
-                    assets = dto.assets.map { it.name to it.browserDownloadUrl },
+                    assets = assetPairs,
                     releaseHtmlUrl = releasePageUrl
+                )
+                val selectedAsset = dto.assets.firstOrNull { it.browserDownloadUrl == directApkUrl }
+                val apkFileName = selectedAsset?.name?.takeIf { it.endsWith(".apk", ignoreCase = true) }
+                val expectedSha256 = ApkIntegrityVerifier.parseDigest(selectedAsset?.digest)
+                val checksumAssetUrl = ApkIntegrityVerifier.selectChecksumAssetUrl(
+                    assets = assetPairs,
+                    apkAssetName = apkFileName
                 )
                 val summary = AppVersionComparator.extractShortReleaseSummary(dto.body)
                 val update = AvailableAppUpdate(
@@ -150,7 +168,11 @@ class AppUpdateChecker @Inject constructor(
                     tagName = remoteTag.ifEmpty { "v$remoteVersion" },
                     directApkUrl = directApkUrl,
                     releasePageUrl = releasePageUrl,
-                    releaseSummary = summary
+                    releaseSummary = summary,
+                    apkFileName = apkFileName,
+                    expectedSizeBytes = selectedAsset?.size?.takeIf { it > 0L },
+                    expectedSha256 = expectedSha256,
+                    checksumAssetUrl = checksumAssetUrl
                 )
                 persistCachedUpdate(update)
 
@@ -226,6 +248,14 @@ class AppUpdateChecker @Inject constructor(
             putString(KEY_CACHED_APK_URL, update.directApkUrl)
             putString(KEY_CACHED_PAGE_URL, update.releasePageUrl)
             putString(KEY_CACHED_SUMMARY, update.releaseSummary)
+            putString(KEY_CACHED_APK_NAME, update.apkFileName)
+            if (update.expectedSizeBytes != null && update.expectedSizeBytes > 0L) {
+                putLong(KEY_CACHED_APK_SIZE, update.expectedSizeBytes)
+            } else {
+                remove(KEY_CACHED_APK_SIZE)
+            }
+            putString(KEY_CACHED_EXPECTED_SHA256, update.expectedSha256)
+            putString(KEY_CACHED_CHECKSUM_URL, update.checksumAssetUrl)
         }
     }
 
@@ -236,6 +266,10 @@ class AppUpdateChecker @Inject constructor(
             remove(KEY_CACHED_APK_URL)
             remove(KEY_CACHED_PAGE_URL)
             remove(KEY_CACHED_SUMMARY)
+            remove(KEY_CACHED_APK_NAME)
+            remove(KEY_CACHED_APK_SIZE)
+            remove(KEY_CACHED_EXPECTED_SHA256)
+            remove(KEY_CACHED_CHECKSUM_URL)
         }
     }
 
@@ -245,6 +279,10 @@ class AppUpdateChecker @Inject constructor(
         val apkUrl = prefs.getString(KEY_CACHED_APK_URL, null).orEmpty()
         val pageUrl = prefs.getString(KEY_CACHED_PAGE_URL, null).orEmpty()
         val summary = prefs.getString(KEY_CACHED_SUMMARY, null).orEmpty()
+        val apkName = prefs.getString(KEY_CACHED_APK_NAME, null)
+        val apkSize = prefs.getLong(KEY_CACHED_APK_SIZE, 0L).takeIf { it > 0L }
+        val expectedSha256 = prefs.getString(KEY_CACHED_EXPECTED_SHA256, null)
+        val checksumUrl = prefs.getString(KEY_CACHED_CHECKSUM_URL, null)
         if (version.isBlank() || apkUrl.isBlank()) return null
 
         val installed = AppVersionComparator.normalizeVersion(BuildConfig.VERSION_NAME)
@@ -257,7 +295,11 @@ class AppUpdateChecker @Inject constructor(
             tagName = tag.ifBlank { "v$version" },
             directApkUrl = apkUrl,
             releasePageUrl = pageUrl.ifBlank { FALLBACK_RELEASES_URL },
-            releaseSummary = summary
+            releaseSummary = summary,
+            apkFileName = apkName,
+            expectedSizeBytes = apkSize,
+            expectedSha256 = expectedSha256,
+            checksumAssetUrl = checksumUrl
         )
     }
 
@@ -278,5 +320,9 @@ class AppUpdateChecker @Inject constructor(
         private const val KEY_CACHED_APK_URL = "cached_apk_url"
         private const val KEY_CACHED_PAGE_URL = "cached_page_url"
         private const val KEY_CACHED_SUMMARY = "cached_summary"
+        private const val KEY_CACHED_APK_NAME = "cached_apk_name"
+        private const val KEY_CACHED_APK_SIZE = "cached_apk_size"
+        private const val KEY_CACHED_EXPECTED_SHA256 = "cached_expected_sha256"
+        private const val KEY_CACHED_CHECKSUM_URL = "cached_checksum_url"
     }
 }

@@ -711,4 +711,20 @@
     <string name="settings_support_revolut_action">Apoyar vía Revolut</string>
     <string name="settings_support_revolut_qr_desc">Mostrar código QR de Revolut</string>
     <string name="settings_support_paypal_action">Apoyar vía PayPal</string>
+    <!-- === IN-APP UPDATER === -->
+    <string name="update_downloading_title">Descargando %1$s…</string>
+    <string name="update_downloading_progress_known">%1$s / %2$s MB (%3$d%%)</string>
+    <string name="update_downloading_progress_unknown">%1$s MB descargados</string>
+    <string name="update_verifying_title">Verificando APK…</string>
+    <string name="update_ready_title">Actualización %1$s lista</string>
+    <string name="update_ready_verified_hint">APK verificado • SHA-256: %1$s</string>
+    <string name="update_install_action">Instalar</string>
+    <string name="update_cancel_action">Cancelar</string>
+    <string name="update_retry_action">Reintentar</string>
+    <string name="update_open_in_browser_action">Abrir en el navegador</string>
+    <string name="update_permission_required_hint">Permite instalar aplicaciones desde PisteLab en los ajustes de Android y vuelve para instalar.</string>
+    <string name="update_error_download_failed">Error al descargar. Inténtalo de nuevo o abre en el navegador.</string>
+    <string name="update_error_invalid_apk">El archivo descargado no es un APK válido. Inténtalo de nuevo o abre en el navegador.</string>
+    <string name="update_error_checksum_mismatch">Error en la verificación SHA-256. Descarga cancelada por seguridad.</string>
+    <string name="update_error_install_failed">No se pudo iniciar el instalador de Android. Ábrelo en el navegador.</string>
 </resources>

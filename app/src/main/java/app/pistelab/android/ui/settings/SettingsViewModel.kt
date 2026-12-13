@@ -14,7 +14,11 @@ import app.pistelab.android.data.remote.strava.StravaAuthError
 import app.pistelab.android.data.remote.strava.StravaAuthManager
 import app.pistelab.android.data.remote.strava.StravaAuthOperationState
 import app.pistelab.android.data.remote.update.AppUpdateChecker
+import app.pistelab.android.data.remote.update.AppUpdateDownloader
+import app.pistelab.android.data.remote.update.AppUpdateInstaller
 import app.pistelab.android.data.remote.update.AppUpdateState
+import app.pistelab.android.data.remote.update.AvailableAppUpdate
+import app.pistelab.android.domain.engine.AppUpdateDownloadState
 import app.pistelab.android.data.sensor.BleHeartRateDataSource
 import app.pistelab.android.data.sensor.BleHeartRateState
 import app.pistelab.android.data.sensor.EnduranceMonitor
@@ -134,6 +138,7 @@ data class SettingsUiState(
     val backupStatusMessage: UiText? = null,
     val isBackupError: Boolean = false,
     val appUpdateState: AppUpdateState = AppUpdateState(),
+    val appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
     val isDebugSimulatorSupported: Boolean = false,
     val isDebugSimulationRunning: Boolean = false
 ) {
@@ -195,7 +200,9 @@ class SettingsViewModel @Inject constructor(
     private val bleHeartRateDataSource: BleHeartRateDataSource,
     private val enduranceMonitor: EnduranceMonitor,
     private val seasonBackupManager: SeasonBackupManager,
-    private val appUpdateChecker: AppUpdateChecker
+    private val appUpdateChecker: AppUpdateChecker,
+    private val appUpdateDownloader: AppUpdateDownloader,
+    val updateInstaller: AppUpdateInstaller
 ) : ViewModel() {
 
     private val selectedLanguageTagFlow = MutableStateFlow(readCurrentAppLanguageTag())
@@ -215,22 +222,31 @@ class SettingsViewModel @Inject constructor(
         val enduranceStatus: EnduranceStatus,
         val bleHrFeedback: UiText?,
         val backup: BackupUiSlice,
-        val appUpdate: AppUpdateState
+        val appUpdate: AppUpdateState,
+        val appUpdateDownload: AppUpdateDownloadState
     )
+
+    private val appUpdateCombinedFlow: Flow<Pair<AppUpdateState, AppUpdateDownloadState>> = combine(
+        appUpdateChecker.state,
+        appUpdateDownloader.state
+    ) { checkState, downloadState ->
+        checkState to downloadState
+    }
 
     private val hardwareAndBackupFlow: Flow<HardwareAndBackupSlice> = combine(
         bleHeartRateDataSource.state,
         enduranceMonitor.status,
         bleHrFeedbackFlow,
         backupUiFlow,
-        appUpdateChecker.state
-    ) { bleState, endurance, hrFeedback, backup, appUpdate ->
+        appUpdateCombinedFlow
+    ) { bleState, endurance, hrFeedback, backup, (appUpdate, appUpdateDownload) ->
         HardwareAndBackupSlice(
             bleHrState = bleState,
             enduranceStatus = endurance,
             bleHrFeedback = hrFeedback,
             backup = backup,
-            appUpdate = appUpdate
+            appUpdate = appUpdate,
+            appUpdateDownload = appUpdateDownload
         )
     }
 
@@ -430,6 +446,7 @@ class SettingsViewModel @Inject constructor(
             backupStatusMessage = hwBackup.backup.message,
             isBackupError = hwBackup.backup.isError,
             appUpdateState = hwBackup.appUpdate,
+            appUpdateDownloadState = hwBackup.appUpdateDownload,
             isDebugSimulatorSupported = skiDaySimulator.isSupported,
             isDebugSimulationRunning = isSimRunning
         )
@@ -773,6 +790,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             appUpdateChecker.checkNowManual()
         }
+    }
+
+    fun onStartInAppUpdateDownload(update: AvailableAppUpdate) {
+        appUpdateDownloader.startDownload(update)
+    }
+
+    fun onCancelUpdateDownload() {
+        appUpdateDownloader.cancelDownload()
     }
 
     fun onSetDebugSimulationEnabled(enabled: Boolean) {

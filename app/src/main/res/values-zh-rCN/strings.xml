@@ -699,4 +699,20 @@
     <string name="settings_support_revolut_action">通过 Revolut 支持</string>
     <string name="settings_support_revolut_qr_desc">显示 Revolut 二维码</string>
     <string name="settings_support_paypal_action">通过 PayPal 支持</string>
+    <!-- === IN-APP UPDATER === -->
+    <string name="update_downloading_title">正在下载 %1$s…</string>
+    <string name="update_downloading_progress_known">%1$s / %2$s MB (%3$d%%)</string>
+    <string name="update_downloading_progress_unknown">已下载 %1$s MB</string>
+    <string name="update_verifying_title">正在校验 APK…</string>
+    <string name="update_ready_title">更新 %1$s 已就绪</string>
+    <string name="update_ready_verified_hint">APK 校验通过 • SHA-256: %1$s</string>
+    <string name="update_install_action">安装</string>
+    <string name="update_cancel_action">取消</string>
+    <string name="update_retry_action">重试</string>
+    <string name="update_open_in_browser_action">在浏览器中打开</string>
+    <string name="update_permission_required_hint">请在 Android 设置中允许 PisteLab 安装应用，然后返回继续安装。</string>
+    <string name="update_error_download_failed">下载失败。请重试或在浏览器中打开。</string>
+    <string name="update_error_invalid_apk">下载的文件不是有效的 APK。请重试或在浏览器中打开。</string>
+    <string name="update_error_checksum_mismatch">SHA-256 校验失败，为安全起见已中止下载。</string>
+    <string name="update_error_install_failed">无法启动 Android 安装程序，请改用浏览器打开。</string>
 </resources>

@@ -94,6 +94,7 @@ import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.components.StravaCredentialsSetupDialog
+import app.pistelab.android.ui.components.rememberApkInstallTrigger
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -174,6 +175,14 @@ fun SettingsScreen(
     ) { uri ->
         viewModel.onRestoreSeasonBackupFromUri(uri)
     }
+
+    var showInstallPermissionHint by rememberSaveable { mutableStateOf(false) }
+    var installLaunchFailed by rememberSaveable { mutableStateOf(false) }
+    val launchApkInstall = rememberApkInstallTrigger(
+        installer = viewModel.updateInstaller,
+        onPermissionHintChanged = { showInstallPermissionHint = it },
+        onInstallLaunchFailed = { installLaunchFailed = true }
+    )
 
     Column(
         modifier = modifier
@@ -683,16 +692,32 @@ fun SettingsScreen(
 
         SettingsAppUpdatesSection(
             state = state,
+            showInstallPermissionHint = showInstallPermissionHint,
+            installLaunchFailed = installLaunchFailed,
             onCheckForUpdatesClick = viewModel::onCheckForUpdatesClick,
-            onDownloadUpdateClick = { url ->
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+            onDownloadUpdateClick = { update ->
+                installLaunchFailed = false
+                showInstallPermissionHint = false
+                if (update.hasDirectApkAsset) {
+                    viewModel.onStartInAppUpdateDownload(update)
+                } else {
+                    viewModel.updateInstaller.openInBrowser(context, update.directApkUrl)
                 }
             },
+            onCancelDownloadClick = {
+                installLaunchFailed = false
+                showInstallPermissionHint = false
+                viewModel.onCancelUpdateDownload()
+            },
+            onInstallUpdateClick = { apkFile, fallbackUrl ->
+                installLaunchFailed = false
+                launchApkInstall(apkFile, fallbackUrl)
+            },
+            onOpenInBrowserClick = { url ->
+                viewModel.updateInstaller.openInBrowser(context, url)
+            },
             onOpenReleaseNotesClick = { url ->
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                }
+                viewModel.updateInstaller.openInBrowser(context, url)
             }
         )
 

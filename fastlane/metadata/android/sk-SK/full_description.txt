@@ -1,0 +1,30 @@
+PisteLab je bezplatný, privacy-first Android tracker pre alpské lyžovanie aj skialpinizmus bez reklám, bez účtu a bez API kľúčov. Navrhnutý pre špičkovú čitateľnosť na snehu (Svetlý režim aj čistý #000000 OLED Tmavý režim) a pohodlné ovládanie v rukaviciach v mraze.
+
+HLAVNÉ FUNKCIE
+
+Presná telemetria a automatická 5-stavová segmentácia
+- Fúzia barometra, EGM96 GPS a AWS Terrarium DEM s ochranou proti výškovým skokom.
+- Automatické rozlíšenie stavov Lyžovanie, Výšľap na pásoch (VAM a lavínové sklony 30°+), Lanovka, Rad na lanovku a Prestávka.
+- Prehľad Top zjazdoviek a lanoviek vrátane čakania v radoch na konkrétnu lanovku, Sezónne štatistiky, Osobné rekordy a nedeštruktívny orez (Trim).
+- Analýza techniky oblúkov z IMU vo vrecku: počet carvingových oblúkov, symetria Ľ/P v %, priemerné trvanie oblúka a špičkové bočné preťaženie G.
+- Ghost porovnanie dvoch jázd na rovnakej zjazdovke v 5 m výškovej mriežke so sektorovou mapou rýchlosti.
+
+100 % bezplatné offline 2D/3D lyžiarske mapy bez API kľúčov
+- Zimné vektorové mapy OpenFreeMap (Svetlá a OLED Tmavá), 3D reliéf terénu, Satelitná a OSM mapa, zjazdovky a lanovky OpenSkiData / OpenSnowMap.
+- Offline balíky strediska na 1 klik (dlaždice mapy, DEM výšky a OSM zjazdovky) pre celodenné lyžovanie bez signálu s automatickým doplnením po návrate online.
+
+Bezpečnosť, živé skupiny a zimná ergonómia
+- End-to-end šifrované (AES-256-GCM) dočasné 24-hodinové lyžiarske skupiny („Kde ste?“) s QR kódom a pozvánkovým odkazom bez registrácie.
+- Offline SOS karta Horskej služby s automatickým lokálnym číslom podľa GPS (SK 18300, CZ 1210, AT 140, IT 118, CH 1414, PL 985, US/CA 911, JP 110, fallback 112), DD + DMS súradnicami a výškou v metroch.
+- Veľké 64 dp tlačidlá pre rukavice, Long-Press Stop, Pocket Touch Lock, pauza/obnovenie dvojstlačením hlasitosti, Cold-Weather Endurance Mode, 4x2 widget na plochu, dlaždica Rýchlych nastavení a hlasové zhrnutie (TTS).
+
+Senzory, fotky, import/export a aktualizácie
+- Natívna podpora BLE hrudného pásu (0x180D), živý tep BPM, krivka tepu v profile jazdy a 5 tepových zón.
+- EXIF fotky dňa pripnuté priamo na lyžiarskej mape a použiteľné ako pozadie v Ski Karte.
+- Hromadný import GPX 1.1 a binárnych Garmin/Wahoo FIT súborov, bezstratový GPX export, rýchle nahratie na Stravu a kompletná sezónna ZIP záloha.
+- Vstavaná 1-klik aktualizácia APK priamo v aplikácii s overením SHA-256.
+- 10 jazykov (SK, EN, CS, PL, DE, FR, IT, ES, JA, ZH-CN), metrické/imperiálne jednotky a regionálne značenie zjazdoviek (EU/US/JP).
+
+SÚKROMIE A SLOBODA
+- 100 % zadarmo, open-source (MIT), bez reklám, bez analytického sledovania a bez nutnosti zakladať účet.
+- Všetky dáta zostávajú lokálne v tvojom telefóne; sieť sa používa len pre voliteľné mapy, počasie, OSM zjazdovky, šifrované skupiny, Stravu a kontrolu aktualizácií.
