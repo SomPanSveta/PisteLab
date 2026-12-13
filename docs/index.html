@@ -897,7 +897,7 @@
           <article class="shot-card">
             <div class="phone-frame" data-lightbox="screenshots/01-live-tracking-map.jpg" data-caption-key="shot1_title">
               <span class="shot-badge">2D / 3D</span>
-              <img src="screenshots/01-live-tracking-map.jpg" alt="PisteLab 2D and 3D ski map with pistes and live tracking" loading="eager" />
+              <img src="screenshots/01-live-tracking-map.jpg" width="510" height="1024" alt="PisteLab 2D and 3D ski map with pistes and live tracking" loading="eager" decoding="async" />
             </div>
             <h3 data-i18n="shot1_title">2D / 3D Ski Map</h3>
             <p data-i18n="shot1_desc">API-key-free OpenFreeMap winter pistes, 3D terrain tilt, 1-tap offline resort download, live E2EE ski groups, and glove-ready SOS dock.</p>
@@ -906,7 +906,7 @@
           <article class="shot-card">
             <div class="phone-frame" data-lightbox="screenshots/04-run-detail-turn-technique.png" data-caption-key="shot2_title">
               <span class="shot-badge">IMU</span>
-              <img src="screenshots/04-run-detail-turn-technique.png" alt="PisteLab turn technique analytics with turn symmetry and lateral G-force" loading="lazy" />
+              <img src="screenshots/04-run-detail-turn-technique.png" width="495" height="1024" alt="PisteLab turn technique analytics with turn symmetry and lateral G-force" loading="eager" decoding="async" />
             </div>
             <h3 data-i18n="shot2_title">Turn Analytics</h3>
             <p data-i18n="shot2_desc">Focused run highlight on the map with carved turn count, L/R balance %, average turn duration, and peak lateral G-force from pocket IMU sensors.</p>
@@ -915,7 +915,7 @@
           <article class="shot-card">
             <div class="phone-frame" data-lightbox="screenshots/05-ghost-run-comparison.png" data-caption-key="shot3_title">
               <span class="shot-badge">Ghost</span>
-              <img src="screenshots/05-ghost-run-comparison.png" alt="PisteLab Ghost Run Comparison showing speed by elevation" loading="lazy" />
+              <img src="screenshots/05-ghost-run-comparison.png" width="495" height="1024" alt="PisteLab Ghost Run Comparison showing speed by elevation" loading="eager" decoding="async" />
             </div>
             <h3 data-i18n="shot3_title">Ghost Mode</h3>
             <p data-i18n="shot3_desc">Compare any two runs on the same piste normalized on a 5 m elevation grid with shared-drop time verdict and sector speed delta.</p>
@@ -924,7 +924,7 @@
           <article class="shot-card">
             <div class="phone-frame" data-lightbox="screenshots/02-session-overview-efficiency.jpg" data-caption-key="shot4_title">
               <span class="shot-badge" data-i18n="shot4_badge">Profile</span>
-              <img src="screenshots/02-session-overview-efficiency.jpg" alt="PisteLab ski day overview with speed track, weather, and day efficiency" loading="lazy" />
+              <img src="screenshots/02-session-overview-efficiency.jpg" width="494" height="1024" alt="PisteLab ski day overview with speed track, weather, and day efficiency" loading="eager" decoding="async" />
             </div>
             <h3 data-i18n="shot4_title">Run &amp; Day Profile</h3>
             <p data-i18n="shot4_desc">Speed-gradient GPS track, automatic Skiing / Lift / Queue / Break segmentation, weather conditions, and lossless GPX / FIT / Strava export.</p>
@@ -1291,6 +1291,19 @@
       });
 
       applyLang(currentLang);
+
+      // Auto-retry screenshot images if GitHub Pages cold CDN edge stalls on first load
+      document.querySelectorAll(".phone-frame img").forEach(function (img) {
+        img.addEventListener("error", function () {
+          var retries = parseInt(img.getAttribute("data-retry") || "0", 10);
+          if (retries >= 2) return;
+          img.setAttribute("data-retry", String(retries + 1));
+          var baseSrc = img.getAttribute("src").split("?")[0];
+          window.setTimeout(function () {
+            img.src = baseSrc + "?r=" + (retries + 1);
+          }, 900 * (retries + 1));
+        });
+      });
 
       // Fetch latest GitHub Release APK directly so 1 tap downloads the exact latest .apk
       fetch("https://api.github.com/repos/SomPanSveta/PisteLab/releases/latest", {
