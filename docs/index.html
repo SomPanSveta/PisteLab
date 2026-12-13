@@ -10,7 +10,8 @@
   <meta name="keywords" content="free ski tracker Android, offline ski map Android, ski touring app, alternative to Slopes Android, Ski Tracks alternative, GPX FIT ski export, lyžiarska aplikácia Android zadarmo, skialp tracker" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://sompansveta.github.io/PisteLab/" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2" />
+  <link rel="apple-touch-icon" href="favicon.svg?v=2" />
 
   <!-- Open Graph / Social preview -->
   <meta property="og:type" content="website" />
@@ -38,8 +39,8 @@
         "operatingSystem": "Android 8.0+",
         "url": "https://sompansveta.github.io/PisteLab/",
         "downloadUrl": "https://github.com/SomPanSveta/PisteLab/releases/latest",
-        "softwareVersion": "0.11.0",
-        "description": "Free, ad-free Android alpine skiing and ski-touring telemetry app with offline 2D/3D vector ski maps, carved turn IMU analytics, Ghost Run comparison, barometric elevation fusion, GPX/FIT/Strava export, and end-to-end encrypted live ski groups.",
+        "softwareVersion": "0.13.2",
+        "description": "Free, ad-free Android alpine skiing and ski-touring telemetry app with offline 2D/3D vector ski maps, live piste/lift HUD, carved turn IMU analytics, Ghost Run comparison, 2D/3D flyover MP4 replay, Season Passport, Wear OS companion, Health Connect sync, GPX/FIT/Strava export, and end-to-end encrypted live ski groups.",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -52,14 +53,14 @@
           "https://sompansveta.github.io/PisteLab/screenshots/02-session-overview-efficiency.jpg"
         ],
         "featureList": [
-          "Offline 2D and 3D vector ski maps with pistes and lifts",
-          "Barometric and DEM sensor-fused elevation tracking",
-          "Automatic Skiing, Lift, Queue, Break, and Skinning segmentation",
-          "Pocket IMU carved turn count, L/R symmetry, and peak lateral G",
-          "Ghost Run side-by-side elevation-normalized comparison",
-          "GPX 1.1 and binary FIT import/export plus free Strava upload",
-          "Zero-config AES-256-GCM end-to-end encrypted live ski groups",
-          "10 languages and OLED glove-ready dark/light UI"
+          "Zero-config AES-256-GCM end-to-end encrypted live ski groups with Meet-up Pin, glove quick statuses, QR invites, and daily leaderboard",
+          "Live Piste and Lift HUD showing current slope name, EU/US/JP difficulty badge, and current-run records",
+          "Offline 2D and 3D vector ski maps with pistes, lifts, and 1-tap resort download",
+          "Animated 2D/3D Replay Flyover with 9:16 vertical MP4 video export and Ski Card Studio",
+          "Wear OS companion app with Tile, remote recording controls, wrist heart-rate streaming, BLE HR strap, and Android Health Connect sync",
+          "Season Passport with visited resorts map, monthly clean distance chart, winter ski calendar, and CSV export",
+          "Pocket IMU carved turn count, L/R symmetry, peak lateral G, and Ghost Run 5 m elevation comparison",
+          "Live car-drive protection, split session merging, offline global Mountain Rescue SOS, GPX/FIT/Strava export, and 10 languages"
         ],
         "author": {
           "@type": "Person",
@@ -100,6 +101,14 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "Turn Analytics processes your phone's IMU sensors in memory while skiing to estimate carved turn count, left/right turn balance, average turn duration, and peak lateral G-force. Ghost Mode aligns any two runs on the same piste on a 5-meter elevation grid to show where you gained or lost time."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does live ski group location sharing work without an account?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Open the Group tab and create a temporary 24-hour room in one tap. Share the 6-character code, clickable invite link, or QR card with friends. All locations, Meet-up pins, glove status pings, and optional daily leaderboard stats are end-to-end encrypted (AES-256-GCM) with zero registration."
             }
           },
           {
@@ -193,16 +202,21 @@
     }
 
     .brand-mark {
-      width: 34px;
-      height: 34px;
+      width: 36px;
+      height: 36px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #00e5ff 0%, #0088a8 100%);
-      color: #00181d;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 0 20px rgba(0, 229, 255, 0.35);
+      box-shadow: 0 0 20px rgba(0, 229, 255, 0.24);
       flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .brand-mark svg {
+      width: 100%;
+      height: 100%;
+      display: block;
     }
 
     .nav-links {
@@ -494,6 +508,163 @@
       font-size: 13.5px;
       color: var(--muted);
       line-height: 1.45;
+    }
+
+    /* Features Showcase */
+    .feature-spotlight {
+      background:
+        radial-gradient(ellipse 70% 90% at 100% 0%, rgba(43, 217, 122, 0.14), transparent 60%),
+        radial-gradient(ellipse 65% 80% at 0% 100%, rgba(0, 229, 255, 0.12), transparent 60%),
+        var(--card);
+      border: 1px solid rgba(43, 217, 122, 0.38);
+      border-radius: var(--radius-lg);
+      padding: 26px 24px;
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 22px;
+      align-items: center;
+    }
+
+    @media (max-width: 820px) {
+      .feature-spotlight {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .spotlight-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      border: 1px solid rgba(43, 217, 122, 0.35);
+      color: var(--green);
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .feature-spotlight h3 {
+      margin: 0 0 10px;
+      font-size: clamp(20px, 2.8vw, 26px);
+      line-height: 1.2;
+      letter-spacing: -0.015em;
+    }
+
+    .feature-spotlight p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.55;
+    }
+
+    .spotlight-bullets {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .spotlight-bullets li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: rgba(6, 10, 15, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 13px;
+      font-size: 13.5px;
+      color: var(--text);
+      line-height: 1.4;
+    }
+
+    .spotlight-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      margin-top: 5px;
+      flex-shrink: 0;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 1020px) {
+      .features-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 580px) {
+      .features-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .feature-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .feature-card:hover {
+      border-color: var(--border-bright);
+      transform: translateY(-2px);
+    }
+
+    .feature-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--cyan-soft);
+      border: 1px solid rgba(0, 229, 255, 0.24);
+      color: var(--cyan);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .feature-icon.green {
+      background: var(--green-soft);
+      border-color: rgba(43, 217, 122, 0.26);
+      color: var(--green);
+    }
+
+    .feature-icon.amber {
+      background: rgba(255, 179, 0, 0.12);
+      border-color: rgba(255, 179, 0, 0.28);
+      color: var(--amber);
+    }
+
+    .feature-card h3 {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 750;
+      color: var(--text);
+      line-height: 1.3;
+    }
+
+    .feature-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.48;
     }
 
     /* Two-column Bento cards */
@@ -805,14 +976,20 @@
     <div class="container nav-inner">
       <a class="brand" href="#">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 19l6-11 4 6 3-4 5 9H3z"/>
+          <svg viewBox="18 18 72 72" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="108" height="108" fill="#070B12"/>
+            <path d="M-8,82 Q36,64 68,78 T116,66" fill="none" stroke="#132033" stroke-width="1.2"/>
+            <path d="M-8,94 Q40,76 74,90 T116,80" fill="none" stroke="#132033" stroke-width="1.2"/>
+            <path d="M30,72 L54,30 L78,72" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M54,46 C59,50 59,56 52,60 C44,64 45,71 58,75" fill="none" stroke="#00E5FF" stroke-width="5.0" stroke-linecap="round"/>
+            <rect x="18.6" y="18.6" width="70.8" height="70.8" rx="15.4" ry="15.4" fill="none" stroke="#1E2C3B" stroke-width="1.2"/>
           </svg>
         </span>
         <span>PisteLab</span>
       </a>
       <nav class="nav-links" aria-label="Navigation">
         <a class="hide-sm" href="#screenshots" data-i18n="nav_screens">Screenshots</a>
+        <a class="hide-sm" href="#features" data-i18n="nav_features">Features</a>
         <a class="hide-sm" href="#install" data-i18n="nav_install">Install</a>
         <a class="hide-sm" href="#obtainium">Obtainium</a>
         <a class="hide-sm" href="#faq">FAQ</a>
@@ -933,6 +1110,99 @@
       </div>
     </section>
 
+    <!-- Standout Features Showcase -->
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow" data-i18n="feat_eyebrow">What Makes PisteLab Different</div>
+          <h2 data-i18n="feat_title">Pro-Grade Features — 100% Free &amp; Unlocked</h2>
+          <p data-i18n="feat_sub">Everything you need for alpine skiing, ski touring, and riding with friends — with zero paywalls, zero ads, and full privacy.</p>
+        </div>
+
+        <!-- Spotlight: E2EE Live Ski Groups -->
+        <div class="feature-spotlight">
+          <div>
+            <span class="spotlight-tag" data-i18n="feat_group_badge">Zero-Server • AES-256-GCM E2EE</span>
+            <h3 data-i18n="feat_group_title">Live Group Location (“Where Are You?”) Without Any Account</h3>
+            <p data-i18n="feat_group_desc">Create a temporary 24-hour encrypted ski room straight from the dedicated Group tab and invite friends with a 6-character code, clickable link, or QR card. See everyone live on the ski map — no login, no server setup, and no tracking.</p>
+          </div>
+          <ul class="spotlight-bullets">
+            <li><span class="spotlight-dot"></span><span data-i18n="feat_group_b1">Meet-up Pin on the map (“Meet at hut / top station”) with live distance &amp; compass bearing</span></li>
+            <li><span class="spotlight-dot"></span><span data-i18n="feat_group_b2">1-tap glove-friendly status pings: At bottom, On lift, Coffee break, Wait for me</span></li>
+            <li><span class="spotlight-dot"></span><span data-i18n="feat_group_b3">Optional daily group leaderboard (runs, vertical drop, max speed) encrypted inside your room</span></li>
+            <li><span class="spotlight-dot"></span><span data-i18n="feat_group_b4">Live map pins right on the main tracking screen + active-room badge on the Group tab</span></li>
+          </ul>
+        </div>
+
+        <!-- 8 Key Feature Cards -->
+        <div class="features-grid">
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            </span>
+            <h3 data-i18n="feat1_title">Live Piste &amp; Lift HUD</h3>
+            <p data-i18n="feat1_desc">See the exact name and EU/US/JP difficulty color of your current piste or lift in real time, plus live current-run drop, distance, and day-best speed.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon green" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            </span>
+            <h3 data-i18n="feat2_title">2D/3D Flyover &amp; 9:16 MP4 Video</h3>
+            <p data-i18n="feat2_desc">Replay your entire day or favorite run on an animated 3D map and export a crisp 9:16 vertical MP4 video clip or Ski Card photo ready for socials.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon amber" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="16" rx="3"/><path d="M9 1h6"/><path d="M9 23h6"/></svg>
+            </span>
+            <h3 data-i18n="feat3_title">Wear OS, BLE HR &amp; Health Connect</h3>
+            <p data-i18n="feat3_desc">Dedicated Wear OS companion app with Tile, wrist HR streaming, and remote Start/Pause/Stop — plus BLE chest strap, 5 HR zones, and Android Health Connect sync.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </span>
+            <h3 data-i18n="feat4_title">Season Passport &amp; CSV Export</h3>
+            <p data-i18n="feat4_desc">Interactive map of every resort you have skied, monthly clean-distance chart, winter ski calendar, season-to-season comparison, and 1-tap CSV export.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon green" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l6-11 4 6 3-4 5 9H3z"/></svg>
+            </span>
+            <h3 data-i18n="feat5_title">Offline 3D Maps &amp; Ski Touring</h3>
+            <p data-i18n="feat5_desc">Download entire resorts offline in 1 tap (pistes, lifts, 3D hillshade) with zero API keys. Switch to Ski Touring mode for skinning VAM and steepness alerts.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon amber" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </span>
+            <h3 data-i18n="feat6_title">Car-Drive Guard &amp; Session Merge</h3>
+            <p data-i18n="feat6_desc">Live alert with 1-tap “Stop &amp; Trim” if you forget to stop recording in the car, plus chronological merging of split recordings and non-destructive Trim.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </span>
+            <h3 data-i18n="feat7_title">IMU Turn Technique &amp; Ghost Mode</h3>
+            <p data-i18n="feat7_desc">Pocket IMU sensors measure carved turns, L/R symmetry %, and peak lateral G, while Ghost Mode overlays two runs on a 5 m elevation grid with split deltas.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon green" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            </span>
+            <h3 data-i18n="feat8_title">Offline SOS, GPX/FIT &amp; Gear Locker</h3>
+            <p data-i18n="feat8_desc">Automatic local Mountain Rescue SOS dialer by GPS, lossless GPX &amp; Garmin FIT import/export, 1-tap Strava upload, ski waxing reminders, and 10 languages.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- 2-Step Install + Obtainium & GitHub Releases -->
     <section id="install">
       <div class="container">
@@ -1033,6 +1303,11 @@
           </details>
 
           <details class="faq-item">
+            <summary data-i18n="faq_group_q">How does live ski group location sharing work without an account?</summary>
+            <p data-i18n="faq_group_a">Open the dedicated Group tab, create a temporary 24-hour room in one tap, and share the 6-character code, clickable link, or QR card. Everyone's live GPS pin, Meet-up pin, glove status pings, and optional daily leaderboard stay AES-256-GCM end-to-end encrypted with zero registration.</p>
+          </details>
+
+          <details class="faq-item">
             <summary data-i18n="faq5_q">How do automatic updates work without Google Play?</summary>
             <p data-i18n="faq5_a">PisteLab includes a built-in 1-tap in-app APK updater (with live progress and SHA-256 verification), works automatically with Obtainium, and ships clean Fastlane metadata ready for IzzyOnDroid / F-Droid.</p>
           </details>
@@ -1088,6 +1363,7 @@
       var STRINGS = {
         en: {
           nav_screens: "Screenshots",
+          nav_features: "Features",
           nav_install: "Install",
           nav_support: "Support",
           pill_latest: "Latest Android APK",
@@ -1109,6 +1385,32 @@
           shot4_badge: "Profile",
           shot4_title: "Run & Day Profile",
           shot4_desc: "Speed-gradient GPS track, automatic Skiing / Lift / Queue / Break segmentation, weather conditions, and lossless GPX / FIT / Strava export.",
+          feat_eyebrow: "What Makes PisteLab Different",
+          feat_title: "Pro-Grade Features — 100% Free & Unlocked",
+          feat_sub: "Everything you need for alpine skiing, ski touring, and riding with friends — with zero paywalls, zero ads, and full privacy.",
+          feat_group_badge: "Zero-Server • AES-256-GCM E2EE",
+          feat_group_title: "Live Group Location (“Where Are You?”) Without Any Account",
+          feat_group_desc: "Create a temporary 24-hour encrypted ski room straight from the dedicated Group tab and invite friends with a 6-character code, clickable link, or QR card. See everyone live on the ski map — no login, no server setup, and no tracking.",
+          feat_group_b1: "Meet-up Pin on the map (“Meet at hut / top station”) with live distance & compass bearing",
+          feat_group_b2: "1-tap glove-friendly status pings: At bottom, On lift, Coffee break, Wait for me",
+          feat_group_b3: "Optional daily group leaderboard (runs, vertical drop, max speed) encrypted inside your room",
+          feat_group_b4: "Live map pins right on the main tracking screen + active-room badge on the Group tab",
+          feat1_title: "Live Piste & Lift HUD",
+          feat1_desc: "See the exact name and EU/US/JP difficulty color of your current piste or lift in real time, plus live current-run drop, distance, and day-best speed.",
+          feat2_title: "2D/3D Flyover & 9:16 MP4 Video",
+          feat2_desc: "Replay your entire day or favorite run on an animated 3D map and export a crisp 9:16 vertical MP4 video clip or Ski Card photo ready for socials.",
+          feat3_title: "Wear OS, BLE HR & Health Connect",
+          feat3_desc: "Dedicated Wear OS companion app with Tile, wrist HR streaming, and remote Start/Pause/Stop — plus BLE chest strap, 5 HR zones, and Android Health Connect sync.",
+          feat4_title: "Season Passport & CSV Export",
+          feat4_desc: "Interactive map of every resort you have skied, monthly clean-distance chart, winter ski calendar, season-to-season comparison, and 1-tap CSV export.",
+          feat5_title: "Offline 3D Maps & Ski Touring",
+          feat5_desc: "Download entire resorts offline in 1 tap (pistes, lifts, 3D hillshade) with zero API keys. Switch to Ski Touring mode for skinning VAM and steepness alerts.",
+          feat6_title: "Car-Drive Guard & Session Merge",
+          feat6_desc: "Live alert with 1-tap “Stop & Trim” if you forget to stop recording in the car, plus chronological merging of split recordings and non-destructive Trim.",
+          feat7_title: "IMU Turn Technique & Ghost Mode",
+          feat7_desc: "Pocket IMU sensors measure carved turns, L/R symmetry %, and peak lateral G, while Ghost Mode overlays two runs on a 5 m elevation grid with split deltas.",
+          feat8_title: "Offline SOS, GPX/FIT & Gear Locker",
+          feat8_desc: "Automatic local Mountain Rescue SOS dialer by GPS, lossless GPX & Garmin FIT import/export, 1-tap Strava upload, ski waxing reminders, and 10 languages.",
           install_title: "2-Step Android APK Install",
           install_sub: "PisteLab is distributed directly via GitHub Releases with zero Google Play bloat. Installation takes less than 30 seconds:",
           step1_title: "Download the latest APK",
@@ -1137,6 +1439,8 @@
           faq3_a: "Yes. PisteLab supports batch importing GPX 1.1 and binary Garmin/Wahoo FIT files, exports lossless GPX with native GPS speed and accuracy tags, and includes 1-tap assisted Strava upload.",
           faq4_q: "How do Turn Analytics and Ghost Mode work?",
           faq4_a: "Turn Analytics processes your phone's IMU sensors in memory while skiing to estimate carved turn count, left/right balance %, average turn duration, and peak lateral G-force. Ghost Mode compares any two runs on the same piste on a 5 m elevation grid to show where you gained or lost time.",
+          faq_group_q: "How does live ski group location sharing work without an account?",
+          faq_group_a: "Open the dedicated Group tab, create a temporary 24-hour room in one tap, and share the 6-character code, clickable link, or QR card. Everyone's live GPS pin, Meet-up pin, glove status pings, and optional daily leaderboard stay AES-256-GCM end-to-end encrypted with zero registration.",
           faq5_q: "How do automatic updates work without Google Play?",
           faq5_a: "PisteLab includes a built-in 1-tap in-app APK updater (with live progress and SHA-256 verification), works automatically with Obtainium, and ships clean Fastlane metadata ready for IzzyOnDroid / F-Droid.",
           footer_releases: "Releases",
@@ -1145,6 +1449,7 @@
         },
         sk: {
           nav_screens: "Ukážky",
+          nav_features: "Funkcie",
           nav_install: "Inštalácia",
           nav_support: "Podpora",
           pill_latest: "Najnovšie Android APK",
@@ -1166,6 +1471,32 @@
           shot4_badge: "Profil",
           shot4_title: "Profil jazdy a dňa",
           shot4_desc: "GPS trasa podľa rýchlosti, automatická segmentácia Lyžovanie / Vlek / Rad / Pauza, počasie a bezstratový export do GPX / FIT / Stravy.",
+          feat_eyebrow: "Čím je PisteLab výnimočný",
+          feat_title: "Profícke funkcie — 100 % zadarmo a bez obmedzení",
+          feat_sub: "Všetko pre alpské lyžovanie, skialp aj spoločné lyžovanie v partii — bez predplatného, bez reklám a s plným súkromím.",
+          feat_group_badge: "Bez servera • AES-256-GCM E2EE",
+          feat_group_title: "Živá skupinová poloha („Kde ste?“) bez registrácie",
+          feat_group_desc: "Vytvor si 24-hodinovú šifrovanú miestnosť priamo zo samostatnej záložky Skupina a pozvi kamarátov cez 6-znakový kód, klikací odkaz alebo QR kartu. Vidíte sa naživo na lyžiarskej mape — bez účtu a bez sledovania.",
+          feat_group_b1: "Meet-up pin na mape („Stretneme sa pri chate / hornej stanici“) so živou vzdialenosťou a smerom kompasu",
+          feat_group_b2: "1-klik statusy v rukaviciach: Čakám dole, Na lanovke, Prestávka / káva, Počkajte ma",
+          feat_group_b3: "Voliteľný denný skupinový rebríček (zjazdy, prevýšenie, max. rýchlosť) šifrovaný iba v miestnosti",
+          feat_group_b4: "Živé piny kamarátov priamo na hlavnej mape + indikátor aktívnej skupiny v spodnej lište",
+          feat1_title: "Živý názov zjazdovky a lanovky",
+          feat1_desc: "Počas jazdy aj na zamknutej obrazovke vidíš presný názov a farbu obtiažnosti (EU/US/JP) aktuálnej zjazdovky alebo lanovky a živé metriky rozbehnutého zjazdu.",
+          feat2_title: "2D/3D Prelet a export 9:16 MP4",
+          feat2_desc: "Prehraj si celý deň alebo obľúbenú jazdu v animovanom 3D prelete a exportuj vertikálne 9:16 MP4 video alebo štýlovú Ski Card fotku na siete.",
+          feat3_title: "Wear OS, BLE tep a Health Connect",
+          feat3_desc: "Sprievodná appka pre Wear OS hodinky (dlaždica, ovládanie záznamu, tep zo zápästia), podpora BLE hrudného pásu, 5 tepových zón a sync do Android Health Connect.",
+          feat4_title: "Sezónny pas a CSV export",
+          feat4_desc: "Interaktívna mapa navštívených stredísk, mesačný graf čistých kilometrov, zimný lyžiarsky kalendár, porovnanie sezón a export celej sezóny do CSV.",
+          feat5_title: "Offline 3D mapy a Skialp režim",
+          feat5_desc: "Stiahni si celé stredisko offline na 1 klik (zjazdovky, lanovky, 3D reliéf) bez API kľúčov. Skialp režim pridáva výšľap na pásoch, živé VAM a upozornenie na sklon 30°+.",
+          feat6_title: "Ochrana v aute a spájanie dní",
+          feat6_desc: "Živé upozornenie s 1-klik akciou „Ukončiť a orezať“, ak zabudneš vypnúť záznam v aute, plus spájanie rozdelených záznamov dňa (Merge) a nedeštruktívny Trim.",
+          feat7_title: "Analýza oblúkov (IMU) a Ghost mód",
+          feat7_desc: "Senzory vo vrecku počítajú vyrezané oblúky, Ľ/P symetriu % a špičkové bočné G. Ghost mód porovná dve jazdy na 5 m výškovej mriežke s časovým rozdielom.",
+          feat8_title: "Offline SOS, GPX/FIT a výbava",
+          feat8_desc: "Automatické lokálne číslo Horskej služby podľa GPS (SK 18300, CZ 1210, AT 140…), bezstratový GPX/FIT import a export, 1-klik Strava upload, servis lyží a 10 jazykov.",
           install_title: "Inštalácia APK na Androide v 2 krokoch",
           install_sub: "PisteLab sa distribuuje priamo cez GitHub Releases bez Google Play byrokracie. Inštalácia trvá menej ako 30 sekúnd:",
           step1_title: "Stiahni najnovšie APK",
@@ -1194,6 +1525,8 @@
           faq3_a: "Áno. PisteLab podporuje hromadný import GPX 1.1 aj binárnych Garmin/Wahoo FIT súborov, exportuje bezstratové GPX s natívnou GPS rýchlosťou a presnosťou a ponúka rýchle nahratie na Stravu na 1 klik.",
           faq4_q: "Ako funguje analýza oblúkov a Ghost mód?",
           faq4_a: "Analýza oblúkov spracováva IMU senzory telefónu vo vrecku iba počas zjazdu a odhaduje počet carvingových oblúkov, pomer ľavých/pravých oblúkov, priemerné trvanie a špičkové bočné preťaženie G. Ghost mód porovná ľubovoľné dve jazdy na tej istej zjazdovke po 5 m výškových krokoch.",
+          faq_group_q: "Ako funguje živá skupinová poloha bez účtu a registrácie?",
+          faq_group_a: "Otvor záložku Skupina, na 1 klik vytvor dočasnú 24-hodinovú miestnosť a zdieľaj 6-znakový kód, klikací odkaz alebo QR kartu. Živé GPS polohy, Meet-up pin, rýchle statusy aj voliteľný denný rebríček sú koncovo šifrované (AES-256-GCM) bez akejkoľvek registrácie.",
           faq5_q: "Ako fungujú automatické aktualizácie bez Google Play?",
           faq5_a: "PisteLab má vstavanú 1-klik aktualizáciu APK priamo v aplikácii (so živým priebehom a overením SHA-256), podporuje automatické aktualizácie cez Obtainium a obsahuje čisté Fastlane metadáta pripravené pre IzzyOnDroid / F-Droid.",
           footer_releases: "Vydania",
