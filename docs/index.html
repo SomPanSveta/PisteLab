@@ -47,8 +47,8 @@
         },
         "screenshot": [
           "https://sompansveta.github.io/PisteLab/screenshots/01-live-tracking-map.jpg",
-          "https://sompansveta.github.io/PisteLab/screenshots/04-run-detail-turn-technique.png",
-          "https://sompansveta.github.io/PisteLab/screenshots/05-ghost-run-comparison.png",
+          "https://sompansveta.github.io/PisteLab/screenshots/04-run-detail-turn-technique.jpg",
+          "https://sompansveta.github.io/PisteLab/screenshots/05-ghost-run-comparison.jpg",
           "https://sompansveta.github.io/PisteLab/screenshots/02-session-overview-efficiency.jpg"
         ],
         "featureList": [
@@ -904,18 +904,18 @@
           </article>
 
           <article class="shot-card">
-            <div class="phone-frame" data-lightbox="screenshots/04-run-detail-turn-technique.png" data-caption-key="shot2_title">
+            <div class="phone-frame" data-lightbox="screenshots/04-run-detail-turn-technique.jpg" data-caption-key="shot2_title">
               <span class="shot-badge">IMU</span>
-              <img src="screenshots/04-run-detail-turn-technique.png" width="495" height="1024" alt="PisteLab turn technique analytics with turn symmetry and lateral G-force" loading="eager" decoding="async" />
+              <img src="screenshots/04-run-detail-turn-technique.jpg" width="495" height="1024" alt="PisteLab turn technique analytics with turn symmetry and lateral G-force" loading="eager" decoding="async" />
             </div>
             <h3 data-i18n="shot2_title">Turn Analytics</h3>
             <p data-i18n="shot2_desc">Focused run highlight on the map with carved turn count, L/R balance %, average turn duration, and peak lateral G-force from pocket IMU sensors.</p>
           </article>
 
           <article class="shot-card">
-            <div class="phone-frame" data-lightbox="screenshots/05-ghost-run-comparison.png" data-caption-key="shot3_title">
+            <div class="phone-frame" data-lightbox="screenshots/05-ghost-run-comparison.jpg" data-caption-key="shot3_title">
               <span class="shot-badge">Ghost</span>
-              <img src="screenshots/05-ghost-run-comparison.png" width="495" height="1024" alt="PisteLab Ghost Run Comparison showing speed by elevation" loading="eager" decoding="async" />
+              <img src="screenshots/05-ghost-run-comparison.jpg" width="495" height="1024" alt="PisteLab Ghost Run Comparison showing speed by elevation" loading="eager" decoding="async" />
             </div>
             <h3 data-i18n="shot3_title">Ghost Mode</h3>
             <p data-i18n="shot3_desc">Compare any two runs on the same piste normalized on a 5 m elevation grid with shared-drop time verdict and sector speed delta.</p>
@@ -1293,16 +1293,21 @@
       applyLang(currentLang);
 
       // Auto-retry screenshot images if GitHub Pages cold CDN edge stalls on first load
+      function scheduleImgRetry(img) {
+        var retries = parseInt(img.getAttribute("data-retry") || "0", 10);
+        if (retries >= 3) return;
+        img.setAttribute("data-retry", String(retries + 1));
+        var baseSrc = img.getAttribute("src").split("?")[0];
+        window.setTimeout(function () {
+          img.src = baseSrc + "?r=" + (retries + 1) + "&t=" + Date.now();
+        }, 700 * (retries + 1));
+      }
+
       document.querySelectorAll(".phone-frame img").forEach(function (img) {
-        img.addEventListener("error", function () {
-          var retries = parseInt(img.getAttribute("data-retry") || "0", 10);
-          if (retries >= 2) return;
-          img.setAttribute("data-retry", String(retries + 1));
-          var baseSrc = img.getAttribute("src").split("?")[0];
-          window.setTimeout(function () {
-            img.src = baseSrc + "?r=" + (retries + 1);
-          }, 900 * (retries + 1));
-        });
+        img.addEventListener("error", function () { scheduleImgRetry(img); });
+        if (img.complete && img.naturalWidth === 0) {
+          scheduleImgRetry(img);
+        }
       });
 
       // Fetch latest GitHub Release APK directly so 1 tap downloads the exact latest .apk
