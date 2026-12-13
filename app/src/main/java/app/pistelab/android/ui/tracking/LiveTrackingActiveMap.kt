@@ -519,6 +519,7 @@ internal fun ActiveLiveMapBody(
             hideLifts = false,
             recenterTrigger = recenterTrigger,
             liveUserLocation = state.liveUserLocation,
+            annotationPins = state.groupPins,
             includeFinishMarker = false,
             followUserLocation = isFollowingUser,
             onUserMapGesture = onUserMapGesture,

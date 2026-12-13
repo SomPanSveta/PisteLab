@@ -1,11 +1,13 @@
 package app.pistelab.android.ui.compare
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.pistelab.android.R
+import app.pistelab.android.data.map.HistoryMapThumbnailRepository
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.ComparableMatchTier
 import app.pistelab.android.domain.engine.GeoCoordinate
@@ -18,6 +20,7 @@ import app.pistelab.android.domain.model.PisteColorScheme
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.ui.history.HistoryMapViewportSpec
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.PisteVisualSpec
@@ -98,8 +101,19 @@ class RunCompareViewModel @Inject constructor(
     private val skiSessionRepository: SkiSessionRepository,
     userPreferencesRepository: UserPreferencesRepository,
     private val ghostComparator: GhostComparator,
+    private val mapThumbnailRepository: HistoryMapThumbnailRepository,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
+
+    fun getCachedMapThumbnail(
+        viewport: HistoryMapViewportSpec,
+        isDarkTheme: Boolean
+    ): Bitmap? = mapThumbnailRepository.getCachedThumbnail(viewport, isDarkTheme)
+
+    suspend fun loadMapThumbnail(
+        viewport: HistoryMapViewportSpec,
+        isDarkTheme: Boolean
+    ): Bitmap? = mapThumbnailRepository.loadThumbnail(viewport, isDarkTheme)
 
     private val routeArgs: RunCompareRoute = runCatching {
         savedStateHandle.toRoute<RunCompareRoute>()

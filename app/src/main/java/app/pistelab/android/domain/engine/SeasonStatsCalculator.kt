@@ -1,9 +1,12 @@
 package app.pistelab.android.domain.engine
 
+import app.pistelab.android.domain.model.SegmentType
+import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.model.SkiSession
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 /**
  * Represents a winter ski season running from September 1 of [startYear] through August 31 of
@@ -45,6 +48,29 @@ data class WinterSeason(val startYear: Int) : Comparable<WinterSeason> {
  */
 object SeasonStatsCalculator {
 
+    data class PersonalBestsSummary(
+        val maxSpeedMps: Float = 0f,
+        val maxSpeedSessionId: String? = null,
+        val longestDayDistanceMeters: Double = 0.0,
+        val longestDaySessionId: String? = null,
+        val maxDailyDescentMeters: Double = 0.0,
+        val maxDailyDescentSessionId: String? = null,
+        val maxSlopeDeg: Float = 0f,
+        val maxSlopeSessionId: String? = null,
+        val longestSingleRunMeters: Double = 0.0,
+        val longestSingleRunSessionId: String? = null,
+        val longestSingleRunPisteName: String? = null,
+        val topResortName: String? = null,
+        val topResortDaysCount: Int = 0
+    ) {
+        val hasAnyRecord: Boolean
+            get() = maxSpeedSessionId != null ||
+                longestDaySessionId != null ||
+                maxDailyDescentSessionId != null ||
+                longestSingleRunSessionId != null ||
+                topResortName != null
+    }
+
     data class SeasonSummary(
         val season: WinterSeason?,
         val sessions: List<SkiSession>,
@@ -56,7 +82,8 @@ object SeasonStatsCalculator {
         val maxSpeedMps: Float,
         val maxSpeedSessionId: String?,
         val longestDayDistanceMeters: Double,
-        val longestDaySessionId: String?
+        val longestDaySessionId: String?,
+        val personalBests: PersonalBestsSummary = PersonalBestsSummary()
     )
 
     /**
@@ -92,7 +119,8 @@ object SeasonStatsCalculator {
     fun summarize(
         sessions: List<SkiSession>,
         season: WinterSeason?,
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        allValidRuns: List<SessionSegment> = emptyList()
     ): SeasonSummary {
         val matching = sessions
             .filter { !it.isRecording }
@@ -139,6 +167,49 @@ object SeasonStatsCalculator {
         val longestSession = matching
             .filter { it.skiDistanceMeters > 0.0 }
             .maxByOrNull { it.skiDistanceMeters }
+        val biggestDescentSession = matching
+            .filter { it.totalDescentMeters > 0.0 }
+            .maxByOrNull { it.totalDescentMeters }
+        val steepestSession = matching
+            .filter { it.maxSlopeDeg > 0f }
+            .maxByOrNull { it.maxSlopeDeg }
+
+        val matchingSessionIds = matching.mapTo(HashSet(matching.size)) { it.id }
+        val longestRun = allValidRuns
+            .filter {
+                it.type == SegmentType.SKIING &&
+                    it.runNumber != null &&
+                    it.sessionId in matchingSessionIds &&
+                    it.distanceMeters > 0.0
+            }
+            .maxByOrNull { it.distanceMeters }
+
+        // Top resort by distinct ski days
+        val resortDays = LinkedHashMap<String, Pair<String, MutableSet<LocalDate>>>()
+        for (session in matching) {
+            val resort = session.resortName?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            val key = resort.lowercase(Locale.ROOT)
+            val date = Instant.ofEpochMilli(session.startTimeEpochMs).atZone(zoneId).toLocalDate()
+            val entry = resortDays.getOrPut(key) { resort to HashSet() }
+            entry.second.add(date)
+        }
+        val topResort = resortDays.values.maxByOrNull { it.second.size }
+
+        val personalBests = PersonalBestsSummary(
+            maxSpeedMps = fastestSession?.maxSpeedMps ?: 0f,
+            maxSpeedSessionId = fastestSession?.id,
+            longestDayDistanceMeters = longestSession?.skiDistanceMeters ?: 0.0,
+            longestDaySessionId = longestSession?.id,
+            maxDailyDescentMeters = biggestDescentSession?.totalDescentMeters ?: 0.0,
+            maxDailyDescentSessionId = biggestDescentSession?.id,
+            maxSlopeDeg = steepestSession?.maxSlopeDeg ?: 0f,
+            maxSlopeSessionId = steepestSession?.id,
+            longestSingleRunMeters = longestRun?.distanceMeters ?: 0.0,
+            longestSingleRunSessionId = longestRun?.sessionId,
+            longestSingleRunPisteName = longestRun?.featureName?.trim()?.takeIf { it.isNotEmpty() },
+            topResortName = topResort?.first,
+            topResortDaysCount = topResort?.second?.size ?: 0
+        )
 
         return SeasonSummary(
             season = season,
@@ -151,7 +222,8 @@ object SeasonStatsCalculator {
             maxSpeedMps = fastestSession?.maxSpeedMps ?: 0f,
             maxSpeedSessionId = fastestSession?.id,
             longestDayDistanceMeters = longestSession?.skiDistanceMeters ?: 0.0,
-            longestDaySessionId = longestSession?.id
+            longestDaySessionId = longestSession?.id,
+            personalBests = personalBests
         )
     }
 }

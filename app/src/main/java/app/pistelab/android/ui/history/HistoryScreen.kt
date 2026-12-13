@@ -1,13 +1,9 @@
 package app.pistelab.android.ui.history
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.core.net.toUri
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -39,8 +35,13 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownhillSkiing
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Landscape
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,12 +82,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.R
-import app.pistelab.android.data.remote.strava.StravaWebUploadCoordinator
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.components.DeleteSessionConfirmDialog
 import app.pistelab.android.ui.components.RenameSessionDialog
+import app.pistelab.android.ui.detail.StravaWebUploadGuideDialog
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.settings.launchStravaCustomTab
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -116,11 +118,17 @@ fun HistoryScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val gpxFilePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            viewModel.onImportGpxUri(uri)
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.onImportGpxUris(uris)
         }
+    }
+
+    val safStravaGpxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        viewModel.onSafStravaGpxCreated(uri)
     }
 
     val launchGpxPicker = {
@@ -134,6 +142,12 @@ fun HistoryScreen(
             when (event) {
                 is HistoryEvent.OpenImportedSessionDetail -> {
                     onOpenSessionDetail(event.sessionId)
+                }
+                is HistoryEvent.LaunchSafCreateGpxDocument -> {
+                    runCatching { safStravaGpxLauncher.launch(event.suggestedFileName) }
+                }
+                is HistoryEvent.OpenExternalUrl -> {
+                    launchStravaCustomTab(context, event.url)
                 }
                 is HistoryEvent.ShowSnackbar -> {
                     snackbarHostState.showSnackbar(event.message.asString(context))
@@ -206,13 +220,12 @@ fun HistoryScreen(
                                 )
                             }
                             Text(
-                                text = stringResource(
-                                    if (state.isImportingGpx) {
-                                        R.string.gpx_import_in_progress
-                                    } else {
-                                        R.string.gpx_import_action
-                                    }
-                                ),
+                                text = if (state.isImportingGpx) {
+                                    state.importProgressText?.asString()
+                                        ?: stringResource(R.string.gpx_import_in_progress)
+                                } else {
+                                    stringResource(R.string.gpx_import_action)
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = GlacierCyan,
                                 maxLines = 1
@@ -228,6 +241,16 @@ fun HistoryScreen(
                     seasonOptions = state.seasonOptions,
                     onSelectSeason = { viewModel.onSelectSeason(it) }
                 )
+            }
+
+            if (state.personalBests.isNotEmpty()) {
+                item(key = "personal_bests_card") {
+                    PersonalBestsBentoCard(
+                        items = state.personalBests,
+                        onOpenSession = onOpenSessionDetail,
+                        onSelectResort = viewModel::onSelectResortFilter
+                    )
+                }
             }
 
             if (state.hasAnyRecordedSessions) {
@@ -309,7 +332,7 @@ fun HistoryScreen(
                         item = item,
                         onClick = { onOpenSessionDetail(item.id) },
                         onOpenStravaClick = { url -> launchStravaCustomTab(context, url) },
-                        onUploadToStravaClick = { openStravaUploadInBrowser(context) },
+                        onUploadToStravaClick = { viewModel.onAssistedStravaWebUploadClick(item.id) },
                         onRenameClick = { viewModel.onRequestRenameSession(item.id) },
                         onDeleteClick = { viewModel.onRequestDeleteSession(item.id) },
                         getCachedMapThumbnail = viewModel::getCachedMapThumbnail,
@@ -351,6 +374,156 @@ fun HistoryScreen(
             onConfirmDelete = viewModel::onConfirmDeleteSession,
             onDismiss = viewModel::onDismissDeleteDialog
         )
+    }
+
+    val activeWebDialog = state.webUploadDialog
+    if (activeWebDialog != null) {
+        StravaWebUploadGuideDialog(
+            dialog = activeWebDialog,
+            skipGuideEnabled = state.stravaWebSkipGuide,
+            onToggleSkipGuide = viewModel::onToggleWebSkipGuide,
+            onOpenStravaUpload = viewModel::onLaunchStravaWebUploaderFromDialog,
+            onRecopyDescription = viewModel::onRecopyWebDescriptionFromDialog,
+            onMarkUploaded = viewModel::onConfirmManualStravaUploaded,
+            onDismiss = viewModel::onDismissWebUploadDialog
+        )
+    }
+}
+
+@Composable
+internal fun PersonalBestsBentoCard(
+    items: List<PersonalBestItemUi>,
+    onOpenSession: (String) -> Unit,
+    onSelectResort: (String?) -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+
+    BentoCard(onClick = { expanded = !expanded }) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.EmojiEvents,
+                        contentDescription = null,
+                        tint = SignalAmber,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.history_personal_bests_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { pb ->
+                                PersonalBestTile(
+                                    item = pb,
+                                    onClick = {
+                                        when {
+                                            pb.targetSessionId != null -> onOpenSession(pb.targetSessionId)
+                                            pb.targetResortName != null -> onSelectResort(pb.targetResortName)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Box(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonalBestTile(
+    item: PersonalBestItemUi,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val telemetryType = LocalTelemetryTypography.current
+    val (icon, accent) = when (item.kind) {
+        PersonalBestKind.MAX_SPEED -> Icons.Outlined.Speed to GlacierCyan
+        PersonalBestKind.LONGEST_RUN -> Icons.Outlined.Route to AlpineGreen
+        PersonalBestKind.MAX_DESCENT_DAY -> Icons.Outlined.Landscape to SignalAmber
+        PersonalBestKind.MAX_SLOPE -> Icons.Outlined.Terrain to RescueRed
+        PersonalBestKind.LONGEST_DAY -> Icons.Outlined.EmojiEvents to AlpineGreen
+        PersonalBestKind.TOP_RESORT -> Icons.Outlined.Place to GlacierCyan
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceElevated,
+        border = BorderStroke(1.dp, BorderSubtle),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = item.label.asString(),
+                    style = telemetryType.kpiLabel,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = item.valueText.asString(),
+                style = telemetryType.secondaryKpiValue,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (item.subtitleText != null) {
+                Text(
+                    text = item.subtitleText.asString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -1134,23 +1307,6 @@ private fun HistoryFiltersAndCompareRow(
                 }
             }
         }
-    }
-}
-
-private fun openStravaUploadInBrowser(context: Context) {
-    val intent = Intent(
-        Intent.ACTION_VIEW,
-        StravaWebUploadCoordinator.STRAVA_WEB_UPLOAD_URL.toUri()
-    ).apply {
-        addCategory(Intent.CATEGORY_BROWSABLE)
-        if (context !is Activity) {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-    }
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        // Device has no browser registered to handle web URLs; fail safely without crashing.
     }
 }
 

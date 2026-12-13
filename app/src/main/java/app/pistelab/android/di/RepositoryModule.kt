@@ -1,10 +1,12 @@
 package app.pistelab.android.di
 
+import app.pistelab.android.data.remote.group.HttpGroupLocationRepository
 import app.pistelab.android.data.repository.DataStoreGearRepository
 import app.pistelab.android.data.repository.DataStoreUserPreferencesRepository
 import app.pistelab.android.data.repository.RoomOsmAreaCacheRepository
 import app.pistelab.android.data.repository.RoomSkiSessionRepository
 import app.pistelab.android.domain.repository.GearRepository
+import app.pistelab.android.domain.repository.GroupLocationRepository
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
@@ -41,4 +43,10 @@ abstract class RepositoryModule {
     abstract fun bindGearRepository(
         impl: DataStoreGearRepository
     ): GearRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindGroupLocationRepository(
+        impl: HttpGroupLocationRepository
+    ): GroupLocationRepository
 }

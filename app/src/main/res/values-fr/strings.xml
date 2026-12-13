@@ -618,4 +618,67 @@
     <string name="settings_backup_export_success">Sauvegarde enregistrée : %1$d journées, %2$d équipements.</string>
     <string name="settings_backup_restore_success">%1$d journées restaurées (%2$d déjà présentes), %3$d équipements.</string>
     <string name="settings_backup_error_failed">Échec de la sauvegarde. Vérifiez l\'accès au stockage ou le fichier.</string>
+    <!-- Milestone A: Top Pistes & Lifts, Per-Lift Queue, HR Zones & Personal Bests -->
+    <string name="chart_legend_heart_rate">FC</string>
+    <string name="chart_hr_bpm_format">%1$d bpm</string>
+    <string name="unit_bpm">bpm</string>
+    <string name="detail_top_pistes_lifts_title">Top pistes et remontées</string>
+    <string name="detail_top_pistes_section_label">PISTES</string>
+    <string name="detail_top_piste_row_stats_format">%1$d× • %2$s • %3$s</string>
+    <string name="detail_top_lifts_section_label">REMONTÉES ET ATTENTE</string>
+    <string name="detail_top_lift_row_stats_format">%1$d× • %2$s</string>
+    <string name="detail_lift_queue_total_format">File : %1$s</string>
+    <string name="detail_lift_queue_total_avg_format">File : %1$s (moy. %2$s)</string>
+    <string name="detail_hr_zones_title">Zones de fréquence cardiaque</string>
+    <string name="detail_hr_avg_label">FC moy.</string>
+    <string name="detail_hr_max_label">FC max</string>
+    <string name="detail_hr_skiing_avg_label">Moy. en descente</string>
+    <string name="detail_hr_lift_avg_label">Moy. en remontée</string>
+    <string name="detail_hr_zone_1">Récupération</string>
+    <string name="detail_hr_zone_2">Endurance</string>
+    <string name="detail_hr_zone_3">Tempo</string>
+    <string name="detail_hr_zone_4">Seuil</string>
+    <string name="detail_hr_zone_5">Pic</string>
+    <string name="history_personal_bests_title">Records personnels</string>
+    <string name="history_pb_max_speed">Vitesse max</string>
+    <string name="history_pb_longest_run">Plus longue descente</string>
+    <string name="history_pb_biggest_descent">Plus grand dénivelé</string>
+    <string name="history_pb_steepest_slope">Pente la plus raide</string>
+    <string name="history_pb_top_resort">Station favorite</string>
+    <!-- Milestone B: Ghost Sector Map & Batch GPX/FIT Import -->
+    <string name="compare_sector_map_title">Carte des secteurs de vitesse</string>
+    <string name="gpx_import_batch_progress_format">Importation %1$d/%2$d…</string>
+    <string name="gpx_import_batch_summary_format">Importés : %1$d • Doublons : %2$d • Échecs : %3$d</string>
+    <string name="gpx_import_duplicate_skipped">Cette trace figure déjà dans votre historique.</string>
+
+    <!-- Milestone C: EXIF Photos, Widget, Quick Settings Tile, Group Location -->
+    <string name="detail_photos_attached_snackbar">%1$d photos épinglées sur la carte</string>
+    <string name="detail_photos_card_title">Photos du jour</string>
+    <string name="detail_photos_add_action">Ajouter</string>
+    <string name="detail_photos_empty_hint">Ajoutez des photos — les données EXIF GPS ou l\'heure les placent automatiquement sur la carte.</string>
+    <string name="detail_photos_use_in_skicard">Utiliser dans la Carte Ski</string>
+    <string name="widget_label">PisteLab Résumé</string>
+    <string name="widget_description">Statut en direct, stats de la dernière journée et raccourci SOS</string>
+    <string name="widget_status_ready">Prêt</string>
+    <string name="widget_status_recording">En cours</string>
+    <string name="widget_status_last_day">Dernier jour</string>
+    <string name="widget_action_open_tracking">Démarrer</string>
+    <string name="widget_action_open_live">Ouvrir en direct</string>
+    <string name="widget_action_sos">SOS</string>
+    <string name="qs_tile_label">PisteLab Ski</string>
+    <string name="group_screen_title">Où êtes-vous ?</string>
+    <string name="group_demo_mode_notice">Mode démo local : aucune URL serveur configurée — affichage d\'amis simulés. Définissez GROUP_SYNC_URL pour la synchro en direct.</string>
+    <string name="group_subtitle_24h">Salon de groupe temporaire (24 h)</string>
+    <string name="group_display_name_label">Votre prénom</string>
+    <string name="group_create_room_action">Créer un salon 24h</string>
+    <string name="group_join_code_label">Code du salon (6 car.)</string>
+    <string name="group_join_room_action">Rejoindre</string>
+    <string name="group_active_room_label">Code du salon actif (24h)</string>
+    <string name="group_copy_link_action">Copier le lien</string>
+    <string name="group_code_copied_snackbar">Lien d\'invitation copié</string>
+    <string name="group_share_action">Partager</string>
+    <string name="group_share_invite_text">Rejoins mon groupe PisteLab (%1$s) : %2$s</string>
+    <string name="group_leave_room_action">Quitter le salon</string>
+    <string name="group_members_section_title">Membres du groupe (%1$d)</string>
+    <string name="group_member_self_format">%1$s (Vous)</string>
 </resources>

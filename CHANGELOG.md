@@ -3,6 +3,40 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.9.0] - 2026-12-13
+
+### Added
+- **Top Pistes & Lifts Summary with Per-Lift Queue Attribution (`DayPisteAndLiftSummaryCalculator`, `SessionDetailOverviewSection`):**
+  - Added a day-level **Top Pistes & Lifts** Bento card on the Session Detail Overview tab aggregating repeated runs per piste (count, distance, max speed) and rides per lift with automatic `QUEUE -> LIFT` wait-time attribution (total & average wait time per lift).
+- **Personal Bests in History (`SeasonStatsCalculator`, `HistoryViewModel`, `HistoryScreen`):**
+  - Added an expandable **Personal Bests** card in History highlighting all-time top speed, longest single run, biggest vertical drop day, steepest slope, and favorite resort — tapping any record opens that ski day directly.
+- **Heart-Rate Curve & 5-Zone HR Analytics (`HeartRateZoneCalculator`, `ElevationSpeedProfileChart`, `SessionDetailAnalyticsSection`):**
+  - Added an optional **HR** (`Tep`) curve toggle to individual run profiles when BLE heart-rate data is recorded (while keeping the full-day **Elevation Profile** on Analytics clean without checkboxes).
+  - Added a **Heart-Rate Zones (Z1–Z5)** card on Analytics comparing average skiing HR vs. lift recovery HR.
+- **Offline OSM Piste & Lift Overlay on History Thumbnails (`HistoryMapThumbnailMath`, `HistoryMapThumbnailRepository`):**
+  - Extended History card map thumbnails to project cached local OSM pistes (difficulty-colored) and lifts (dashed) directly onto the thumbnail canvas, ensuring rich resort previews even when completely offline.
+- **Sector-Colored Map Overlay in Ghost Compare (`GhostComparator`, `RunCompareViewModel`, `RunCompareScreen`):**
+  - Added an interactive speed-advantage sector map in Ghost Compare coloring segments green where Run A leads, red where Run B leads, and slate when even over cached basemap tiles and OSM pistes.
+- **Native Binary `.fit` Parser & Multi-File Batch GPX/FIT Import (`FitParser`, `GpxSessionImporter`, `HistoryScreen`):**
+  - Added a pure-Kotlin binary Garmin/Wahoo `.fit` parser (FIT 1.0/2.0, little/big-endian, developer fields, compressed timestamps, enhanced altitude/speed, heart rate, backcountry sport detection).
+  - Upgraded History import to multi-file selection (`OpenMultipleDocuments`) supporting mixed `.gpx` and `.fit` batches with automatic 60-second duplicate skipping and summary snackbars.
+- **EXIF Geo-Tagged Day Photos on Map & Ski Card (`SessionPhotoModels`, `SessionPhotoMatcher`, `SessionPhotoRepository`, `SkiMapView`, `SkiCardShareDialog`):**
+  - Added **Day photos** on Session Detail allowing multi-photo attachment via Android Photo Picker; EXIF GPS coordinates (`<= 2.5 km`) or capture timestamps (`<= 15 min`) automatically pin photos onto the MapLibre track map and offer 1-tap use as Ski Card background (persisted per session without Room schema migration).
+- **Home Screen Widget & Quick Settings Tile (`PisteLabWidgetProvider`, `TrackingQuickSettingsTileService`):**
+  - Added a glove-friendly 4×2 Home Screen widget displaying live recording status or latest ski day KPIs with 1-tap **Start / Track** and **SOS** shortcuts.
+  - Added an Android Quick Settings Tile for 1-tap live tracking start/pause/resume straight from the notification shade.
+- **Temporary 24h Group Location Sharing — "Where are you?" (`HttpGroupLocationRepository`, `QrMatrixGenerator`, `GroupViewModel`, `GroupScreen`):**
+  - Added 24-hour temporary ski group rooms with 6-character codes, scannable ISO/IEC 18004 QR codes, `pistelab://group/{code}` deep links, live MapLibre member pins, and 20-second background publishing while tracking.
+  - Supports configurable REST/Supabase sync (`GROUP_SYNC_URL` + optional `GROUP_SYNC_API_KEY`) with automatic zero-config Local Demo Mode fallback.
+- **Automated Robolectric Compose UI Test Suite (`PisteLabComposeUiTest`):**
+  - Added headless JVM Compose UI regression tests covering Light/Dark themes and `sk`/`de` locales for Elevation/Run Profile charts, long German/Slovak piste names, Top Pistes & Lifts, HR Zones, and Personal Bests.
+
+### Improved
+- **Session Detail ViewModel Modularization & Import Hygiene (`SessionExportDelegate`, `SessionStravaDelegate`, `SessionDetailViewModel`):**
+  - Extracted GPX/FIT/SkiCard export and Strava OAuth/upload orchestration into dedicated Hilt delegates and pruned 626 unused imports across Session Detail UI files.
+- **Assisted 1-Click Strava Upload from History Menu (`HistoryViewModel`, `HistoryScreen`):**
+  - Upgraded the History day card `⋮ -> Upload to Strava` action to run the assisted `StravaWebUploadCoordinator` workflow (saves GPX to `Downloads/PisteLab/`, copies formatted ski summary to clipboard, and opens the guided upload dialog).
+
 ## [0.8.0] - 2026-12-13
 
 ### Added

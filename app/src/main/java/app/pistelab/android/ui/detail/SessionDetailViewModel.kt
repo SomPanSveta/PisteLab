@@ -10,42 +10,34 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
-import app.pistelab.android.data.export.GpxPublicSaver
-import app.pistelab.android.data.export.GpxShareHelper
-import app.pistelab.android.data.export.SkiCardGenerator
 import app.pistelab.android.data.export.SkiCardRenderSpec
 import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.osm.OsmSyncOutcome
-import app.pistelab.android.data.remote.strava.PreparedStravaWebUpload
-import app.pistelab.android.data.remote.strava.PublicGpxSaveOutcome
 import app.pistelab.android.data.remote.strava.StravaAuthManager
-import app.pistelab.android.data.remote.strava.StravaDescriptionFormatter
-import app.pistelab.android.data.remote.strava.StravaUploadError
-import app.pistelab.android.data.remote.strava.StravaUploadManager
-import app.pistelab.android.data.remote.strava.StravaUploadOutcome
-import app.pistelab.android.data.remote.strava.StravaUploadProgress
 import app.pistelab.android.data.remote.strava.StravaWebUploadCoordinator
 import app.pistelab.android.data.remote.strava.StravaWebUploadPrepOutcome
+import app.pistelab.android.data.repository.SessionPhotoRepository
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator.DayEfficiencyBreakdown
+import app.pistelab.android.domain.engine.DayPisteAndLiftSummaryCalculator
 import app.pistelab.android.domain.engine.GeoidModel
+import app.pistelab.android.domain.engine.HeartRateZone
+import app.pistelab.android.domain.engine.HeartRateZoneCalculator
 import app.pistelab.android.domain.engine.MetricsCalculator
 import app.pistelab.android.domain.engine.PisteLeaderboardCalculator
 import app.pistelab.android.domain.engine.RunGroupingEngine
 import app.pistelab.android.domain.engine.TrimProcessor
 import app.pistelab.android.domain.engine.TurnAnalyzer
 import app.pistelab.android.domain.export.EncodedGpxPayload
-import app.pistelab.android.domain.export.FitGenerator
 import app.pistelab.android.domain.export.GpxExportMode
-import app.pistelab.android.domain.export.GpxGenerator
-import app.pistelab.android.domain.export.GpxPayloadTooLargeException
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
 import app.pistelab.android.domain.model.SegmentType
+import app.pistelab.android.domain.model.SessionPhotoPin
 import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.model.SkiGear
 import app.pistelab.android.domain.model.SkiMode
@@ -65,6 +57,7 @@ import app.pistelab.android.ui.i18n.SnowConditionChoiceUi
 import app.pistelab.android.ui.i18n.SnowConditionUiMapper
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
+import app.pistelab.android.ui.map.MapAnnotationPin
 import app.pistelab.android.ui.map.ReplayCursorPoint
 import app.pistelab.android.ui.map.SpeedColorInterpolator
 import app.pistelab.android.ui.navigation.SessionDetailRoute
@@ -130,6 +123,44 @@ data class DifficultyBreakdownItemUi(
     val distance: FormattedQuantity,
     val fraction: Float,
     val percentage: Int
+)
+
+@Immutable
+data class PisteDaySummaryUi(
+    val key: String,
+    val displayName: String,
+    val visualSpec: PisteVisualSpec?,
+    val runCount: Int,
+    val distance: FormattedQuantity,
+    val maxSpeed: FormattedQuantity
+)
+
+@Immutable
+data class LiftDaySummaryUi(
+    val key: String,
+    val displayName: UiText,
+    val rideCount: Int,
+    val totalLiftDurationText: UiText,
+    val totalQueueWaitText: UiText?,
+    val avgQueueWaitText: UiText?
+)
+
+@Immutable
+data class HeartRateZoneBucketUi(
+    val zone: HeartRateZone,
+    val bpmRangeText: String,
+    val durationText: UiText,
+    val fraction: Float,
+    val percentage: Int
+)
+
+@Immutable
+data class HeartRateZonesUi(
+    val avgHrBpm: Int,
+    val maxHrBpm: Int,
+    val avgSkiingHrBpm: Int?,
+    val avgLiftHrBpm: Int?,
+    val buckets: List<HeartRateZoneBucketUi>
 )
 
 @Immutable
@@ -244,6 +275,8 @@ data class SessionDetailUiState(
     val maxLateralGFormatted: String? = null,
     val maxLateralGSubText: UiText? = null,
     val difficultyBreakdown: List<DifficultyBreakdownItemUi> = emptyList(),
+    val topPistes: List<PisteDaySummaryUi> = emptyList(),
+    val topLifts: List<LiftDaySummaryUi> = emptyList(),
     val matchedLiftsText: UiText? = null,
     val isMatchingOsm: Boolean = false,
     val osmMatchStatusText: UiText? = null,
@@ -268,10 +301,14 @@ data class SessionDetailUiState(
     val showGearPickerSheet: Boolean = false,
     val chartAxisMode: ProfileAxisMode = ProfileAxisMode.TIME,
     val dayProfileSamples: List<ProfileSample> = emptyList(),
+    val heartRateZones: HeartRateZonesUi? = null,
     val signalQuality: SignalQualityUi? = null,
     val runs: List<RunDetailItemUi> = emptyList(),
     val showExportSheet: Boolean = false,
     val showSkiCardDialog: Boolean = false,
+    val preselectedSkiCardPhotoUri: String? = null,
+    val photoPins: List<SessionPhotoPin> = emptyList(),
+    val mapPhotoAnnotations: List<MapAnnotationPin> = emptyList(),
     val selectedExportMode: GpxExportMode = GpxExportMode.FULL_DAY,
     val canExportSkiingOnly: Boolean = false,
     val isGeneratingGpx: Boolean = false,
@@ -304,7 +341,7 @@ data class SessionDetailUiState(
         get() = stravaActivityId == StravaWebUploadCoordinator.STRAVA_MANUAL_UPLOAD_ID
 }
 
-private sealed interface PendingSafGpxOperation {
+internal sealed interface PendingSafGpxOperation {
     data class AssistedWebUpload(
         val pending: StravaWebUploadPrepOutcome.RequiresSafDocument
     ) : PendingSafGpxOperation
@@ -314,7 +351,7 @@ private sealed interface PendingSafGpxOperation {
     ) : PendingSafGpxOperation
 }
 
-private data class LocalDetailControls(
+internal data class LocalDetailControls(
     val selectedTab: DetailSectionTab = DetailSectionTab.OVERVIEW,
     val runGroupingMode: RunGroupingMode = RunGroupingMode.FULL_DESCENTS,
     val showRenameDialog: Boolean = false,
@@ -328,6 +365,8 @@ private data class LocalDetailControls(
     val chartAxisMode: ProfileAxisMode = ProfileAxisMode.TIME,
     val showExportSheet: Boolean = false,
     val showSkiCardDialog: Boolean = false,
+    val preselectedSkiCardPhotoUri: String? = null,
+    val photoPins: List<SessionPhotoPin> = emptyList(),
     val showStravaCredentialsDialog: Boolean = false,
     val selectedExportMode: GpxExportMode = GpxExportMode.FULL_DAY,
     val isGeneratingGpx: Boolean = false,
@@ -351,18 +390,14 @@ private data class LocalDetailControls(
 class SessionDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val skiSessionRepository: SkiSessionRepository,
-    private val userPreferencesRepository: UserPreferencesRepository,
-    private val gearRepository: GearRepository,
-    private val gpxGenerator: GpxGenerator,
-    private val gpxShareHelper: GpxShareHelper,
-    private val gpxPublicSaver: GpxPublicSaver,
-    private val skiCardGenerator: SkiCardGenerator,
+    userPreferencesRepository: UserPreferencesRepository,
+    gearRepository: GearRepository,
     private val osmPisteMatchingService: OsmPisteMatchingService,
-    private val stravaAuthManager: StravaAuthManager,
-    private val stravaUploadManager: StravaUploadManager,
-    private val stravaDescriptionFormatter: StravaDescriptionFormatter,
-    private val stravaWebUploadCoordinator: StravaWebUploadCoordinator,
+    stravaAuthManager: StravaAuthManager,
     private val terrariumDemSampler: TerrariumDemElevationSampler,
+    private val sessionPhotoRepository: SessionPhotoRepository,
+    private val exportDelegate: SessionExportDelegate,
+    private val stravaDelegate: SessionStravaDelegate,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
@@ -378,7 +413,17 @@ class SessionDetailViewModel @Inject constructor(
             showSkiCardDialog = parsedRoute?.openSkiCard == true
         )
     )
-    private val fitGenerator = FitGenerator()
+
+    init {
+        if (sessionId.isNotBlank()) {
+            viewModelScope.launch {
+                val savedPins = sessionPhotoRepository.getPinsForSession(sessionId)
+                if (savedPins.isNotEmpty()) {
+                    localControls.update { it.copy(photoPins = savedPins) }
+                }
+            }
+        }
+    }
     private val replayCursorFlow = MutableStateFlow<ReplayCursorPoint?>(null)
     private var pendingSafOperation: PendingSafGpxOperation? = null
 
@@ -860,6 +905,75 @@ class SessionDetailViewModel @Inject constructor(
             activePoints = activePoints,
             forceDemAnchored = controls.lastDemAnchored
         )
+        val dayPisteLiftSummary = DayPisteAndLiftSummaryCalculator.calculate(enrichedSegments)
+        val topPistesUi = dayPisteLiftSummary.pistes.map { piste ->
+            PisteDaySummaryUi(
+                key = piste.key,
+                displayName = piste.displayName,
+                visualSpec = piste.rawDifficulty?.let { rawTag ->
+                    PisteDifficultyMapper.map(
+                        rawOsmTag = rawTag,
+                        schemePreference = prefs.pisteColorScheme,
+                        latitude = firstPt?.latitude,
+                        longitude = firstPt?.longitude
+                    )
+                },
+                runCount = piste.runCount,
+                distance = UnitFormatter.formatDistance(
+                    meters = piste.totalDistanceMeters,
+                    preference = measurement,
+                    allowSubKilometerMeters = true
+                ),
+                maxSpeed = UnitFormatter.formatDetailSpeed(
+                    speedMps = piste.maxSpeedMps,
+                    preference = measurement
+                )
+            )
+        }
+        val topLiftsUi = dayPisteLiftSummary.lifts.map { lift ->
+            val labelUi = if (!lift.displayName.isNullOrBlank()) {
+                UiText.DynamicString(lift.displayName)
+            } else {
+                UiText.StringResource(R.string.map_feature_unnamed_lift)
+            }
+            LiftDaySummaryUi(
+                key = lift.key,
+                displayName = labelUi,
+                rideCount = lift.rideCount,
+                totalLiftDurationText = UnitFormatter.formatDuration(lift.totalLiftDurationMs),
+                totalQueueWaitText = lift.totalQueueWaitMs.takeIf { it > 0L }?.let {
+                    UnitFormatter.formatDuration(it)
+                },
+                avgQueueWaitText = lift.avgQueueWaitMs.takeIf { it > 0L && lift.queueEventsCount >= 2 }?.let {
+                    UnitFormatter.formatDuration(it)
+                }
+            )
+        }
+        val heartRateZonesUi = HeartRateZoneCalculator.calculate(
+            points = activePoints,
+            segments = enrichedSegments
+        )?.let { hr ->
+            HeartRateZonesUi(
+                avgHrBpm = hr.avgHrBpm,
+                maxHrBpm = hr.maxHrBpm,
+                avgSkiingHrBpm = hr.avgSkiingHrBpm,
+                avgLiftHrBpm = hr.avgLiftHrBpm,
+                buckets = hr.buckets.map { b ->
+                    val rangeText = if (b.zone == HeartRateZone.Z5_PEAK) {
+                        "${b.minBpm}+"
+                    } else {
+                        "${b.minBpm}–${b.maxBpm}"
+                    }
+                    HeartRateZoneBucketUi(
+                        zone = b.zone,
+                        bpmRangeText = rangeText,
+                        durationText = UnitFormatter.formatDuration(b.durationMs),
+                        fraction = b.fraction,
+                        percentage = b.percentage
+                    )
+                }
+            )
+        }
         val silhouetteUi = if (activePoints.size >= 2) {
             TrackSilhouetteBuilder.build(
                 samples = activePoints.map { pt ->
@@ -964,6 +1078,8 @@ class SessionDetailViewModel @Inject constructor(
             maxLateralGFormatted = peakGFormatted,
             maxLateralGSubText = maxLateralGSubUi,
             difficultyBreakdown = difficultyItems,
+            topPistes = topPistesUi,
+            topLifts = topLiftsUi,
             matchedLiftsText = matchedLiftsUi,
             isMatchingOsm = controls.isMatchingOsm || (sessionId in matchingOsmIds),
             osmMatchStatusText = controls.osmMatchStatusText
@@ -1004,10 +1120,22 @@ class SessionDetailViewModel @Inject constructor(
                 segments = segments,
                 maxSamples = 320
             ),
+            heartRateZones = heartRateZonesUi,
             signalQuality = signalQualityUi,
             runs = displayedRuns,
             showExportSheet = controls.showExportSheet,
             showSkiCardDialog = controls.showSkiCardDialog,
+            preselectedSkiCardPhotoUri = controls.preselectedSkiCardPhotoUri,
+            photoPins = controls.photoPins,
+            mapPhotoAnnotations = controls.photoPins.mapIndexed { idx, pin ->
+                MapAnnotationPin(
+                    id = pin.id,
+                    latitude = pin.latitude,
+                    longitude = pin.longitude,
+                    label = "📷 ${idx + 1}",
+                    accentHex = "#FFB300"
+                )
+            },
             selectedExportMode = effectiveExportMode,
             canExportSkiingOnly = canExportSkiingOnly,
             isGeneratingGpx = controls.isGeneratingGpx,
@@ -1235,25 +1363,66 @@ class SessionDetailViewModel @Inject constructor(
         localControls.update {
             it.copy(
                 showExportSheet = false,
-                showSkiCardDialog = true
+                showSkiCardDialog = true,
+                preselectedSkiCardPhotoUri = null
+            )
+        }
+    }
+
+    fun onUsePhotoInSkiCard(contentUri: String) {
+        localControls.update {
+            it.copy(
+                showExportSheet = false,
+                showSkiCardDialog = true,
+                preselectedSkiCardPhotoUri = contentUri
             )
         }
     }
 
     fun onDismissSkiCardStudio() {
-        localControls.update { it.copy(showSkiCardDialog = false) }
+        localControls.update { it.copy(showSkiCardDialog = false, preselectedSkiCardPhotoUri = null) }
     }
 
-    suspend fun renderSkiCardBitmap(spec: SkiCardRenderSpec): Bitmap =
-        skiCardGenerator.renderPreviewBitmap(spec)
-
-    fun onShareSkiCard(bitmap: Bitmap, spec: SkiCardRenderSpec) {
+    fun onAttachPhotosFromPicker(uris: List<Uri>) {
+        if (uris.isEmpty() || sessionId.isBlank()) return
         viewModelScope.launch {
-            runCatching {
-                val chooser = skiCardGenerator.prepareShareIntent(bitmap = bitmap, spec = spec)
-                eventChannel.trySend(SessionDetailEvent.LaunchShareChooser(chooser))
+            val points = skiSessionRepository.getTrackPoints(sessionId)
+            val updated = sessionPhotoRepository.attachPickedPhotos(sessionId, uris, points)
+            localControls.update { it.copy(photoPins = updated) }
+            if (updated.isNotEmpty()) {
+                eventChannel.trySend(
+                    SessionDetailEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.detail_photos_attached_snackbar, listOf(updated.size))
+                    )
+                )
             }
         }
+    }
+
+    fun onRemovePhotoPin(pinId: String) {
+        if (sessionId.isBlank()) return
+        viewModelScope.launch {
+            val updated = sessionPhotoRepository.removePin(sessionId, pinId)
+            localControls.update { it.copy(photoPins = updated) }
+        }
+    }
+
+    fun onFocusPhotoPinOnMap(pin: SessionPhotoPin) {
+        replayCursorFlow.value = ReplayCursorPoint(
+            latitude = pin.latitude,
+            longitude = pin.longitude,
+            accentHex = "#FFB300"
+        )
+    }
+
+    suspend fun decodePhotoThumbnail(contentUri: String): Bitmap? =
+        sessionPhotoRepository.decodeThumbnail(contentUri)
+
+    suspend fun renderSkiCardBitmap(spec: SkiCardRenderSpec): Bitmap =
+        exportDelegate.renderSkiCardBitmap(spec)
+
+    fun onShareSkiCard(bitmap: Bitmap, spec: SkiCardRenderSpec) {
+        exportDelegate.shareSkiCard(viewModelScope, bitmap, spec, eventChannel)
     }
 
     fun onOpenExportSheet() {
@@ -1281,476 +1450,85 @@ class SessionDetailViewModel @Inject constructor(
     }
 
     fun onExportGpxClick() {
-        if (localControls.value.isGeneratingGpx || sessionId.isBlank()) return
-        val mode = uiState.value.selectedExportMode
-
-        viewModelScope.launch {
-            localControls.update {
-                it.copy(isGeneratingGpx = true, gpxErrorText = null)
-            }
-            try {
-                val session = skiSessionRepository.getSessionById(sessionId)
-                if (session == null) {
-                    localControls.update { it.copy(isGeneratingGpx = false) }
-                    return@launch
-                }
-                val points = skiSessionRepository.getTrackPoints(sessionId)
-                val segments = skiSessionRepository.getSegmentsForSession(sessionId)
-                val prefs = userPreferencesRepository.userPreferences.first()
-                val description = stravaDescriptionFormatter.formatDescription(session, prefs)
-
-                val (gpxDoc, encodedPayload) = withContext(defaultDispatcher) {
-                    val doc = gpxGenerator.generate(
-                        session = session,
-                        points = points,
-                        segments = segments,
-                        mode = mode,
-                        trackDescription = description
-                    )
-                    doc to gpxGenerator.encodePayloadForStrava(doc)
-                }
-
-                if (gpxDoc.exportedPointCount == 0) {
-                    localControls.update {
-                        it.copy(
-                            isGeneratingGpx = false,
-                            gpxErrorText = UiText.StringResource(R.string.export_error_empty_track)
-                        )
-                    }
-                    return@launch
-                }
-
-                val chooserIntent = gpxShareHelper.prepareShareChooserIntent(encodedPayload)
-                localControls.update { it.copy(isGeneratingGpx = false) }
-                eventChannel.trySend(SessionDetailEvent.LaunchShareChooser(chooserIntent))
-            } catch (_: GpxPayloadTooLargeException) {
-                localControls.update {
-                    it.copy(
-                        isGeneratingGpx = false,
-                        gpxErrorText = UiText.StringResource(R.string.export_error_payload_too_large)
-                    )
-                }
-            } catch (_: Exception) {
-                localControls.update {
-                    it.copy(
-                        isGeneratingGpx = false,
-                        gpxErrorText = UiText.StringResource(R.string.export_error_empty_track)
-                    )
-                }
-            }
-        }
+        exportDelegate.exportGpx(
+            scope = viewModelScope,
+            sessionId = sessionId,
+            mode = uiState.value.selectedExportMode,
+            localControls = localControls,
+            eventChannel = eventChannel
+        )
     }
 
     fun onSaveGpxToDownloadsClick() {
-        if (localControls.value.isSavingPublicGpx || sessionId.isBlank()) return
-        val mode = uiState.value.selectedExportMode
-
-        viewModelScope.launch {
-            localControls.update {
-                it.copy(isSavingPublicGpx = true, gpxErrorText = null)
-            }
-            val session = skiSessionRepository.getSessionById(sessionId)
-            if (session == null) {
-                localControls.update { it.copy(isSavingPublicGpx = false) }
-                return@launch
-            }
-            val points = skiSessionRepository.getTrackPoints(sessionId)
-            val segments = skiSessionRepository.getSegmentsForSession(sessionId)
-            val prefs = userPreferencesRepository.userPreferences.first()
-
-            when (
-                val outcome = stravaWebUploadCoordinator.saveGpxToPublicDownloads(
-                    session = session,
-                    points = points,
-                    segments = segments,
-                    mode = mode,
-                    preferences = prefs
-                )
-            ) {
-                is PublicGpxSaveOutcome.Saved -> {
-                    localControls.update {
-                        it.copy(
-                            isSavingPublicGpx = false,
-                            showExportSheet = false,
-                            gpxErrorText = null
-                        )
-                    }
-                    eventChannel.trySend(
-                        SessionDetailEvent.ShowSnackbar(
-                            UiText.StringResource(
-                                resId = R.string.export_downloads_saved_format,
-                                args = listOf(outcome.result.displayPath)
-                            )
-                        )
-                    )
-                }
-
-                is PublicGpxSaveOutcome.RequiresSafDocument -> {
-                    pendingSafOperation = PendingSafGpxOperation.PublicDownloadOnly(outcome.payload)
-                    localControls.update { it.copy(isSavingPublicGpx = false) }
-                    eventChannel.trySend(
-                        SessionDetailEvent.LaunchSafCreateGpxDocument(outcome.payload.fileName)
-                    )
-                }
-
-                PublicGpxSaveOutcome.EmptyTrack -> {
-                    localControls.update {
-                        it.copy(
-                            isSavingPublicGpx = false,
-                            gpxErrorText = UiText.StringResource(R.string.export_error_empty_track)
-                        )
-                    }
-                }
-
-                PublicGpxSaveOutcome.PayloadTooLarge -> {
-                    localControls.update {
-                        it.copy(
-                            isSavingPublicGpx = false,
-                            gpxErrorText = UiText.StringResource(R.string.export_error_payload_too_large)
-                        )
-                    }
-                }
-
-                PublicGpxSaveOutcome.SaveFailed -> {
-                    localControls.update {
-                        it.copy(
-                            isSavingPublicGpx = false,
-                            gpxErrorText = UiText.StringResource(R.string.export_downloads_save_failed)
-                        )
-                    }
-                }
-            }
-        }
+        exportDelegate.saveGpxToDownloads(
+            scope = viewModelScope,
+            sessionId = sessionId,
+            mode = uiState.value.selectedExportMode,
+            localControls = localControls,
+            eventChannel = eventChannel,
+            onPendingSafOperation = { pendingSafOperation = it }
+        )
     }
 
     fun onExportFitClick() {
-        if (localControls.value.isGeneratingFit || sessionId.isBlank()) return
-        val mode = uiState.value.selectedExportMode
-
-        viewModelScope.launch {
-            localControls.update {
-                it.copy(isGeneratingFit = true, gpxErrorText = null)
-            }
-            try {
-                val session = skiSessionRepository.getSessionById(sessionId)
-                if (session == null) {
-                    localControls.update { it.copy(isGeneratingFit = false) }
-                    return@launch
-                }
-                val points = skiSessionRepository.getTrackPoints(sessionId)
-                val segments = skiSessionRepository.getSegmentsForSession(sessionId)
-
-                val fitDoc = withContext(defaultDispatcher) {
-                    fitGenerator.generate(
-                        session = session,
-                        points = points,
-                        segments = segments,
-                        mode = mode
-                    )
-                }
-
-                if (fitDoc.exportedPointCount == 0) {
-                    localControls.update {
-                        it.copy(
-                            isGeneratingFit = false,
-                            gpxErrorText = UiText.StringResource(R.string.export_error_empty_track)
-                        )
-                    }
-                    return@launch
-                }
-
-                val payload = EncodedGpxPayload(
-                    fileName = fitDoc.fileName,
-                    mimeType = "application/vnd.ant.fit",
-                    bytes = fitDoc.bytes,
-                    isGzipCompressed = false
-                )
-                val chooserIntent = gpxShareHelper.prepareShareChooserIntent(
-                    payload = payload,
-                    chooserTitleResId = R.string.export_fit_chooser_title
-                )
-                localControls.update { it.copy(isGeneratingFit = false) }
-                eventChannel.trySend(SessionDetailEvent.LaunchShareChooser(chooserIntent))
-            } catch (_: Exception) {
-                localControls.update {
-                    it.copy(
-                        isGeneratingFit = false,
-                        gpxErrorText = UiText.StringResource(R.string.export_error_empty_track)
-                    )
-                }
-            }
-        }
+        exportDelegate.exportFit(
+            scope = viewModelScope,
+            sessionId = sessionId,
+            mode = uiState.value.selectedExportMode,
+            localControls = localControls,
+            eventChannel = eventChannel
+        )
     }
 
     fun onSaveFitToDownloadsClick() {
-        if (localControls.value.isSavingPublicFit || sessionId.isBlank()) return
-        val mode = uiState.value.selectedExportMode
-
-        viewModelScope.launch {
-            localControls.update {
-                it.copy(isSavingPublicFit = true, gpxErrorText = null)
-            }
-            try {
-                val session = skiSessionRepository.getSessionById(sessionId)
-                if (session == null) {
-                    localControls.update { it.copy(isSavingPublicFit = false) }
-                    return@launch
-                }
-                val points = skiSessionRepository.getTrackPoints(sessionId)
-                val segments = skiSessionRepository.getSegmentsForSession(sessionId)
-
-                val fitDoc = withContext(defaultDispatcher) {
-                    fitGenerator.generate(
-                        session = session,
-                        points = points,
-                        segments = segments,
-                        mode = mode
-                    )
-                }
-
-                if (fitDoc.exportedPointCount == 0) {
-                    localControls.update {
-                        it.copy(
-                            isSavingPublicFit = false,
-                            gpxErrorText = UiText.StringResource(R.string.export_error_empty_track)
-                        )
-                    }
-                    return@launch
-                }
-
-                val payload = EncodedGpxPayload(
-                    fileName = fitDoc.fileName,
-                    mimeType = "application/vnd.ant.fit",
-                    bytes = fitDoc.bytes,
-                    isGzipCompressed = false
-                )
-
-                if (gpxPublicSaver.requiresSafCreateDocument()) {
-                    pendingSafOperation = PendingSafGpxOperation.PublicDownloadOnly(payload)
-                    localControls.update { it.copy(isSavingPublicFit = false) }
-                    eventChannel.trySend(
-                        SessionDetailEvent.LaunchSafCreateGpxDocument(payload.fileName)
-                    )
-                    return@launch
-                }
-
-                val saved = gpxPublicSaver.saveToPublicDownloads(payload)
-                localControls.update {
-                    it.copy(
-                        isSavingPublicFit = false,
-                        showExportSheet = false,
-                        gpxErrorText = null
-                    )
-                }
-                eventChannel.trySend(
-                    SessionDetailEvent.ShowSnackbar(
-                        UiText.StringResource(
-                            resId = R.string.export_downloads_saved_format,
-                            args = listOf(saved.displayPath)
-                        )
-                    )
-                )
-            } catch (_: Exception) {
-                localControls.update {
-                    it.copy(
-                        isSavingPublicFit = false,
-                        gpxErrorText = UiText.StringResource(R.string.export_downloads_save_failed)
-                    )
-                }
-            }
-        }
+        exportDelegate.saveFitToDownloads(
+            scope = viewModelScope,
+            sessionId = sessionId,
+            mode = uiState.value.selectedExportMode,
+            localControls = localControls,
+            eventChannel = eventChannel,
+            onPendingSafOperation = { pendingSafOperation = it }
+        )
     }
 
     fun onAssistedStravaWebUploadClick() {
-        if (localControls.value.isPreparingWebUpload || sessionId.isBlank()) return
-        val mode = uiState.value.selectedExportMode
-
-        viewModelScope.launch {
-            localControls.update {
-                it.copy(
-                    isPreparingWebUpload = true,
-                    gpxErrorText = null,
-                    stravaUploadErrorText = null
-                )
-            }
-            val session = skiSessionRepository.getSessionById(sessionId)
-            if (session == null) {
-                localControls.update { it.copy(isPreparingWebUpload = false) }
-                return@launch
-            }
-            val points = skiSessionRepository.getTrackPoints(sessionId)
-            val segments = skiSessionRepository.getSegmentsForSession(sessionId)
-            val prefs = userPreferencesRepository.userPreferences.first()
-
-            when (
-                val outcome = stravaWebUploadCoordinator.prepareAssistedWebUpload(
-                    session = session,
-                    points = points,
-                    segments = segments,
-                    mode = mode,
-                    preferences = prefs
-                )
-            ) {
-                is StravaWebUploadPrepOutcome.Ready -> {
-                    presentPreparedWebUpload(outcome.prepared)
-                }
-
-                is StravaWebUploadPrepOutcome.RequiresSafDocument -> {
-                    pendingSafOperation = PendingSafGpxOperation.AssistedWebUpload(outcome)
-                    localControls.update { it.copy(isPreparingWebUpload = false) }
-                    eventChannel.trySend(
-                        SessionDetailEvent.LaunchSafCreateGpxDocument(outcome.payload.fileName)
-                    )
-                }
-
-                StravaWebUploadPrepOutcome.EmptyTrack -> {
-                    localControls.update {
-                        it.copy(
-                            isPreparingWebUpload = false,
-                            stravaUploadErrorText = UiText.StringResource(R.string.export_error_empty_track)
-                        )
-                    }
-                }
-
-                StravaWebUploadPrepOutcome.PayloadTooLarge -> {
-                    localControls.update {
-                        it.copy(
-                            isPreparingWebUpload = false,
-                            stravaUploadErrorText = UiText.StringResource(R.string.export_error_payload_too_large)
-                        )
-                    }
-                }
-
-                StravaWebUploadPrepOutcome.SaveFailed -> {
-                    localControls.update {
-                        it.copy(
-                            isPreparingWebUpload = false,
-                            stravaUploadErrorText = UiText.StringResource(R.string.export_downloads_save_failed)
-                        )
-                    }
-                }
-            }
-        }
+        stravaDelegate.startAssistedWebUpload(
+            scope = viewModelScope,
+            sessionId = sessionId,
+            mode = uiState.value.selectedExportMode,
+            localControls = localControls,
+            eventChannel = eventChannel,
+            onPendingSafOperation = { pendingSafOperation = it }
+        )
     }
 
     fun onSafGpxDocumentCreated(uri: Uri?) {
         val op = pendingSafOperation
         pendingSafOperation = null
         if (uri == null || op == null) return
-
-        viewModelScope.launch {
-            when (op) {
-                is PendingSafGpxOperation.AssistedWebUpload -> {
-                    when (val res = stravaWebUploadCoordinator.completeSafWebUpload(uri, op.pending)) {
-                        is StravaWebUploadPrepOutcome.Ready -> presentPreparedWebUpload(res.prepared)
-                        else -> {
-                            eventChannel.trySend(
-                                SessionDetailEvent.ShowSnackbar(
-                                    UiText.StringResource(R.string.export_downloads_save_failed)
-                                )
-                            )
-                        }
-                    }
-                }
-
-                is PendingSafGpxOperation.PublicDownloadOnly -> {
-                    when (val res = stravaWebUploadCoordinator.completeSafDownloadSave(uri, op.payload)) {
-                        is PublicGpxSaveOutcome.Saved -> {
-                            localControls.update { it.copy(showExportSheet = false) }
-                            eventChannel.trySend(
-                                SessionDetailEvent.ShowSnackbar(
-                                    UiText.StringResource(
-                                        resId = R.string.export_downloads_saved_format,
-                                        args = listOf(res.result.displayPath)
-                                    )
-                                )
-                            )
-                        }
-                        else -> {
-                            eventChannel.trySend(
-                                SessionDetailEvent.ShowSnackbar(
-                                    UiText.StringResource(R.string.export_downloads_save_failed)
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun presentPreparedWebUpload(prepared: PreparedStravaWebUpload) {
-        val initialPhase = if (prepared.skipGuideAndOpenDirectly) {
-            StravaWebDialogPhase.AWAITING_CONFIRMATION
-        } else {
-            StravaWebDialogPhase.PRE_LAUNCH_GUIDE
-        }
-        localControls.update {
-            it.copy(
-                isPreparingWebUpload = false,
-                showExportSheet = false,
-                webUploadDialog = StravaWebUploadDialogUi(
-                    phase = initialPhase,
-                    savedDisplayPath = prepared.savedGpx.displayPath,
-                    copiedDescription = prepared.copiedDescription,
-                    uploadUrl = prepared.uploadUrl
-                )
-            )
-        }
-        if (prepared.skipGuideAndOpenDirectly) {
-            eventChannel.trySend(
-                SessionDetailEvent.OpenExternalUrl(
-                    url = prepared.uploadUrl,
-                    preferCustomTab = true
-                )
-            )
-        }
+        stravaDelegate.handleSafDocumentCreated(
+            scope = viewModelScope,
+            uri = uri,
+            op = op,
+            localControls = localControls,
+            eventChannel = eventChannel
+        )
     }
 
     fun onToggleWebSkipGuide(enabled: Boolean) {
-        viewModelScope.launch {
-            userPreferencesRepository.setStravaWebSkipGuide(enabled)
-        }
+        stravaDelegate.toggleWebSkipGuide(viewModelScope, enabled)
     }
 
     fun onLaunchStravaWebUploaderFromDialog() {
-        val currentDialog = localControls.value.webUploadDialog ?: return
-        localControls.update {
-            it.copy(
-                webUploadDialog = currentDialog.copy(
-                    phase = StravaWebDialogPhase.AWAITING_CONFIRMATION
-                )
-            )
-        }
-        eventChannel.trySend(
-            SessionDetailEvent.OpenExternalUrl(
-                url = currentDialog.uploadUrl,
-                preferCustomTab = true
-            )
-        )
+        stravaDelegate.launchWebUploaderFromDialog(localControls, eventChannel)
     }
 
     fun onRecopyWebDescriptionFromDialog() {
-        val currentDialog = localControls.value.webUploadDialog ?: return
-        stravaWebUploadCoordinator.recopySummaryToClipboard(currentDialog.copiedDescription)
-        eventChannel.trySend(
-            SessionDetailEvent.ShowSnackbar(
-                UiText.StringResource(R.string.export_strava_web_copied_check)
-            )
-        )
+        stravaDelegate.recopyWebDescriptionFromDialog(localControls, eventChannel)
     }
 
     fun onConfirmManualStravaUploaded() {
-        if (sessionId.isBlank()) return
-        localControls.update { it.copy(webUploadDialog = null) }
-        viewModelScope.launch {
-            stravaWebUploadCoordinator.markSessionUploadedManually(sessionId)
-            eventChannel.trySend(
-                SessionDetailEvent.ShowSnackbar(
-                    UiText.StringResource(R.string.export_strava_marked_uploaded_snackbar)
-                )
-            )
-        }
+        stravaDelegate.confirmManualUploaded(viewModelScope, sessionId, localControls, eventChannel)
     }
 
     fun onDismissWebUploadDialog() {
@@ -1758,19 +1536,7 @@ class SessionDetailViewModel @Inject constructor(
     }
 
     fun onConnectStravaDirectApiFromSheet() {
-        stravaAuthManager.clearAuthError()
-        viewModelScope.launch {
-            if (stravaAuthManager.hasConfiguredCredentials()) {
-                val url = stravaAuthManager.prepareAuthorizationUrl()
-                if (!url.isNullOrBlank()) {
-                    eventChannel.trySend(
-                        SessionDetailEvent.OpenExternalUrl(url = url, preferCustomTab = true)
-                    )
-                }
-            } else {
-                localControls.update { it.copy(showStravaCredentialsDialog = true) }
-            }
-        }
+        stravaDelegate.connectDirectApiFromSheet(viewModelScope, localControls, eventChannel)
     }
 
     fun onDismissStravaCredentialsDialog() {
@@ -1778,106 +1544,30 @@ class SessionDetailViewModel @Inject constructor(
     }
 
     fun onSaveStravaCredentialsAndConnect(clientId: String, clientSecret: String) {
-        localControls.update { it.copy(showStravaCredentialsDialog = false) }
-        viewModelScope.launch {
-            stravaAuthManager.saveCustomCredentials(clientId = clientId, clientSecret = clientSecret)
-            val url = stravaAuthManager.prepareAuthorizationUrl()
-            if (!url.isNullOrBlank()) {
-                eventChannel.trySend(
-                    SessionDetailEvent.OpenExternalUrl(url = url, preferCustomTab = true)
-                )
-            }
-        }
+        stravaDelegate.saveCredentialsAndConnect(
+            scope = viewModelScope,
+            clientId = clientId,
+            clientSecret = clientSecret,
+            localControls = localControls,
+            eventChannel = eventChannel
+        )
     }
 
     fun onClearCustomStravaCredentials() {
-        localControls.update { it.copy(showStravaCredentialsDialog = false) }
-        viewModelScope.launch {
-            stravaAuthManager.clearCustomCredentials()
-        }
+        stravaDelegate.clearCustomCredentials(viewModelScope, localControls)
     }
 
     fun onUploadToStravaClick() {
-        if (localControls.value.isUploadingToStrava || sessionId.isBlank()) return
-        val mode = uiState.value.selectedExportMode
-
-        viewModelScope.launch {
-            localControls.update {
-                it.copy(
-                    isUploadingToStrava = true,
-                    stravaUploadStatusText = UiText.StringResource(
-                        R.string.export_strava_progress_generating
-                    ),
-                    stravaUploadErrorText = null
-                )
-            }
-
-            val session = skiSessionRepository.getSessionById(sessionId)
-            if (session == null) {
-                localControls.update {
-                    it.copy(isUploadingToStrava = false, stravaUploadStatusText = null)
-                }
-                return@launch
-            }
-
-            val points = skiSessionRepository.getTrackPoints(sessionId)
-            val segments = skiSessionRepository.getSegmentsForSession(sessionId)
-            val prefs = userPreferencesRepository.userPreferences.first()
-
-            val outcome = stravaUploadManager.uploadSession(
-                session = session,
-                points = points,
-                segments = segments,
-                mode = mode,
-                preferences = prefs,
-                onProgress = { progress ->
-                    val statusUi = when (progress) {
-                        StravaUploadProgress.GeneratingGpx -> UiText.StringResource(
-                            R.string.export_strava_progress_generating
-                        )
-                        StravaUploadProgress.UploadingGpx -> UiText.StringResource(
-                            R.string.export_strava_progress_uploading
-                        )
-                        is StravaUploadProgress.PollingStatus -> UiText.StringResource(
-                            resId = R.string.export_strava_progress_polling,
-                            args = listOf(progress.attempt, progress.maxAttempts)
-                        )
-                    }
-                    localControls.update { it.copy(stravaUploadStatusText = statusUi) }
-                }
-            )
-
-            when (outcome) {
-                is StravaUploadOutcome.Success -> {
-                    localControls.update {
-                        it.copy(
-                            isUploadingToStrava = false,
-                            stravaUploadStatusText = null,
-                            stravaUploadErrorText = null
-                        )
-                    }
-                }
-
-                is StravaUploadOutcome.Failure -> {
-                    localControls.update {
-                        it.copy(
-                            isUploadingToStrava = false,
-                            stravaUploadStatusText = null,
-                            stravaUploadErrorText = mapStravaUploadError(outcome.error)
-                        )
-                    }
-                }
-            }
-        }
+        stravaDelegate.uploadDirectApi(
+            scope = viewModelScope,
+            sessionId = sessionId,
+            mode = uiState.value.selectedExportMode,
+            localControls = localControls
+        )
     }
 
     fun onOpenOnStravaClick() {
-        val activityId = uiState.value.stravaActivityId ?: return
-        val url = StravaWebUploadCoordinator.resolveStravaTargetUrl(activityId) ?: return
-        val useCustomTab = activityId == StravaWebUploadCoordinator.STRAVA_MANUAL_UPLOAD_ID
-        eventChannel.trySend(
-            SessionDetailEvent.OpenExternalUrl(url = url, preferCustomTab = useCustomTab)
-        )
+        stravaDelegate.openOnStrava(uiState.value.stravaActivityId, eventChannel)
     }
 
     fun onMatchOsmPistesClick() {
@@ -2011,43 +1701,6 @@ class SessionDetailViewModel @Inject constructor(
                 fraction = frac,
                 percentage = (frac * 100f).roundToInt()
             )
-        }
-    }
-
-    private fun mapStravaUploadError(error: StravaUploadError): UiText {
-        return when (error) {
-            StravaUploadError.MissingCredentials -> {
-                UiText.StringResource(R.string.settings_strava_missing_keys_note)
-            }
-            StravaUploadError.Unauthorized -> {
-                UiText.StringResource(R.string.export_error_unauthorized)
-            }
-            StravaUploadError.NetworkOffline -> {
-                UiText.StringResource(R.string.export_error_offline)
-            }
-            StravaUploadError.RateLimited -> {
-                UiText.StringResource(R.string.export_error_rate_limited)
-            }
-            StravaUploadError.EmptyTrack -> {
-                UiText.StringResource(R.string.export_error_empty_track)
-            }
-            is StravaUploadError.DuplicateActivity -> {
-                UiText.StringResource(R.string.export_error_duplicate)
-            }
-            is StravaUploadError.ProcessingTimeout -> {
-                UiText.StringResource(R.string.export_error_timeout)
-            }
-            is StravaUploadError.ProcessingFailed -> {
-                val msg = error.serverMessage?.trim()?.takeIf { it.isNotEmpty() }
-                if (msg != null) {
-                    UiText.StringResource(
-                        resId = R.string.export_error_processing_failed_detail,
-                        args = listOf(msg)
-                    )
-                } else {
-                    UiText.StringResource(R.string.export_error_processing_failed)
-                }
-            }
         }
     }
 

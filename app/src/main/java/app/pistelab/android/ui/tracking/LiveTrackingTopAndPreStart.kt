@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.DownhillSkiing
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.GpsNotFixed
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -259,7 +260,8 @@ internal fun PreStartModeAndGearBar(
 internal fun LiveCompactTopBar(
     state: LiveTrackingUiState,
     showLockButton: Boolean,
-    onLockPocketClick: () -> Unit
+    onLockPocketClick: () -> Unit,
+    onOpenGroupClick: () -> Unit
 ) {
     val isIdle = state.lifecycleStatus == RecordingLifecycleStatus.IDLE_READY
     val isRecording = state.lifecycleStatus == RecordingLifecycleStatus.RECORDING
@@ -365,6 +367,24 @@ internal fun LiveCompactTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            val isInGroup = !state.activeGroupRoomCode.isNullOrBlank()
+            Surface(
+                onClick = onOpenGroupClick,
+                modifier = Modifier.size(34.dp),
+                shape = CircleShape,
+                color = if (isInGroup) GlacierCyan.copy(alpha = 0.18f) else SurfaceCard,
+                border = BorderStroke(1.dp, if (isInGroup) GlacierCyan else BorderSubtle)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Groups,
+                        contentDescription = stringResource(R.string.group_screen_title),
+                        tint = if (isInGroup) GlacierCyan else TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
             if (showLockButton) {
                 Surface(
                     onClick = onLockPocketClick,
@@ -524,6 +544,7 @@ internal fun PreStartMapAndSensorBody(
                     hideLifts = false,
                     recenterTrigger = recenterTrigger,
                     liveUserLocation = state.liveUserLocation,
+                    annotationPins = state.groupPins,
                     includeFinishMarker = false,
                     followUserLocation = isFollowingUser,
                     onUserMapGesture = onUserMapGesture,

@@ -9,6 +9,8 @@ import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.engine.TrimProcessor
+import app.pistelab.android.domain.export.FitParseException
+import app.pistelab.android.domain.export.FitParser
 import app.pistelab.android.domain.export.GpxParseException
 import app.pistelab.android.domain.export.GpxParser
 import app.pistelab.android.domain.model.SkiSession
@@ -21,8 +23,10 @@ import java.io.InputStream
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 sealed interface GpxImportOutcome {
@@ -32,15 +36,23 @@ sealed interface GpxImportOutcome {
         val validRunsCount: Int
     ) : GpxImportOutcome
 
+    data object DuplicateSkipped : GpxImportOutcome
     data object FileTooLarge : GpxImportOutcome
     data object InvalidOrEmptyGpx : GpxImportOutcome
     data object ReadFailure : GpxImportOutcome
 }
 
+data class BatchTrackImportSummary(
+    val importedSessionIds: List<String>,
+    val duplicateSkippedCount: Int,
+    val failedCount: Int
+)
+
 @Singleton
 class GpxSessionImporter @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val gpxParser: GpxParser,
+    private val fitParser: FitParser,
     private val skiSessionRepository: SkiSessionRepository,
     private val gearRepository: GearRepository,
     private val terrariumDemSampler: TerrariumDemElevationSampler,
@@ -49,7 +61,55 @@ class GpxSessionImporter @Inject constructor(
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
 
+    suspend fun importMultipleFromUris(
+        uris: List<Uri>,
+        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> }
+    ): BatchTrackImportSummary = withContext(ioDispatcher) {
+        if (uris.isEmpty()) return@withContext BatchTrackImportSummary(emptyList(), 0, 0)
+        val existingStarts = skiSessionRepository.observeAllSessions().first()
+            .filter { !it.isRecording }
+            .map { it.startTimeEpochMs }
+            .toMutableList()
+
+        val importedIds = ArrayList<String>(uris.size)
+        var duplicateCount = 0
+        var failedCount = 0
+
+        uris.forEachIndexed { index, uri ->
+            onProgress(index + 1, uris.size)
+            when (
+                val outcome = importFromUriInternal(
+                    uri = uri,
+                    existingSessionStartTimes = if (uris.size > 1) existingStarts else null
+                )
+            ) {
+                is GpxImportOutcome.Success -> {
+                    importedIds.add(outcome.sessionId)
+                    skiSessionRepository.getSessionById(outcome.sessionId)?.let {
+                        existingStarts.add(it.startTimeEpochMs)
+                    }
+                }
+                GpxImportOutcome.DuplicateSkipped -> duplicateCount++
+                GpxImportOutcome.FileTooLarge,
+                GpxImportOutcome.InvalidOrEmptyGpx,
+                GpxImportOutcome.ReadFailure -> failedCount++
+            }
+        }
+        BatchTrackImportSummary(
+            importedSessionIds = importedIds,
+            duplicateSkippedCount = duplicateCount,
+            failedCount = failedCount
+        )
+    }
+
     suspend fun importFromUri(uri: Uri): GpxImportOutcome = withContext(ioDispatcher) {
+        importFromUriInternal(uri = uri, existingSessionStartTimes = null)
+    }
+
+    private suspend fun importFromUriInternal(
+        uri: Uri,
+        existingSessionStartTimes: List<Long>?
+    ): GpxImportOutcome = withContext(ioDispatcher) {
         val rawBytes = try {
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 readBoundedBytes(stream, MAX_GPX_BYTES)
@@ -70,14 +130,23 @@ class GpxSessionImporter @Inject constructor(
 
         val parsed = try {
             withContext(defaultDispatcher) {
-                gpxParser.parseStream(
-                    inputStream = ByteArrayInputStream(rawBytes),
-                    targetSessionId = sessionId,
-                    fallbackStartEpochMs = System.currentTimeMillis()
-                )
+                if (FitParser.isFitHeader(rawBytes)) {
+                    fitParser.parseBytes(
+                        bytes = rawBytes,
+                        targetSessionId = sessionId
+                    )
+                } else {
+                    gpxParser.parseStream(
+                        inputStream = ByteArrayInputStream(rawBytes),
+                        targetSessionId = sessionId,
+                        fallbackStartEpochMs = System.currentTimeMillis()
+                    )
+                }
             }
         } catch (ce: CancellationException) {
             throw ce
+        } catch (_: FitParseException) {
+            return@withContext GpxImportOutcome.InvalidOrEmptyGpx
         } catch (_: GpxParseException) {
             return@withContext GpxImportOutcome.InvalidOrEmptyGpx
         } catch (_: Exception) {
@@ -86,6 +155,13 @@ class GpxSessionImporter @Inject constructor(
 
         if (parsed.points.size < 2) {
             return@withContext GpxImportOutcome.InvalidOrEmptyGpx
+        }
+
+        val candidateStartMs = parsed.points.minOf { it.timestampEpochMs }
+        if (existingSessionStartTimes != null &&
+            existingSessionStartTimes.any { abs(it - candidateStartMs) <= DUPLICATE_START_TOLERANCE_MS }
+        ) {
+            return@withContext GpxImportOutcome.DuplicateSkipped
         }
 
         val demLookup = runCatching {
@@ -177,6 +253,7 @@ class GpxSessionImporter @Inject constructor(
     companion object {
         internal const val MAX_GPX_BYTES = 35 * 1024 * 1024 // 35 MB safety ceiling
         private const val IMPORT_DEM_TIMEOUT_MS = 6_000L
+        private const val DUPLICATE_START_TOLERANCE_MS = 60_000L
 
         /**
          * Reads at most [maxBytes] from [inputStream] in bounded chunks, returning `null`

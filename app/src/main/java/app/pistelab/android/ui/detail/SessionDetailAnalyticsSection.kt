@@ -1,175 +1,62 @@
 package app.pistelab.android.ui.detail
 
-import android.app.Activity
-import android.content.Intent
-import android.text.format.DateFormat
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.AcUnit
-import androidx.compose.material.icons.outlined.Air
-import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ContentCut
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.DownhillSkiing
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GpsFixed
-import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import app.pistelab.android.ui.components.PisteLabSwitch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.R
-import app.pistelab.android.domain.engine.AvalancheSlopeTier
-import app.pistelab.android.domain.engine.DayEfficiencyCalculator.DayEfficiencyBreakdown
-import app.pistelab.android.domain.export.GpxExportMode
-import app.pistelab.android.domain.model.MeasurementSystem
-import app.pistelab.android.domain.model.SkiGear
-import app.pistelab.android.domain.model.SnowCondition
+import app.pistelab.android.domain.engine.HeartRateZone
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
-import app.pistelab.android.ui.components.DeleteSessionConfirmDialog
-import app.pistelab.android.ui.components.RenameSessionDialog
-import app.pistelab.android.ui.components.StravaCredentialsSetupDialog
-import app.pistelab.android.ui.i18n.PisteMarkerShape
-import app.pistelab.android.ui.i18n.PisteVisualSpec
-import app.pistelab.android.ui.i18n.SnowConditionChoiceUi
-import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
-import app.pistelab.android.ui.map.FloatingMapCircleButton
-import app.pistelab.android.ui.map.HighlightedRunPill
-import app.pistelab.android.ui.map.MapAttributionButton
-import app.pistelab.android.ui.map.MapBasemapPickerButton
-import app.pistelab.android.ui.map.MapPitchToggleButton
-import app.pistelab.android.ui.map.SkiMapFullscreenDialog
-import app.pistelab.android.ui.map.SkiMapOverlayLegendPill
-import app.pistelab.android.ui.map.SkiMapView
-import app.pistelab.android.ui.settings.launchStravaCustomTab
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
 import app.pistelab.android.ui.theme.IdleSlate
 import app.pistelab.android.ui.theme.LocalTelemetryTypography
-import app.pistelab.android.ui.theme.OledBlack
-import app.pistelab.android.ui.theme.OnAlpineGreen
-import app.pistelab.android.ui.theme.OnGlacierCyan
-import app.pistelab.android.ui.theme.OnSignalAmber
-import app.pistelab.android.ui.theme.PisteLabDimens
-import app.pistelab.android.ui.theme.QueueViolet
 import app.pistelab.android.ui.theme.RescueRed
-import app.pistelab.android.ui.theme.RescueRedContainer
 import app.pistelab.android.ui.theme.SignalAmber
-import app.pistelab.android.ui.theme.SignalAmberContainer
 import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
-import app.pistelab.android.ui.theme.TextSecondary
-import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
-import app.pistelab.android.ui.i18n.adaptPisteColorForSurface
-import app.pistelab.android.ui.theme.LocalPisteLabPalette
 import app.pistelab.android.ui.theme.TextPrimary
-import kotlinx.coroutines.launch
+import app.pistelab.android.ui.theme.TextSecondary
 
 
 @Composable
@@ -279,6 +166,161 @@ internal fun DayTurnsAnalyticsBentoCard(
             }
         }
     }
+}
+
+@Composable
+internal fun HeartRateZonesBentoCard(
+    hrZones: HeartRateZonesUi,
+    modifier: Modifier = Modifier
+) {
+    val telemetryType = LocalTelemetryTypography.current
+
+    BentoCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FavoriteBorder,
+                    contentDescription = null,
+                    tint = RescueRed,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.detail_hr_zones_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                BentoKpiMetric(
+                    label = stringResource(R.string.detail_hr_avg_label),
+                    valueText = hrZones.avgHrBpm.toString(),
+                    unitText = stringResource(R.string.unit_bpm),
+                    accentColor = RescueRed,
+                    valueColor = RescueRed,
+                    valueStyle = telemetryType.heroKpiValue,
+                    modifier = Modifier.weight(1f)
+                )
+                BentoKpiMetric(
+                    label = stringResource(R.string.detail_hr_max_label),
+                    valueText = hrZones.maxHrBpm.toString(),
+                    unitText = stringResource(R.string.unit_bpm),
+                    accentColor = SignalAmber,
+                    valueStyle = telemetryType.heroKpiValue,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (hrZones.avgSkiingHrBpm != null || hrZones.avgLiftHrBpm != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (hrZones.avgSkiingHrBpm != null) {
+                        RunDetailStatPair(
+                            label = stringResource(R.string.detail_hr_skiing_avg_label),
+                            value = stringResource(R.string.chart_hr_bpm_format, hrZones.avgSkiingHrBpm),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (hrZones.avgLiftHrBpm != null) {
+                        RunDetailStatPair(
+                            label = stringResource(R.string.detail_hr_lift_avg_label),
+                            value = stringResource(R.string.chart_hr_bpm_format, hrZones.avgLiftHrBpm),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            val nonZeroBuckets = hrZones.buckets.filter { it.fraction > 0.005f }
+            if (nonZeroBuckets.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(CircleShape)
+                        .background(SurfaceElevated),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    nonZeroBuckets.forEach { bucket ->
+                        Box(
+                            modifier = Modifier
+                                .weight(bucket.fraction.coerceAtLeast(0.02f))
+                                .fillMaxHeight()
+                                .background(hrZoneColor(bucket.zone))
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                hrZones.buckets.forEach { bucket ->
+                    val zColor = hrZoneColor(bucket.zone)
+                    val zName = stringResource(hrZoneLabelRes(bucket.zone))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(zColor)
+                            )
+                            Text(
+                                text = "Z${bucket.zone.number} $zName (${bucket.bpmRangeText})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "${bucket.durationText.asString()} • ${bucket.percentage}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun hrZoneColor(zone: HeartRateZone): Color = when (zone) {
+    HeartRateZone.Z1_RECOVERY -> IdleSlate
+    HeartRateZone.Z2_ENDURANCE -> GlacierCyan
+    HeartRateZone.Z3_TEMPO -> AlpineGreen
+    HeartRateZone.Z4_THRESHOLD -> SignalAmber
+    HeartRateZone.Z5_PEAK -> RescueRed
+}
+
+private fun hrZoneLabelRes(zone: HeartRateZone): Int = when (zone) {
+    HeartRateZone.Z1_RECOVERY -> R.string.detail_hr_zone_1
+    HeartRateZone.Z2_ENDURANCE -> R.string.detail_hr_zone_2
+    HeartRateZone.Z3_TEMPO -> R.string.detail_hr_zone_3
+    HeartRateZone.Z4_THRESHOLD -> R.string.detail_hr_zone_4
+    HeartRateZone.Z5_PEAK -> R.string.detail_hr_zone_5
 }
 
 @Composable

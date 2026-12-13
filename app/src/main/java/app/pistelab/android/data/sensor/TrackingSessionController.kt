@@ -10,8 +10,11 @@ import app.pistelab.android.R
 import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.data.remote.SessionEnrichmentCoordinator
 import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
+import app.pistelab.android.data.remote.group.HttpGroupLocationRepository
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.weather.OpenMeteoWeatherService
+import app.pistelab.android.widget.PisteLabWidgetProvider
+import app.pistelab.android.widget.TrackingQuickSettingsTileService
 import app.pistelab.android.domain.engine.ElevationFilter
 import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GeoMath
@@ -131,7 +134,8 @@ class TrackingSessionController @Inject constructor(
     private val sessionEnrichmentCoordinator: SessionEnrichmentCoordinator,
     private val sessionEnrichmentWorkScheduler: SessionEnrichmentWorkScheduler,
     private val enduranceMonitor: EnduranceMonitor,
-    private val voiceAnnouncer: VoiceAnnouncer
+    private val voiceAnnouncer: VoiceAnnouncer,
+    private val groupLocationRepository: HttpGroupLocationRepository
 ) {
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -206,6 +210,9 @@ class TrackingSessionController @Inject constructor(
 
     @Volatile
     private var lastRawSampleWallClockMs: Long = 0L
+
+    @Volatile
+    private var lastGroupPublishMonotonicMs: Long = 0L
 
     private var activeSession: SkiSession? = null
     private var previousAcceptedPoint: TrackPoint? = null
@@ -546,6 +553,7 @@ class TrackingSessionController @Inject constructor(
                 pendingSnowTagSessionId = prev.pendingSnowTagSessionId
             )
         }
+        notifyExternalSurfaces()
         return session
     }
 
@@ -635,6 +643,7 @@ class TrackingSessionController @Inject constructor(
         backgroundScope.launch {
             closeRemainingStaleOrphansSilently(excludingSessionId = reopened.id)
         }
+        notifyExternalSurfaces()
         return reopened
     }
 
@@ -652,6 +661,7 @@ class TrackingSessionController @Inject constructor(
                 currentVerticalSpeedMps = 0f
             )
         }
+        notifyExternalSurfaces()
     }
 
     internal fun markResumed() {
@@ -663,6 +673,7 @@ class TrackingSessionController @Inject constructor(
         _snapshot.update {
             it.copy(status = RecordingLifecycleStatus.RECORDING)
         }
+        notifyExternalSurfaces()
     }
 
     internal fun checkGpsStaleness(nowWallClockMs: Long = System.currentTimeMillis()) {
@@ -982,6 +993,25 @@ class TrackingSessionController @Inject constructor(
                 maxSpeedMps = newlyCompletedRun.maxSpeedMps,
                 verticalDropMeters = newlyCompletedRun.verticalDropMeters
             )
+            PisteLabWidgetProvider.requestUpdate(appContext)
+        }
+
+        val activeGroupRoom = groupLocationRepository.activeRoomCode.value
+        if (!activeGroupRoom.isNullOrBlank()) {
+            val nowMono = nowMonotonicMs()
+            if (nowMono - lastGroupPublishMonotonicMs >= GROUP_PUBLISH_INTERVAL_MS) {
+                lastGroupPublishMonotonicMs = nowMono
+                backgroundScope.launch {
+                    groupLocationRepository.publishLocation(
+                        roomCode = activeGroupRoom,
+                        latitude = persistedPoint.latitude,
+                        longitude = persistedPoint.longitude,
+                        altitudeMeters = persistedPoint.fusedAltitudeMeters,
+                        state = displayState,
+                        timestampEpochMs = persistedPoint.timestampEpochMs
+                    )
+                }
+            }
         }
     }
 
@@ -1083,6 +1113,7 @@ class TrackingSessionController @Inject constructor(
             status = RecordingLifecycleStatus.IDLE_READY,
             pendingSnowTagSessionId = finalSession.id
         )
+        notifyExternalSurfaces()
 
         val hasBarometerSamples = recordedPoints.any { it.pressureHpa != null }
         launchWeatherAndOsmEnrichment(
@@ -1138,6 +1169,11 @@ class TrackingSessionController @Inject constructor(
     private fun nowMonotonicMs(): Long {
         val elapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
         return if (elapsed > 0L) elapsed else System.currentTimeMillis()
+    }
+
+    private fun notifyExternalSurfaces() {
+        PisteLabWidgetProvider.requestUpdate(appContext)
+        TrackingQuickSettingsTileService.requestListeningUpdate(appContext)
     }
 
     private fun evaluateCandidateRunLifecycle(
@@ -1377,5 +1413,6 @@ class TrackingSessionController @Inject constructor(
         internal const val DB_BATCH_MAX_INTERVAL_ENDURANCE_MS = 45_000L
         private const val LONG_IDLE_DELAY_NORMAL_MS = 120_000L
         private const val LONG_IDLE_DELAY_ENDURANCE_MS = 30_000L
+        private const val GROUP_PUBLISH_INTERVAL_MS = 20_000L
     }
 }

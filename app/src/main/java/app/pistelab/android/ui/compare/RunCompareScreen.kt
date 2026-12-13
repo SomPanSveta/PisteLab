@@ -1,8 +1,11 @@
 package app.pistelab.android.ui.compare
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,8 +53,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,11 +65,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.R
 import app.pistelab.android.domain.engine.GhostAltitudeSample
 import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.repository.SessionSilhouetteSample
+import app.pistelab.android.ui.history.HistoryMapThumbnailMath
+import app.pistelab.android.ui.history.HistoryMapViewportSpec
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
+import app.pistelab.android.ui.theme.IdleSlate
 import app.pistelab.android.ui.theme.OledBlack
 import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.OnSignalAmber
@@ -219,6 +229,16 @@ fun RunCompareScreen(
                                     measurementSystem = state.measurementSystem
                                 )
                             }
+
+                            if (verdict.samples.count { it.hasCoordinates } >= 2) {
+                                item(key = "ghost_sector_map") {
+                                    GhostSectorMapCard(
+                                        samples = verdict.samples,
+                                        getCachedMapThumbnail = viewModel::getCachedMapThumbnail,
+                                        loadMapThumbnail = viewModel::loadMapThumbnail
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -245,6 +265,194 @@ fun RunCompareScreen(
                 onSelect = viewModel::onSelectRunOption
             )
         }
+    }
+}
+
+@Composable
+private fun GhostSectorMapCard(
+    samples: List<GhostAltitudeSample>,
+    getCachedMapThumbnail: (HistoryMapViewportSpec, Boolean) -> Bitmap?,
+    loadMapThumbnail: suspend (HistoryMapViewportSpec, Boolean) -> Bitmap?
+) {
+    val geoSamples = remember(samples) {
+        samples.filter { it.hasCoordinates }
+    }
+    if (geoSamples.size < 2) return
+
+    val viewport = remember(geoSamples) {
+        HistoryMapThumbnailMath.computeViewport(
+            samples = geoSamples.map {
+                SessionSilhouetteSample(
+                    latitude = it.latitudeA,
+                    longitude = it.longitudeA,
+                    speedMps = it.speedAMps
+                )
+            },
+            targetWidthPx = 420,
+            targetHeightPx = 240,
+            paddingFraction = 0.14f
+        )
+    } ?: return
+
+    val projected = remember(geoSamples, viewport) {
+        HistoryMapThumbnailMath.projectToViewport(
+            samples = geoSamples.map {
+                SessionSilhouetteSample(
+                    latitude = it.latitudeA,
+                    longitude = it.longitudeA,
+                    speedMps = it.speedAMps
+                )
+            },
+            viewport = viewport
+        )
+    }
+
+    val pal = LocalPisteLabPalette.current
+    val viewportKey = remember(viewport, pal.isDark) { viewport.cacheKey(pal.isDark) }
+    var mapBitmap by remember(viewportKey) {
+        mutableStateOf(getCachedMapThumbnail(viewport, pal.isDark))
+    }
+    LaunchedEffect(viewportKey) {
+        if (mapBitmap == null) {
+            mapBitmap = loadMapThumbnail(viewport, pal.isDark)
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(PisteLabDimens.CardInnerPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.compare_sector_map_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectorLegendDot(
+                        color = AlpineGreen,
+                        label = stringResource(R.string.compare_chart_legend_faster)
+                    )
+                    SectorLegendDot(
+                        color = RescueRed,
+                        label = stringResource(R.string.compare_chart_legend_slower)
+                    )
+                }
+            }
+
+            val shape = RoundedCornerShape(14.dp)
+            val placeholderBg = if (pal.isDark) Color(0xFF0D141F) else Color(0xFFE8EFF6)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(190.dp)
+                    .clip(shape)
+                    .background(placeholderBg)
+                    .border(1.dp, BorderSubtle, shape)
+            ) {
+                val loadedBitmap = mapBitmap
+                if (loadedBitmap != null && !loadedBitmap.isRecycled) {
+                    val img = remember(loadedBitmap) { loadedBitmap.asImageBitmap() }
+                    Image(
+                        bitmap = img,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val casingColor = Color(0xE0070B12)
+                    val casingWidth = 6.5.dp.toPx()
+                    val strokeWidth = 3.8.dp.toPx()
+
+                    // Dark casing pass
+                    for (i in 0 until projected.lastIndex) {
+                        val a = projected[i]
+                        val b = projected[i + 1]
+                        drawLine(
+                            color = casingColor,
+                            start = Offset(a.x * w, a.y * h),
+                            end = Offset(b.x * w, b.y * h),
+                            strokeWidth = casingWidth,
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Sector-colored advantage pass (green = A faster, red = A slower, slate = even)
+                    for (i in 0 until projected.lastIndex) {
+                        val a = projected[i]
+                        val b = projected[i + 1]
+                        val deltaV = ((geoSamples[i].speedAMps - geoSamples[i].speedBMps) +
+                            (geoSamples[i + 1].speedAMps - geoSamples[i + 1].speedBMps)) * 0.5f
+                        val sectorColor = when {
+                            deltaV >= 0.45f -> pal.alpineGreen
+                            deltaV <= -0.45f -> pal.rescueRed
+                            else -> pal.idleSlate
+                        }
+                        drawLine(
+                            color = sectorColor,
+                            start = Offset(a.x * w, a.y * h),
+                            end = Offset(b.x * w, b.y * h),
+                            strokeWidth = strokeWidth,
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    val start = projected.first()
+                    val end = projected.last()
+                    drawCircle(color = casingColor, radius = 5.5.dp.toPx(), center = Offset(start.x * w, start.y * h))
+                    drawCircle(color = pal.alpineGreen, radius = 3.6.dp.toPx(), center = Offset(start.x * w, start.y * h))
+                    drawCircle(color = Color.White, radius = 5.5.dp.toPx(), center = Offset(end.x * w, end.y * h))
+                    drawCircle(color = pal.rescueRed, radius = 3.4.dp.toPx(), center = Offset(end.x * w, end.y * h))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectorLegendDot(
+    color: Color,
+    label: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
 

@@ -31,6 +31,8 @@ val stravaClientId = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("STRAV
 val stravaClientSecret = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("STRAVA_CLIENT_SECRET"))
 val cartoApiKey = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("CARTO_API_KEY"))
 val skiPmTilesUrl = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("SKI_PMTILES_URL"))
+val groupSyncUrl = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("GROUP_SYNC_URL"))
+val groupSyncApiKey = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("GROUP_SYNC_API_KEY"))
 
 android {
     namespace = "app.pistelab.android"
@@ -40,8 +42,8 @@ android {
         applicationId = "app.pistelab.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.8.0"
+        versionCode = 23
+        versionName = "0.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -49,6 +51,8 @@ android {
         buildConfigField("String", "STRAVA_CLIENT_SECRET", "\"$stravaClientSecret\"")
         buildConfigField("String", "CARTO_API_KEY", "\"$cartoApiKey\"")
         buildConfigField("String", "SKI_PMTILES_URL", "\"$skiPmTilesUrl\"")
+        buildConfigField("String", "GROUP_SYNC_URL", "\"$groupSyncUrl\"")
+        buildConfigField("String", "GROUP_SYNC_API_KEY", "\"$groupSyncApiKey\"")
     }
 
     buildTypes {
@@ -85,6 +89,7 @@ android {
     }
 
     testOptions {
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.useJUnitPlatform()
         }
@@ -150,6 +155,13 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.asm.core)
+    testImplementation(libs.asm.commons)
+    testImplementation(libs.asm.tree)
+    testImplementation(libs.asm.util)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)

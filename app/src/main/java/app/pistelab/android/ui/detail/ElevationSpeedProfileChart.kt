@@ -103,7 +103,8 @@ data class ProfileSample(
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     val slopeDeg: Float = 0f,
-    val hasCoordinates: Boolean = false
+    val hasCoordinates: Boolean = false,
+    val heartRateBpm: Int? = null
 )
 
 /**
@@ -167,7 +168,8 @@ fun buildProfileSamples(
                 latitude = curr.latitude,
                 longitude = curr.longitude,
                 slopeDeg = curr.slopeDeg,
-                hasCoordinates = curr.latitude.isFinite() && curr.longitude.isFinite()
+                hasCoordinates = curr.latitude.isFinite() && curr.longitude.isFinite(),
+                heartRateBpm = curr.heartRateBpm?.takeIf { it in 30..240 }
             )
         )
     }
@@ -265,8 +267,18 @@ private fun ElevationSpeedProfileChartContent(
     var isReplaying by remember(samples, axisMode) { mutableStateOf(false) }
     var showElevation by rememberSaveable { mutableStateOf(true) }
     var showSpeed by rememberSaveable { mutableStateOf(true) }
+    val hasHeartRate = remember(samples) { samples.count { it.heartRateBpm != null } >= 2 }
+    var showHeartRate by rememberSaveable { mutableStateOf(true) }
     val effectiveShowElevation = if (allowSpeedSeries) showElevation else true
     val effectiveShowSpeed = if (allowSpeedSeries) showSpeed else false
+    val effectiveShowHeartRate = allowSpeedSeries && hasHeartRate && showHeartRate
+
+    val minHr = remember(samples) {
+        samples.mapNotNull { it.heartRateBpm }.minOrNull()?.toFloat() ?: 60f
+    }
+    val maxHr = remember(samples) {
+        samples.mapNotNull { it.heartRateBpm }.maxOrNull()?.toFloat() ?: 180f
+    }
 
     LaunchedEffect(isReplaying, samples, axisMode) {
         if (!isReplaying) return@LaunchedEffect
@@ -366,7 +378,7 @@ private fun ElevationSpeedProfileChartContent(
                         accentColor = AlpineGreen,
                         label = stringResource(R.string.chart_legend_elevation),
                         onToggle = {
-                            if (!showElevation || showSpeed) {
+                            if (!showElevation || showSpeed || effectiveShowHeartRate) {
                                 showElevation = !showElevation
                             }
                         }
@@ -376,11 +388,23 @@ private fun ElevationSpeedProfileChartContent(
                         accentColor = GlacierCyan,
                         label = stringResource(R.string.chart_legend_speed),
                         onToggle = {
-                            if (!showSpeed || showElevation) {
+                            if (!showSpeed || showElevation || effectiveShowHeartRate) {
                                 showSpeed = !showSpeed
                             }
                         }
                     )
+                    if (hasHeartRate) {
+                        SeriesToggleCheckbox(
+                            checked = showHeartRate,
+                            accentColor = RescueRed,
+                            label = stringResource(R.string.chart_legend_heart_rate),
+                            onToggle = {
+                                if (!showHeartRate || showElevation || showSpeed) {
+                                    showHeartRate = !showHeartRate
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -507,7 +531,12 @@ private fun ElevationSpeedProfileChartContent(
             val isInCarZone = carSegmentStartEpochMs != null &&
                 scrubbedSample.timestampEpochMs >= carSegmentStartEpochMs
 
-            val readoutText = when {
+            val hrText = if (effectiveShowHeartRate && scrubbedSample.heartRateBpm != null) {
+                stringResource(R.string.chart_hr_bpm_format, scrubbedSample.heartRateBpm)
+            } else {
+                null
+            }
+            val baseReadout = when {
                 effectiveShowElevation && effectiveShowSpeed -> stringResource(
                     R.string.chart_scrub_readout_format,
                     xText,
@@ -519,11 +548,26 @@ private fun ElevationSpeedProfileChartContent(
                     xText,
                     altText
                 )
-                else -> stringResource(
+                effectiveShowSpeed -> stringResource(
                     R.string.chart_scrub_single_format,
                     xText,
                     spdText
                 )
+                hrText != null -> stringResource(
+                    R.string.chart_scrub_single_format,
+                    xText,
+                    hrText
+                )
+                else -> stringResource(
+                    R.string.chart_scrub_single_format,
+                    xText,
+                    altText
+                )
+            }
+            val readoutText = if (hrText != null && (effectiveShowElevation || effectiveShowSpeed)) {
+                "$baseReadout • $hrText"
+            } else {
+                baseReadout
             }
 
             Text(
@@ -532,6 +576,7 @@ private fun ElevationSpeedProfileChartContent(
                 color = when {
                     isInCarZone -> RescueRed
                     effectiveShowSpeed -> GlacierCyan
+                    effectiveShowHeartRate && !effectiveShowElevation -> RescueRed
                     else -> AlpineGreen
                 },
                 maxLines = 1,
@@ -691,11 +736,14 @@ private fun ElevationSpeedProfileChartContent(
                 }
 
                 val altRange = max(maxAlt - minAlt, 5.0)
+                val hrRange = max(maxHr - minHr, 15f)
                 val elevStrokePath = Path()
                 val elevFillPath = Path()
                 val skiSpeedPath = Path()
                 val carSpeedPath = Path()
+                val heartRatePath = Path()
                 var startedCarPath = false
+                var startedHrPath = false
 
                 for (i in samples.indices) {
                     val sample = samples[i]
@@ -711,6 +759,18 @@ private fun ElevationSpeedProfileChartContent(
 
                     val normSpd = (sample.speedMps / overallMaxSpeedMps).coerceIn(0f, 1f)
                     val pySpd = h - (normSpd * h * 0.88f + h * 0.04f)
+
+                    val hrBpm = sample.heartRateBpm
+                    if (hrBpm != null) {
+                        val normHr = ((hrBpm.toFloat() - minHr) / hrRange).coerceIn(0f, 1f)
+                        val pyHr = h - (normHr * h * 0.86f + h * 0.06f)
+                        if (!startedHrPath) {
+                            heartRatePath.moveTo(px, pyHr)
+                            startedHrPath = true
+                        } else {
+                            heartRatePath.lineTo(px, pyHr)
+                        }
+                    }
 
                     val isCarSample = carSegmentStartEpochMs != null &&
                         sample.timestampEpochMs >= carSegmentStartEpochMs
@@ -790,6 +850,18 @@ private fun ElevationSpeedProfileChartContent(
                     }
                 }
 
+                if (effectiveShowHeartRate && startedHrPath) {
+                    drawPath(
+                        path = heartRatePath,
+                        color = pal.rescueRed.copy(alpha = 0.88f),
+                        style = Stroke(
+                            width = 1.9.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                }
+
                 val activeSample = scrubbedSample
                 if (activeSample != null) {
                     val activeX = (((xCoordinate(activeSample, axisMode) - minX) / spanX)
@@ -821,6 +893,16 @@ private fun ElevationSpeedProfileChartContent(
                             color = if (activeIsCar) pal.rescueRed else pal.glacierCyan,
                             radius = 5.dp.toPx(),
                             center = Offset(activeX, activeSpdY)
+                        )
+                    }
+                    val activeHr = activeSample.heartRateBpm
+                    if (effectiveShowHeartRate && activeHr != null) {
+                        val activeHrY = h - (((activeHr.toFloat() - minHr) / hrRange)
+                            .coerceIn(0f, 1f) * h * 0.86f + h * 0.06f)
+                        drawCircle(
+                            color = pal.rescueRed,
+                            radius = 4.2.dp.toPx(),
+                            center = Offset(activeX, activeHrY)
                         )
                     }
                 }

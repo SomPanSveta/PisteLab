@@ -39,6 +39,15 @@ data class RunCompareRoute(
     val targetSegmentBId: String = ""
 )
 
+@Serializable
+data class GroupRoute(
+    val initialRoomCode: String = ""
+) {
+    companion object {
+        const val DEEP_LINK_PREFIX = "pistelab://group"
+    }
+}
+
 enum class TopLevelDestination(
     val route: Any,
     @param:StringRes val labelResId: Int,

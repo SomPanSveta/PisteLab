@@ -168,6 +168,7 @@ import kotlinx.coroutines.launch
 fun LiveTrackingScreen(
     modifier: Modifier = Modifier,
     onOpenSos: () -> Unit = {},
+    onOpenGroup: () -> Unit = {},
     onOpenSessionDetail: (String, Boolean) -> Unit = { _, _ -> },
     viewModel: LiveTrackingViewModel = hiltViewModel()
 ) {
@@ -312,6 +313,7 @@ fun LiveTrackingScreen(
                 viewModel.onLongPressStopConfirmed()
             },
             onSosClick = onOpenSos,
+            onOpenGroupClick = onOpenGroup,
             onOpenSavedSessionDetail = { sessionId ->
                 viewModel.onDismissSavedSessionBanner()
                 onOpenSessionDetail(sessionId, false)
@@ -422,6 +424,7 @@ internal fun LiveTrackingContent(
     onResumeClick: () -> Unit,
     onLongPressStopConfirmed: () -> Unit,
     onSosClick: () -> Unit,
+    onOpenGroupClick: () -> Unit,
     onOpenSavedSessionDetail: (String) -> Unit,
     onDismissSavedSessionBanner: () -> Unit,
     onOpenAppSettings: () -> Unit,
@@ -445,11 +448,12 @@ internal fun LiveTrackingContent(
             ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Single compact top bar: Brand / Live Timer + State Pill on start, Pocket Lock + Sensor Pill on end
+        // 1. Single compact top bar: Brand / Live Timer + State Pill on start, Group + Pocket Lock + Sensor Pill on end
         LiveCompactTopBar(
             state = state,
             showLockButton = isActiveOrPaused,
-            onLockPocketClick = onLockPocketClick
+            onLockPocketClick = onLockPocketClick,
+            onOpenGroupClick = onOpenGroupClick
         )
 
         if (state.recentlySavedSessionId != null && !state.showSnowConditionSheet && isIdle) {
@@ -577,6 +581,7 @@ internal fun LiveTrackingContent(
             hideLifts = false,
             onToggleHideLifts = null,
             liveUserLocation = state.liveUserLocation,
+            annotationPins = state.groupPins,
             includeFinishMarker = false,
             initialFollowUser = isFollowingUser,
             onDismiss = { isFullscreenMapOpen = false }

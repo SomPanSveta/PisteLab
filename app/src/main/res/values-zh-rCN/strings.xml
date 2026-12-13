@@ -606,4 +606,67 @@
     <string name="settings_backup_export_success">备份已保存：%1$d 个滑雪日，%2$d 件装备。</string>
     <string name="settings_backup_restore_success">已恢复 %1$d 个滑雪日（%2$d 个已存在），%3$d 件装备。</string>
     <string name="settings_backup_error_failed">备份操作失败，请检查存储权限或压缩包文件。</string>
+    <!-- Milestone A: Top Pistes & Lifts, Per-Lift Queue, HR Zones & Personal Bests -->
+    <string name="chart_legend_heart_rate">心率</string>
+    <string name="chart_hr_bpm_format">%1$d bpm</string>
+    <string name="unit_bpm">bpm</string>
+    <string name="detail_top_pistes_lifts_title">常滑雪道与缆车</string>
+    <string name="detail_top_pistes_section_label">雪道</string>
+    <string name="detail_top_piste_row_stats_format">%1$d次 • %2$s • %3$s</string>
+    <string name="detail_top_lifts_section_label">缆车与排队</string>
+    <string name="detail_top_lift_row_stats_format">%1$d次 • %2$s</string>
+    <string name="detail_lift_queue_total_format">排队：%1$s</string>
+    <string name="detail_lift_queue_total_avg_format">排队：%1$s（均值 %2$s）</string>
+    <string name="detail_hr_zones_title">心率区间</string>
+    <string name="detail_hr_avg_label">平均心率</string>
+    <string name="detail_hr_max_label">最高心率</string>
+    <string name="detail_hr_skiing_avg_label">滑行均心率</string>
+    <string name="detail_hr_lift_avg_label">缆车均心率</string>
+    <string name="detail_hr_zone_1">恢复</string>
+    <string name="detail_hr_zone_2">耐力</string>
+    <string name="detail_hr_zone_3">节奏</string>
+    <string name="detail_hr_zone_4">阈值</string>
+    <string name="detail_hr_zone_5">极限</string>
+    <string name="history_personal_bests_title">个人最佳纪录</string>
+    <string name="history_pb_max_speed">最高速度</string>
+    <string name="history_pb_longest_run">最长单趟</string>
+    <string name="history_pb_biggest_descent">单日最大落差</string>
+    <string name="history_pb_steepest_slope">最陡坡度</string>
+    <string name="history_pb_top_resort">常去雪场</string>
+    <!-- Milestone B: Ghost Sector Map & Batch GPX/FIT Import -->
+    <string name="compare_sector_map_title">分段速度地图</string>
+    <string name="gpx_import_batch_progress_format">正在导入 %1$d/%2$d…</string>
+    <string name="gpx_import_batch_summary_format">已导入：%1$d • 重复：%2$d • 失败：%3$d</string>
+    <string name="gpx_import_duplicate_skipped">该记录已存在于历史记录中。</string>
+
+    <!-- Milestone C: EXIF Photos, Widget, Quick Settings Tile, Group Location -->
+    <string name="detail_photos_attached_snackbar">已将 %1$d 张照片固定到地图</string>
+    <string name="detail_photos_card_title">当日照片</string>
+    <string name="detail_photos_add_action">添加</string>
+    <string name="detail_photos_empty_hint">从相册添加照片 — EXIF GPS 或拍摄时间将自动把照片标注在雪道地图上。</string>
+    <string name="detail_photos_use_in_skicard">用于滑雪卡片</string>
+    <string name="widget_label">PisteLab 摘要</string>
+    <string name="widget_description">实时记录状态、最近一天滑雪数据与一键 SOS 快捷方式</string>
+    <string name="widget_status_ready">就绪</string>
+    <string name="widget_status_recording">记录中</string>
+    <string name="widget_status_last_day">最近一天</string>
+    <string name="widget_action_open_tracking">开始 / 记录</string>
+    <string name="widget_action_open_live">打开实时</string>
+    <string name="widget_action_sos">SOS</string>
+    <string name="qs_tile_label">PisteLab 滑雪</string>
+    <string name="group_screen_title">你们在哪？</string>
+    <string name="group_demo_mode_notice">本地演示模式：未配置服务器地址 — 当前显示附近模拟雪友。配置 GROUP_SYNC_URL 即可开启多设备实时同步。</string>
+    <string name="group_subtitle_24h">临时 24 小时滑雪群组房间</string>
+    <string name="group_display_name_label">你的昵称</string>
+    <string name="group_create_room_action">创建 24 小时房间</string>
+    <string name="group_join_code_label">房间码（6 位）</string>
+    <string name="group_join_room_action">加入房间</string>
+    <string name="group_active_room_label">当前 24 小时房间码</string>
+    <string name="group_copy_link_action">复制链接</string>
+    <string name="group_code_copied_snackbar">已复制群组邀请链接</string>
+    <string name="group_share_action">分享</string>
+    <string name="group_share_invite_text">加入我的 PisteLab 滑雪群组（%1$s）：%2$s</string>
+    <string name="group_leave_room_action">离开房间</string>
+    <string name="group_members_section_title">群组成员（%1$d）</string>
+    <string name="group_member_self_format">%1$s（我）</string>
 </resources>

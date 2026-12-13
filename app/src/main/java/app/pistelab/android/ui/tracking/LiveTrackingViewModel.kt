@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
+import app.pistelab.android.data.remote.group.HttpGroupLocationRepository
 import app.pistelab.android.data.remote.offline.OfflineDownloadProgressState
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
 import app.pistelab.android.data.sensor.BarometerDataSource
@@ -34,6 +35,7 @@ import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.map.LiveUserLocationMarker
+import app.pistelab.android.ui.map.MapAnnotationPin
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import javax.inject.Inject
@@ -149,6 +151,8 @@ data class LiveTrackingUiState(
     val liveUserLocation: LiveUserLocationMarker? = null,
     val liveTrackPoints: List<TrackPoint> = emptyList(),
     val liveReferenceMaxSpeedMps: Float = 12f,
+    val activeGroupRoomCode: String? = null,
+    val groupPins: List<MapAnnotationPin> = emptyList(),
     val showSnowConditionSheet: Boolean = false,
     val postSessionSummary: PostSessionSummaryUi? = null,
     val recentlySavedSessionId: String? = null,
@@ -193,7 +197,8 @@ class LiveTrackingViewModel @Inject constructor(
     gearRepository: GearRepository,
     private val resortOfflineManager: ResortOfflineManager,
     private val bleHeartRateDataSource: BleHeartRateDataSource,
-    private val enduranceMonitor: EnduranceMonitor
+    private val enduranceMonitor: EnduranceMonitor,
+    private val groupLocationRepository: HttpGroupLocationRepository
 ) : ViewModel() {
 
     private val hasHardwareBarometer = barometerDataSource.isBarometerAvailable
@@ -257,7 +262,9 @@ class LiveTrackingViewModel @Inject constructor(
         val unfinishedInfo: UnfinishedSessionInfo?,
         val isFinalizingRecovery: Boolean,
         val liveHrBpm: Int?,
-        val enduranceStatus: EnduranceStatus
+        val enduranceStatus: EnduranceStatus,
+        val activeGroupRoomCode: String?,
+        val groupPins: List<MapAnnotationPin>
     )
 
     private val localControlsFlow = combine(
@@ -326,16 +333,49 @@ class LiveTrackingViewModel @Inject constructor(
         val unfinished: UnfinishedSessionInfo?,
         val finalizing: Boolean,
         val liveHrBpm: Int?,
-        val enduranceStatus: EnduranceStatus
+        val enduranceStatus: EnduranceStatus,
+        val activeGroupRoomCode: String?,
+        val groupPins: List<MapAnnotationPin>
     )
+
+    private val groupOverlayFlow: Flow<Pair<String?, List<MapAnnotationPin>>> =
+        groupLocationRepository.activeRoomCode.flatMapLatest { code ->
+            if (code.isNullOrBlank()) {
+                flowOf(null to emptyList())
+            } else {
+                groupLocationRepository.observeRoomMembers(code).map { members ->
+                    val pins = members
+                        .filterNot { groupLocationRepository.isSelfMember(it.memberId) }
+                        .map { m ->
+                            val accent = when (m.state) {
+                                ActivityState.SKIING -> "#00E5FF"
+                                ActivityState.SKINNING -> "#2BD97A"
+                                ActivityState.LIFT -> "#FFB300"
+                                ActivityState.QUEUE -> "#A855F7"
+                                ActivityState.IDLE,
+                                ActivityState.UNKNOWN -> "#94A3B8"
+                            }
+                            MapAnnotationPin(
+                                id = m.memberId,
+                                latitude = m.latitude,
+                                longitude = m.longitude,
+                                label = m.displayName.take(8),
+                                accentHex = accent
+                            )
+                        }
+                    code to pins
+                }
+            }
+        }
 
     private val recoverySliceFlow: Flow<RecoveryAndHardwareTuple> = combine(
         trackingController.pendingUnfinishedSession,
         isFinalizingRecoveryFlow,
         bleHeartRateDataSource.state.map { it.currentBpm }.distinctUntilChanged(),
-        enduranceMonitor.status
-    ) { unfinished, finalizing, hrBpm, endurance ->
-        RecoveryAndHardwareTuple(unfinished, finalizing, hrBpm, endurance)
+        enduranceMonitor.status,
+        groupOverlayFlow
+    ) { unfinished, finalizing, hrBpm, endurance, (groupCode, groupPins) ->
+        RecoveryAndHardwareTuple(unfinished, finalizing, hrBpm, endurance, groupCode, groupPins)
     }
 
     private val externalMetaFlow: Flow<ExternalMetaSlice> = combine(
@@ -353,7 +393,9 @@ class LiveTrackingViewModel @Inject constructor(
             unfinishedInfo = hw.unfinished,
             isFinalizingRecovery = hw.finalizing,
             liveHrBpm = hw.liveHrBpm,
-            enduranceStatus = hw.enduranceStatus
+            enduranceStatus = hw.enduranceStatus,
+            activeGroupRoomCode = hw.activeGroupRoomCode,
+            groupPins = hw.groupPins
         )
     }
 
@@ -770,6 +812,8 @@ class LiveTrackingViewModel @Inject constructor(
             liveUserLocation = liveUserMarker,
             liveTrackPoints = if (isIdle) emptyList() else local.mapPoints,
             liveReferenceMaxSpeedMps = snap.maxSpeedMps.coerceAtLeast(12f),
+            activeGroupRoomCode = ext.activeGroupRoomCode,
+            groupPins = ext.groupPins,
             showSnowConditionSheet = snap.pendingSnowTagSessionId != null,
             postSessionSummary = postSessionSummaryUi,
             recentlySavedSessionId = snap.recentlySavedSessionId,

@@ -28,6 +28,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
 import app.pistelab.android.ui.compare.RunCompareScreen
 import app.pistelab.android.ui.detail.SessionDetailScreen
+import app.pistelab.android.ui.group.GroupScreen
 import app.pistelab.android.ui.history.HistoryScreen
 import app.pistelab.android.ui.settings.SettingsScreen
 import app.pistelab.android.ui.sos.SosScreen
@@ -38,7 +39,8 @@ import kotlinx.coroutines.flow.Flow
 @Composable
 fun PisteLabAppScaffold(
     modifier: Modifier = Modifier,
-    openSosEvents: Flow<Unit>? = null
+    openSosEvents: Flow<Unit>? = null,
+    openGroupRoomEvents: Flow<String>? = null
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -46,13 +48,24 @@ fun PisteLabAppScaffold(
     val hideBottomBar = currentDestination?.hasRoute(SosRoute::class) == true ||
         currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
         currentDestination?.hasRoute(TrimSessionRoute::class) == true ||
-        currentDestination?.hasRoute(RunCompareRoute::class) == true
+        currentDestination?.hasRoute(RunCompareRoute::class) == true ||
+        currentDestination?.hasRoute(GroupRoute::class) == true
     val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true
 
     if (openSosEvents != null) {
         LaunchedEffect(openSosEvents) {
             openSosEvents.collect {
                 navController.navigate(SosRoute) {
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
+    if (openGroupRoomEvents != null) {
+        LaunchedEffect(openGroupRoomEvents) {
+            openGroupRoomEvents.collect { roomCode ->
+                navController.navigate(GroupRoute(initialRoomCode = roomCode)) {
                     launchSingleTop = true
                 }
             }
@@ -139,6 +152,11 @@ fun PisteLabAppScaffold(
                 LiveTrackingScreen(
                     onOpenSos = {
                         navController.navigate(SosRoute) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenGroup = {
+                        navController.navigate(GroupRoute()) {
                             launchSingleTop = true
                         }
                     },
@@ -230,6 +248,20 @@ fun PisteLabAppScaffold(
 
             composable<RunCompareRoute> {
                 RunCompareScreen(
+                    onNavigateBack = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+
+            composable<GroupRoute>(
+                deepLinks = listOf(
+                    navDeepLink<GroupRoute>(
+                        basePath = GroupRoute.DEEP_LINK_PREFIX
+                    )
+                )
+            ) {
+                GroupScreen(
                     onNavigateBack = {
                         navController.popBackStack()
                     }

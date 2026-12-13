@@ -1,14 +1,9 @@
 package app.pistelab.android.ui.detail
 
-import android.app.Activity
-import android.content.Intent
-import android.text.format.DateFormat
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,127 +20,67 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.automirrored.outlined.CompareArrows
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Air
-import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCut
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownhillSkiing
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import app.pistelab.android.ui.components.PisteLabSwitch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.R
-import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator.DayEfficiencyBreakdown
-import app.pistelab.android.domain.export.GpxExportMode
 import app.pistelab.android.domain.model.MeasurementSystem
-import app.pistelab.android.domain.model.SkiGear
-import app.pistelab.android.domain.model.SnowCondition
+import app.pistelab.android.domain.model.SessionPhotoPin
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
-import app.pistelab.android.ui.components.DeleteSessionConfirmDialog
-import app.pistelab.android.ui.components.RenameSessionDialog
-import app.pistelab.android.ui.components.StravaCredentialsSetupDialog
-import app.pistelab.android.ui.i18n.PisteMarkerShape
-import app.pistelab.android.ui.i18n.PisteVisualSpec
-import app.pistelab.android.ui.i18n.SnowConditionChoiceUi
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
-import app.pistelab.android.ui.map.FloatingMapCircleButton
-import app.pistelab.android.ui.map.HighlightedRunPill
-import app.pistelab.android.ui.map.MapAttributionButton
-import app.pistelab.android.ui.map.MapBasemapPickerButton
-import app.pistelab.android.ui.map.MapPitchToggleButton
-import app.pistelab.android.ui.map.SkiMapFullscreenDialog
-import app.pistelab.android.ui.map.SkiMapOverlayLegendPill
-import app.pistelab.android.ui.map.SkiMapView
-import app.pistelab.android.ui.settings.launchStravaCustomTab
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
@@ -158,10 +92,7 @@ import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.OnSignalAmber
 import app.pistelab.android.ui.theme.PisteLabDimens
 import app.pistelab.android.ui.theme.QueueViolet
-import app.pistelab.android.ui.theme.RescueRed
-import app.pistelab.android.ui.theme.RescueRedContainer
 import app.pistelab.android.ui.theme.SignalAmber
-import app.pistelab.android.ui.theme.SignalAmberContainer
 import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextSecondary
@@ -169,7 +100,6 @@ import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
 import app.pistelab.android.ui.i18n.adaptPisteColorForSurface
 import app.pistelab.android.ui.theme.LocalPisteLabPalette
 import app.pistelab.android.ui.theme.TextPrimary
-import kotlinx.coroutines.launch
 
 
 @Composable
@@ -1020,6 +950,182 @@ internal fun CompactOsmBentoCard(
 }
 
 @Composable
+internal fun DayPistesAndLiftsBentoCard(
+    topPistes: List<PisteDaySummaryUi>,
+    topLifts: List<LiftDaySummaryUi>,
+    modifier: Modifier = Modifier
+) {
+    if (topPistes.isEmpty() && topLifts.isEmpty()) return
+    var expanded by rememberSaveable { mutableStateOf(true) }
+
+    BentoCard(
+        modifier = modifier,
+        onClick = { expanded = !expanded }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.detail_top_pistes_lifts_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (topPistes.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.detail_top_pistes_section_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GlacierCyan,
+                                maxLines = 1
+                            )
+                            topPistes.take(6).forEach { piste ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp)
+                                    ) {
+                                        if (piste.visualSpec != null) {
+                                            PisteShapeMarker(
+                                                spec = piste.visualSpec,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = piste.displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(
+                                            R.string.detail_top_piste_row_stats_format,
+                                            piste.runCount,
+                                            piste.distance.toUiText().asString(),
+                                            piste.maxSpeed.toUiText().asString()
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (topPistes.isNotEmpty() && topLifts.isNotEmpty()) {
+                        BentoHairlineDivider()
+                    }
+
+                    if (topLifts.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = stringResource(R.string.detail_top_lifts_section_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SignalAmber,
+                                maxLines = 1
+                            )
+                            topLifts.take(6).forEach { lift ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = lift.displayName.asString(),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 8.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                R.string.detail_top_lift_row_stats_format,
+                                                lift.rideCount,
+                                                lift.totalLiftDurationText.asString()
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    if (lift.totalQueueWaitText != null) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Schedule,
+                                                contentDescription = null,
+                                                tint = QueueViolet,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            val queueText = if (lift.avgQueueWaitText != null) {
+                                                stringResource(
+                                                    R.string.detail_lift_queue_total_avg_format,
+                                                    lift.totalQueueWaitText.asString(),
+                                                    lift.avgQueueWaitText.asString()
+                                                )
+                                            } else {
+                                                stringResource(
+                                                    R.string.detail_lift_queue_total_format,
+                                                    lift.totalQueueWaitText.asString()
+                                                )
+                                            }
+                                            Text(
+                                                text = queueText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = QueueViolet,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun OverviewBottomActionRow(
     hasTrackPoints: Boolean,
     isUploadedToStrava: Boolean,
@@ -1091,6 +1197,190 @@ internal fun OverviewBottomActionRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 6.dp)
             )
+        }
+    }
+}
+
+@Composable
+internal fun SessionDayPhotosBentoCard(
+    pins: List<SessionPhotoPin>,
+    measurementSystem: MeasurementSystem,
+    onAddPhotosClick: () -> Unit,
+    onFocusPhotoPin: (SessionPhotoPin) -> Unit,
+    onUseInSkiCard: (String) -> Unit,
+    onRemovePin: (String) -> Unit,
+    decodeThumbnail: suspend (String) -> Bitmap?,
+    modifier: Modifier = Modifier
+) {
+    BentoCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PhotoCamera,
+                        contentDescription = null,
+                        tint = SignalAmber,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.detail_photos_card_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    onClick = onAddPhotosClick,
+                    shape = RoundedCornerShape(12.dp),
+                    color = SurfaceElevated,
+                    border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.7f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AddPhotoAlternate,
+                            contentDescription = null,
+                            tint = GlacierCyan,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_photos_add_action),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GlacierCyan,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (pins.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.detail_photos_empty_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    itemsIndexed(pins, key = { _, p -> p.id }) { index, pin ->
+                        var thumb by remember(pin.contentUri) { mutableStateOf<Bitmap?>(null) }
+                        LaunchedEffect(pin.contentUri) {
+                            thumb = decodeThumbnail(pin.contentUri)
+                        }
+
+                        Surface(
+                            onClick = { onFocusPhotoPin(pin) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = SurfaceElevated,
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.width(126.dp)
+                        ) {
+                            Column {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(84.dp)
+                                        .background(OledBlack)
+                                ) {
+                                    val bmp = thumb
+                                    if (bmp != null && !bmp.isRecycled) {
+                                        val img = remember(bmp) { bmp.asImageBitmap() }
+                                        Image(
+                                            bitmap = img,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PhotoCamera,
+                                            contentDescription = null,
+                                            tint = TextSecondary,
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(22.dp)
+                                        )
+                                    }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color.Black.copy(alpha = 0.65f),
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(5.dp)
+                                    ) {
+                                        Text(
+                                            text = "#${index + 1}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+
+                                    Surface(
+                                        onClick = { onRemovePin(pin.id) },
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.65f),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .size(22.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    val altLabel = pin.altitudeMeters?.let {
+                                        UnitFormatter.formatAltitude(it, measurementSystem).toUiText().asString()
+                                    }
+                                    if (altLabel != null) {
+                                        Text(
+                                            text = altLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.detail_photos_use_in_skicard),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = GlacierCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.clickable { onUseInSkiCard(pin.contentUri) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

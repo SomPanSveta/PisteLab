@@ -85,10 +85,11 @@ fun SkiCardShareDialog(
     silhouette: TrackSilhouetteUi?,
     onRenderBitmap: suspend (SkiCardRenderSpec) -> Bitmap,
     onShareBitmap: (Bitmap, SkiCardRenderSpec) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    initialPhotoUri: Uri? = null
 ) {
     var selectedAspect by remember { mutableStateOf(SkiCardAspectRatio.STORY_9_16) }
-    var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedPhotoUri by remember(initialPhotoUri) { mutableStateOf<Uri?>(initialPhotoUri) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(true) }
 

@@ -6,12 +6,18 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.util.LruCache
 import androidx.core.graphics.createBitmap
 import app.pistelab.android.BuildConfig
+import app.pistelab.android.data.remote.osm.OverpassApiClient
 import app.pistelab.android.di.IoDispatcher
+import app.pistelab.android.domain.engine.OsmFeature
+import app.pistelab.android.domain.engine.OsmFeatureKind
+import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.ui.history.HistoryMapThumbnailMath
 import app.pistelab.android.ui.history.HistoryMapTileCoord
 import app.pistelab.android.ui.history.HistoryMapViewportSpec
@@ -20,10 +26,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
@@ -46,6 +54,8 @@ import okhttp3.Request
 class HistoryMapThumbnailRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
     baseOkHttpClient: OkHttpClient,
+    private val osmAreaCacheRepository: OsmAreaCacheRepository,
+    private val overpassApiClient: OverpassApiClient,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
     private val tileHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
@@ -116,7 +126,10 @@ class HistoryMapThumbnailRepository @Inject constructor(
         viewport: HistoryMapViewportSpec,
         isDarkTheme: Boolean
     ): Bitmap? = withContext(ioDispatcher) {
-        val diskFile = File(thumbsCacheDir, "${sha1Hex(cacheKey)}.png")
+        val localOsmFeatures = loadLocalOsmFeatures(viewport)
+        val effectiveKey = if (localOsmFeatures.isNotEmpty()) "${cacheKey}_osm" else cacheKey
+
+        val diskFile = File(thumbsCacheDir, "${sha1Hex(effectiveKey)}.png")
         if (diskFile.isFile && diskFile.length() > 0L) {
             val decoded = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
             if (decoded != null && !decoded.isRecycled) {
@@ -134,7 +147,7 @@ class HistoryMapThumbnailRepository @Inject constructor(
         }
 
         val loadedCount = fetchedTiles.count { it.second != null }
-        if (loadedCount == 0) {
+        if (loadedCount == 0 && localOsmFeatures.isEmpty()) {
             return@withContext null
         }
 
@@ -167,6 +180,18 @@ class HistoryMapThumbnailRepository @Inject constructor(
             loaded.bitmap.recycle()
         }
 
+        if (localOsmFeatures.isNotEmpty()) {
+            drawLocalOsmOverlay(
+                canvas = canvas,
+                viewport = viewport,
+                features = localOsmFeatures,
+                widthPx = widthPx.toFloat(),
+                heightPx = heightPx.toFloat(),
+                isDarkTheme = isDarkTheme,
+                hasBasemapTiles = loadedCount > 0
+            )
+        }
+
         memoryCache.put(cacheKey, output)
 
         if (loadedCount == viewport.tiles.size) {
@@ -177,6 +202,103 @@ class HistoryMapThumbnailRepository @Inject constructor(
         }
 
         output
+    }
+
+    private suspend fun loadLocalOsmFeatures(viewport: HistoryMapViewportSpec): List<OsmFeature> {
+        return runCatching {
+            val bbox = HistoryMapThumbnailMath.viewportToGeoBoundingBox(viewport)
+            val cache = osmAreaCacheRepository.findValidContainingCache(
+                minLat = bbox.minLat,
+                maxLat = bbox.maxLat,
+                minLon = bbox.minLon,
+                maxLon = bbox.maxLon,
+                nowEpochMs = System.currentTimeMillis()
+            ) ?: return emptyList()
+            overpassApiClient.decodeDatasetFromGeoJson(cache.geoJsonPayload).features
+        }.getOrDefault(emptyList())
+    }
+
+    private fun drawLocalOsmOverlay(
+        canvas: Canvas,
+        viewport: HistoryMapViewportSpec,
+        features: List<OsmFeature>,
+        widthPx: Float,
+        heightPx: Float,
+        isDarkTheme: Boolean,
+        hasBasemapTiles: Boolean
+    ) {
+        val spanWx = max(viewport.maxWx - viewport.minWx, 1e-9)
+        val spanWy = max(viewport.maxWy - viewport.minWy, 1e-9)
+        val pisteAlpha = if (hasBasemapTiles) 145 else 210
+        val liftAlpha = if (hasBasemapTiles) 130 else 185
+
+        val liftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.4f
+            strokeCap = Paint.Cap.ROUND
+            color = if (isDarkTheme) 0xFF94A3B8.toInt() else 0xFF475569.toInt()
+            alpha = liftAlpha
+            pathEffect = DashPathEffect(floatArrayOf(5f, 4f), 0f)
+        }
+        val pistePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = if (hasBasemapTiles) 1.8f else 2.2f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        val path = Path()
+        // Draw lifts first, then pistes on top
+        for (feature in features) {
+            if (feature.kind != OsmFeatureKind.AERIALWAY || feature.polyline.size < 2) continue
+            buildProjectedPath(path, feature, viewport, spanWx, spanWy, widthPx, heightPx)
+            canvas.drawPath(path, liftPaint)
+        }
+        for (feature in features) {
+            if (feature.kind != OsmFeatureKind.PISTE || feature.polyline.size < 2) continue
+            pistePaint.color = resolveOsmPisteOverlayArgb(feature.rawPisteDifficulty, isDarkTheme)
+            pistePaint.alpha = pisteAlpha
+            buildProjectedPath(path, feature, viewport, spanWx, spanWy, widthPx, heightPx)
+            canvas.drawPath(path, pistePaint)
+        }
+    }
+
+    private fun buildProjectedPath(
+        path: Path,
+        feature: OsmFeature,
+        viewport: HistoryMapViewportSpec,
+        spanWx: Double,
+        spanWy: Double,
+        widthPx: Float,
+        heightPx: Float
+    ) {
+        path.reset()
+        var started = false
+        for (coord in feature.polyline) {
+            val wx = HistoryMapThumbnailMath.lonToMercatorX(coord.longitude)
+            val wy = HistoryMapThumbnailMath.latToMercatorY(coord.latitude)
+            val px = (((wx - viewport.minWx) / spanWx).toFloat()) * widthPx
+            val py = (((wy - viewport.minWy) / spanWy).toFloat()) * heightPx
+            if (!started) {
+                path.moveTo(px, py)
+                started = true
+            } else {
+                path.lineTo(px, py)
+            }
+        }
+    }
+
+    private fun resolveOsmPisteOverlayArgb(rawDifficulty: String?, isDarkTheme: Boolean): Int {
+        return when (rawDifficulty?.trim()?.lowercase(Locale.ROOT)) {
+            "novice" -> 0xFF22C55E.toInt()
+            "easy" -> 0xFF3B82F6.toInt()
+            "intermediate" -> 0xFFEF4444.toInt()
+            "advanced", "difficult", "expert", "extreme" -> {
+                if (isDarkTheme) 0xFFE2E8F0.toInt() else 0xFF1E293B.toInt()
+            }
+            "freeride" -> 0xFFF97316.toInt()
+            else -> if (isDarkTheme) 0xFF64748B.toInt() else 0xFF475569.toInt()
+        }
     }
 
     private data class LoadedTile(

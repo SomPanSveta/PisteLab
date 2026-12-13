@@ -10,17 +10,24 @@ import app.pistelab.android.data.export.GpxImportOutcome
 import app.pistelab.android.data.export.GpxSessionImporter
 import app.pistelab.android.data.map.HistoryMapThumbnailRepository
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
+import app.pistelab.android.data.remote.strava.PreparedStravaWebUpload
 import app.pistelab.android.data.remote.strava.StravaWebUploadCoordinator
+import app.pistelab.android.data.remote.strava.StravaWebUploadPrepOutcome
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.RunGroupingEngine
 import app.pistelab.android.domain.engine.SeasonStatsCalculator
 import app.pistelab.android.domain.engine.WinterSeason
+import app.pistelab.android.domain.export.GpxExportMode
 import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SkiSession
+import app.pistelab.android.domain.model.SlopeUnit
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.ui.detail.StravaWebDialogPhase
+import app.pistelab.android.ui.detail.StravaWebUploadDialogUi
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.SnowConditionUiMapper
 import app.pistelab.android.ui.i18n.UiText
@@ -28,13 +35,16 @@ import app.pistelab.android.ui.i18n.UnitFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -74,8 +84,29 @@ object HistoryFilterEngine {
 
 sealed interface HistoryEvent {
     data class OpenImportedSessionDetail(val sessionId: String) : HistoryEvent
+    data class LaunchSafCreateGpxDocument(val suggestedFileName: String) : HistoryEvent
+    data class OpenExternalUrl(val url: String) : HistoryEvent
     data class ShowSnackbar(val message: UiText) : HistoryEvent
 }
+
+enum class PersonalBestKind {
+    MAX_SPEED,
+    LONGEST_DAY,
+    MAX_DESCENT_DAY,
+    LONGEST_RUN,
+    MAX_SLOPE,
+    TOP_RESORT
+}
+
+@Immutable
+data class PersonalBestItemUi(
+    val kind: PersonalBestKind,
+    val label: UiText,
+    val valueText: UiText,
+    val subtitleText: UiText? = null,
+    val targetSessionId: String? = null,
+    val targetResortName: String? = null
+)
 
 @Immutable
 data class SeasonOptionUi(
@@ -120,6 +151,7 @@ data class HistoryUiState(
     val title: UiText = UiText.StringResource(R.string.history_screen_title),
     val totalSessionsText: UiText = UiText.pluralResource(R.plurals.sessions_count, 0, 0),
     val isImportingGpx: Boolean = false,
+    val importProgressText: UiText? = null,
     val hasAnyRecordedSessions: Boolean = false,
     val canOpenGhostCompare: Boolean = false,
     val selectedModeFilter: HistoryModeFilter = HistoryModeFilter.ALL,
@@ -128,9 +160,13 @@ data class HistoryUiState(
     val hasActiveListFilter: Boolean = false,
     val seasonOptions: List<SeasonOptionUi> = emptyList(),
     val seasonStats: SeasonStatsCardUi = SeasonStatsCardUi(),
+    val personalBests: List<PersonalBestItemUi> = emptyList(),
     val sessions: List<HistorySessionItemUi> = emptyList(),
     val pendingDeleteSession: HistorySessionItemUi? = null,
     val pendingRenameSession: HistorySessionItemUi? = null,
+    val isPreparingStravaUpload: Boolean = false,
+    val stravaWebSkipGuide: Boolean = false,
+    val webUploadDialog: StravaWebUploadDialogUi? = null,
     val emptyTitle: UiText = UiText.StringResource(R.string.history_empty_title),
     val emptySubtitle: UiText = UiText.StringResource(R.string.history_empty_subtitle)
 )
@@ -147,18 +183,26 @@ private data class LocalHistoryControls(
     val resortFilter: String? = null,
     val pendingDeleteId: String? = null,
     val pendingRenameId: String? = null,
-    val isImportingGpx: Boolean = false
+    val isImportingGpx: Boolean = false,
+    val importProgressText: UiText? = null,
+    val isPreparingStravaUpload: Boolean = false,
+    val webUploadTargetSessionId: String? = null,
+    val webUploadDialog: StravaWebUploadDialogUi? = null
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val skiSessionRepository: SkiSessionRepository,
-    userPreferencesRepository: UserPreferencesRepository,
+    private val userPreferencesRepository: UserPreferencesRepository,
     private val gpxSessionImporter: GpxSessionImporter,
     private val osmPisteMatchingService: OsmPisteMatchingService,
     private val mapThumbnailRepository: HistoryMapThumbnailRepository,
+    private val stravaWebUploadCoordinator: StravaWebUploadCoordinator,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
+
+    private var pendingSafStravaUpload: Pair<String, StravaWebUploadPrepOutcome.RequiresSafDocument>? = null
 
     fun getCachedMapThumbnail(
         viewport: HistoryMapViewportSpec,
@@ -198,17 +242,29 @@ class HistoryViewModel @Inject constructor(
         }
     }
 
+    private val allValidRunsFlow: Flow<List<SessionSegment>> = skiSessionRepository
+        .observeAllSessions()
+        .mapLatest { skiSessionRepository.getAllValidSkiRuns() }
+
     val uiState: StateFlow<HistoryUiState> = combine(
-        skiSessionRepository.observeAllSessions(),
-        skiSessionRepository.observeAllSessionSilhouettePoints(),
+        combine(
+            skiSessionRepository.observeAllSessions(),
+            skiSessionRepository.observeAllSessionSilhouettePoints(),
+            allValidRunsFlow
+        ) { sessions, silhouettes, validRuns ->
+            Triple(sessions, silhouettes, validRuns)
+        },
         userPreferencesRepository.userPreferences,
         osmPisteMatchingService.matchingSessionIds,
         localControlsFlow
-    ) { allSessions, silhouettesBySession, prefs, matchingOsmIds, controls ->
+    ) { (allSessions, silhouettesBySession, allValidRuns), prefs, matchingOsmIds, controls ->
         buildHistoryUiState(
             allSessions = allSessions,
             silhouettesBySession = silhouettesBySession,
+            allValidRuns = allValidRuns,
             measurement = prefs.measurementSystem,
+            slopeUnit = prefs.slopeUnit,
+            stravaWebSkipGuide = prefs.stravaWebSkipGuide,
             matchingOsmIds = matchingOsmIds,
             controls = controls
         )
@@ -223,7 +279,10 @@ class HistoryViewModel @Inject constructor(
     private fun buildHistoryUiState(
         allSessions: List<SkiSession>,
         silhouettesBySession: Map<String, List<SessionSilhouetteSample>>,
+        allValidRuns: List<SessionSegment>,
         measurement: MeasurementSystem,
+        slopeUnit: SlopeUnit,
+        stravaWebSkipGuide: Boolean,
         matchingOsmIds: Set<String>,
         controls: LocalHistoryControls
     ): HistoryUiState {
@@ -270,7 +329,15 @@ class HistoryViewModel @Inject constructor(
 
         val summary = SeasonStatsCalculator.summarize(
             sessions = completedSessions,
-            season = resolvedSeason
+            season = resolvedSeason,
+            allValidRuns = allValidRuns
+        )
+        val sessionsById = summary.sessions.associateBy { it.id }
+        val personalBestsUi = buildPersonalBestsUi(
+            pb = summary.personalBests,
+            sessionsById = sessionsById,
+            measurement = measurement,
+            slopeUnit = slopeUnit
         )
 
         val availableResorts = HistoryFilterEngine.extractResorts(summary.sessions)
@@ -400,6 +467,7 @@ class HistoryViewModel @Inject constructor(
                 completedSessions.size
             ),
             isImportingGpx = controls.isImportingGpx,
+            importProgressText = controls.importProgressText,
             hasAnyRecordedSessions = completedSessions.isNotEmpty(),
             canOpenGhostCompare = totalValidRunsAcrossHistory >= 2,
             selectedModeFilter = controls.modeFilter,
@@ -408,9 +476,13 @@ class HistoryViewModel @Inject constructor(
             hasActiveListFilter = hasActiveFilter,
             seasonOptions = seasonOptions,
             seasonStats = statsUi,
+            personalBests = personalBestsUi,
             sessions = items,
             pendingDeleteSession = pendingDeleteItem,
             pendingRenameSession = pendingRenameItem,
+            isPreparingStravaUpload = controls.isPreparingStravaUpload,
+            stravaWebSkipGuide = stravaWebSkipGuide,
+            webUploadDialog = controls.webUploadDialog,
             emptyTitle = UiText.StringResource(
                 if (hasActiveFilter && completedSessions.isNotEmpty()) {
                     R.string.history_filter_empty_title
@@ -428,15 +500,64 @@ class HistoryViewModel @Inject constructor(
         )
     }
 
+    fun onImportGpxUris(uris: List<Uri>) {
+        if (uris.isEmpty() || localControlsFlow.value.isImportingGpx) return
+        if (uris.size == 1) {
+            onImportGpxUri(uris.first())
+            return
+        }
+        viewModelScope.launch {
+            localControlsFlow.update {
+                it.copy(
+                    isImportingGpx = true,
+                    importProgressText = UiText.StringResource(
+                        R.string.gpx_import_batch_progress_format,
+                        listOf(1, uris.size)
+                    )
+                )
+            }
+            val summary = gpxSessionImporter.importMultipleFromUris(uris) { current, total ->
+                localControlsFlow.update {
+                    it.copy(
+                        importProgressText = UiText.StringResource(
+                            R.string.gpx_import_batch_progress_format,
+                            listOf(current, total)
+                        )
+                    )
+                }
+            }
+            localControlsFlow.update {
+                it.copy(isImportingGpx = false, importProgressText = null)
+            }
+            eventChannel.trySend(
+                HistoryEvent.ShowSnackbar(
+                    UiText.StringResource(
+                        resId = R.string.gpx_import_batch_summary_format,
+                        args = listOf(
+                            summary.importedSessionIds.size,
+                            summary.duplicateSkippedCount,
+                            summary.failedCount
+                        )
+                    )
+                )
+            )
+        }
+    }
+
     fun onImportGpxUri(uri: Uri) {
         if (localControlsFlow.value.isImportingGpx) return
         viewModelScope.launch {
-            localControlsFlow.update { it.copy(isImportingGpx = true) }
+            localControlsFlow.update { it.copy(isImportingGpx = true, importProgressText = null) }
             val outcome = gpxSessionImporter.importFromUri(uri)
-            localControlsFlow.update { it.copy(isImportingGpx = false) }
+            localControlsFlow.update { it.copy(isImportingGpx = false, importProgressText = null) }
             when (outcome) {
                 is GpxImportOutcome.Success -> {
                     eventChannel.trySend(HistoryEvent.OpenImportedSessionDetail(outcome.sessionId))
+                }
+                GpxImportOutcome.DuplicateSkipped -> {
+                    eventChannel.trySend(
+                        HistoryEvent.ShowSnackbar(UiText.StringResource(R.string.gpx_import_duplicate_skipped))
+                    )
                 }
                 GpxImportOutcome.FileTooLarge -> {
                     eventChannel.trySend(
@@ -519,6 +640,235 @@ class HistoryViewModel @Inject constructor(
         localControlsFlow.update { it.copy(pendingDeleteId = null) }
         viewModelScope.launch {
             skiSessionRepository.deleteSession(targetId)
+        }
+    }
+
+    fun onAssistedStravaWebUploadClick(sessionId: String) {
+        if (localControlsFlow.value.isPreparingStravaUpload || sessionId.isBlank()) return
+        viewModelScope.launch {
+            localControlsFlow.update {
+                it.copy(isPreparingStravaUpload = true, webUploadTargetSessionId = sessionId)
+            }
+            val session = skiSessionRepository.getSessionById(sessionId)
+            if (session == null) {
+                localControlsFlow.update { it.copy(isPreparingStravaUpload = false) }
+                return@launch
+            }
+            val points = skiSessionRepository.getTrackPoints(sessionId)
+            val segments = skiSessionRepository.getSegmentsForSession(sessionId)
+            val prefs = userPreferencesRepository.userPreferences.first()
+
+            when (
+                val outcome = stravaWebUploadCoordinator.prepareAssistedWebUpload(
+                    session = session,
+                    points = points,
+                    segments = segments,
+                    mode = GpxExportMode.FULL_DAY,
+                    preferences = prefs
+                )
+            ) {
+                is StravaWebUploadPrepOutcome.Ready -> {
+                    presentPreparedStravaWebUpload(sessionId, outcome.prepared)
+                }
+
+                is StravaWebUploadPrepOutcome.RequiresSafDocument -> {
+                    pendingSafStravaUpload = sessionId to outcome
+                    localControlsFlow.update { it.copy(isPreparingStravaUpload = false) }
+                    eventChannel.trySend(
+                        HistoryEvent.LaunchSafCreateGpxDocument(outcome.payload.fileName)
+                    )
+                }
+
+                StravaWebUploadPrepOutcome.EmptyTrack -> {
+                    localControlsFlow.update { it.copy(isPreparingStravaUpload = false) }
+                    eventChannel.trySend(
+                        HistoryEvent.ShowSnackbar(UiText.StringResource(R.string.export_error_empty_track))
+                    )
+                }
+
+                StravaWebUploadPrepOutcome.PayloadTooLarge -> {
+                    localControlsFlow.update { it.copy(isPreparingStravaUpload = false) }
+                    eventChannel.trySend(
+                        HistoryEvent.ShowSnackbar(UiText.StringResource(R.string.export_error_payload_too_large))
+                    )
+                }
+
+                StravaWebUploadPrepOutcome.SaveFailed -> {
+                    localControlsFlow.update { it.copy(isPreparingStravaUpload = false) }
+                    eventChannel.trySend(
+                        HistoryEvent.ShowSnackbar(UiText.StringResource(R.string.export_downloads_save_failed))
+                    )
+                }
+            }
+        }
+    }
+
+    fun onSafStravaGpxCreated(uri: Uri?) {
+        val pending = pendingSafStravaUpload
+        pendingSafStravaUpload = null
+        if (uri == null || pending == null) return
+        val (targetSessionId, req) = pending
+        viewModelScope.launch {
+            when (val res = stravaWebUploadCoordinator.completeSafWebUpload(uri, req)) {
+                is StravaWebUploadPrepOutcome.Ready -> {
+                    presentPreparedStravaWebUpload(targetSessionId, res.prepared)
+                }
+                else -> {
+                    eventChannel.trySend(
+                        HistoryEvent.ShowSnackbar(UiText.StringResource(R.string.export_downloads_save_failed))
+                    )
+                }
+            }
+        }
+    }
+
+    private fun presentPreparedStravaWebUpload(
+        sessionId: String,
+        prepared: PreparedStravaWebUpload
+    ) {
+        val phase = if (prepared.skipGuideAndOpenDirectly) {
+            StravaWebDialogPhase.AWAITING_CONFIRMATION
+        } else {
+            StravaWebDialogPhase.PRE_LAUNCH_GUIDE
+        }
+        localControlsFlow.update {
+            it.copy(
+                isPreparingStravaUpload = false,
+                webUploadTargetSessionId = sessionId,
+                webUploadDialog = StravaWebUploadDialogUi(
+                    phase = phase,
+                    savedDisplayPath = prepared.savedGpx.displayPath,
+                    copiedDescription = prepared.copiedDescription,
+                    uploadUrl = prepared.uploadUrl
+                )
+            )
+        }
+        if (prepared.skipGuideAndOpenDirectly) {
+            eventChannel.trySend(HistoryEvent.OpenExternalUrl(prepared.uploadUrl))
+        }
+    }
+
+    fun onToggleWebSkipGuide(enabled: Boolean) {
+        viewModelScope.launch { userPreferencesRepository.setStravaWebSkipGuide(enabled) }
+    }
+
+    fun onLaunchStravaWebUploaderFromDialog() {
+        val dlg = localControlsFlow.value.webUploadDialog ?: return
+        localControlsFlow.update {
+            it.copy(webUploadDialog = dlg.copy(phase = StravaWebDialogPhase.AWAITING_CONFIRMATION))
+        }
+        eventChannel.trySend(HistoryEvent.OpenExternalUrl(dlg.uploadUrl))
+    }
+
+    fun onRecopyWebDescriptionFromDialog() {
+        val dlg = localControlsFlow.value.webUploadDialog ?: return
+        stravaWebUploadCoordinator.recopySummaryToClipboard(dlg.copiedDescription)
+        eventChannel.trySend(
+            HistoryEvent.ShowSnackbar(UiText.StringResource(R.string.export_strava_web_copied_check))
+        )
+    }
+
+    fun onConfirmManualStravaUploaded() {
+        val targetId = localControlsFlow.value.webUploadTargetSessionId
+        localControlsFlow.update { it.copy(webUploadDialog = null, webUploadTargetSessionId = null) }
+        if (targetId.isNullOrBlank()) return
+        viewModelScope.launch {
+            stravaWebUploadCoordinator.markSessionUploadedManually(targetId)
+            eventChannel.trySend(
+                HistoryEvent.ShowSnackbar(UiText.StringResource(R.string.export_strava_marked_uploaded_snackbar))
+            )
+        }
+    }
+
+    fun onDismissWebUploadDialog() {
+        localControlsFlow.update { it.copy(webUploadDialog = null, webUploadTargetSessionId = null) }
+    }
+
+    private fun buildPersonalBestsUi(
+        pb: SeasonStatsCalculator.PersonalBestsSummary,
+        sessionsById: Map<String, SkiSession>,
+        measurement: MeasurementSystem,
+        slopeUnit: SlopeUnit
+    ): List<PersonalBestItemUi> {
+        if (!pb.hasAnyRecord) return emptyList()
+        return buildList {
+            pb.maxSpeedSessionId?.let { sid ->
+                if (pb.maxSpeedMps > 0f) {
+                    val s = sessionsById[sid]
+                    add(
+                        PersonalBestItemUi(
+                            kind = PersonalBestKind.MAX_SPEED,
+                            label = UiText.StringResource(R.string.history_pb_max_speed),
+                            valueText = UnitFormatter.formatDetailSpeed(pb.maxSpeedMps, measurement).toUiText(),
+                            subtitleText = s?.let { UiText.DynamicString(UnitFormatter.formatDate(it.startTimeEpochMs)) },
+                            targetSessionId = sid
+                        )
+                    )
+                }
+            }
+            pb.longestSingleRunSessionId?.let { sid ->
+                if (pb.longestSingleRunMeters > 100.0) {
+                    val s = sessionsById[sid]
+                    val sub = pb.longestSingleRunPisteName
+                        ?: s?.let { UnitFormatter.formatDate(it.startTimeEpochMs) }
+                    add(
+                        PersonalBestItemUi(
+                            kind = PersonalBestKind.LONGEST_RUN,
+                            label = UiText.StringResource(R.string.history_pb_longest_run),
+                            valueText = UnitFormatter.formatDistance(
+                                meters = pb.longestSingleRunMeters,
+                                preference = measurement,
+                                allowSubKilometerMeters = true
+                            ).toUiText(),
+                            subtitleText = sub?.let { UiText.DynamicString(it) },
+                            targetSessionId = sid
+                        )
+                    )
+                }
+            }
+            pb.maxDailyDescentSessionId?.let { sid ->
+                if (pb.maxDailyDescentMeters > 0.0) {
+                    val s = sessionsById[sid]
+                    add(
+                        PersonalBestItemUi(
+                            kind = PersonalBestKind.MAX_DESCENT_DAY,
+                            label = UiText.StringResource(R.string.history_pb_biggest_descent),
+                            valueText = UnitFormatter.formatAltitude(pb.maxDailyDescentMeters, measurement).toUiText(),
+                            subtitleText = s?.let { UiText.DynamicString(UnitFormatter.formatDate(it.startTimeEpochMs)) },
+                            targetSessionId = sid
+                        )
+                    )
+                }
+            }
+            pb.maxSlopeSessionId?.let { sid ->
+                if (pb.maxSlopeDeg >= 5f) {
+                    val s = sessionsById[sid]
+                    add(
+                        PersonalBestItemUi(
+                            kind = PersonalBestKind.MAX_SLOPE,
+                            label = UiText.StringResource(R.string.history_pb_steepest_slope),
+                            valueText = UnitFormatter.formatSlope(pb.maxSlopeDeg, slopeUnit).toUiText(),
+                            subtitleText = s?.let { UiText.DynamicString(UnitFormatter.formatDate(it.startTimeEpochMs)) },
+                            targetSessionId = sid
+                        )
+                    )
+                }
+            }
+            if (!pb.topResortName.isNullOrBlank() && pb.topResortDaysCount >= 1) {
+                add(
+                    PersonalBestItemUi(
+                        kind = PersonalBestKind.TOP_RESORT,
+                        label = UiText.StringResource(R.string.history_pb_top_resort),
+                        valueText = UiText.DynamicString(pb.topResortName),
+                        subtitleText = UiText.pluralResource(
+                            R.plurals.sessions_count,
+                            pb.topResortDaysCount,
+                            pb.topResortDaysCount
+                        ),
+                        targetResortName = pb.topResortName
+                    )
+                )
+            }
         }
     }
 }

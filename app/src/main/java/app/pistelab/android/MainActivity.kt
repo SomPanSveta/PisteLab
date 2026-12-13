@@ -50,6 +50,9 @@ class MainActivity : AppCompatActivity() {
     private val openSosChannel = Channel<Unit>(capacity = Channel.BUFFERED)
     private val openSosEvents = openSosChannel.receiveAsFlow()
 
+    private val openGroupRoomChannel = Channel<String>(capacity = Channel.BUFFERED)
+    private val openGroupRoomEvents = openGroupRoomChannel.receiveAsFlow()
+
     @Volatile
     private var volumeKeysPauseResumeEnabled: Boolean = false
     private var lastVolumeKeyCode: Int = 0
@@ -92,7 +95,8 @@ class MainActivity : AppCompatActivity() {
                 themeMode = prefs.themeMode
             ) {
                 PisteLabAppScaffold(
-                    openSosEvents = openSosEvents
+                    openSosEvents = openSosEvents,
+                    openGroupRoomEvents = openGroupRoomEvents
                 )
             }
         }
@@ -151,6 +155,13 @@ class MainActivity : AppCompatActivity() {
                 intent.data = null
             }
             openSosChannel.trySend(Unit)
+            return
+        }
+
+        if (uri != null && uri.scheme == "pistelab" && uri.host == "group") {
+            val code = uri.lastPathSegment?.trim()?.uppercase().orEmpty()
+            intent.data = null
+            openGroupRoomChannel.trySend(code)
         }
     }
 

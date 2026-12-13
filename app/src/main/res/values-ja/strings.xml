@@ -606,4 +606,67 @@
     <string name="settings_backup_export_success">バックアップ保存完了: %1$d 日分、ギア %2$d 点。</string>
     <string name="settings_backup_restore_success">%1$d 日分を復元（%2$d 日分は既存）、ギア %3$d 点。</string>
     <string name="settings_backup_error_failed">バックアップ処理に失敗しました。ストレージ権限またはファイルを確認してください。</string>
+    <!-- Milestone A: Top Pistes & Lifts, Per-Lift Queue, HR Zones & Personal Bests -->
+    <string name="chart_legend_heart_rate">心拍</string>
+    <string name="chart_hr_bpm_format">%1$d bpm</string>
+    <string name="unit_bpm">bpm</string>
+    <string name="detail_top_pistes_lifts_title">よく滑ったコース・リフト</string>
+    <string name="detail_top_pistes_section_label">コース</string>
+    <string name="detail_top_piste_row_stats_format">%1$d回 • %2$s • %3$s</string>
+    <string name="detail_top_lifts_section_label">リフトと待ち時間</string>
+    <string name="detail_top_lift_row_stats_format">%1$d回 • %2$s</string>
+    <string name="detail_lift_queue_total_format">待ち時間: %1$s</string>
+    <string name="detail_lift_queue_total_avg_format">待ち時間: %1$s (平均 %2$s)</string>
+    <string name="detail_hr_zones_title">心拍ゾーン</string>
+    <string name="detail_hr_avg_label">平均心拍</string>
+    <string name="detail_hr_max_label">最大心拍</string>
+    <string name="detail_hr_skiing_avg_label">滑走平均</string>
+    <string name="detail_hr_lift_avg_label">リフト平均</string>
+    <string name="detail_hr_zone_1">リカバリー</string>
+    <string name="detail_hr_zone_2">持久</string>
+    <string name="detail_hr_zone_3">テンポ</string>
+    <string name="detail_hr_zone_4">閾値</string>
+    <string name="detail_hr_zone_5">ピーク</string>
+    <string name="history_personal_bests_title">自己ベスト</string>
+    <string name="history_pb_max_speed">最高速度</string>
+    <string name="history_pb_longest_run">最長滑走</string>
+    <string name="history_pb_biggest_descent">最大標高差</string>
+    <string name="history_pb_steepest_slope">最大斜度</string>
+    <string name="history_pb_top_resort">最多スキー場</string>
+    <!-- Milestone B: Ghost Sector Map & Batch GPX/FIT Import -->
+    <string name="compare_sector_map_title">セクター速度マップ</string>
+    <string name="gpx_import_batch_progress_format">インポート中 %1$d/%2$d…</string>
+    <string name="gpx_import_batch_summary_format">完了: %1$d • 重複: %2$d • 失敗: %3$d</string>
+    <string name="gpx_import_duplicate_skipped">この記録はすでに履歴にあります。</string>
+
+    <!-- Milestone C: EXIF Photos, Widget, Quick Settings Tile, Group Location -->
+    <string name="detail_photos_attached_snackbar">%1$d枚の写真をマップに追加しました</string>
+    <string name="detail_photos_card_title">今日の写真</string>
+    <string name="detail_photos_add_action">追加</string>
+    <string name="detail_photos_empty_hint">ギャラリーの写真を追加すると、EXIF GPSまたは撮影時刻からマップに自動配置されます。</string>
+    <string name="detail_photos_use_in_skicard">スキーカードに使う</string>
+    <string name="widget_label">PisteLab サマリー</string>
+    <string name="widget_description">ライブ計測ステータス、直近の滑走データ、ワンタップSOS</string>
+    <string name="widget_status_ready">準備完了</string>
+    <string name="widget_status_recording">記録中</string>
+    <string name="widget_status_last_day">直近の日</string>
+    <string name="widget_action_open_tracking">開始 / 計測</string>
+    <string name="widget_action_open_live">ライブを開く</string>
+    <string name="widget_action_sos">SOS</string>
+    <string name="qs_tile_label">PisteLab スキー</string>
+    <string name="group_screen_title">みんな今どこ？</string>
+    <string name="group_demo_mode_notice">ローカルデモモード：サーバー未設定のため付近のデモ仲間を表示中です。ライブ同期には GROUP_SYNC_URL を設定してください。</string>
+    <string name="group_subtitle_24h">24時間限定のスキーグループルーム</string>
+    <string name="group_display_name_label">表示名</string>
+    <string name="group_create_room_action">24時間ルームを作成</string>
+    <string name="group_join_code_label">ルームコード（6文字）</string>
+    <string name="group_join_room_action">ルームに参加</string>
+    <string name="group_active_room_label">有効な24時間ルームコード</string>
+    <string name="group_copy_link_action">リンクをコピー</string>
+    <string name="group_code_copied_snackbar">招待リンクをコピーしました</string>
+    <string name="group_share_action">共有</string>
+    <string name="group_share_invite_text">PisteLab スキーグループに参加（%1$s）：%2$s</string>
+    <string name="group_leave_room_action">ルームを退出</string>
+    <string name="group_members_section_title">グループメンバー（%1$d）</string>
+    <string name="group_member_self_format">%1$s（自分）</string>
 </resources>

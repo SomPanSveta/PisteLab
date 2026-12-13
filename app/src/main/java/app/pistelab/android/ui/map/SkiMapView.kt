@@ -219,6 +219,21 @@ private const val LAYER_REPLAY_HALO = "pistelab-replay-halo-layer"
 private const val LAYER_REPLAY_PUCK = "pistelab-replay-puck-layer"
 private const val PROP_REPLAY_ACCENT = "replayAccent"
 
+private const val SOURCE_CUSTOM_PINS = "pistelab-custom-pins-source"
+private const val LAYER_CUSTOM_PINS_CIRCLE = "pistelab-custom-pins-circle-layer"
+private const val LAYER_CUSTOM_PINS_LABEL = "pistelab-custom-pins-label-layer"
+private const val PROP_PIN_ACCENT = "pinAccent"
+private const val PROP_PIN_LABEL = "pinLabel"
+
+@androidx.compose.runtime.Immutable
+data class MapAnnotationPin(
+    val id: String,
+    val latitude: Double,
+    val longitude: Double,
+    val label: String,
+    val accentHex: String = "#FFB300"
+)
+
 private const val IMAGE_USER_HEADING = "pistelab-user-heading-arrow"
 private const val PROP_BEARING = "bearing"
 private const val PROP_HALO_RADIUS = "haloRadius"
@@ -413,6 +428,7 @@ fun SkiMapFullscreenDialog(
     trimPreviewWindow: TrimPreviewWindow? = null,
     liveUserLocation: LiveUserLocationMarker? = null,
     replayCursor: ReplayCursorPoint? = null,
+    annotationPins: List<MapAnnotationPin> = emptyList(),
     includeFinishMarker: Boolean = true,
     initialFollowUser: Boolean = false
 ) {
@@ -1282,6 +1298,7 @@ fun SkiMapView(
     recenterTrigger: Int = 0,
     liveUserLocation: LiveUserLocationMarker? = null,
     replayCursor: ReplayCursorPoint? = null,
+    annotationPins: List<MapAnnotationPin> = emptyList(),
     includeFinishMarker: Boolean = true,
     followUserLocation: Boolean = false,
     onUserMapGesture: (() -> Unit)? = null,
@@ -1727,6 +1744,24 @@ fun SkiMapView(
         }
     }
 
+    // Update Photo & Group Member Annotation Pins independently of track/replay updates
+    LaunchedEffect(mapLibreMap, styleReadyEpoch, annotationPins) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (styleReadyEpoch == 0) return@LaunchedEffect
+        map.getStyle { activeStyle ->
+            val pinsCollection = FeatureCollection.fromFeatures(
+                annotationPins.map { pin ->
+                    Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
+                        addStringProperty(PROP_PIN_ACCENT, pin.accentHex)
+                        addStringProperty(PROP_PIN_LABEL, pin.label)
+                    }
+                }
+            )
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_CUSTOM_PINS)
+                ?.setGeoJson(pinsCollection)
+        }
+    }
+
     // O(1) Lift layer visibility toggle (hides ONLY user GPS lift casing + lift dashed line)
     LaunchedEffect(mapLibreMap, styleReadyEpoch, hideLifts) {
         val map = mapLibreMap ?: return@LaunchedEffect
@@ -1762,6 +1797,17 @@ fun SkiMapView(
             }
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_REPLAY_CURSOR)
                 ?.setGeoJson(replayCollection)
+
+            val pinsCollection = FeatureCollection.fromFeatures(
+                annotationPins.map { pin ->
+                    Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
+                        addStringProperty(PROP_PIN_ACCENT, pin.accentHex)
+                        addStringProperty(PROP_PIN_LABEL, pin.label)
+                    }
+                }
+            )
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_CUSTOM_PINS)
+                ?.setGeoJson(pinsCollection)
         }
 
         if (replayCursor != null) {
@@ -2336,6 +2382,7 @@ private fun ensureOverlayLayersInstalled(
     style.addSource(GeoJsonSource(SOURCE_END_MARKER, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_USER_LOCATION, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_REPLAY_CURSOR, emptyCollection))
+    style.addSource(GeoJsonSource(SOURCE_CUSTOM_PINS, emptyCollection))
 
     if (style.getImage(IMAGE_USER_HEADING) == null) {
         style.addImage(IMAGE_USER_HEADING, createHeadingArrowBitmap())
@@ -2601,6 +2648,30 @@ private fun ensureOverlayLayersInstalled(
             PropertyFactory.circleRadius(7.5f),
             PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get(PROP_REPLAY_ACCENT))),
             PropertyFactory.circleStrokeWidth(3.6f)
+        )
+    )
+
+    // 9. Photo & Group Member Annotation Pins
+    style.addLayer(
+        CircleLayer(LAYER_CUSTOM_PINS_CIRCLE, SOURCE_CUSTOM_PINS).withProperties(
+            PropertyFactory.circleColor(Expression.toColor(Expression.get(PROP_PIN_ACCENT))),
+            PropertyFactory.circleRadius(7.0f),
+            PropertyFactory.circleStrokeColor("#FFFFFF"),
+            PropertyFactory.circleStrokeWidth(2.4f)
+        )
+    )
+    style.addLayer(
+        SymbolLayer(LAYER_CUSTOM_PINS_LABEL, SOURCE_CUSTOM_PINS).withProperties(
+            PropertyFactory.textField(Expression.get(PROP_PIN_LABEL)),
+            PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+            PropertyFactory.textSize(11.0f),
+            PropertyFactory.textOffset(arrayOf(0f, 1.45f)),
+            PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+            PropertyFactory.textColor("#FFFFFF"),
+            PropertyFactory.textHaloColor("#070B12"),
+            PropertyFactory.textHaloWidth(1.5f),
+            PropertyFactory.textAllowOverlap(true),
+            PropertyFactory.textIgnorePlacement(true)
         )
     )
 }

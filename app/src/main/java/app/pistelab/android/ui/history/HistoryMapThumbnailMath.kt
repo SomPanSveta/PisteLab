@@ -1,9 +1,11 @@
 package app.pistelab.android.ui.history
 
 import androidx.compose.runtime.Immutable
+import app.pistelab.android.domain.engine.GeoBoundingBox
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.atan
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
@@ -11,6 +13,7 @@ import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sinh
 import kotlin.math.tan
 
 @Immutable
@@ -78,6 +81,23 @@ object HistoryMapThumbnailMath {
         val latRad = Math.toRadians(clampedLat)
         val y = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) * 0.5
         return y.coerceIn(0.0, 1.0)
+    }
+
+    fun mercatorXToLon(wx: Double): Double =
+        (wx.coerceIn(0.0, 1.0) * 360.0 - 180.0).coerceIn(-180.0, 180.0)
+
+    fun mercatorYToLat(wy: Double): Double {
+        val n = PI * (1.0 - 2.0 * wy.coerceIn(0.0, 1.0))
+        return Math.toDegrees(atan(sinh(n))).coerceIn(-MAX_MERCATOR_LAT, MAX_MERCATOR_LAT)
+    }
+
+    fun viewportToGeoBoundingBox(viewport: HistoryMapViewportSpec): GeoBoundingBox {
+        return GeoBoundingBox(
+            minLat = mercatorYToLat(viewport.maxWy),
+            maxLat = mercatorYToLat(viewport.minWy),
+            minLon = mercatorXToLon(viewport.minWx),
+            maxLon = mercatorXToLon(viewport.maxWx)
+        )
     }
 
     fun computeViewport(

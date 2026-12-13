@@ -18,7 +18,10 @@ data class GhostAltitudeSample(
      * Negative values mean Run A reached this altitude faster than Run B; positive values mean
      * Run A is behind Run B.
      */
-    val deltaTimeSec: Double
+    val deltaTimeSec: Double,
+    val latitudeA: Double = 0.0,
+    val longitudeA: Double = 0.0,
+    val hasCoordinates: Boolean = false
 )
 
 sealed interface GhostComparisonResult {
@@ -141,7 +144,10 @@ class GhostComparator(
                 speedBMps = interpB.speedMps,
                 elapsedASec = relTimeA,
                 elapsedBSec = relTimeB,
-                deltaTimeSec = deltaSec
+                deltaTimeSec = deltaSec,
+                latitudeA = interpA.latitude,
+                longitudeA = interpA.longitude,
+                hasCoordinates = interpA.hasCoordinates
             )
         }
 
@@ -252,7 +258,10 @@ class GhostComparator(
     private data class DescentTraceNode(
         val altitudeMeters: Double,
         val speedMps: Float,
-        val elapsedFromRunStartSec: Double
+        val elapsedFromRunStartSec: Double,
+        val latitude: Double = 0.0,
+        val longitude: Double = 0.0,
+        val hasCoordinates: Boolean = false
     )
 
     private fun buildMonotonicDescentTrace(points: List<TrackPoint>): List<DescentTraceNode> {
@@ -275,11 +284,16 @@ class GhostComparator(
                 continue
             }
 
+            val hasCoords = pt.latitude.isFinite() && pt.longitude.isFinite() &&
+                (abs(pt.latitude) > 1e-6 || abs(pt.longitude) > 1e-6)
             nodes.add(
                 DescentTraceNode(
                     altitudeMeters = clampedAlt,
                     speedMps = cleanSpeed,
-                    elapsedFromRunStartSec = elapsedSec
+                    elapsedFromRunStartSec = elapsedSec,
+                    latitude = pt.latitude,
+                    longitude = pt.longitude,
+                    hasCoordinates = hasCoords
                 )
             )
             runningMinAlt = clampedAlt
@@ -334,10 +348,16 @@ class GhostComparator(
         val interpTime = upper.elapsedFromRunStartSec +
             (lower.elapsedFromRunStartSec - upper.elapsedFromRunStartSec) * fraction
 
+        val interpLat = upper.latitude + (lower.latitude - upper.latitude) * fraction
+        val interpLon = upper.longitude + (lower.longitude - upper.longitude) * fraction
+
         return DescentTraceNode(
             altitudeMeters = targetAlt,
             speedMps = interpSpeed,
-            elapsedFromRunStartSec = interpTime
+            elapsedFromRunStartSec = interpTime,
+            latitude = interpLat,
+            longitude = interpLon,
+            hasCoordinates = upper.hasCoordinates && lower.hasCoordinates
         )
     }
 

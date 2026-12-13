@@ -624,4 +624,67 @@
     <string name="settings_backup_export_success">Záloha uložena: %1$d dní, %2$d položek výbavy.</string>
     <string name="settings_backup_restore_success">Obnoveno %1$d dní (%2$d již existovalo), %3$d položek výbavy.</string>
     <string name="settings_backup_error_failed">Zálohování selhalo. Zkontrolujte přístup k úložišti nebo archiv.</string>
+    <!-- Milestone A: Top Pistes & Lifts, Per-Lift Queue, HR Zones & Personal Bests -->
+    <string name="chart_legend_heart_rate">Tep</string>
+    <string name="chart_hr_bpm_format">%1$d bpm</string>
+    <string name="unit_bpm">bpm</string>
+    <string name="detail_top_pistes_lifts_title">Top sjezdovky a lanovky</string>
+    <string name="detail_top_pistes_section_label">SJEZDOVKY</string>
+    <string name="detail_top_piste_row_stats_format">%1$d× • %2$s • %3$s</string>
+    <string name="detail_top_lifts_section_label">LANOVKY A FRONTY</string>
+    <string name="detail_top_lift_row_stats_format">%1$d× • %2$s</string>
+    <string name="detail_lift_queue_total_format">Fronta: %1$s</string>
+    <string name="detail_lift_queue_total_avg_format">Fronta: %1$s (ø %2$s)</string>
+    <string name="detail_hr_zones_title">Zóny srdečního tepu</string>
+    <string name="detail_hr_avg_label">Prům. tep</string>
+    <string name="detail_hr_max_label">Max. tep</string>
+    <string name="detail_hr_skiing_avg_label">Průměr při sjezdu</string>
+    <string name="detail_hr_lift_avg_label">Průměr na lanovce</string>
+    <string name="detail_hr_zone_1">Regenerace</string>
+    <string name="detail_hr_zone_2">Vytrvalost</string>
+    <string name="detail_hr_zone_3">Tempo</string>
+    <string name="detail_hr_zone_4">Práh</string>
+    <string name="detail_hr_zone_5">Maximum</string>
+    <string name="history_personal_bests_title">Osobní rekordy</string>
+    <string name="history_pb_max_speed">Max. rychlost</string>
+    <string name="history_pb_longest_run">Nejdelší sjezd</string>
+    <string name="history_pb_biggest_descent">Největší klesání</string>
+    <string name="history_pb_steepest_slope">Nejstrmější svah</string>
+    <string name="history_pb_top_resort">Nejčastější středisko</string>
+    <!-- Milestone B: Ghost Sector Map & Batch GPX/FIT Import -->
+    <string name="compare_sector_map_title">Sektorová mapa rychlosti</string>
+    <string name="gpx_import_batch_progress_format">Importuji %1$d/%2$d…</string>
+    <string name="gpx_import_batch_summary_format">Importováno: %1$d • Duplicity: %2$d • Chyby: %3$d</string>
+    <string name="gpx_import_duplicate_skipped">Tento záznam už máš v historii.</string>
+
+    <!-- Milestone C: EXIF Photos, Widget, Quick Settings Tile, Group Location -->
+    <string name="detail_photos_attached_snackbar">Přiřazeno fotek na mapu: %1$d</string>
+    <string name="detail_photos_card_title">Fotky ze dne</string>
+    <string name="detail_photos_add_action">Přidat</string>
+    <string name="detail_photos_empty_hint">Přidejte fotky z galerie — EXIF GPS nebo čas je automaticky připne na vaši lyžařskou mapu.</string>
+    <string name="detail_photos_use_in_skicard">Použít ve Ski Kartě</string>
+    <string name="widget_label">PisteLab Přehled</string>
+    <string name="widget_description">Stav živého měření, statistiky posledního dne a rychlé SOS</string>
+    <string name="widget_status_ready">Připraveno</string>
+    <string name="widget_status_recording">Nahrává</string>
+    <string name="widget_status_last_day">Poslední den</string>
+    <string name="widget_action_open_tracking">Start / Měřit</string>
+    <string name="widget_action_open_live">Otevřít live</string>
+    <string name="widget_action_sos">SOS</string>
+    <string name="qs_tile_label">PisteLab Lyžování</string>
+    <string name="group_screen_title">Kde jste?</string>
+    <string name="group_demo_mode_notice">Lokální Demo režim: není nastavena adresa serveru — zobrazují se simulovaní parťáci v okolí. Pro živou synchronizaci nastavte GROUP_SYNC_URL.</string>
+    <string name="group_subtitle_24h">Dočasná 24hodinová lyžařská skupina</string>
+    <string name="group_display_name_label">Vaše jméno</string>
+    <string name="group_create_room_action">Vytvořit 24h místnost</string>
+    <string name="group_join_code_label">Kód místnosti (6 znaků)</string>
+    <string name="group_join_room_action">Připojit se</string>
+    <string name="group_active_room_label">Aktivní 24h kód místnosti</string>
+    <string name="group_copy_link_action">Kopírovat odkaz</string>
+    <string name="group_code_copied_snackbar">Odkaz na skupinu byl zkopírován</string>
+    <string name="group_share_action">Sdílet</string>
+    <string name="group_share_invite_text">Přidej se do mé skupiny PisteLab (%1$s): %2$s</string>
+    <string name="group_leave_room_action">Opustit místnost</string>
+    <string name="group_members_section_title">Členové skupiny (%1$d)</string>
+    <string name="group_member_self_format">%1$s (Vy)</string>
 </resources>
