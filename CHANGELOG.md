@@ -16,7 +16,7 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
 - **PisteLab Landing Page, Obtainium Auto-Update Config & GitHub Issue Templates (`docs/index.html`, `docs/obtainium-pistelab.json`, `.github/workflows/pages.yml`, `.github/ISSUE_TEMPLATE/`):**
   - Built a responsive OLED dark-mode landing page deployed automatically to GitHub Pages (`https://sompansveta.github.io/PisteLab/`) with automatic EN/SK switching, live GitHub Releases direct APK download button, 4 interactive lightbox screenshots (2D/3D ski map, turn analytics, Ghost mode, run & day profile), 2-step Android APK install guide, Obtainium 1-tap add + JSON import, and Ko-fi / Revolut support links.
   - Added structured GitHub Issue templates (`bug_report.yml`, `feature_request.yml`, `config.yml`) for user bug reports and feature requests.
-  - Added full technical SEO pack to GitHub Pages (`docs/robots.txt`, `docs/sitemap.xml`, `docs/favicon.svg`, Google Search Console HTML file & meta verification, canonical URL, `SoftwareApplication` + `FAQPage` JSON-LD structured data, and bilingual EN/SK FAQ section).
+  - Added full technical SEO pack to GitHub Pages (`docs/robots.txt`, `docs/sitemap.xml`, `docs/favicon.svg`, Google Search Console HTML file & meta verification, canonical URL, `SoftwareApplication` + `FAQPage` JSON-LD structured data, and bilingual EN/SK FAQ section) and split `.github/workflows/pages.yml` into `build` + `deploy` jobs to prevent GitHub artifact metadata race conditions.
 
 ## [0.10.1] - 2026-12-13
 
