@@ -812,4 +812,26 @@
     <string name="group_leaderboard_empty_hint">Zatiaľ nikto nezdieľa dnešné štatistiky. Zapnite zdieľanie vyššie a spustite denný rebríček skupiny.</string>
     <string name="group_leaderboard_rank_format">#%1$d</string>
     <string name="group_leaderboard_summary_format">%1$s • %2$s • %3$s</string>
+
+    <!-- === REPLAY & VIDEO EXPORT === -->
+    <string name="replay_screen_title">Prelet trasy</string>
+    <string name="replay_action_short">Prehrať</string>
+    <string name="replay_scope_full_day">Celý deň</string>
+    <string name="replay_badge_single_run">Zjazd #%1$d</string>
+    <string name="replay_not_available">Prehratie vyžaduje aspoň 2 GPS body trasy.</string>
+    <string name="replay_action_restart">Prehrať od začiatku</string>
+    <string name="replay_action_close">Zavrieť</string>
+    <string name="replay_action_toggle_3d_flyover">Prepnúť 2D / 3D prelet</string>
+    <string name="replay_action_follow_camera">Sledovať lyžiara kamerou</string>
+    <string name="replay_action_export_mp4">Exportovať 9:16 MP4</string>
+    <string name="replay_action_export_mp4_short">MP4</string>
+    <string name="replay_hud_speed">Rýchlosť</string>
+    <string name="replay_hud_heart_rate">Tep</string>
+    <string name="replay_hud_lateral_g">Bočné G</string>
+    <string name="replay_hud_lateral_g_value">%1$s G</string>
+    <string name="replay_export_dialog_title">Export 9:16 videa</string>
+    <string name="replay_export_progress_format">Renderujem MP4 video… %1$d%%</string>
+    <string name="replay_export_cancelled">Export videa bol zrušený</string>
+    <string name="replay_export_error_generic">Na tomto zariadení sa nepodarilo zakódovať MP4 video. Skúste to znova.</string>
+    <string name="replay_share_chooser_title">Zdieľať video zjazdu</string>
 </resources>

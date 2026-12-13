@@ -806,4 +806,26 @@
     <string name="group_leaderboard_empty_hint">Nadie comparte estadísticas hoy todavía. Activa la opción arriba para iniciar la clasificación diaria.</string>
     <string name="group_leaderboard_rank_format">#%1$d</string>
     <string name="group_leaderboard_summary_format">%1$s • %2$s • %3$s</string>
+
+    <!-- === REPLAY & VIDEO EXPORT === -->
+    <string name="replay_screen_title">Sobrevolar recorrido</string>
+    <string name="replay_action_short">Replay</string>
+    <string name="replay_scope_full_day">Día completo</string>
+    <string name="replay_badge_single_run">Bajada #%1$d</string>
+    <string name="replay_not_available">La reproducción requiere al menos 2 puntos GPS.</string>
+    <string name="replay_action_restart">Reiniciar replay</string>
+    <string name="replay_action_close">Cerrar</string>
+    <string name="replay_action_toggle_3d_flyover">Cambiar vista 2D / 3D</string>
+    <string name="replay_action_follow_camera">Seguir al esquiador</string>
+    <string name="replay_action_export_mp4">Exportar MP4 9:16</string>
+    <string name="replay_action_export_mp4_short">MP4</string>
+    <string name="replay_hud_speed">Velocidad</string>
+    <string name="replay_hud_heart_rate">FC</string>
+    <string name="replay_hud_lateral_g">G lateral</string>
+    <string name="replay_hud_lateral_g_value">%1$s G</string>
+    <string name="replay_export_dialog_title">Exportar vídeo Replay 9:16</string>
+    <string name="replay_export_progress_format">Renderizando vídeo MP4… %1$d%%</string>
+    <string name="replay_export_cancelled">Exportación de vídeo cancelada</string>
+    <string name="replay_export_error_generic">No se pudo codificar el vídeo MP4 en este dispositivo. Inténtalo de nuevo.</string>
+    <string name="replay_share_chooser_title">Compartir vídeo Replay</string>
 </resources>

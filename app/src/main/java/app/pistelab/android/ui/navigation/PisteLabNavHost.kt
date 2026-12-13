@@ -67,6 +67,7 @@ import app.pistelab.android.ui.components.updateErrorMessageRes
 import app.pistelab.android.ui.detail.SessionDetailScreen
 import app.pistelab.android.ui.group.GroupScreen
 import app.pistelab.android.ui.history.HistoryScreen
+import app.pistelab.android.ui.replay.RunReplayScreen
 import app.pistelab.android.ui.settings.SettingsScreen
 import app.pistelab.android.ui.sos.SosScreen
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -111,8 +112,10 @@ fun PisteLabAppScaffold(
         currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
         currentDestination?.hasRoute(TrimSessionRoute::class) == true ||
         currentDestination?.hasRoute(RunCompareRoute::class) == true ||
+        currentDestination?.hasRoute(RunReplayRoute::class) == true ||
         currentDestination?.hasRoute(GroupRoute::class) == true
-    val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true
+    val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
+        currentDestination?.hasRoute(RunReplayRoute::class) == true
 
     if (openSosEvents != null) {
         LaunchedEffect(openSosEvents) {
@@ -341,6 +344,23 @@ fun PisteLabAppScaffold(
                                 targetSegmentBId = targetSegmentBId
                             )
                         )
+                    },
+                    onOpenReplay = { sessionId, segmentId, segmentIdsCsv ->
+                        navController.navigate(
+                            RunReplayRoute(
+                                sessionId = sessionId,
+                                segmentId = segmentId,
+                                segmentIdsCsv = segmentIdsCsv
+                            )
+                        )
+                    }
+                )
+            }
+
+            composable<RunReplayRoute> {
+                RunReplayScreen(
+                    onNavigateBack = {
+                        navController.popBackStack()
                     }
                 )
             }

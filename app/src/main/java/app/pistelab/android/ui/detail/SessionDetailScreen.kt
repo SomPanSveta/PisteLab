@@ -84,6 +84,7 @@ fun SessionDetailScreen(
     onNavigateBack: () -> Unit,
     onOpenTrim: (String) -> Unit,
     onOpenRunCompare: (sessionId: String, initialSegmentId: String, targetSegmentBId: String) -> Unit,
+    onOpenReplay: (sessionId: String, segmentId: String, segmentIdsCsv: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
     viewModel: SessionDetailViewModel = hiltViewModel()
 ) {
@@ -209,6 +210,7 @@ fun SessionDetailScreen(
                             recenterTrigger += 1
                         },
                         onOpenFullscreen = { isFullscreenMapOpen = true },
+                        onOpenDayReplay = { onOpenReplay(state.sessionId, "", "") },
                         onClearHighlightedRun = viewModel::onClearHighlightedRun
                     )
 
@@ -404,6 +406,13 @@ fun SessionDetailScreen(
                                             },
                                             onCompareWithPrClick = { prSegId ->
                                                 onOpenRunCompare(state.sessionId, run.compareSegmentId, prSegId)
+                                            },
+                                            onReplayClick = {
+                                                onOpenReplay(
+                                                    state.sessionId,
+                                                    run.compareSegmentId,
+                                                    run.mapHighlightSegmentIds.joinToString(",")
+                                                )
                                             },
                                             onScrubSampleChanged = { sample ->
                                                 if (sample != null && state.highlightedSegmentId != run.segmentId) {

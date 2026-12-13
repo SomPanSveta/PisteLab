@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -133,7 +134,8 @@ internal fun ExpandableRunCard(
     onCompareGhostClick: () -> Unit,
     onCompareWithPrClick: (String) -> Unit,
     onScrubSampleChanged: (ProfileSample?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReplayClick: () -> Unit = {}
 ) {
     val borderColor = if (isHighlightedOnMap) GlacierCyan else BorderSubtle
 
@@ -390,14 +392,14 @@ internal fun ExpandableRunCard(
                         }
                     }
 
-                    // Concise 1-line action buttons ("Na mape" | "Porovnať")
+                    // Concise 1-line action buttons ("Na mape" | "Replay" | "Porovnať")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
                             onClick = onShowOnMapClick,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 1.dp,
@@ -417,13 +419,36 @@ internal fun ExpandableRunCard(
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 5.dp)
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onReplayClick,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, AlpineGreen),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PlayArrow,
+                                contentDescription = null,
+                                tint = AlpineGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.replay_action_short),
+                                color = AlpineGreen,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 4.dp)
                             )
                         }
 
                         OutlinedButton(
                             onClick = onCompareGhostClick,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, GlacierCyan),
                             modifier = Modifier.weight(1f)
@@ -440,7 +465,7 @@ internal fun ExpandableRunCard(
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 5.dp)
+                                modifier = Modifier.padding(start = 4.dp)
                             )
                         }
                     }

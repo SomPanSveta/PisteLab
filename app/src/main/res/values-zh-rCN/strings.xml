@@ -794,4 +794,26 @@
     <string name="group_leaderboard_empty_hint">目前还没有人分享今日数据。开启上方开关即可加入今日群组排行榜。</string>
     <string name="group_leaderboard_rank_format">#%1$d</string>
     <string name="group_leaderboard_summary_format">%1$s • %2$s • %3$s</string>
+
+    <!-- === REPLAY & VIDEO EXPORT === -->
+    <string name="replay_screen_title">轨迹飞越回放</string>
+    <string name="replay_action_short">回放</string>
+    <string name="replay_scope_full_day">全天行程</string>
+    <string name="replay_badge_single_run">滑行 #%1$d</string>
+    <string name="replay_not_available">回放至少需要 2 个 GPS 轨迹点。</string>
+    <string name="replay_action_restart">重新播放</string>
+    <string name="replay_action_close">关闭</string>
+    <string name="replay_action_toggle_3d_flyover">切换 2D / 3D 飞越视角</string>
+    <string name="replay_action_follow_camera">镜头跟随滑雪者</string>
+    <string name="replay_action_export_mp4">导出 9:16 MP4</string>
+    <string name="replay_action_export_mp4_short">MP4</string>
+    <string name="replay_hud_speed">速度</string>
+    <string name="replay_hud_heart_rate">心率</string>
+    <string name="replay_hud_lateral_g">侧向 G 值</string>
+    <string name="replay_hud_lateral_g_value">%1$s G</string>
+    <string name="replay_export_dialog_title">导出 9:16 回放视频</string>
+    <string name="replay_export_progress_format">正在渲染 MP4 视频… %1$d%%</string>
+    <string name="replay_export_cancelled">已取消视频导出</string>
+    <string name="replay_export_error_generic">此设备无法编码 MP4 视频，请重试。</string>
+    <string name="replay_share_chooser_title">分享回放视频</string>
 </resources>
