@@ -235,30 +235,128 @@
 
     .nav-links a:hover { color: var(--text); }
 
-    .lang-toggle {
+    .lang-picker {
+      position: relative;
       display: inline-flex;
+      align-items: center;
+    }
+
+    .lang-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
       background: var(--card-elevated);
       border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 10px;
       border-radius: 10px;
-      padding: 3px;
-      gap: 2px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
 
-    .lang-btn {
+    .lang-trigger:hover,
+    .lang-picker.open .lang-trigger {
+      border-color: var(--border-bright);
+      background: #172330;
+    }
+
+    .lang-flag {
+      width: 21px;
+      height: 14px;
+      border-radius: 3px;
+      overflow: hidden;
+      display: inline-flex;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
+    }
+
+    .lang-flag svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .lang-chevron {
+      width: 14px;
+      height: 14px;
+      color: var(--muted);
+      transition: transform 0.16s ease;
+      flex-shrink: 0;
+    }
+
+    .lang-picker.open .lang-chevron {
+      transform: rotate(180deg);
+      color: var(--cyan);
+    }
+
+    .lang-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 196px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding: 6px;
+      background: rgba(12, 18, 25, 0.98);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-bright);
+      border-radius: 14px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 60;
+    }
+
+    .lang-picker.open .lang-menu {
+      display: flex;
+    }
+
+    .lang-option {
+      width: 100%;
       border: 0;
       background: transparent;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 700;
-      padding: 5px 10px;
-      border-radius: 7px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 600;
       cursor: pointer;
-      transition: all 0.15s ease;
+      text-align: left;
+      transition: background 0.12s ease, color 0.12s ease;
     }
 
-    .lang-btn.active {
-      background: var(--cyan);
-      color: var(--on-cyan);
+    .lang-option:hover {
+      background: rgba(0, 229, 255, 0.12);
+    }
+
+    .lang-option.active {
+      background: rgba(0, 229, 255, 0.18);
+      color: var(--cyan);
+    }
+
+    .lang-option-name {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lang-option-check {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--cyan);
+      opacity: 0;
+    }
+
+    .lang-option.active .lang-option-check {
+      opacity: 1;
     }
 
     /* Hero */
@@ -994,9 +1092,15 @@
         <a class="hide-sm" href="#obtainium">Obtainium</a>
         <a class="hide-sm" href="#faq">FAQ</a>
         <a class="hide-sm" href="#support" data-i18n="nav_support">Support</a>
-        <div class="lang-toggle" role="group" aria-label="Language">
-          <button id="langEn" class="lang-btn" type="button">EN</button>
-          <button id="langSk" class="lang-btn" type="button">SK</button>
+        <div class="lang-picker" id="langPicker">
+          <button id="langTrigger" class="lang-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Select language">
+            <span class="lang-flag" id="langTriggerFlag"></span>
+            <span id="langTriggerLabel">EN</span>
+            <svg class="lang-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
+          <div id="langMenu" class="lang-menu" role="listbox" aria-label="Language"></div>
         </div>
       </nav>
     </div>
@@ -1358,193 +1462,111 @@
     </div>
   </div>
 
+  <script src="i18n.js?v=1"></script>
   <script>
     (function () {
-      var STRINGS = {
-        en: {
-          nav_screens: "Screenshots",
-          nav_features: "Features",
-          nav_install: "Install",
-          nav_support: "Support",
-          pill_latest: "Latest Android APK",
-          pill_free: "100% Free • No Ads • No Account",
-          hero_title: 'Precision Ski &amp; Ski-Touring Telemetry <span class="accent">Built for Real Snow</span>',
-          hero_sub: "Offline 2D/3D vector ski maps, carved turn IMU analytics, Ghost Run comparison, barometric elevation fusion, and end-to-end encrypted live ski groups — with zero subscriptions.",
-          cta_download: "Download APK",
-          cta_obtainium: "Auto-updates via Obtainium",
-          cta_kofi: "Buy me a coffee (Ko-fi)",
-          shots_eyebrow: "App Preview",
-          shots_title: "Built for Visibility on Snow & Real Telemetry",
-          shots_sub: "Tap any screen to inspect full resolution. Supports Light Mode, pure #000000 OLED Dark Mode, 10 languages, and Metric/Imperial units.",
-          shot1_title: "2D / 3D Ski Map",
-          shot1_desc: "API-key-free OpenFreeMap winter pistes, 3D terrain tilt, 1-tap offline resort download, live E2EE ski groups, and glove-ready SOS dock.",
-          shot2_title: "Turn Analytics",
-          shot2_desc: "Focused run highlight on the map with carved turn count, L/R balance %, average turn duration, and peak lateral G-force from pocket IMU sensors.",
-          shot3_title: "Ghost Mode",
-          shot3_desc: "Compare any two runs on the same piste normalized on a 5 m elevation grid with shared-drop time verdict and sector speed delta.",
-          shot4_badge: "Profile",
-          shot4_title: "Run & Day Profile",
-          shot4_desc: "Speed-gradient GPS track, automatic Skiing / Lift / Queue / Break segmentation, weather conditions, and lossless GPX / FIT / Strava export.",
-          feat_eyebrow: "What Makes PisteLab Different",
-          feat_title: "Pro-Grade Features — 100% Free & Unlocked",
-          feat_sub: "Everything you need for alpine skiing, ski touring, and riding with friends — with zero paywalls, zero ads, and full privacy.",
-          feat_group_badge: "Zero-Server • AES-256-GCM E2EE",
-          feat_group_title: "Live Group Location (“Where Are You?”) Without Any Account",
-          feat_group_desc: "Create a temporary 24-hour encrypted ski room straight from the dedicated Group tab and invite friends with a 6-character code, clickable link, or QR card. See everyone live on the ski map — no login, no server setup, and no tracking.",
-          feat_group_b1: "Meet-up Pin on the map (“Meet at hut / top station”) with live distance & compass bearing",
-          feat_group_b2: "1-tap glove-friendly status pings: At bottom, On lift, Coffee break, Wait for me",
-          feat_group_b3: "Optional daily group leaderboard (runs, vertical drop, max speed) encrypted inside your room",
-          feat_group_b4: "Live map pins right on the main tracking screen + active-room badge on the Group tab",
-          feat1_title: "Live Piste & Lift HUD",
-          feat1_desc: "See the exact name and EU/US/JP difficulty color of your current piste or lift in real time, plus live current-run drop, distance, and day-best speed.",
-          feat2_title: "2D/3D Flyover & 9:16 MP4 Video",
-          feat2_desc: "Replay your entire day or favorite run on an animated 3D map and export a crisp 9:16 vertical MP4 video clip or Ski Card photo ready for socials.",
-          feat3_title: "Wear OS, BLE HR & Health Connect",
-          feat3_desc: "Dedicated Wear OS companion app with Tile, wrist HR streaming, and remote Start/Pause/Stop — plus BLE chest strap, 5 HR zones, and Android Health Connect sync.",
-          feat4_title: "Season Passport & CSV Export",
-          feat4_desc: "Interactive map of every resort you have skied, monthly clean-distance chart, winter ski calendar, season-to-season comparison, and 1-tap CSV export.",
-          feat5_title: "Offline 3D Maps & Ski Touring",
-          feat5_desc: "Download entire resorts offline in 1 tap (pistes, lifts, 3D hillshade) with zero API keys. Switch to Ski Touring mode for skinning VAM and steepness alerts.",
-          feat6_title: "Car-Drive Guard & Session Merge",
-          feat6_desc: "Live alert with 1-tap “Stop & Trim” if you forget to stop recording in the car, plus chronological merging of split recordings and non-destructive Trim.",
-          feat7_title: "IMU Turn Technique & Ghost Mode",
-          feat7_desc: "Pocket IMU sensors measure carved turns, L/R symmetry %, and peak lateral G, while Ghost Mode overlays two runs on a 5 m elevation grid with split deltas.",
-          feat8_title: "Offline SOS, GPX/FIT & Gear Locker",
-          feat8_desc: "Automatic local Mountain Rescue SOS dialer by GPS, lossless GPX & Garmin FIT import/export, 1-tap Strava upload, ski waxing reminders, and 10 languages.",
-          install_title: "2-Step Android APK Install",
-          install_sub: "PisteLab is distributed directly via GitHub Releases with zero Google Play bloat. Installation takes less than 30 seconds:",
-          step1_title: "Download the latest APK",
-          step1_desc: 'Tap the "Download APK" button at the top of this page (or add PisteLab to Obtainium for automatic background updates).',
-          step2_title: "Allow installing & tap Install",
-          step2_desc: 'Open the downloaded .apk file. If Android asks for permission, tap Settings → enable "Allow from this source" for your browser, go back, and tap Install.',
-          obt_title: "Obtainium, IzzyOnDroid & In-App Updates",
-          obt_sub: "Using Obtainium? Add the PisteLab GitHub repository once for automatic updates. PisteLab also includes a 1-tap in-app APK self-updater and clean Fastlane metadata ready for IzzyOnDroid / F-Droid.",
-          copy_btn: "Copy",
-          copied_btn: "Copied",
-          obt_open_btn: "Open in Obtainium",
-          obt_json_btn: "Obtainium JSON",
-          obt_releases_btn: "Releases & Changelog",
-          obt_issues_btn: "Report a Bug",
-          support_title: "Support PisteLab Development",
-          support_desc: "PisteLab is built independently in my spare time — completely free, without ads, paywalls, or tracking. If it makes your ski days better, you can buy me a coffee on the slopes.",
-          support_kofi: "Support on Ko-fi",
-          support_revolut: "Support via Revolut",
-          faq_title: "Frequently Asked Questions",
-          faq_sub: "Quick answers about offline ski tracking, GPX/FIT/Strava compatibility, and updates.",
-          faq1_q: "Is PisteLab a free alternative to Slopes or Ski Tracks on Android?",
-          faq1_a: "Yes. PisteLab is 100% free with no ads, no paywalls, and no account required. All features—including 2D/3D vector ski maps, Ghost Run comparison, turn analytics, BLE heart-rate zones, and GPX/FIT export—are unlocked for everyone.",
-          faq2_q: "Does PisteLab work completely offline on the mountain?",
-          faq2_a: "Yes. GPS tracking, barometric + DEM elevation fusion, automatic Skiing/Lift/Queue segmentation, turn analytics, and downloaded offline resort packs all work 100% offline. Weather and piste matching sync automatically once you are back online.",
-          faq3_q: "Can I import GPX or Garmin FIT files and upload to Strava?",
-          faq3_a: "Yes. PisteLab supports batch importing GPX 1.1 and binary Garmin/Wahoo FIT files, exports lossless GPX with native GPS speed and accuracy tags, and includes 1-tap assisted Strava upload.",
-          faq4_q: "How do Turn Analytics and Ghost Mode work?",
-          faq4_a: "Turn Analytics processes your phone's IMU sensors in memory while skiing to estimate carved turn count, left/right balance %, average turn duration, and peak lateral G-force. Ghost Mode compares any two runs on the same piste on a 5 m elevation grid to show where you gained or lost time.",
-          faq_group_q: "How does live ski group location sharing work without an account?",
-          faq_group_a: "Open the dedicated Group tab, create a temporary 24-hour room in one tap, and share the 6-character code, clickable link, or QR card. Everyone's live GPS pin, Meet-up pin, glove status pings, and optional daily leaderboard stay AES-256-GCM end-to-end encrypted with zero registration.",
-          faq5_q: "How do automatic updates work without Google Play?",
-          faq5_a: "PisteLab includes a built-in 1-tap in-app APK updater (with live progress and SHA-256 verification), works automatically with Obtainium, and ships clean Fastlane metadata ready for IzzyOnDroid / F-Droid.",
-          footer_releases: "Releases",
-          footer_issues: "Issues",
-          downloads_label: "downloads"
-        },
-        sk: {
-          nav_screens: "Ukážky",
-          nav_features: "Funkcie",
-          nav_install: "Inštalácia",
-          nav_support: "Podpora",
-          pill_latest: "Najnovšie Android APK",
-          pill_free: "100 % zadarmo • Bez reklám • Bez účtu",
-          hero_title: 'Presná lyžiarska a skialp telemetria <span class="accent">stavaná na reálny sneh</span>',
-          hero_sub: "Offline 2D/3D vektorové lyžiarske mapy, analýza oblúkov z IMU, Ghost porovnanie jázd, barometrická výška a šifrované živé lyžiarske skupiny — bez predplatného.",
-          cta_download: "Stiahnuť APK",
-          cta_obtainium: "Auto-aktualizácie cez Obtainium",
-          cta_kofi: "Pozvi ma na kávu (Ko-fi)",
-          shots_eyebrow: "Ukážky aplikácie",
-          shots_title: "Navrhnuté pre čitateľnosť na snehu a presné dáta",
-          shots_sub: "Ťukni na ľubovoľný obrázok pre zväčšenie. Podporuje svetlý režim, čistý #000000 OLED tmavý režim, 10 jazykov a metrické aj imperiálne jednotky.",
-          shot1_title: "2D / 3D lyžiarska mapa",
-          shot1_desc: "Zjazdovky OpenFreeMap bez API kľúčov, 3D náklon terénu, offline stiahnutie strediska na 1 klik, E2EE lyžiarske skupiny a SOS panel pre rukavice.",
-          shot2_title: "Analýza oblúkov",
-          shot2_desc: "Zvýraznenie jazdy na mape s počtom carvingových oblúkov, pomerom L/P %, priemerným trvaním oblúka a špičkovým bočným preťažením G z IMU senzorov.",
-          shot3_title: "Ghost mód",
-          shot3_desc: "Porovnanie dvoch jázd na tej istej zjazdovke na 5 m výškovej mriežke s časovým rozdielom na spoločnom prevýšení a profilom rýchlosti.",
-          shot4_badge: "Profil",
-          shot4_title: "Profil jazdy a dňa",
-          shot4_desc: "GPS trasa podľa rýchlosti, automatická segmentácia Lyžovanie / Vlek / Rad / Pauza, počasie a bezstratový export do GPX / FIT / Stravy.",
-          feat_eyebrow: "Čím je PisteLab výnimočný",
-          feat_title: "Profícke funkcie — 100 % zadarmo a bez obmedzení",
-          feat_sub: "Všetko pre alpské lyžovanie, skialp aj spoločné lyžovanie v partii — bez predplatného, bez reklám a s plným súkromím.",
-          feat_group_badge: "Bez servera • AES-256-GCM E2EE",
-          feat_group_title: "Živá skupinová poloha („Kde ste?“) bez registrácie",
-          feat_group_desc: "Vytvor si 24-hodinovú šifrovanú miestnosť priamo zo samostatnej záložky Skupina a pozvi kamarátov cez 6-znakový kód, klikací odkaz alebo QR kartu. Vidíte sa naživo na lyžiarskej mape — bez účtu a bez sledovania.",
-          feat_group_b1: "Meet-up pin na mape („Stretneme sa pri chate / hornej stanici“) so živou vzdialenosťou a smerom kompasu",
-          feat_group_b2: "1-klik statusy v rukaviciach: Čakám dole, Na lanovke, Prestávka / káva, Počkajte ma",
-          feat_group_b3: "Voliteľný denný skupinový rebríček (zjazdy, prevýšenie, max. rýchlosť) šifrovaný iba v miestnosti",
-          feat_group_b4: "Živé piny kamarátov priamo na hlavnej mape + indikátor aktívnej skupiny v spodnej lište",
-          feat1_title: "Živý názov zjazdovky a lanovky",
-          feat1_desc: "Počas jazdy aj na zamknutej obrazovke vidíš presný názov a farbu obtiažnosti (EU/US/JP) aktuálnej zjazdovky alebo lanovky a živé metriky rozbehnutého zjazdu.",
-          feat2_title: "2D/3D Prelet a export 9:16 MP4",
-          feat2_desc: "Prehraj si celý deň alebo obľúbenú jazdu v animovanom 3D prelete a exportuj vertikálne 9:16 MP4 video alebo štýlovú Ski Card fotku na siete.",
-          feat3_title: "Wear OS, BLE tep a Health Connect",
-          feat3_desc: "Sprievodná appka pre Wear OS hodinky (dlaždica, ovládanie záznamu, tep zo zápästia), podpora BLE hrudného pásu, 5 tepových zón a sync do Android Health Connect.",
-          feat4_title: "Sezónny pas a CSV export",
-          feat4_desc: "Interaktívna mapa navštívených stredísk, mesačný graf čistých kilometrov, zimný lyžiarsky kalendár, porovnanie sezón a export celej sezóny do CSV.",
-          feat5_title: "Offline 3D mapy a Skialp režim",
-          feat5_desc: "Stiahni si celé stredisko offline na 1 klik (zjazdovky, lanovky, 3D reliéf) bez API kľúčov. Skialp režim pridáva výšľap na pásoch, živé VAM a upozornenie na sklon 30°+.",
-          feat6_title: "Ochrana v aute a spájanie dní",
-          feat6_desc: "Živé upozornenie s 1-klik akciou „Ukončiť a orezať“, ak zabudneš vypnúť záznam v aute, plus spájanie rozdelených záznamov dňa (Merge) a nedeštruktívny Trim.",
-          feat7_title: "Analýza oblúkov (IMU) a Ghost mód",
-          feat7_desc: "Senzory vo vrecku počítajú vyrezané oblúky, Ľ/P symetriu % a špičkové bočné G. Ghost mód porovná dve jazdy na 5 m výškovej mriežke s časovým rozdielom.",
-          feat8_title: "Offline SOS, GPX/FIT a výbava",
-          feat8_desc: "Automatické lokálne číslo Horskej služby podľa GPS (SK 18300, CZ 1210, AT 140…), bezstratový GPX/FIT import a export, 1-klik Strava upload, servis lyží a 10 jazykov.",
-          install_title: "Inštalácia APK na Androide v 2 krokoch",
-          install_sub: "PisteLab sa distribuuje priamo cez GitHub Releases bez Google Play byrokracie. Inštalácia trvá menej ako 30 sekúnd:",
-          step1_title: "Stiahni najnovšie APK",
-          step1_desc: 'Ťukni na tlačidlo „Stiahnuť APK“ hore na stránke (alebo si pridaj repozitár do Obtainium pre automatické aktualizácie).',
-          step2_title: "Povoľ inštaláciu a ťukni na Inštalovať",
-          step2_desc: 'Otvor stiahnutý súbor .apk. Ak ťa Android vyzve, ťukni na Nastavenia → zapni „Povoliť z tohto zdroja“ pre tvoj prehliadač, vráť sa späť a ťukni na Inštalovať.',
-          obt_title: "Obtainium, IzzyOnDroid a aktualizácie v appke",
-          obt_sub: "Používaš Obtainium? Pridaj si repozitár PisteLab raz pre automatické aktualizácie. PisteLab má navyše vstavanú 1-klik aktualizáciu APK priamo v appke a Fastlane metadáta pripravené pre IzzyOnDroid / F-Droid.",
-          copy_btn: "Kopírovať",
-          copied_btn: "Skopírované",
-          obt_open_btn: "Otvoriť v Obtainium",
-          obt_json_btn: "Obtainium JSON",
-          obt_releases_btn: "Vydania a Changelog",
-          obt_issues_btn: "Nahlásiť chybu",
-          support_title: "Podpor ďalší vývoj PisteLabu",
-          support_desc: "PisteLab vyvíjam samostatne po večeroch — úplne zadarmo, bez reklám, paywallu a sledovania. Ak ti robí radosť na svahu, môžeš ma pozvať na kávu.",
-          support_kofi: "Podporiť cez Ko-fi",
-          support_revolut: "Podporiť cez Revolut",
-          faq_title: "Často kladené otázky (FAQ)",
-          faq_sub: "Rýchle odpovede k offline lyžiarskemu trackovaniu, GPX/FIT/Strave a aktualizáciám.",
-          faq1_q: "Je PisteLab bezplatná alternatíva k Slopes alebo Ski Tracks pre Android?",
-          faq1_a: "Áno. PisteLab je 100 % zadarmo, bez reklám, bez predplatného a bez registrácie účtu. Všetky funkcie – vrátane 2D/3D lyžiarskych máp, Ghost porovnania jázd, analýzy oblúkov, BLE tepových zón aj GPX/FIT exportu – sú plne odomknuté pre každého.",
-          faq2_q: "Funguje PisteLab na horách úplne offline bez mobilných dát?",
-          faq2_a: "Áno. GPS záznam, barometrická + DEM výška, automatická segmentácia Lyžovanie / Vlek / Rad, analýza oblúkov aj stiahnuté offline balíky stredísk fungujú 100 % offline. Počasie a párovanie zjazdoviek sa doplnia automaticky po návrate na signál.",
-          faq3_q: "Môžem importovať GPX alebo Garmin FIT súbory a nahrať deň na Stravu?",
-          faq3_a: "Áno. PisteLab podporuje hromadný import GPX 1.1 aj binárnych Garmin/Wahoo FIT súborov, exportuje bezstratové GPX s natívnou GPS rýchlosťou a presnosťou a ponúka rýchle nahratie na Stravu na 1 klik.",
-          faq4_q: "Ako funguje analýza oblúkov a Ghost mód?",
-          faq4_a: "Analýza oblúkov spracováva IMU senzory telefónu vo vrecku iba počas zjazdu a odhaduje počet carvingových oblúkov, pomer ľavých/pravých oblúkov, priemerné trvanie a špičkové bočné preťaženie G. Ghost mód porovná ľubovoľné dve jazdy na tej istej zjazdovke po 5 m výškových krokoch.",
-          faq_group_q: "Ako funguje živá skupinová poloha bez účtu a registrácie?",
-          faq_group_a: "Otvor záložku Skupina, na 1 klik vytvor dočasnú 24-hodinovú miestnosť a zdieľaj 6-znakový kód, klikací odkaz alebo QR kartu. Živé GPS polohy, Meet-up pin, rýchle statusy aj voliteľný denný rebríček sú koncovo šifrované (AES-256-GCM) bez akejkoľvek registrácie.",
-          faq5_q: "Ako fungujú automatické aktualizácie bez Google Play?",
-          faq5_a: "PisteLab má vstavanú 1-klik aktualizáciu APK priamo v aplikácii (so živým priebehom a overením SHA-256), podporuje automatické aktualizácie cez Obtainium a obsahuje čisté Fastlane metadáta pripravené pre IzzyOnDroid / F-Droid.",
-          footer_releases: "Vydania",
-          footer_issues: "Chyby a nápady",
-          downloads_label: "stiahnutí"
-        }
-      };
+      var LANGUAGES = window.PISTELAB_LANGUAGES || [];
+      var STRINGS = window.PISTELAB_STRINGS || {};
 
-      var currentLang = /^sk|^cs/i.test(navigator.language || "") ? "sk" : "en";
+      function resolveSupportedLang(raw) {
+        if (!raw) return null;
+        var norm = String(raw).trim().toLowerCase();
+        if (norm === "zh" || norm.indexOf("zh-") === 0 || norm.indexOf("zh_") === 0) return "zh-CN";
+        var base = norm.split(/[-_]/)[0];
+        for (var i = 0; i < LANGUAGES.length; i++) {
+          if (LANGUAGES[i].code.toLowerCase() === norm || LANGUAGES[i].code.toLowerCase() === base) {
+            return LANGUAGES[i].code;
+          }
+        }
+        return null;
+      }
+
+      function detectInitialLang() {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var fromQuery = resolveSupportedLang(params.get("lang"));
+          if (fromQuery) return fromQuery;
+        } catch (e) {}
+        try {
+          var saved = resolveSupportedLang(window.localStorage.getItem("pistelab_lang"));
+          if (saved) return saved;
+        } catch (e) {}
+        var navLangs = Array.isArray(navigator.languages) && navigator.languages.length
+          ? navigator.languages
+          : [navigator.language || "en"];
+        for (var i = 0; i < navLangs.length; i++) {
+          var match = resolveSupportedLang(navLangs[i]);
+          if (match) return match;
+        }
+        return "en";
+      }
+
+      var currentLang = detectInitialLang();
       var latestReleaseInfo = null;
 
-      function applyLang(lang) {
+      var langPicker = document.getElementById("langPicker");
+      var langTrigger = document.getElementById("langTrigger");
+      var langTriggerFlag = document.getElementById("langTriggerFlag");
+      var langTriggerLabel = document.getElementById("langTriggerLabel");
+      var langMenu = document.getElementById("langMenu");
+
+      function closeLangMenu() {
+        langPicker.classList.remove("open");
+        langTrigger.setAttribute("aria-expanded", "false");
+      }
+
+      function toggleLangMenu() {
+        var willOpen = !langPicker.classList.contains("open");
+        langPicker.classList.toggle("open", willOpen);
+        langTrigger.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      }
+
+      function buildLangMenu() {
+        langMenu.innerHTML = "";
+        LANGUAGES.forEach(function (item) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "lang-option" + (item.code === currentLang ? " active" : "");
+          btn.setAttribute("role", "option");
+          btn.setAttribute("data-lang", item.code);
+          btn.setAttribute("aria-selected", item.code === currentLang ? "true" : "false");
+          btn.innerHTML =
+            '<span class="lang-flag">' + item.flagSvg + '</span>' +
+            '<span class="lang-option-name">' + item.name + '</span>' +
+            '<span class="lang-option-check" aria-hidden="true">✓</span>';
+          btn.addEventListener("click", function () {
+            applyLang(item.code, true);
+            closeLangMenu();
+          });
+          langMenu.appendChild(btn);
+        });
+      }
+
+      function updateLangTrigger() {
+        var active = LANGUAGES.find(function (l) { return l.code === currentLang; }) || LANGUAGES[0];
+        if (!active) return;
+        langTriggerFlag.innerHTML = active.flagSvg;
+        langTriggerLabel.textContent = active.short;
+        langTrigger.setAttribute("title", active.name);
+        langMenu.querySelectorAll(".lang-option").forEach(function (opt) {
+          var isSelected = opt.getAttribute("data-lang") === currentLang;
+          opt.classList.toggle("active", isSelected);
+          opt.setAttribute("aria-selected", isSelected ? "true" : "false");
+        });
+      }
+
+      function applyLang(lang, persist) {
+        if (!STRINGS[lang]) lang = "en";
         currentLang = lang;
         document.documentElement.lang = lang;
-        document.getElementById("langEn").classList.toggle("active", lang === "en");
-        document.getElementById("langSk").classList.toggle("active", lang === "sk");
+        if (persist) {
+          try { window.localStorage.setItem("pistelab_lang", lang); } catch (e) {}
+        }
 
-        var dict = STRINGS[lang];
+        var dict = STRINGS[lang] || STRINGS.en;
+        if (dict.page_title) {
+          document.title = dict.page_title;
+        }
         document.querySelectorAll("[data-i18n]").forEach(function (el) {
           var key = el.getAttribute("data-i18n");
           if (dict[key]) el.textContent = dict[key];
@@ -1554,11 +1576,12 @@
           if (dict[key]) el.innerHTML = dict[key];
         });
 
+        updateLangTrigger();
         renderReleaseMeta();
       }
 
       function renderReleaseMeta() {
-        var dict = STRINGS[currentLang];
+        var dict = STRINGS[currentLang] || STRINGS.en;
         var labelEl = document.getElementById("downloadBtnLabel");
         if (!latestReleaseInfo) {
           labelEl.textContent = dict.cta_download;
@@ -1576,8 +1599,13 @@
         }
       }
 
-      document.getElementById("langEn").addEventListener("click", function () { applyLang("en"); });
-      document.getElementById("langSk").addEventListener("click", function () { applyLang("sk"); });
+      langTrigger.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleLangMenu();
+      });
+      document.addEventListener("click", function (e) {
+        if (!langPicker.contains(e.target)) closeLangMenu();
+      });
 
       // Copy GitHub repo URL for Obtainium
       var copyBtn = document.getElementById("copyRepoBtn");
@@ -1585,10 +1613,12 @@
         var url = document.getElementById("repoUrlText").textContent;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(url).then(function () {
-            copyBtn.textContent = STRINGS[currentLang].copied_btn;
+            var dict = STRINGS[currentLang] || STRINGS.en;
+            copyBtn.textContent = dict.copied_btn;
             copyBtn.classList.add("copied");
             window.setTimeout(function () {
-              copyBtn.textContent = STRINGS[currentLang].copy_btn;
+              var currentDict = STRINGS[currentLang] || STRINGS.en;
+              copyBtn.textContent = currentDict.copy_btn;
               copyBtn.classList.remove("copied");
             }, 2200);
           });
@@ -1609,7 +1639,8 @@
         frame.addEventListener("click", function () {
           lightboxImg.src = frame.getAttribute("data-lightbox");
           var captionKey = frame.getAttribute("data-caption-key");
-          lightboxCaption.textContent = STRINGS[currentLang][captionKey] || "";
+          var dict = STRINGS[currentLang] || STRINGS.en;
+          lightboxCaption.textContent = dict[captionKey] || "";
           lightbox.classList.add("open");
           lightbox.setAttribute("aria-hidden", "false");
         });
@@ -1620,10 +1651,14 @@
         if (e.target === lightbox) closeLightbox();
       });
       document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") closeLightbox();
+        if (e.key === "Escape") {
+          closeLightbox();
+          closeLangMenu();
+        }
       });
 
-      applyLang(currentLang);
+      buildLangMenu();
+      applyLang(currentLang, false);
 
       // Auto-retry screenshot images if GitHub Pages cold CDN edge stalls on first load
       function scheduleImgRetry(img) {

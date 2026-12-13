@@ -10,9 +10,9 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
   - Promoted live E2EE ski groups ("Where are you?") to a 4th top-level bottom navigation tab (**Track · Group · History · Settings**) for 1-tap glove-friendly access to the group map, Meet-up pin, quick statuses, and daily leaderboard.
   - Added a live green active-room indicator badge on the **Group** tab icon whenever the skier is in an active 24h room, localized across all 10 languages (`nav_group`).
 
-- **Landing Page & Group Invite Web (`docs/favicon.svg`, `docs/index.html`, `docs/group/index.html`):**
+- **Landing Page & Group Invite Web (`docs/favicon.svg`, `docs/index.html`, `docs/i18n.js`, `docs/group/index.html`):**
   - Replaced web favicon and navbar logo with the exact Android adaptive app icon vector (`#070B12` topographic background, white alpine peak, Glacier Cyan carved S-turn).
-  - Added a bilingual (EN/SK) **Features Showcase** section highlighting E2EE Live Ski Groups (“Where Are You?”), Live Piste HUD, 2D/3D Flyover & 9:16 MP4 export, Wear OS & Health Connect, Season Passport, Offline 3D maps & Ski Touring, Car-Drive Guard & Merge, and Offline SOS.
+  - Added a 10-language (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) **Features Showcase** and accessible country-flag dropdown language picker (`docs/i18n.js`, inline SVG flags for crisp rendering on Windows/macOS/Android/iOS, browser auto-detection, `?lang=` support, and `localStorage` persistence).
 
 ## [0.13.1] - 2026-12-13
 
