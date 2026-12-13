@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Landscape
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Terrain
@@ -113,6 +114,7 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
     onOpenSessionDetail: (String) -> Unit = {},
     onOpenGhostCompare: () -> Unit = {},
+    onOpenSeasonPassport: () -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -196,42 +198,74 @@ fun HistoryScreen(
                         )
                     }
 
-                    Surface(
-                        onClick = launchGpxPicker,
-                        shape = RoundedCornerShape(18.dp),
-                        color = SurfaceElevated,
-                        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.7f))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            onClick = onOpenSeasonPassport,
+                            shape = RoundedCornerShape(18.dp),
+                            color = SurfaceElevated,
+                            border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.7f))
                         ) {
-                            if (state.isImportingGpx) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(15.dp),
-                                    strokeWidth = 2.dp,
-                                    color = GlacierCyan
-                                )
-                            } else {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.FileOpen,
+                                    imageVector = Icons.Outlined.Public,
                                     contentDescription = null,
-                                    tint = GlacierCyan,
+                                    tint = AlpineGreen,
                                     modifier = Modifier.size(16.dp)
                                 )
+                                Text(
+                                    text = stringResource(R.string.history_season_passport_action),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AlpineGreen,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Text(
-                                text = if (state.isImportingGpx) {
-                                    state.importProgressText?.asString()
-                                        ?: stringResource(R.string.gpx_import_in_progress)
+                        }
+
+                        Surface(
+                            onClick = launchGpxPicker,
+                            shape = RoundedCornerShape(18.dp),
+                            color = SurfaceElevated,
+                            border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.7f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (state.isImportingGpx) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(15.dp),
+                                        strokeWidth = 2.dp,
+                                        color = GlacierCyan
+                                    )
                                 } else {
-                                    stringResource(R.string.gpx_import_action)
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = GlacierCyan,
-                                maxLines = 1
-                            )
+                                    Icon(
+                                        imageVector = Icons.Outlined.FileOpen,
+                                        contentDescription = null,
+                                        tint = GlacierCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = if (state.isImportingGpx) {
+                                        state.importProgressText?.asString()
+                                            ?: stringResource(R.string.gpx_import_in_progress)
+                                    } else {
+                                        stringResource(R.string.gpx_import_action)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = GlacierCyan,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }

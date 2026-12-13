@@ -54,7 +54,8 @@ data class UserPreferencesBackupDto(
     val enduranceModeEnabled: Boolean = false,
     val liveCarDriveProtectionEnabled: Boolean = true,
     val pairedHrDeviceAddress: String? = null,
-    val pairedHrDeviceName: String? = null
+    val pairedHrDeviceName: String? = null,
+    val healthConnectAutoSync: Boolean = false
 )
 
 @Serializable
@@ -178,7 +179,8 @@ object SeasonBackupMapper {
         enduranceModeEnabled = prefs.enduranceModeEnabled,
         liveCarDriveProtectionEnabled = prefs.liveCarDriveProtectionEnabled,
         pairedHrDeviceAddress = prefs.pairedHrDeviceAddress,
-        pairedHrDeviceName = prefs.pairedHrDeviceName
+        pairedHrDeviceName = prefs.pairedHrDeviceName,
+        healthConnectAutoSync = prefs.healthConnectAutoSync
     )
 
     fun toDomain(dto: UserPreferencesBackupDto): UserPreferences = UserPreferences(
@@ -195,7 +197,8 @@ object SeasonBackupMapper {
         enduranceModeEnabled = dto.enduranceModeEnabled,
         liveCarDriveProtectionEnabled = dto.liveCarDriveProtectionEnabled,
         pairedHrDeviceAddress = dto.pairedHrDeviceAddress,
-        pairedHrDeviceName = dto.pairedHrDeviceName
+        pairedHrDeviceName = dto.pairedHrDeviceName,
+        healthConnectAutoSync = dto.healthConnectAutoSync
     )
 
     fun toDto(session: SkiSession): SkiSessionBackupDto = SkiSessionBackupDto(

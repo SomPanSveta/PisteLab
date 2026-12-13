@@ -1,0 +1,593 @@
+package app.pistelab.android.ui.season
+
+import android.content.Intent
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.pistelab.android.R
+import app.pistelab.android.data.export.GpxShareHelper
+import app.pistelab.android.di.DefaultDispatcher
+import app.pistelab.android.domain.export.EncodedGpxPayload
+import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.model.ResolvedMeasurementSystem
+import app.pistelab.android.domain.model.SkiGear
+import app.pistelab.android.domain.model.SkiSession
+import app.pistelab.android.domain.repository.GearRepository
+import app.pistelab.android.domain.repository.SessionSilhouetteSample
+import app.pistelab.android.domain.repository.SkiSessionRepository
+import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.season.GeoCentroid
+import app.pistelab.android.domain.season.SeasonComparison
+import app.pistelab.android.domain.season.SeasonCsvExporter
+import app.pistelab.android.domain.season.SeasonPassportCalculator
+import app.pistelab.android.domain.season.SeasonPassportReport
+import app.pistelab.android.domain.season.SkiSeasonKey
+import app.pistelab.android.ui.i18n.FormattedQuantity
+import app.pistelab.android.ui.i18n.UiText
+import app.pistelab.android.ui.i18n.UnitFormatter
+import app.pistelab.android.ui.map.MapAnnotationPin
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import java.time.Month
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+import javax.inject.Inject
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class SeasonChartMetric {
+    VERTICAL_DROP,
+    CLEAN_DISTANCE
+}
+
+sealed interface SeasonPassportEvent {
+    data class LaunchCsvShareChooser(val chooserIntent: Intent) : SeasonPassportEvent
+    data class ShowSnackbar(val message: UiText) : SeasonPassportEvent
+}
+
+@Immutable
+data class SeasonPassportOptionUi(
+    val season: SkiSeasonKey?, // null = All Seasons
+    val label: UiText,
+    val isSelected: Boolean
+)
+
+@Immutable
+data class SeasonDeltaItemUi(
+    val label: UiText,
+    val deltaText: UiText,
+    val isPositive: Boolean,
+    val isNeutral: Boolean
+)
+
+@Immutable
+data class SeasonComparisonUi(
+    val previousSeasonLabel: String,
+    val hasPreviousSeasonData: Boolean,
+    val deltas: List<SeasonDeltaItemUi>
+)
+
+@Immutable
+data class MonthlyBarItemUi(
+    val key: String,
+    val monthLabel: String,
+    val verticalDisplayValue: Float,
+    val distanceDisplayValue: Float,
+    val verticalCompactText: String,
+    val distanceCompactText: String,
+    val skiDays: Int
+)
+
+@Immutable
+data class ResortPassportItemUi(
+    val key: String,
+    val resortName: String,
+    val centroid: GeoCentroid?,
+    val visitsText: UiText,
+    val verticalDrop: FormattedQuantity,
+    val cleanDistance: FormattedQuantity,
+    val maxSpeed: FormattedQuantity,
+    val lastVisitedText: String,
+    val latestSessionId: String
+)
+
+@Immutable
+data class SkiCalendarDayUi(
+    val date: LocalDate,
+    val dayOfMonth: Int,
+    val primarySessionId: String,
+    val sessionCount: Int,
+    val intensity: Float,
+    val verticalDrop: FormattedQuantity
+)
+
+@Immutable
+data class SkiCalendarMonthUi(
+    val yearMonth: YearMonth,
+    val monthTitle: String,
+    val leadingEmptyCells: Int,
+    val daysInMonth: Int,
+    val skiDaysByDay: Map<Int, SkiCalendarDayUi>
+)
+
+@Immutable
+data class SeasonPassportUiState(
+    val seasonOptions: List<SeasonPassportOptionUi> = emptyList(),
+    val selectedSeasonTitle: UiText = UiText.StringResource(R.string.season_passport_all_seasons),
+    val hasSessions: Boolean = false,
+    val totalSkiDaysText: UiText = UiText.pluralResource(R.plurals.sessions_count, 0, 0),
+    val totalVerticalDrop: FormattedQuantity = UnitFormatter.formatAltitude(0.0, MeasurementSystem.METRIC),
+    val totalCleanDistance: FormattedQuantity = UnitFormatter.formatDistance(0.0, MeasurementSystem.METRIC),
+    val totalRunsText: UiText = UiText.pluralResource(R.plurals.runs_count, 0, 0),
+    val maxSpeed: FormattedQuantity = UnitFormatter.formatDetailSpeed(0f, MeasurementSystem.METRIC),
+    val activeSkiDurationText: UiText = UnitFormatter.formatDuration(0L),
+    val comparison: SeasonComparisonUi? = null,
+    val chartMetric: SeasonChartMetric = SeasonChartMetric.VERTICAL_DROP,
+    val chartUnitResId: Int = R.string.unit_m,
+    val monthlyBars: List<MonthlyBarItemUi> = emptyList(),
+    val resortPassports: List<ResortPassportItemUi> = emptyList(),
+    val resortMapPins: List<MapAnnotationPin> = emptyList(),
+    val calendarMonths: List<SkiCalendarMonthUi> = emptyList(),
+    val selectedCalendarMonthIndex: Int = 0,
+    val isExportingCsv: Boolean = false,
+    val canExportCsv: Boolean = false
+)
+
+private sealed interface PassportSeasonSelection {
+    data object DefaultLatest : PassportSeasonSelection
+    data object AllSeasons : PassportSeasonSelection
+    data class Specific(val season: SkiSeasonKey) : PassportSeasonSelection
+}
+
+private data class LocalPassportControls(
+    val seasonSelection: PassportSeasonSelection = PassportSeasonSelection.DefaultLatest,
+    val chartMetric: SeasonChartMetric = SeasonChartMetric.VERTICAL_DROP,
+    val selectedCalendarMonth: YearMonth? = null,
+    val isExportingCsv: Boolean = false
+)
+
+@HiltViewModel
+class SeasonPassportViewModel @Inject constructor(
+    private val skiSessionRepository: SkiSessionRepository,
+    private val gearRepository: GearRepository,
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val gpxShareHelper: GpxShareHelper,
+    @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+) : ViewModel() {
+
+    private val controlsFlow = MutableStateFlow(LocalPassportControls())
+
+    private val eventChannel = Channel<SeasonPassportEvent>(capacity = Channel.BUFFERED)
+    val events: Flow<SeasonPassportEvent> = eventChannel.receiveAsFlow()
+
+    val uiState: StateFlow<SeasonPassportUiState> = combine(
+        skiSessionRepository.observeAllSessions(),
+        skiSessionRepository.observeAllSessionSilhouettePoints(),
+        userPreferencesRepository.userPreferences,
+        controlsFlow
+    ) { allSessions, silhouettes, prefs, controls ->
+        buildUiState(
+            allSessions = allSessions,
+            silhouettesBySession = silhouettes,
+            measurement = prefs.measurementSystem,
+            controls = controls
+        )
+    }
+        .flowOn(defaultDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = SeasonPassportUiState()
+        )
+
+    fun onSelectSeason(season: SkiSeasonKey?) {
+        val next = if (season == null) {
+            PassportSeasonSelection.AllSeasons
+        } else {
+            PassportSeasonSelection.Specific(season)
+        }
+        controlsFlow.update {
+            it.copy(
+                seasonSelection = next,
+                selectedCalendarMonth = null
+            )
+        }
+    }
+
+    fun onSelectChartMetric(metric: SeasonChartMetric) {
+        controlsFlow.update { it.copy(chartMetric = metric) }
+    }
+
+    fun onSelectCalendarMonth(yearMonth: YearMonth) {
+        controlsFlow.update { it.copy(selectedCalendarMonth = yearMonth) }
+    }
+
+    fun onExportCsvClick() {
+        if (controlsFlow.value.isExportingCsv) return
+        viewModelScope.launch {
+            controlsFlow.update { it.copy(isExportingCsv = true) }
+            runCatching {
+                val allSessions = skiSessionRepository.observeAllSessions().first()
+                val gears: List<SkiGear> = gearRepository.gearItems.first()
+                val gearMap = gears.associate { it.id to it.name }
+                val completed = allSessions.filter { !it.isRecording }
+                val available = SeasonPassportCalculator.availableSeasons(
+                    sessions = completed,
+                    fallbackEpochMs = System.currentTimeMillis()
+                )
+                val resolvedSeason = resolveSelectedSeason(
+                    selection = controlsFlow.value.seasonSelection,
+                    available = available
+                )
+                val report = SeasonPassportCalculator.compute(
+                    sessions = completed,
+                    selectedSeason = resolvedSeason,
+                    fallbackEpochMs = System.currentTimeMillis()
+                )
+                if (report.sessions.isEmpty()) {
+                    eventChannel.trySend(
+                        SeasonPassportEvent.ShowSnackbar(
+                            UiText.StringResource(R.string.season_export_csv_empty)
+                        )
+                    )
+                    return@runCatching
+                }
+
+                val csvContent = SeasonCsvExporter.export(
+                    sessions = report.sessions,
+                    gearNameById = gearMap
+                )
+                val fileName = SeasonCsvExporter.suggestedFileName(resolvedSeason)
+                val shareIntent = gpxShareHelper.prepareShareChooserIntent(
+                    payload = EncodedGpxPayload(
+                        fileName = fileName,
+                        mimeType = CSV_MIME_TYPE,
+                        bytes = csvContent.toByteArray(Charsets.UTF_8),
+                        isGzipCompressed = false
+                    ),
+                    chooserTitleResId = R.string.season_export_csv_chooser_title
+                )
+                eventChannel.trySend(SeasonPassportEvent.LaunchCsvShareChooser(shareIntent))
+            }.onFailure {
+                eventChannel.trySend(
+                    SeasonPassportEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.season_export_csv_failed)
+                    )
+                )
+            }
+            controlsFlow.update { it.copy(isExportingCsv = false) }
+        }
+    }
+
+    private fun buildUiState(
+        allSessions: List<SkiSession>,
+        silhouettesBySession: Map<String, List<SessionSilhouetteSample>>,
+        measurement: MeasurementSystem,
+        controls: LocalPassportControls
+    ): SeasonPassportUiState {
+        val locale = Locale.getDefault()
+        val completed = allSessions.filter { !it.isRecording }
+        val availableSeasons = SeasonPassportCalculator.availableSeasons(
+            sessions = completed,
+            fallbackEpochMs = System.currentTimeMillis()
+        )
+        val resolvedSeason = resolveSelectedSeason(controls.seasonSelection, availableSeasons)
+
+        val centroidsBySession = HashMap<String, GeoCentroid>(silhouettesBySession.size)
+        for ((sessionId, samples) in silhouettesBySession) {
+            if (samples.isEmpty()) continue
+            val centroid = SeasonPassportCalculator.computeCentroid(
+                samples.map { it.latitude to it.longitude }
+            )
+            if (centroid != null) {
+                centroidsBySession[sessionId] = centroid
+            }
+        }
+
+        val report: SeasonPassportReport = SeasonPassportCalculator.compute(
+            sessions = completed,
+            selectedSeason = resolvedSeason,
+            sessionCentroids = centroidsBySession,
+            fallbackEpochMs = System.currentTimeMillis()
+        )
+
+        val seasonOptions = buildList {
+            report.availableSeasons.forEach { key ->
+                add(
+                    SeasonPassportOptionUi(
+                        season = key,
+                        label = UiText.DynamicString(key.label),
+                        isSelected = resolvedSeason == key
+                    )
+                )
+            }
+            add(
+                SeasonPassportOptionUi(
+                    season = null,
+                    label = UiText.StringResource(R.string.season_passport_all_seasons),
+                    isSelected = resolvedSeason == null
+                )
+            )
+        }
+
+        val resolvedUnits = UnitFormatter.resolveMeasurementSystem(measurement, locale)
+        val isImperial = resolvedUnits == ResolvedMeasurementSystem.IMPERIAL
+
+        val monthlyBars = report.monthlyBreakdown.map { bucket ->
+            val monthName = Month.of(bucket.month).getDisplayName(TextStyle.SHORT, locale)
+            val verticalDisplay = if (isImperial) {
+                (bucket.verticalDropMeters * FEET_PER_METER).toFloat()
+            } else {
+                bucket.verticalDropMeters.toFloat()
+            }
+            val distanceDisplay = if (isImperial) {
+                (bucket.cleanDistanceMeters / METERS_PER_MILE).toFloat()
+            } else {
+                (bucket.cleanDistanceMeters / METERS_PER_KM).toFloat()
+            }
+            MonthlyBarItemUi(
+                key = "${bucket.year}-${bucket.month}",
+                monthLabel = monthName,
+                verticalDisplayValue = verticalDisplay,
+                distanceDisplayValue = distanceDisplay,
+                verticalCompactText = formatCompactVertical(verticalDisplay),
+                distanceCompactText = UnitFormatter.formatDecimal(
+                    value = distanceDisplay.toDouble(),
+                    fractionDigits = if (distanceDisplay >= 100f) 0 else 1,
+                    locale = locale
+                ),
+                skiDays = bucket.skiDays
+            )
+        }
+
+        val chartUnitResId = when (controls.chartMetric) {
+            SeasonChartMetric.VERTICAL_DROP -> if (isImperial) R.string.unit_ft else R.string.unit_m
+            SeasonChartMetric.CLEAN_DISTANCE -> if (isImperial) R.string.unit_mi else R.string.unit_km
+        }
+
+        val resortPassportsUi = report.resortPassports.map { entry ->
+            ResortPassportItemUi(
+                key = entry.resortName.lowercase(Locale.ROOT),
+                resortName = entry.resortName,
+                centroid = entry.centroid,
+                visitsText = UiText.pluralResource(
+                    R.plurals.season_passport_visits_count,
+                    entry.visitCount,
+                    entry.visitCount
+                ),
+                verticalDrop = UnitFormatter.formatAltitude(entry.totalVerticalDropMeters, measurement, locale),
+                cleanDistance = UnitFormatter.formatDistance(entry.totalCleanDistanceMeters, measurement, locale),
+                maxSpeed = UnitFormatter.formatDetailSpeed(entry.maxSpeedMps, measurement, locale),
+                lastVisitedText = UnitFormatter.formatDate(entry.lastVisitedEpochMs, locale),
+                latestSessionId = entry.latestSessionId
+            )
+        }
+
+        val resortMapPins = report.resortPassports.mapIndexedNotNull { idx, entry ->
+            val c = entry.centroid ?: return@mapIndexedNotNull null
+            MapAnnotationPin(
+                id = "resort_${idx}_${entry.resortName}",
+                latitude = c.latitude,
+                longitude = c.longitude,
+                label = "${entry.resortName} (${entry.visitCount})",
+                accentHex = PIN_PALETTE[idx % PIN_PALETTE.size]
+            )
+        }
+
+        val monthTitleFormatter = DateTimeFormatter.ofPattern("LLLL yyyy", locale)
+        val calendarMonthsUi = report.calendarMonths.map { ym ->
+            val firstDay = ym.atDay(1)
+            val leadingEmpty = (firstDay.dayOfWeek.value - 1).coerceIn(0, 6) // Monday = 0
+            val skiDaysForMonth = buildMap<Int, SkiCalendarDayUi> {
+                for (dayNum in 1..ym.lengthOfMonth()) {
+                    val date = ym.atDay(dayNum)
+                    val entry = report.calendarDays[date] ?: continue
+                    put(
+                        dayNum,
+                        SkiCalendarDayUi(
+                            date = date,
+                            dayOfMonth = dayNum,
+                            primarySessionId = entry.primarySessionId,
+                            sessionCount = entry.sessionIds.size,
+                            intensity = entry.intensity,
+                            verticalDrop = UnitFormatter.formatAltitude(
+                                meters = entry.totalVerticalDropMeters,
+                                preference = measurement,
+                                locale = locale
+                            )
+                        )
+                    )
+                }
+            }
+            SkiCalendarMonthUi(
+                yearMonth = ym,
+                monthTitle = ym.format(monthTitleFormatter)
+                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() },
+                leadingEmptyCells = leadingEmpty,
+                daysInMonth = ym.lengthOfMonth(),
+                skiDaysByDay = skiDaysForMonth
+            )
+        }
+
+        val selectedMonthIdx = resolveCalendarMonthIndex(
+            months = calendarMonthsUi,
+            explicitSelection = controls.selectedCalendarMonth
+        )
+
+        val comparisonUi = report.comparison?.let { comp ->
+            buildComparisonUi(comp, measurement, locale)
+        }
+
+        val titleText = if (resolvedSeason != null) {
+            UiText.StringResource(R.string.history_season_card_title, listOf(resolvedSeason.label))
+        } else {
+            UiText.StringResource(R.string.season_passport_all_seasons)
+        }
+
+        return SeasonPassportUiState(
+            seasonOptions = seasonOptions,
+            selectedSeasonTitle = titleText,
+            hasSessions = report.sessions.isNotEmpty(),
+            totalSkiDaysText = UiText.pluralResource(
+                R.plurals.sessions_count,
+                report.totalSkiDays,
+                report.totalSkiDays
+            ),
+            totalVerticalDrop = UnitFormatter.formatAltitude(report.totalVerticalDropMeters, measurement, locale),
+            totalCleanDistance = UnitFormatter.formatDistance(report.totalCleanDistanceMeters, measurement, locale),
+            totalRunsText = UiText.pluralResource(R.plurals.runs_count, report.totalRuns, report.totalRuns),
+            maxSpeed = UnitFormatter.formatDetailSpeed(report.maxSpeedMps, measurement, locale),
+            activeSkiDurationText = UnitFormatter.formatDuration(report.activeSkiDurationMs),
+            comparison = comparisonUi,
+            chartMetric = controls.chartMetric,
+            chartUnitResId = chartUnitResId,
+            monthlyBars = monthlyBars,
+            resortPassports = resortPassportsUi,
+            resortMapPins = resortMapPins,
+            calendarMonths = calendarMonthsUi,
+            selectedCalendarMonthIndex = selectedMonthIdx,
+            isExportingCsv = controls.isExportingCsv,
+            canExportCsv = report.sessions.isNotEmpty()
+        )
+    }
+
+    private fun buildComparisonUi(
+        comp: SeasonComparison,
+        measurement: MeasurementSystem,
+        locale: Locale
+    ): SeasonComparisonUi {
+        val resolved = UnitFormatter.resolveMeasurementSystem(measurement, locale)
+        val isImperial = resolved == ResolvedMeasurementSystem.IMPERIAL
+
+        val daysDeltaStr = when {
+            comp.deltaSkiDays > 0 -> "+${comp.deltaSkiDays}"
+            else -> comp.deltaSkiDays.toString()
+        }
+
+        val vertDeltaValue = if (isImperial) {
+            comp.deltaVerticalDropMeters * FEET_PER_METER
+        } else {
+            comp.deltaVerticalDropMeters
+        }
+        val vertUnit = UiText.StringResource(if (isImperial) R.string.unit_ft else R.string.unit_m)
+        val vertDeltaText = UiText.StringResource(
+            R.string.format_value_with_unit,
+            listOf(UnitFormatter.formatSignedDecimal(vertDeltaValue, fractionDigits = 0, locale = locale), vertUnit)
+        )
+
+        val distDeltaValue = if (isImperial) {
+            comp.deltaCleanDistanceMeters / METERS_PER_MILE
+        } else {
+            comp.deltaCleanDistanceMeters / METERS_PER_KM
+        }
+        val distUnit = UiText.StringResource(if (isImperial) R.string.unit_mi else R.string.unit_km)
+        val distDeltaText = UiText.StringResource(
+            R.string.format_value_with_unit,
+            listOf(UnitFormatter.formatSignedDecimal(distDeltaValue, fractionDigits = 1, locale = locale), distUnit)
+        )
+
+        val speedDeltaValue = if (isImperial) {
+            comp.deltaMaxSpeedMps * MPS_TO_MPH
+        } else {
+            comp.deltaMaxSpeedMps * MPS_TO_KMH
+        }
+        val speedUnit = UiText.StringResource(if (isImperial) R.string.unit_mph else R.string.unit_kmh)
+        val speedDeltaText = UiText.StringResource(
+            R.string.format_value_with_unit,
+            listOf(UnitFormatter.formatSignedDecimal(speedDeltaValue, fractionDigits = 1, locale = locale), speedUnit)
+        )
+
+        return SeasonComparisonUi(
+            previousSeasonLabel = comp.previousSeason.label,
+            hasPreviousSeasonData = comp.hasPreviousSeasonData,
+            deltas = listOf(
+                SeasonDeltaItemUi(
+                    label = UiText.StringResource(R.string.history_season_metric_days),
+                    deltaText = UiText.DynamicString(daysDeltaStr),
+                    isPositive = comp.deltaSkiDays > 0,
+                    isNeutral = comp.deltaSkiDays == 0
+                ),
+                SeasonDeltaItemUi(
+                    label = UiText.StringResource(R.string.history_season_metric_descent),
+                    deltaText = vertDeltaText,
+                    isPositive = comp.deltaVerticalDropMeters > 0.5,
+                    isNeutral = abs(comp.deltaVerticalDropMeters) <= 0.5
+                ),
+                SeasonDeltaItemUi(
+                    label = UiText.StringResource(R.string.history_season_metric_distance),
+                    deltaText = distDeltaText,
+                    isPositive = comp.deltaCleanDistanceMeters > 50.0,
+                    isNeutral = abs(comp.deltaCleanDistanceMeters) <= 50.0
+                ),
+                SeasonDeltaItemUi(
+                    label = UiText.StringResource(R.string.history_season_record_max_speed),
+                    deltaText = speedDeltaText,
+                    isPositive = comp.deltaMaxSpeedMps > 0.05f,
+                    isNeutral = abs(comp.deltaMaxSpeedMps) <= 0.05f
+                )
+            )
+        )
+    }
+
+    private fun resolveSelectedSeason(
+        selection: PassportSeasonSelection,
+        available: List<SkiSeasonKey>
+    ): SkiSeasonKey? = when (selection) {
+        PassportSeasonSelection.DefaultLatest -> available.firstOrNull()
+        PassportSeasonSelection.AllSeasons -> null
+        is PassportSeasonSelection.Specific -> {
+            if (selection.season in available) selection.season else available.firstOrNull()
+        }
+    }
+
+    private fun resolveCalendarMonthIndex(
+        months: List<SkiCalendarMonthUi>,
+        explicitSelection: YearMonth?
+    ): Int {
+        if (months.isEmpty()) return 0
+        if (explicitSelection != null) {
+            val idx = months.indexOfFirst { it.yearMonth == explicitSelection }
+            if (idx >= 0) return idx
+        }
+        val latestWithSkiDays = months.indexOfLast { it.skiDaysByDay.isNotEmpty() }
+        if (latestWithSkiDays >= 0) return latestWithSkiDays
+        val nowYm = YearMonth.now()
+        val nowIdx = months.indexOfFirst { it.yearMonth == nowYm }
+        return if (nowIdx >= 0) nowIdx else 0
+    }
+
+    private fun formatCompactVertical(displayValue: Float): String {
+        if (displayValue <= 0f) return ""
+        return if (displayValue >= 10_000f) {
+            String.format(Locale.getDefault(), "%.0fk", displayValue / 1_000f)
+        } else if (displayValue >= 1_000f) {
+            String.format(Locale.getDefault(), "%.1fk", displayValue / 1_000f)
+        } else {
+            String.format(Locale.getDefault(), "%.0f", displayValue)
+        }
+    }
+
+    companion object {
+        private const val CSV_MIME_TYPE = "text/csv"
+        private const val FEET_PER_METER = 3.28084
+        private const val METERS_PER_KM = 1_000.0
+        private const val METERS_PER_MILE = 1_609.344
+        private const val MPS_TO_KMH = 3.6
+        private const val MPS_TO_MPH = 2.23694
+        private val PIN_PALETTE = listOf("#00E5FF", "#22E58A", "#FFB300", "#C084FC", "#FF5252")
+    }
+}

@@ -55,6 +55,9 @@ data class GroupRoute(
     }
 }
 
+@Serializable
+data object SeasonPassportRoute
+
 enum class TopLevelDestination(
     val route: Any,
     @param:StringRes val labelResId: Int,

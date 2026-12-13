@@ -68,6 +68,7 @@ import app.pistelab.android.ui.detail.SessionDetailScreen
 import app.pistelab.android.ui.group.GroupScreen
 import app.pistelab.android.ui.history.HistoryScreen
 import app.pistelab.android.ui.replay.RunReplayScreen
+import app.pistelab.android.ui.season.SeasonPassportScreen
 import app.pistelab.android.ui.settings.SettingsScreen
 import app.pistelab.android.ui.sos.SosScreen
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -113,7 +114,8 @@ fun PisteLabAppScaffold(
         currentDestination?.hasRoute(TrimSessionRoute::class) == true ||
         currentDestination?.hasRoute(RunCompareRoute::class) == true ||
         currentDestination?.hasRoute(RunReplayRoute::class) == true ||
-        currentDestination?.hasRoute(GroupRoute::class) == true
+        currentDestination?.hasRoute(GroupRoute::class) == true ||
+        currentDestination?.hasRoute(SeasonPassportRoute::class) == true
     val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
         currentDestination?.hasRoute(RunReplayRoute::class) == true
 
@@ -300,6 +302,22 @@ fun PisteLabAppScaffold(
                                 targetSegmentBId = ""
                             )
                         )
+                    },
+                    onOpenSeasonPassport = {
+                        navController.navigate(SeasonPassportRoute) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+
+            composable<SeasonPassportRoute> {
+                SeasonPassportScreen(
+                    onNavigateBack = {
+                        navController.popBackStack()
+                    },
+                    onOpenSessionDetail = { sessionId ->
+                        navController.navigate(SessionDetailRoute(sessionId))
                     }
                 )
             }

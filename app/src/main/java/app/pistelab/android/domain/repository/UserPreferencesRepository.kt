@@ -37,5 +37,7 @@ interface UserPreferencesRepository {
 
     suspend fun setPairedHrDevice(address: String?, name: String?) = Unit
 
+    suspend fun setHealthConnectAutoSync(enabled: Boolean) = Unit
+
     suspend fun restorePreferences(preferences: UserPreferences) = Unit
 }

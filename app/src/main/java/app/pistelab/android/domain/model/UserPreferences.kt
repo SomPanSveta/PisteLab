@@ -56,7 +56,8 @@ data class UserPreferences(
     val enduranceModeEnabled: Boolean = false,
     val liveCarDriveProtectionEnabled: Boolean = true,
     val pairedHrDeviceAddress: String? = null,
-    val pairedHrDeviceName: String? = null
+    val pairedHrDeviceName: String? = null,
+    val healthConnectAutoSync: Boolean = false
 ) {
     val stravaDescriptionAlwaysEnglish: Boolean
         get() = stravaAlwaysEnglish

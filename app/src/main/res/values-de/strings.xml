@@ -822,4 +822,55 @@
     <string name="replay_export_cancelled">Videoexport abgebrochen</string>
     <string name="replay_export_error_generic">MP4-Video konnte auf diesem Gerät nicht codiert werden. Bitte erneut versuchen.</string>
     <string name="replay_share_chooser_title">Replay-Video teilen</string>
+
+    <!-- === SEASON PASSPORT & HEALTH CONNECT === -->
+    <string name="history_season_passport_action">Saison</string>
+    <string name="season_passport_title">Saisonpass</string>
+    <string name="season_passport_all_seasons">Alle Saisons</string>
+    <string name="season_passport_active_time">Aktive Fahrzeit</string>
+    <string name="season_passport_vs_previous_title">Vergleich mit %1$s</string>
+    <string name="season_passport_no_previous_season">Noch keine aufgezeichneten Tage in der vorherigen Saison zum Vergleich.</string>
+    <string name="season_passport_monthly_chart_title">Monatsübersicht (%1$s)</string>
+    <string name="season_passport_chart_empty">Zeichne Skitage auf oder importiere sie, um deinen monatlichen Verlauf zu sehen.</string>
+    <string name="season_passport_resorts_title">Skigebietspass (%1$d)</string>
+    <string name="season_passport_resorts_empty">Gleiche Abfahrten mit OSM ab oder lege ein Skigebiet fest, um es auf deiner Karte zu markieren.</string>
+    <string name="season_passport_open_latest_session">Letzten Skitag öffnen</string>
+    <string name="season_passport_calendar_title">Winter-Skikalender</string>
+    <string name="season_passport_prev_month_desc">Vorheriger Monat</string>
+    <string name="season_passport_next_month_desc">Nächster Monat</string>
+    <string name="season_passport_calendar_tap_hint">Tippe auf einen markierten Skitag, um die vollständige Telemetrie zu öffnen.</string>
+    <string name="season_export_csv_action">Saison als CSV exportieren</string>
+    <string name="season_export_csv_chooser_title">Saison-CSV teilen</string>
+    <string name="season_export_csv_empty">Keine abgeschlossenen Skitage in dieser Saison zum Exportieren.</string>
+    <string name="season_export_csv_failed">CSV-Export der Saison fehlgeschlagen.</string>
+    <plurals name="season_passport_visits_count">
+        <item quantity="one">%1$d Besuch</item>
+        <item quantity="other">%1$d Besuche</item>
+    </plurals>
+
+    <string name="health_connect_section_title">Health Connect</string>
+    <string name="health_connect_card_title">Android Health Connect</string>
+    <string name="health_connect_card_subtitle">Synchronisiere Alpin-Ski- und Skitouren-Workouts, reine Skidistanz, Höhenmeter, geschätzte Kalorien und Herzfrequenz direkt mit Health Connect.</string>
+    <string name="health_connect_status_connected">Verbunden • Schreibrechte erteilt</string>
+    <string name="health_connect_status_permissions_needed">Installiert • Berechtigungen erforderlich</string>
+    <string name="health_connect_status_update_required">Health Connect-Update erforderlich</string>
+    <string name="health_connect_status_unavailable">Auf diesem Gerät nicht installiert</string>
+    <string name="health_connect_privacy_info_action">Datenschutz</string>
+    <string name="health_connect_grant_permissions_action">Health Connect-Rechte erteilen</string>
+    <string name="health_connect_install_or_open_action">Play Store / Health Connect öffnen</string>
+    <string name="health_connect_open_settings_action">Health Connect-Einstellungen öffnen</string>
+    <string name="health_connect_auto_sync_label">Beendete Skitage automatisch synchronisieren</string>
+    <string name="health_connect_auto_sync_hint">Speichert abgeschlossene Skitage automatisch in Health Connect.</string>
+    <string name="health_connect_rationale_title">Health Connect Daten &amp; Datenschutz</string>
+    <string name="health_connect_rationale_intro">PisteLab nutzt Android Health Connect zum Schreiben deiner Ski- und Skitouren-Workouts für Google Fit, Samsung Health und weitere verbundene Apps.</string>
+    <string name="health_connect_rationale_permissions_list">Verwendete Schreibberechtigungen:\n• Trainingseinheiten (Alpin-Ski / Skitour)\n• Reine Skidistanz\n• Höhenmeter\n• Geschätzter Kalorienverbrauch\n• Herzfrequenzdaten (mit gekoppeltem BLE-Brustgurt)</string>
+    <string name="health_connect_rationale_privacy_note">PisteLab schreibt nur Workouts, die du aufzeichnest oder gezielt synchronisierst. Andere Gesundheitsdaten werden weder gelesen noch an Dritte weitergegeben.</string>
+    <string name="health_connect_rationale_close">Schließen</string>
+    <string name="health_connect_sync_session_action">Mit Health Connect synchronisieren</string>
+    <string name="health_connect_syncing_action">Synchronisiere mit Health Connect…</string>
+    <string name="health_connect_synced_resync_action">Synchronisiert • Erneut senden</string>
+    <string name="health_connect_sync_success">Workout mit Health Connect synchronisiert.</string>
+    <string name="health_connect_sync_unavailable">Health Connect ist nicht installiert oder benötigt ein Update.</string>
+    <string name="health_connect_permissions_denied">Zum Synchronisieren sind Schreibberechtigungen für Health Connect erforderlich.</string>
+    <string name="health_connect_sync_failed">Synchronisierung mit Health Connect fehlgeschlagen. Bitte erneut versuchen.</string>
 </resources>

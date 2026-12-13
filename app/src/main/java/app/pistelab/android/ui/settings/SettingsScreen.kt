@@ -84,6 +84,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
+import app.pistelab.android.data.health.HealthConnectManager
 import app.pistelab.android.domain.model.DisplayFontScale
 import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.domain.model.GearCategory
@@ -95,6 +96,7 @@ import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.components.StravaCredentialsSetupDialog
 import app.pistelab.android.ui.components.rememberApkInstallTrigger
+import app.pistelab.android.ui.health.HealthConnectSettingsSectionCard
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -131,6 +133,7 @@ fun SettingsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.refreshOfflinePacks()
+        viewModel.refreshHealthConnectStatus()
     }
 
     LaunchedEffect(viewModel, context) {
@@ -183,6 +186,12 @@ fun SettingsScreen(
         onPermissionHintChanged = { showInstallPermissionHint = it },
         onInstallLaunchFailed = { installLaunchFailed = true }
     )
+
+    val healthConnectPermissionLauncher = rememberLauncherForActivityResult(
+        contract = viewModel.healthConnectPermissionContract()
+    ) { granted ->
+        viewModel.onHealthConnectPermissionsResult(granted)
+    }
 
     Column(
         modifier = modifier
@@ -642,6 +651,24 @@ fun SettingsScreen(
                 onDismiss = viewModel::onDismissStravaCredentialsDialog
             )
         }
+
+        HealthConnectSettingsSectionCard(
+            availability = state.healthConnectAvailability,
+            hasWritePermissions = state.hasHealthConnectPermissions,
+            autoSyncEnabled = state.healthConnectAutoSync,
+            onRequestPermissionsClick = {
+                runCatching {
+                    healthConnectPermissionLauncher.launch(HealthConnectManager.REQUIRED_WRITE_PERMISSIONS)
+                }
+            },
+            onOpenHealthConnectOrStoreClick = {
+                val intent = viewModel.buildHealthConnectInstallOrSettingsIntent().apply {
+                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(intent) }
+            },
+            onToggleAutoSync = viewModel::onToggleHealthConnectAutoSync
+        )
 
         val editingGear = state.editingGearDraft
         if (editingGear != null) {
