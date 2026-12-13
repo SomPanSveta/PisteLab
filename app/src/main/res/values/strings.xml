@@ -896,4 +896,15 @@
     <string name="health_connect_sync_unavailable">Health Connect is not installed or needs an update.</string>
     <string name="health_connect_permissions_denied">Health Connect write permissions are required to sync this session.</string>
     <string name="health_connect_sync_failed">Could not sync workout to Health Connect. Please try again.</string>
+
+    <!-- === LIVE PISTE HUD === -->
+    <string name="notif_live_piste_with_diff_speed_format">%1$s (%2$s) • %3$s</string>
+    <string name="notif_live_piste_speed_format">%1$s • %2$s</string>
+    <string name="live_piste_hud_current_run_label">This run</string>
+    <string name="live_piste_hud_new_best_badge">DAY BEST</string>
+    <string name="live_piste_hud_drop_label">Drop</string>
+    <string name="live_piste_hud_max_speed_label">Max</string>
+    <string name="live_piste_hud_distance_label">Dist</string>
+    <string name="live_piste_hud_unnamed_piste">Piste</string>
+    <string name="live_piste_hud_lift_badge">Lift</string>
 </resources>

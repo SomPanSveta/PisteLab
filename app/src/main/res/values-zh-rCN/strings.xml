@@ -866,4 +866,15 @@
     <string name="health_connect_sync_unavailable">Health Connect 未安装或需要更新。</string>
     <string name="health_connect_permissions_denied">需要 Health Connect 写入权限才能同步此记录。</string>
     <string name="health_connect_sync_failed">同步至 Health Connect 失败，请重试。</string>
+
+    <!-- === LIVE PISTE HUD === -->
+    <string name="notif_live_piste_with_diff_speed_format">%1$s (%2$s) • %3$s</string>
+    <string name="notif_live_piste_speed_format">%1$s • %2$s</string>
+    <string name="live_piste_hud_current_run_label">本次滑行</string>
+    <string name="live_piste_hud_new_best_badge">今日最佳</string>
+    <string name="live_piste_hud_drop_label">落差</string>
+    <string name="live_piste_hud_max_speed_label">最高</string>
+    <string name="live_piste_hud_distance_label">距离</string>
+    <string name="live_piste_hud_unnamed_piste">雪道</string>
+    <string name="live_piste_hud_lift_badge">缆车</string>
 </resources>

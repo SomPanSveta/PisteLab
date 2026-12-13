@@ -50,7 +50,8 @@ data class OsmFeature(
     val displayName: String?,
     val rawPisteDifficulty: String? = null,
     val aerialwayType: String? = null,
-    val polyline: List<GeoCoordinate>
+    val polyline: List<GeoCoordinate>,
+    val ref: String? = null
 )
 
 data class OsmAreaDataset(

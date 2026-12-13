@@ -229,6 +229,7 @@ class TrackingForegroundService : Service() {
             var lastActivityState: ActivityState? = null
             var lastRunCount = -1
             var lastPrefs: UserPreferences? = null
+            var lastPisteId: String? = null
 
             combine(
                 sessionController.snapshot,
@@ -242,6 +243,7 @@ class TrackingForegroundService : Service() {
                     } else {
                         NOTIFICATION_THROTTLE_MS
                     }
+                    val currentPisteId = snap.livePisteContext?.osmFeatureId
                     if (!shouldEmitTrackingNotification(
                             nowElapsedMs = nowMs,
                             lastNotifiedElapsedMs = lastNotifiedElapsedMs,
@@ -253,7 +255,9 @@ class TrackingForegroundService : Service() {
                             currentRunCount = snap.runCount,
                             lastRunCount = lastRunCount,
                             currentPrefs = prefs,
-                            lastPrefs = lastPrefs
+                            lastPrefs = lastPrefs,
+                            currentPisteId = currentPisteId,
+                            lastPisteId = lastPisteId
                         )
                     ) {
                         return@collectLatest
@@ -263,6 +267,7 @@ class TrackingForegroundService : Service() {
                     lastActivityState = snap.activityState
                     lastRunCount = snap.runCount
                     lastPrefs = prefs
+                    lastPisteId = currentPisteId
                     notificationHelper.updateNotification(snap, prefs)
                 }
         }
@@ -487,12 +492,15 @@ internal fun shouldEmitTrackingNotification(
     currentRunCount: Int,
     lastRunCount: Int,
     currentPrefs: UserPreferences,
-    lastPrefs: UserPreferences?
+    lastPrefs: UserPreferences?,
+    currentPisteId: String? = null,
+    lastPisteId: String? = null
 ): Boolean {
     val isImportantChange = currentStatus != lastStatus ||
         currentActivityState != lastActivityState ||
         currentRunCount != lastRunCount ||
-        currentPrefs != lastPrefs
+        currentPrefs != lastPrefs ||
+        currentPisteId != lastPisteId
     if (isImportantChange) return true
     return (nowElapsedMs - lastNotifiedElapsedMs) >= throttleMs
 }

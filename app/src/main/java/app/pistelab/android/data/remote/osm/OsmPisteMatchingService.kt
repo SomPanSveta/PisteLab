@@ -8,8 +8,10 @@ import android.os.Build
 import app.pistelab.android.R
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.di.IoDispatcher
+import app.pistelab.android.domain.engine.GeoBoundingBox
 import app.pistelab.android.domain.engine.OsmAreaDataset
 import app.pistelab.android.domain.engine.OsmPisteMatcher
+import kotlin.math.cos
 import app.pistelab.android.domain.model.OsmAreaCache
 import app.pistelab.android.domain.model.SegmentType
 import app.pistelab.android.domain.model.TrackPoint
@@ -417,8 +419,116 @@ class OsmPisteMatchingService @Inject constructor(
         }
     }
 
+    /**
+     * Offline-first loader of nearby OSM pistes and aerialways for real-time live HUD matching.
+     *
+     * 1. Queries the local 30-day Room cache first (including downloaded offline resort packs)
+     *    and delivers any matching dataset immediately via [onDatasetReady].
+     * 2. If no enriched local cache covers `(latitude, longitude)`, opportunistically fetches a
+     *    ~4 km radius resort area from Overpass API in the background with a strict timeout,
+     *    caches it into Room, and delivers it via [onDatasetReady]. Never throws or blocks GPS.
+     */
+    suspend fun loadNearbyFeaturesForLiveTracking(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Double = LIVE_FETCH_RADIUS_METERS,
+        onDatasetReady: (OsmAreaDataset) -> Unit
+    ): Boolean = withContext(ioDispatcher) {
+        if (!latitude.isFinite() || !longitude.isFinite()) return@withContext false
+
+        val nowMs = System.currentTimeMillis()
+        val lookupBox = buildPointBoundingBox(
+            latitude = latitude,
+            longitude = longitude,
+            radiusMeters = LIVE_CACHE_LOOKUP_BUFFER_METERS
+        )
+
+        val localCache = runCatching {
+            osmAreaCacheRepository.findValidContainingCache(
+                minLat = lookupBox.minLat,
+                maxLat = lookupBox.maxLat,
+                minLon = lookupBox.minLon,
+                maxLon = lookupBox.maxLon,
+                nowEpochMs = nowMs
+            ) ?: osmAreaCacheRepository.observeValidCaches(nowMs).first().firstOrNull { cache ->
+                latitude in cache.minLat..cache.maxLat && longitude in cache.minLon..cache.maxLon
+            }
+        }.getOrNull()
+
+        val cachedDataset = localCache?.let { cache ->
+            runCatching {
+                overpassApiClient.decodeDatasetFromGeoJson(cache.geoJsonPayload)
+            }.getOrNull()?.takeIf { it.features.isNotEmpty() }
+        }
+        val cacheEnriched = localCache?.let { cache ->
+            overpassApiClient.isGeoJsonPisteNamesEnriched(cache.geoJsonPayload)
+        } ?: false
+
+        var deliveredAny = false
+        if (cachedDataset != null) {
+            onDatasetReady(cachedDataset)
+            deliveredAny = true
+            if (cacheEnriched) {
+                return@withContext true
+            }
+        }
+
+        // Opportunistic background Overpass fetch with strict timeout; silent fallback when offline
+        val fetchBox = buildPointBoundingBox(
+            latitude = latitude,
+            longitude = longitude,
+            radiusMeters = radiusMeters
+        )
+        val fetchedDataset = withTimeoutOrNull(LIVE_OVERPASS_TIMEOUT_MS) {
+            runCatching {
+                overpassApiClient.fetchAreaDataset(fetchBox).getOrNull()
+            }.getOrNull()
+        }
+
+        if (fetchedDataset != null && fetchedDataset.features.isNotEmpty()) {
+            runCatching {
+                val geoJson = overpassApiClient.encodeDatasetToGeoJson(fetchedDataset)
+                osmAreaCacheRepository.saveCache(
+                    OsmAreaCache(
+                        areaKey = fetchBox.toRoundedAreaKey(),
+                        fetchedAtEpochMs = nowMs,
+                        minLat = fetchBox.minLat,
+                        maxLat = fetchBox.maxLat,
+                        minLon = fetchBox.minLon,
+                        maxLon = fetchBox.maxLon,
+                        geoJsonPayload = geoJson
+                    )
+                )
+            }
+            onDatasetReady(fetchedDataset)
+            return@withContext true
+        }
+
+        deliveredAny
+    }
+
+    private fun buildPointBoundingBox(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Double
+    ): GeoBoundingBox {
+        val deltaLat = radiusMeters / METERS_PER_DEGREE_LAT
+        val cosLat = cos(Math.toRadians(latitude)).coerceAtLeast(0.1)
+        val deltaLon = radiusMeters / (METERS_PER_DEGREE_LAT * cosLat)
+        return GeoBoundingBox(
+            minLat = (latitude - deltaLat).coerceIn(-90.0, 90.0),
+            maxLat = (latitude + deltaLat).coerceIn(-90.0, 90.0),
+            minLon = (longitude - deltaLon).coerceIn(-180.0, 180.0),
+            maxLon = (longitude + deltaLon).coerceIn(-180.0, 180.0)
+        )
+    }
+
     companion object {
         private const val SESSION_BUFFER_METERS = 300.0
         private const val CACHE_FETCH_BUFFER_METERS = 600.0
+        private const val LIVE_CACHE_LOOKUP_BUFFER_METERS = 400.0
+        private const val LIVE_FETCH_RADIUS_METERS = 4_000.0
+        private const val LIVE_OVERPASS_TIMEOUT_MS = 15_000L
+        private const val METERS_PER_DEGREE_LAT = 111_194.9266
     }
 }

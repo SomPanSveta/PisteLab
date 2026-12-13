@@ -38,6 +38,7 @@ import app.pistelab.android.ui.group.buildMeetupBannerUi
 import app.pistelab.android.ui.group.buildMeetupMapPin
 import app.pistelab.android.ui.group.toMapSymbolTag
 import app.pistelab.android.ui.i18n.FormattedQuantity
+import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.map.LiveUserLocationMarker
@@ -156,6 +157,8 @@ data class LiveTrackingUiState(
     val hudContext: HudContext = HudContext.OVERVIEW,
     val queueElapsedText: String = "00:00",
     val lastRunCard: LastRunCardUi? = null,
+    val livePisteHud: LivePisteHudUi? = null,
+    val liveCurrentRun: LiveCurrentRunUi? = null,
     val liveUserLocation: LiveUserLocationMarker? = null,
     val liveTrackPoints: List<TrackPoint> = emptyList(),
     val liveReferenceMaxSpeedMps: Float = 12f,
@@ -755,6 +758,65 @@ class LiveTrackingViewModel @Inject constructor(
             )
         }
 
+        val livePisteHudUi = if (!isIdle && snap.livePisteContext != null) {
+            val ctx = snap.livePisteContext
+            if (ctx.isLift) {
+                LivePisteHudUi(
+                    ref = ctx.ref,
+                    name = ctx.name,
+                    displayLabel = ctx.displayLabel,
+                    isLift = true,
+                    pisteSpec = null,
+                    subtitleLabel = UiText.StringResource(R.string.live_piste_hud_lift_badge)
+                )
+            } else {
+                val spec = PisteDifficultyMapper.map(
+                    rawOsmTag = ctx.rawDifficultyTag,
+                    schemePreference = prefs.pisteColorScheme,
+                    latitude = snap.latestLatitude,
+                    longitude = snap.latestLongitude
+                )
+                LivePisteHudUi(
+                    ref = ctx.ref,
+                    name = ctx.name,
+                    displayLabel = ctx.displayLabel,
+                    isLift = false,
+                    pisteSpec = spec,
+                    subtitleLabel = spec.label
+                )
+            }
+        } else {
+            null
+        }
+
+        val liveCurrentRunUi = if (
+            snap.status == RecordingLifecycleStatus.RECORDING &&
+            snap.activityState == ActivityState.SKIING &&
+            snap.liveCurrentRunStats?.isActive == true
+        ) {
+            val runStats = snap.liveCurrentRunStats
+            LiveCurrentRunUi(
+                verticalDrop = UnitFormatter.formatAltitude(
+                    meters = runStats.verticalDropMeters,
+                    preference = measurement
+                ),
+                maxSpeed = UnitFormatter.formatDetailSpeed(
+                    speedMps = runStats.maxSpeedMps,
+                    preference = measurement
+                ),
+                distance = UnitFormatter.formatDistance(
+                    meters = runStats.distanceMeters,
+                    preference = measurement,
+                    allowSubKilometerMeters = true
+                ),
+                durationText = UnitFormatter.formatDuration(runStats.durationMs),
+                isNewSessionMaxSpeed = runStats.isNewSessionMaxSpeed,
+                isNewSessionBestVertical = runStats.isNewSessionBestVertical
+            )
+        } else {
+            null
+        }
+
         val unfinishedPromptUi = if (isIdle || snap.status == RecordingLifecycleStatus.SAVING) {
             ext.unfinishedInfo?.let { info ->
                 val spanMs = (info.lastPointEpochMs - info.firstPointEpochMs).coerceAtLeast(0L)
@@ -844,6 +906,8 @@ class LiveTrackingViewModel @Inject constructor(
             hudContext = hudContextValue,
             queueElapsedText = formatLiveClock(queueElapsedMs),
             lastRunCard = lastRunCardUi,
+            livePisteHud = livePisteHudUi,
+            liveCurrentRun = liveCurrentRunUi,
             liveUserLocation = liveUserMarker,
             liveTrackPoints = if (isIdle) emptyList() else local.mapPoints,
             liveReferenceMaxSpeedMps = snap.maxSpeedMps.coerceAtLeast(12f),

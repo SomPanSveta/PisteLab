@@ -438,7 +438,8 @@ class OverpassApiClient(
                     displayName = displayName?.takeIf { it.isNotBlank() },
                     rawPisteDifficulty = difficulty?.takeIf { it.isNotBlank() },
                     aerialwayType = aerialwayTag?.takeIf { it.isNotBlank() },
-                    polyline = polyline
+                    polyline = polyline,
+                    ref = rawRef
                 )
             )
         }
@@ -656,7 +657,8 @@ class OverpassApiClient(
                     displayName = displayName,
                     rawPisteDifficulty = draft.difficulty,
                     aerialwayType = draft.aerialwayType,
-                    polyline = draft.polyline
+                    polyline = draft.polyline,
+                    ref = draft.ref
                 )
             )
         }

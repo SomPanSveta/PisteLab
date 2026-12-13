@@ -873,4 +873,15 @@
     <string name="health_connect_sync_unavailable">Health Connect ist nicht installiert oder benötigt ein Update.</string>
     <string name="health_connect_permissions_denied">Zum Synchronisieren sind Schreibberechtigungen für Health Connect erforderlich.</string>
     <string name="health_connect_sync_failed">Synchronisierung mit Health Connect fehlgeschlagen. Bitte erneut versuchen.</string>
+
+    <!-- === LIVE PISTE HUD === -->
+    <string name="notif_live_piste_with_diff_speed_format">%1$s (%2$s) • %3$s</string>
+    <string name="notif_live_piste_speed_format">%1$s • %2$s</string>
+    <string name="live_piste_hud_current_run_label">Aktuelle Abfahrt</string>
+    <string name="live_piste_hud_new_best_badge">TAGESBEST</string>
+    <string name="live_piste_hud_drop_label">Höhenm.</string>
+    <string name="live_piste_hud_max_speed_label">Max.</string>
+    <string name="live_piste_hud_distance_label">Distanz</string>
+    <string name="live_piste_hud_unnamed_piste">Piste</string>
+    <string name="live_piste_hud_lift_badge">Lift</string>
 </resources>

@@ -20,6 +20,10 @@ import app.pistelab.android.domain.engine.ElevationFilter
 import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.LiveCarDriveDetector
+import app.pistelab.android.domain.engine.LiveCurrentRunStats
+import app.pistelab.android.domain.engine.LiveCurrentRunTracker
+import app.pistelab.android.domain.engine.LivePisteContext
+import app.pistelab.android.domain.engine.LivePisteMatcher
 import app.pistelab.android.domain.engine.MetricsCalculator
 import app.pistelab.android.domain.engine.SegmentationEngine
 import app.pistelab.android.domain.engine.TrimProcessor
@@ -41,6 +45,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -117,6 +122,8 @@ data class LiveTelemetrySnapshot(
     val currentHeartRateBpm: Int? = null,
     val enduranceStatus: EnduranceStatus = EnduranceStatus(),
     val carDriveAlertStartTimestampMs: Long? = null,
+    val livePisteContext: LivePisteContext? = null,
+    val liveCurrentRunStats: LiveCurrentRunStats? = null,
     val pendingSnowTagSessionId: String? = null,
     val recentlySavedSessionId: String? = null
 )
@@ -212,6 +219,19 @@ class TrackingSessionController @Inject constructor(
     private val turnAnalyzerLock = Any()
     private val liveCarDriveDetector = LiveCarDriveDetector()
     private val carDriveDetectorLock = Any()
+    private val livePisteMatcher = LivePisteMatcher()
+    private val livePisteMatcherLock = Any()
+    private val liveCurrentRunTracker = LiveCurrentRunTracker()
+    private val liveCurrentRunLock = Any()
+    @Volatile
+    private var lastLiveOsmLoadLat: Double? = null
+    @Volatile
+    private var lastLiveOsmLoadLon: Double? = null
+    @Volatile
+    private var lastLiveOsmAttemptMonoMs: Long = 0L
+    @Volatile
+    private var liveOsmHasDataset: Boolean = false
+    private var liveOsmLoadJob: Job? = null
     @Volatile
     private var liveCarDriveProtectionEnabled: Boolean = true
     private val finalizeMutex = Mutex()
@@ -640,8 +660,21 @@ class TrackingSessionController @Inject constructor(
             _liveTrackVersion.update { it + 1 }
         }
 
-        val lastSkiSeg = interimProcessed?.segments
-            ?.lastOrNull { it.type == SegmentType.SKIING && it.runNumber != null }
+        val validSkiSegments = interimProcessed?.segments
+            ?.filter { it.type == SegmentType.SKIING && it.runNumber != null }
+            .orEmpty()
+        val lastSkiSeg = validSkiSegments.lastOrNull()
+        val restoredBestSpeed = validSkiSegments.maxOfOrNull { it.maxSpeedMps } ?: 0f
+        val restoredBestVertical = validSkiSegments.maxOfOrNull { it.elevationLossMeters } ?: 0.0
+        synchronized(liveCurrentRunLock) {
+            liveCurrentRunTracker.seedSessionBests(
+                bestMaxSpeedMps = restoredBestSpeed,
+                bestVerticalDropMeters = restoredBestVertical
+            )
+        }
+        if (lastPt != null) {
+            triggerLiveOsmLoadIfNeeded(lastPt.latitude, lastPt.longitude)
+        }
         val restoredLastRun = lastSkiSeg?.let { seg ->
             CompletedRunSummary(
                 runNumber = seg.runNumber ?: 1,
@@ -999,6 +1032,31 @@ class TrackingSessionController @Inject constructor(
         val nextRunCount = newlyCompletedRun?.runNumber ?: currentSnap.runCount
         val nextLastRun = newlyCompletedRun ?: currentSnap.lastCompletedRun
 
+        // Opportunistic offline-first live OSM area load (on start & when moving > 2 km away)
+        triggerLiveOsmLoadIfNeeded(
+            latitude = persistedPoint.latitude,
+            longitude = persistedPoint.longitude
+        )
+
+        val liveSegmentType = LivePisteMatcher.mapActivityState(displayState)
+        val livePisteContext = synchronized(livePisteMatcherLock) {
+            livePisteMatcher.update(
+                latitude = persistedPoint.latitude,
+                longitude = persistedPoint.longitude,
+                segmentType = liveSegmentType
+            )
+        }
+        val liveCurrentRunStats = synchronized(liveCurrentRunLock) {
+            liveCurrentRunTracker.processSample(
+                timestampEpochMs = persistedPoint.timestampEpochMs,
+                altitudeMeters = persistedPoint.fusedAltitudeMeters,
+                speedMps = smoothed3sSpeed,
+                stepDistanceMeters = step3dMeters,
+                segmentType = liveSegmentType,
+                stepDurationMs = if (displayState == ActivityState.SKIING) stepSkiDurationMs else 0L
+            )
+        }
+
         val detectedCarDriveStartMs: Long? = if (!isSimulation && liveCarDriveProtectionEnabled) {
             val event = synchronized(carDriveDetectorLock) {
                 liveCarDriveDetector.processTrackPoint(persistedPoint)
@@ -1035,7 +1093,9 @@ class TrackingSessionController @Inject constructor(
                 latestLongitude = persistedPoint.longitude,
                 latestBearingDeg = persistedPoint.bearingDeg,
                 currentHeartRateBpm = heartRateBpm ?: it.currentHeartRateBpm,
-                carDriveAlertStartTimestampMs = detectedCarDriveStartMs ?: it.carDriveAlertStartTimestampMs
+                carDriveAlertStartTimestampMs = detectedCarDriveStartMs ?: it.carDriveAlertStartTimestampMs,
+                livePisteContext = livePisteContext,
+                liveCurrentRunStats = liveCurrentRunStats
             )
         }
 
@@ -1448,6 +1508,63 @@ class TrackingSessionController @Inject constructor(
         else -> GpsSignalQuality.POOR
     }
 
+    private fun triggerLiveOsmLoadIfNeeded(latitude: Double, longitude: Double) {
+        if (!latitude.isFinite() || !longitude.isFinite()) return
+        if (liveOsmLoadJob?.isActive == true) return
+
+        val prevLat = lastLiveOsmLoadLat
+        val prevLon = lastLiveOsmLoadLon
+        val nowMono = nowMonotonicMs()
+        val movedBeyondThreshold = prevLat == null || prevLon == null ||
+            GeoMath.haversineDistanceMeters(prevLat, prevLon, latitude, longitude) >
+            LIVE_OSM_RELOAD_DISTANCE_METERS
+        val shouldRetryMissingDataset = !liveOsmHasDataset &&
+            (nowMono - lastLiveOsmAttemptMonoMs) >= LIVE_OSM_RETRY_COOLDOWN_MS
+
+        if (!movedBeyondThreshold && !shouldRetryMissingDataset) return
+
+        lastLiveOsmAttemptMonoMs = nowMono
+        liveOsmLoadJob = backgroundScope.launch {
+            val loaded = runCatching {
+                osmPisteMatchingService.loadNearbyFeaturesForLiveTracking(
+                    latitude = latitude,
+                    longitude = longitude
+                ) { dataset ->
+                    synchronized(livePisteMatcherLock) {
+                        livePisteMatcher.setFeatures(dataset.features)
+                    }
+                    lastLiveOsmLoadLat = latitude
+                    lastLiveOsmLoadLon = longitude
+                    liveOsmHasDataset = true
+
+                    // Re-evaluate immediately against latest live fix so HUD updates without waiting
+                    val snap = _snapshot.value
+                    val curLat = snap.latestLatitude
+                    val curLon = snap.latestLongitude
+                    if (snap.status == RecordingLifecycleStatus.RECORDING &&
+                        curLat != null && curLon != null
+                    ) {
+                        val updatedContext = synchronized(livePisteMatcherLock) {
+                            livePisteMatcher.update(
+                                latitude = curLat,
+                                longitude = curLon,
+                                activityState = snap.activityState
+                            )
+                        }
+                        if (updatedContext != snap.livePisteContext) {
+                            _snapshot.update { it.copy(livePisteContext = updatedContext) }
+                        }
+                    }
+                }
+            }.getOrDefault(false)
+            if (loaded) {
+                lastLiveOsmLoadLat = latitude
+                lastLiveOsmLoadLon = longitude
+                liveOsmHasDataset = true
+            }
+        }
+    }
+
     private fun resetPipelineState() {
         elevationFilter.reset()
         segmentationEngine.resetRealTime()
@@ -1456,6 +1573,18 @@ class TrackingSessionController @Inject constructor(
         }
         synchronized(carDriveDetectorLock) {
             liveCarDriveDetector.reset()
+        }
+        liveOsmLoadJob?.cancel()
+        liveOsmLoadJob = null
+        lastLiveOsmLoadLat = null
+        lastLiveOsmLoadLon = null
+        lastLiveOsmAttemptMonoMs = 0L
+        liveOsmHasDataset = false
+        synchronized(livePisteMatcherLock) {
+            livePisteMatcher.clear()
+        }
+        synchronized(liveCurrentRunLock) {
+            liveCurrentRunTracker.reset()
         }
         lastRawSampleWallClockMs = 0L
         previousAcceptedPoint = null
@@ -1500,5 +1629,7 @@ class TrackingSessionController @Inject constructor(
         private const val LONG_IDLE_DELAY_NORMAL_MS = 120_000L
         private const val LONG_IDLE_DELAY_ENDURANCE_MS = 30_000L
         private const val GROUP_PUBLISH_CHECK_INTERVAL_MS = 5_000L
+        private const val LIVE_OSM_RELOAD_DISTANCE_METERS = 2_000.0
+        private const val LIVE_OSM_RETRY_COOLDOWN_MS = 60_000L
     }
 }

@@ -887,4 +887,15 @@
     <string name="health_connect_sync_unavailable">Health Connect nie je nainštalované alebo vyžaduje aktualizáciu.</string>
     <string name="health_connect_permissions_denied">Na synchronizáciu tohto dňa sú potrebné povolenia zápisu Health Connect.</string>
     <string name="health_connect_sync_failed">Synchronizácia do Health Connect zlyhala. Skúste to znova.</string>
+
+    <!-- === LIVE PISTE HUD === -->
+    <string name="notif_live_piste_with_diff_speed_format">%1$s (%2$s) • %3$s</string>
+    <string name="notif_live_piste_speed_format">%1$s • %2$s</string>
+    <string name="live_piste_hud_current_run_label">Aktuálny zjazd</string>
+    <string name="live_piste_hud_new_best_badge">TOP DŇA</string>
+    <string name="live_piste_hud_drop_label">Klesanie</string>
+    <string name="live_piste_hud_max_speed_label">Max</string>
+    <string name="live_piste_hud_distance_label">Dĺžka</string>
+    <string name="live_piste_hud_unnamed_piste">Zjazdovka</string>
+    <string name="live_piste_hud_lift_badge">Lanovka</string>
 </resources>

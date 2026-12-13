@@ -880,4 +880,15 @@
     <string name="health_connect_sync_unavailable">Health Connect no está instalado o necesita actualizarse.</string>
     <string name="health_connect_permissions_denied">Se requieren permisos de escritura de Health Connect para sincronizar esta sesión.</string>
     <string name="health_connect_sync_failed">No se pudo sincronizar con Health Connect. Inténtalo de nuevo.</string>
+
+    <!-- === LIVE PISTE HUD === -->
+    <string name="notif_live_piste_with_diff_speed_format">%1$s (%2$s) • %3$s</string>
+    <string name="notif_live_piste_speed_format">%1$s • %2$s</string>
+    <string name="live_piste_hud_current_run_label">Bajada actual</string>
+    <string name="live_piste_hud_new_best_badge">MEJOR DEL DÍA</string>
+    <string name="live_piste_hud_drop_label">Desniv.</string>
+    <string name="live_piste_hud_max_speed_label">Máx.</string>
+    <string name="live_piste_hud_distance_label">Dist.</string>
+    <string name="live_piste_hud_unnamed_piste">Pista</string>
+    <string name="live_piste_hud_lift_badge">Remonte</string>
 </resources>

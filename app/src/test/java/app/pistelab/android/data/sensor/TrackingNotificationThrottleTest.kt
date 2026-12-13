@@ -114,5 +114,23 @@ class TrackingNotificationThrottleTest {
                 lastPrefs = defaultPrefs
             )
         )
+
+        assertTrue(
+            shouldEmitTrackingNotification(
+                nowElapsedMs = 10_200L,
+                lastNotifiedElapsedMs = 10_000L,
+                throttleMs = 3_000L,
+                currentStatus = RecordingLifecycleStatus.RECORDING,
+                lastStatus = RecordingLifecycleStatus.RECORDING,
+                currentActivityState = ActivityState.SKIING,
+                lastActivityState = ActivityState.SKIING,
+                currentRunCount = 2,
+                lastRunCount = 2,
+                currentPrefs = defaultPrefs,
+                lastPrefs = defaultPrefs,
+                currentPisteId = "way/14",
+                lastPisteId = "way/12"
+            )
+        )
     }
 }

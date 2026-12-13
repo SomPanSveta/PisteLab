@@ -142,6 +142,13 @@ private fun SkiingFocusHudBody(state: LiveTrackingUiState) {
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (state.livePisteHud != null || state.liveCurrentRun != null) {
+            LivePisteHudCard(
+                piste = state.livePisteHud,
+                currentRun = state.liveCurrentRun
+            )
+        }
+
         BentoCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 24.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -216,6 +223,13 @@ private fun LiftHudBody(state: LiveTrackingUiState) {
             contentColor = OnSignalAmber
         )
 
+        if (state.livePisteHud != null) {
+            LivePisteHudCard(
+                piste = state.livePisteHud,
+                currentRun = null
+            )
+        }
+
         val card = state.lastRunCard
         if (card != null) {
             LastRunHeroCard(card = card)
@@ -273,6 +287,13 @@ private fun QueueHudBody(state: LiveTrackingUiState) {
             containerColor = QueueViolet,
             contentColor = OnQueueViolet
         )
+
+        if (state.livePisteHud != null) {
+            LivePisteHudCard(
+                piste = state.livePisteHud,
+                currentRun = null
+            )
+        }
 
         BentoCard(
             borderColor = QueueViolet.copy(alpha = 0.7f),

@@ -15,6 +15,8 @@ import app.pistelab.android.MainActivity
 import app.pistelab.android.R
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.UserPreferences
+import app.pistelab.android.ui.i18n.OsmPisteDifficulty
+import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -89,7 +91,7 @@ class TrackingNotificationHelper @Inject constructor(
         val title = ctx.getString(R.string.notif_title_active, stateLabel, distText, dropText)
 
         val lastRun = snapshot.lastCompletedRun
-        val body = if (lastRun != null) {
+        val lastRunLine = if (lastRun != null) {
             val runDist = UnitFormatter.formatDistance(
                 meters = lastRun.distanceMeters,
                 preference = prefs.measurementSystem,
@@ -114,6 +116,19 @@ class TrackingNotificationHelper @Inject constructor(
             )
         } else {
             ctx.getString(R.string.notif_body_waiting_first_run)
+        }
+
+        val livePisteLine = formatLivePisteNotificationLine(
+            snapshot = snapshot,
+            prefs = prefs,
+            locale = locale,
+            ctx = ctx
+        )
+        val contentText = livePisteLine ?: lastRunLine
+        val bigText = if (livePisteLine != null && lastRun != null) {
+            "$livePisteLine\n$lastRunLine"
+        } else {
+            contentText
         }
 
         val openTrackingIntent = Intent(
@@ -170,8 +185,8 @@ class TrackingNotificationHelper @Inject constructor(
         return NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_pistelab)
             .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setContentIntent(contentPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -282,6 +297,61 @@ class TrackingNotificationHelper @Inject constructor(
         val manager = notificationManager ?: return
         runCatching {
             manager.cancel(CAR_DRIVE_NOTIFICATION_ID)
+        }
+    }
+
+    private fun formatLivePisteNotificationLine(
+        snapshot: LiveTelemetrySnapshot,
+        prefs: UserPreferences,
+        locale: Locale,
+        ctx: Context
+    ): String? {
+        if (snapshot.status != RecordingLifecycleStatus.RECORDING) return null
+        val piste = snapshot.livePisteContext ?: return null
+
+        val speedText = UnitFormatter.formatDetailSpeed(
+            speedMps = snapshot.currentSpeedMps,
+            preference = prefs.measurementSystem,
+            locale = locale
+        ).toUiText().asString(ctx)
+
+        if (piste.isLift) {
+            val liftName = piste.displayLabel.ifBlank { ctx.getString(R.string.state_badge_lift) }
+            val secondary = if (snapshot.currentSpeedMps >= 0.5f) {
+                speedText
+            } else {
+                ctx.getString(R.string.state_badge_lift)
+            }
+            return ctx.getString(R.string.notif_live_piste_speed_format, liftName, secondary)
+        }
+
+        val diffSpec = PisteDifficultyMapper.map(
+            rawOsmTag = piste.rawDifficultyTag,
+            schemePreference = prefs.pisteColorScheme,
+            latitude = snapshot.latestLatitude,
+            longitude = snapshot.latestLongitude,
+            fallbackLocale = locale
+        )
+        val hasKnownDifficulty = diffSpec.difficulty != OsmPisteDifficulty.UNKNOWN
+        val diffLabel = diffSpec.label.asString(ctx)
+        val pisteName = piste.displayLabel
+
+        return when {
+            pisteName.isNotBlank() && hasKnownDifficulty -> {
+                ctx.getString(
+                    R.string.notif_live_piste_with_diff_speed_format,
+                    pisteName,
+                    diffLabel,
+                    speedText
+                )
+            }
+            pisteName.isNotBlank() -> {
+                ctx.getString(R.string.notif_live_piste_speed_format, pisteName, speedText)
+            }
+            hasKnownDifficulty -> {
+                ctx.getString(R.string.notif_live_piste_speed_format, diffLabel, speedText)
+            }
+            else -> null
         }
     }
 
