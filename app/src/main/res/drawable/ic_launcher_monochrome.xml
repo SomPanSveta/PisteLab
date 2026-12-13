@@ -4,6 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Material You single-color monochrome alpine emblem inside 66dp safe zone [21..87] -->
     <path
         android:pathData="M30,72 L54,30 L78,72"
         android:strokeWidth="5.5"

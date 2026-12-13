@@ -121,6 +121,8 @@ import app.pistelab.android.ui.theme.TextPrimary
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
+    onOpenBatteryCheck: () -> Unit = {},
+    onOpenSetupGuide: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -706,6 +708,11 @@ fun SettingsScreen(
             onConnectDiscoveredHrClick = viewModel::onPairAndConnectHrDevice,
             onReconnectPairedHrClick = viewModel::onReconnectPairedHrDevice,
             onForgetPairedHrClick = viewModel::onDisconnectAndForgetHrDevice
+        )
+
+        SettingsBatteryProtectionCard(
+            onOpenBatteryCheck = onOpenBatteryCheck,
+            onOpenSetupGuide = onOpenSetupGuide
         )
 
         SettingsSeasonBackupSection(

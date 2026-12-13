@@ -55,6 +55,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
+import androidx.navigation.toRoute
 import app.pistelab.android.R
 import app.pistelab.android.data.remote.update.AppUpdateInstaller
 import app.pistelab.android.data.remote.update.AppUpdateState
@@ -67,6 +68,8 @@ import app.pistelab.android.ui.components.updateErrorMessageRes
 import app.pistelab.android.ui.detail.SessionDetailScreen
 import app.pistelab.android.ui.group.GroupScreen
 import app.pistelab.android.ui.history.HistoryScreen
+import app.pistelab.android.ui.onboarding.OnboardingScreen
+import app.pistelab.android.ui.onboarding.OnboardingUiState
 import app.pistelab.android.ui.replay.RunReplayScreen
 import app.pistelab.android.ui.season.SeasonPassportScreen
 import app.pistelab.android.ui.settings.SettingsScreen
@@ -89,6 +92,7 @@ import kotlinx.coroutines.flow.Flow
 @Composable
 fun PisteLabAppScaffold(
     modifier: Modifier = Modifier,
+    showOnboardingInitially: Boolean = false,
     openSosEvents: Flow<Unit>? = null,
     openGroupRoomEvents: Flow<String>? = null,
     appUpdateState: AppUpdateState = AppUpdateState(),
@@ -115,7 +119,8 @@ fun PisteLabAppScaffold(
         currentDestination?.hasRoute(RunCompareRoute::class) == true ||
         currentDestination?.hasRoute(RunReplayRoute::class) == true ||
         currentDestination?.hasRoute(GroupRoute::class) == true ||
-        currentDestination?.hasRoute(SeasonPassportRoute::class) == true
+        currentDestination?.hasRoute(SeasonPassportRoute::class) == true ||
+        currentDestination?.hasRoute(OnboardingRoute::class) == true
     val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
         currentDestination?.hasRoute(RunReplayRoute::class) == true
 
@@ -245,7 +250,7 @@ fun PisteLabAppScaffold(
             }
             NavHost(
                 navController = navController,
-                startDestination = LiveTrackingRoute,
+                startDestination = if (showOnboardingInitially) OnboardingRoute() else LiveTrackingRoute,
                 enterTransition = { EnterTransition.None },
                 exitTransition = { ExitTransition.None },
                 popEnterTransition = { EnterTransition.None },
@@ -329,7 +334,45 @@ fun PisteLabAppScaffold(
                     )
                 )
             ) {
-                SettingsScreen()
+                SettingsScreen(
+                    onOpenBatteryCheck = {
+                        navController.navigate(
+                            OnboardingRoute(
+                                initialStep = OnboardingUiState.STEP_BATTERY_PROTECTION,
+                                isRevisit = true
+                            )
+                        ) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenSetupGuide = {
+                        navController.navigate(
+                            OnboardingRoute(
+                                initialStep = OnboardingUiState.STEP_UNITS_AND_PISTE,
+                                isRevisit = true
+                            )
+                        ) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+
+            composable<OnboardingRoute> { backStackEntry ->
+                val route = runCatching { backStackEntry.toRoute<OnboardingRoute>() }
+                    .getOrDefault(OnboardingRoute())
+                OnboardingScreen(
+                    onFinished = {
+                        if (route.isRevisit) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(LiveTrackingRoute) {
+                                popUpTo<OnboardingRoute> { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                )
             }
 
             composable<SosRoute>(

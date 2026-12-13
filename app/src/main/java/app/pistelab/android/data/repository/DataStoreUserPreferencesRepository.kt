@@ -64,7 +64,9 @@ class DataStoreUserPreferencesRepository @Inject constructor(
                 liveCarDriveProtectionEnabled = prefs[Keys.LIVE_CAR_DRIVE_PROTECTION_ENABLED] ?: true,
                 pairedHrDeviceAddress = prefs[Keys.PAIRED_HR_DEVICE_ADDRESS]?.takeIf { it.isNotBlank() },
                 pairedHrDeviceName = prefs[Keys.PAIRED_HR_DEVICE_NAME]?.takeIf { it.isNotBlank() },
-                healthConnectAutoSync = prefs[Keys.HEALTH_CONNECT_AUTO_SYNC] ?: false
+                healthConnectAutoSync = prefs[Keys.HEALTH_CONNECT_AUTO_SYNC] ?: false,
+                // Treat pre-existing installs with already-saved preferences as onboarded.
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: prefs.asMap().isNotEmpty()
             )
         }
 
@@ -164,6 +166,12 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         }
     }
 
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = completed
+        }
+    }
+
     override suspend fun restorePreferences(preferences: UserPreferences) {
         dataStore.edit { prefs ->
             prefs[Keys.MEASUREMENT_SYSTEM] = preferences.measurementSystem.name
@@ -179,6 +187,7 @@ class DataStoreUserPreferencesRepository @Inject constructor(
             prefs[Keys.ENDURANCE_MODE_ENABLED] = preferences.enduranceModeEnabled
             prefs[Keys.LIVE_CAR_DRIVE_PROTECTION_ENABLED] = preferences.liveCarDriveProtectionEnabled
             prefs[Keys.HEALTH_CONNECT_AUTO_SYNC] = preferences.healthConnectAutoSync
+            prefs[Keys.ONBOARDING_COMPLETED] = true
             val cleanAddr = preferences.pairedHrDeviceAddress?.trim()?.takeIf { it.isNotEmpty() }
             val cleanName = preferences.pairedHrDeviceName?.trim()?.takeIf { it.isNotEmpty() }
             if (cleanAddr == null) {
@@ -216,5 +225,6 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         val PAIRED_HR_DEVICE_ADDRESS = stringPreferencesKey("paired_hr_device_address")
         val PAIRED_HR_DEVICE_NAME = stringPreferencesKey("paired_hr_device_name")
         val HEALTH_CONNECT_AUTO_SYNC = booleanPreferencesKey("health_connect_auto_sync")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 }

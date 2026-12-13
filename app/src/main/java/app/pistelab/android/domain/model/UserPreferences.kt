@@ -57,7 +57,8 @@ data class UserPreferences(
     val liveCarDriveProtectionEnabled: Boolean = true,
     val pairedHrDeviceAddress: String? = null,
     val pairedHrDeviceName: String? = null,
-    val healthConnectAutoSync: Boolean = false
+    val healthConnectAutoSync: Boolean = false,
+    val onboardingCompleted: Boolean = false
 ) {
     val stravaDescriptionAlwaysEnglish: Boolean
         get() = stravaAlwaysEnglish
