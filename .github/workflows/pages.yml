@@ -6,6 +6,10 @@ on:
     paths:
       - "docs/index.html"
       - "docs/obtainium-pistelab.json"
+      - "docs/robots.txt"
+      - "docs/sitemap.xml"
+      - "docs/favicon.svg"
+      - "docs/google*.html"
       - "docs/group/**"
       - "docs/screenshots/**"
       - ".github/workflows/pages.yml"
@@ -36,6 +40,10 @@ jobs:
           touch _site/.nojekyll
           cp docs/index.html _site/index.html
           cp docs/obtainium-pistelab.json _site/obtainium-pistelab.json
+          cp docs/robots.txt _site/robots.txt
+          cp docs/sitemap.xml _site/sitemap.xml
+          cp docs/favicon.svg _site/favicon.svg
+          cp docs/google*.html _site/
           cp docs/group/index.html _site/group/index.html
           cp docs/screenshots/* _site/screenshots/
 
