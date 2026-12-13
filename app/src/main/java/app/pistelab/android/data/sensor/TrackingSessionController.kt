@@ -101,6 +101,9 @@ data class LiveTelemetrySnapshot(
     val gpsQuality: GpsSignalQuality = GpsSignalQuality.SEARCHING,
     val hasValidGpsFix: Boolean = false,
     val horizontalAccuracyMeters: Float? = null,
+    val verticalAccuracyMeters: Float? = null,
+    val latestPressureHpa: Float? = null,
+    val lastFixEpochMs: Long? = null,
     val currentSpeedMps: Float = 0f,
     val maxSpeedMps: Float = 0f,
     val currentAltitudeMeters: Double? = null,
@@ -122,6 +125,7 @@ data class LiveTelemetrySnapshot(
     val satellitesVisible: Int = 0,
     val meanCn0DbHz: Float? = null,
     val isDualFrequencyL1L5: Boolean = false,
+    val gnssConstellations: GnssConstellationCounts = GnssConstellationCounts(),
     val currentHeartRateBpm: Int? = null,
     val enduranceStatus: EnduranceStatus = EnduranceStatus(),
     val carDriveAlertStartTimestampMs: Long? = null,
@@ -813,7 +817,8 @@ class TrackingSessionController @Inject constructor(
                 satellitesUsed = gnss.satellitesUsed,
                 satellitesVisible = gnss.satellitesVisible,
                 meanCn0DbHz = gnss.meanCn0DbHz,
-                isDualFrequencyL1L5 = gnss.isDualFrequencyL1L5
+                isDualFrequencyL1L5 = gnss.isDualFrequencyL1L5,
+                gnssConstellations = gnss.constellations
             )
         }
     }
@@ -921,6 +926,9 @@ class TrackingSessionController @Inject constructor(
                 it.copy(
                     gpsQuality = gpsQuality,
                     horizontalAccuracyMeters = horizontalAccuracyMeters,
+                    verticalAccuracyMeters = verticalAccuracyMeters,
+                    latestPressureHpa = pressureHpa ?: it.latestPressureHpa,
+                    lastFixEpochMs = timestampEpochMs,
                     latestLatitude = latitude,
                     latestLongitude = longitude
                 )
@@ -1120,6 +1128,9 @@ class TrackingSessionController @Inject constructor(
                 gpsQuality = gpsQuality,
                 hasValidGpsFix = true,
                 horizontalAccuracyMeters = persistedPoint.horizontalAccuracyMeters,
+                verticalAccuracyMeters = persistedPoint.verticalAccuracyMeters,
+                latestPressureHpa = persistedPoint.pressureHpa ?: it.latestPressureHpa,
+                lastFixEpochMs = persistedPoint.timestampEpochMs,
                 activityState = displayState,
                 activityStateSinceMs = if (it.activityState != displayState || it.activityStateSinceMs == null) {
                     System.currentTimeMillis()

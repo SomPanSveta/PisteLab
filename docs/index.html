@@ -76,7 +76,7 @@
             "name": "Is PisteLab a free alternative to Slopes or Ski Tracks on Android?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. PisteLab is 100% free with no ads, no paywalls, and no account required. All features—including 2D/3D vector ski maps, Ghost Run comparison, turn analytics, BLE heart-rate zones, and GPX/FIT export—are unlocked for everyone."
+              "text": "Yes. PisteLab is 100% free with no ads, no paywalls, and no account required. All features–including 2D/3D vector ski maps, Ghost Run comparison, turn analytics, BLE heart-rate zones, and GPX/FIT export–are unlocked for everyone."
             }
           },
           {
@@ -109,6 +109,14 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "Open the Group tab and create a temporary 24-hour room in one tap. Share the 6-character code, clickable invite link, or QR card with friends. All locations, Meet-up pins, glove status pings, and optional daily leaderboard stats are end-to-end encrypted (AES-256-GCM) with zero registration."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I install the PisteLab Wear OS companion app on my smartwatch?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Every GitHub Release includes both the phone APK (PisteLab-vX.Y.Z-release.apk) and the Wear OS watch APK (PisteLab-wear-vX.Y.Z-release.apk), signed with the exact same key so Wearable Data Layer sync works automatically. On your Wear OS watch (e.g., Pixel Watch or Galaxy Watch), enable Developer Options (Settings > System > About > Versions > tap Build number 7 times), turn on ADB debugging and Wireless debugging on the same Wi-Fi network, and install the Wear APK either directly from your phone using Wear Installer 2 / Bugjaeger or from a computer via 'adb pair', 'adb connect', and 'adb install -r PisteLab-wear-vX.Y.Z-release.apk'. Disable Wireless debugging afterward to save watch battery."
             }
           },
           {
@@ -817,10 +825,22 @@
 
     .card h3 {
       margin: 0 0 10px;
-      font-size: 20px;
+      font-size: clamp(16px, 1.55vw, 18.5px);
+      line-height: 1.25;
+      letter-spacing: -0.015em;
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+
+    .card h3 svg {
+      flex-shrink: 0;
+    }
+
+    @media (min-width: 960px) {
+      .card h3 span {
+        white-space: nowrap;
+      }
     }
 
     .card p {
@@ -981,6 +1001,18 @@
       color: var(--muted);
       font-size: 14.5px;
       line-height: 1.55;
+    }
+
+    details.faq-item .faq-actions {
+      margin-top: 12px;
+    }
+
+    details.faq-item a {
+      color: var(--cyan);
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
     }
 
     .support-card {
@@ -1165,7 +1197,7 @@
           Precision Ski &amp; Ski-Touring Telemetry <span class="accent">Built for Real Snow</span>
         </h1>
         <p class="hero-sub" data-i18n="hero_sub">
-          Offline 2D/3D vector ski maps, carved turn IMU analytics, Ghost Run comparison, barometric elevation fusion, and end-to-end encrypted live ski groups — with zero subscriptions.
+          Offline 2D/3D vector ski maps, carved turn IMU analytics, Ghost Run comparison, barometric elevation fusion, and end-to-end encrypted live ski groups – with zero subscriptions.
         </p>
 
         <div class="cta-group">
@@ -1261,8 +1293,8 @@
       <div class="container">
         <div class="section-head">
           <div class="section-eyebrow" data-i18n="feat_eyebrow">What Makes PisteLab Different</div>
-          <h2 data-i18n="feat_title">Pro-Grade Features — 100% Free &amp; Unlocked</h2>
-          <p data-i18n="feat_sub">Everything you need for alpine skiing, ski touring, and riding with friends — with zero paywalls, zero ads, and full privacy.</p>
+          <h2 data-i18n="feat_title">Pro-Grade Features – 100% Free &amp; Unlocked</h2>
+          <p data-i18n="feat_sub">Everything you need for alpine skiing, ski touring, and riding with friends – with zero paywalls, zero ads, and full privacy.</p>
         </div>
 
         <!-- Spotlight: E2EE Live Ski Groups -->
@@ -1270,11 +1302,11 @@
           <div>
             <span class="spotlight-tag" data-i18n="feat_group_badge">Zero-Server • AES-256-GCM E2EE</span>
             <h3 data-i18n="feat_group_title">Live Group Location (“Where Are You?”) Without Any Account</h3>
-            <p data-i18n="feat_group_desc">Create a temporary 24-hour encrypted ski room straight from the dedicated Group tab and invite friends with a 6-character code, clickable link, or QR card. See everyone live on the ski map — no login, no server setup, and no tracking.</p>
+            <p data-i18n="feat_group_desc">Create a temporary 24-hour encrypted ski room straight from the dedicated Group tab and invite friends with a 6-character code, clickable link, or QR card. See everyone live on the ski map – no login, no server setup, and no tracking.</p>
           </div>
           <ul class="spotlight-bullets">
             <li><span class="spotlight-dot"></span><span data-i18n-html="feat_group_b1"><strong>Meet-up Pin:</strong> Place a shared rally point (“Mountain hut / Top station”) with live distance and compass bearing.</span></li>
-            <li><span class="spotlight-dot"></span><span data-i18n-html="feat_group_b2"><strong>Glove Status Pings:</strong> One-tap status updates — At bottom, On lift, Coffee break, or Wait for me.</span></li>
+            <li><span class="spotlight-dot"></span><span data-i18n-html="feat_group_b2"><strong>Glove Status Pings:</strong> One-tap status updates – At bottom, On lift, Coffee break, or Wait for me.</span></li>
             <li><span class="spotlight-dot"></span><span data-i18n-html="feat_group_b3"><strong>Daily Group Leaderboard:</strong> Optional runs, vertical drop, and top speed rankings encrypted inside your room.</span></li>
             <li><span class="spotlight-dot"></span><span data-i18n-html="feat_group_b4"><strong>Always One Tap Away:</strong> Live pins right on the main ski map plus an active-room badge on the Group tab.</span></li>
           </ul>
@@ -1303,7 +1335,7 @@
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="16" rx="3"/><path d="M9 1h6"/><path d="M9 23h6"/></svg>
             </span>
             <h3 data-i18n="feat3_title">Wear OS, BLE HR &amp; Health Connect</h3>
-            <p data-i18n="feat3_desc">Dedicated Wear OS companion app with Tile, wrist HR streaming, and remote Start/Pause/Stop — plus BLE chest strap, 5 HR zones, and Android Health Connect sync.</p>
+            <p data-i18n="feat3_desc">Dedicated Wear OS companion app with Tile, wrist HR streaming, and remote Start/Pause/Stop – plus BLE chest strap, 5 HR zones, and Android Health Connect sync.</p>
           </article>
 
           <article class="feature-card">
@@ -1360,7 +1392,7 @@
                 <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
                 <line x1="12" y1="18" x2="12.01" y2="18"/>
               </svg>
-              <span data-i18n="install_title">2-Step Android APK Install</span>
+              <span data-i18n="install_title">Android Install in 2 Steps</span>
             </h3>
             <p data-i18n="install_sub">PisteLab is distributed directly via GitHub Releases with zero Google Play bloat. Installation takes less than 30 seconds:</p>
 
@@ -1390,7 +1422,7 @@
                 <polyline points="1 20 1 14 7 14"/>
                 <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
               </svg>
-              <span data-i18n="obt_title">Obtainium, IzzyOnDroid &amp; In-App Updates</span>
+              <span data-i18n="obt_title">Obtainium, IzzyOnDroid &amp; Updates</span>
             </h3>
             <p data-i18n="obt_sub">Using Obtainium? Add the PisteLab GitHub repository once for automatic updates. PisteLab also includes a 1-tap in-app APK self-updater and clean Fastlane metadata ready for IzzyOnDroid / F-Droid.</p>
 
@@ -1430,7 +1462,7 @@
         <div class="faq-list">
           <details class="faq-item" open>
             <summary data-i18n="faq1_q">Is PisteLab a free alternative to Slopes or Ski Tracks on Android?</summary>
-            <p data-i18n="faq1_a">Yes. PisteLab is 100% free with no ads, no paywalls, and no account required. All features—including 2D/3D vector ski maps, Ghost Run comparison, turn analytics, BLE heart-rate zones, and GPX/FIT export—are unlocked for everyone.</p>
+            <p data-i18n="faq1_a">Yes. PisteLab is 100% free with no ads, no paywalls, and no account required. All features–including 2D/3D vector ski maps, Ghost Run comparison, turn analytics, BLE heart-rate zones, and GPX/FIT export–are unlocked for everyone.</p>
           </details>
 
           <details class="faq-item">
@@ -1454,6 +1486,14 @@
           </details>
 
           <details class="faq-item">
+            <summary data-i18n="faq_wear_q">How do I install the PisteLab companion app on my Wear OS smartwatch?</summary>
+            <p data-i18n="faq_wear_a">Each GitHub Release publishes both the phone APK and the Wear OS watch APK (PisteLab-wear-vX.Y.Z-release.apk), signed with the exact same key so live sync works automatically. On your watch (e.g., Pixel Watch or Galaxy Watch), open Settings → System → About → Versions and tap Build number 7 times to unlock Developer options, then enable ADB debugging and Wireless debugging on the same Wi-Fi. Install the Wear APK either directly from your phone using Wear Installer 2 / Bugjaeger, or from a PC via adb pair, adb connect, and adb install -r. Turn off Wireless debugging once installed to preserve watch battery.</p>
+            <div class="faq-actions">
+              <a id="downloadWearApkLink" href="https://github.com/SomPanSveta/PisteLab/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="faq_wear_download">Download Wear OS APK (GitHub Releases) →</a>
+            </div>
+          </details>
+
+          <details class="faq-item">
             <summary data-i18n="faq5_q">How do automatic updates work without Google Play?</summary>
             <p data-i18n="faq5_a">PisteLab includes a built-in 1-tap in-app APK updater (with live progress and SHA-256 verification), works automatically with Obtainium, and ships clean Fastlane metadata ready for IzzyOnDroid / F-Droid.</p>
           </details>
@@ -1467,7 +1507,7 @@
         <div class="support-card">
           <div class="support-copy">
             <h3 data-i18n="support_title">Support PisteLab Development</h3>
-            <p data-i18n="support_desc">PisteLab is built independently in my spare time — completely free, without ads, paywalls, or tracking. If it makes your ski days better, you can buy me a coffee on the slopes.</p>
+            <p data-i18n="support_desc">PisteLab is built independently in my spare time – completely free, without ads, paywalls, or tracking. If it makes your ski days better, you can buy me a coffee on the slopes.</p>
           </div>
           <div class="btn-row">
             <a class="btn btn-kofi" href="https://ko-fi.com/sompansveta" target="_blank" rel="noopener noreferrer">
@@ -1600,6 +1640,29 @@
         });
       }
 
+      function applyTypography(text, lang) {
+        if (!text) return text;
+        var out = String(text)
+          .replace(/ — /g, "\u00A0– ")
+          .replace(/—/g, "–")
+          .replace(/(\d+)\s+%/g, "$1%");
+        if (lang === "sk" || lang === "cs") {
+          var prev;
+          do {
+            prev = out;
+            out = out.replace(/(^|[\s(\[„“«–\-\/])([aikosuvzAIKOSUVZ]) (?=\S)/g, "$1$2\u00A0");
+          } while (out !== prev);
+        }
+        return out;
+      }
+
+      function applyTypographyHtml(html, lang) {
+        if (!html) return html;
+        return String(html).split(/(<[^>]+>)/g).map(function (part, idx) {
+          return idx % 2 === 0 ? applyTypography(part, lang) : part;
+        }).join("");
+      }
+
       function applyLang(lang, persist) {
         if (!STRINGS[lang]) lang = "en";
         currentLang = lang;
@@ -1610,15 +1673,15 @@
 
         var dict = STRINGS[lang] || STRINGS.en;
         if (dict.page_title) {
-          document.title = dict.page_title;
+          document.title = applyTypography(dict.page_title, lang);
         }
         document.querySelectorAll("[data-i18n]").forEach(function (el) {
           var key = el.getAttribute("data-i18n");
-          if (dict[key]) el.textContent = dict[key];
+          if (dict[key]) el.textContent = applyTypography(dict[key], lang);
         });
         document.querySelectorAll("[data-i18n-html]").forEach(function (el) {
           var key = el.getAttribute("data-i18n-html");
-          if (dict[key]) el.innerHTML = dict[key];
+          if (dict[key]) el.innerHTML = applyTypographyHtml(dict[key], lang);
         });
 
         updateLangTrigger();
@@ -1629,18 +1692,18 @@
         var dict = STRINGS[currentLang] || STRINGS.en;
         var labelEl = document.getElementById("downloadBtnLabel");
         if (!latestReleaseInfo) {
-          labelEl.textContent = dict.cta_download;
+          labelEl.textContent = applyTypography(dict.cta_download, currentLang);
           return;
         }
-        labelEl.textContent = dict.cta_download + " (" + latestReleaseInfo.tag + ")";
-        document.getElementById("versionBadge").textContent = "PisteLab " + latestReleaseInfo.tag;
+        labelEl.textContent = applyTypography(dict.cta_download + " (" + latestReleaseInfo.tag + ")", currentLang);
+        document.getElementById("versionBadge").textContent = "PisteLab\u00A0" + latestReleaseInfo.tag;
         document.getElementById("metaVersion").textContent = latestReleaseInfo.tag;
         if (latestReleaseInfo.sizeMb) {
-          document.getElementById("metaSize").textContent = "• " + latestReleaseInfo.sizeMb + " MB";
+          document.getElementById("metaSize").textContent = "• " + latestReleaseInfo.sizeMb + "\u00A0MB";
         }
         if (typeof latestReleaseInfo.downloads === "number") {
           document.getElementById("metaDownloads").textContent =
-            "• " + latestReleaseInfo.downloads.toLocaleString() + " " + dict.downloads_label;
+            "• " + latestReleaseInfo.downloads.toLocaleString() + "\u00A0" + dict.downloads_label;
         }
       }
 
@@ -1731,15 +1794,27 @@
         .then(function (data) {
           if (!data || !data.tag_name) return;
           var assets = Array.isArray(data.assets) ? data.assets : [];
+          function isWearApk(name) {
+            return /(^wear-|[-_]wear[-_]|wearos)/i.test(name || "");
+          }
           var releaseApk = assets.find(function (a) {
-            return a.name && /-release\.apk$/i.test(a.name);
+            return a.name && /-release\.apk$/i.test(a.name) && !isWearApk(a.name);
           }) || assets.find(function (a) {
-            return a.name && /\.apk$/i.test(a.name);
+            return a.name && /\.apk$/i.test(a.name) && !isWearApk(a.name);
+          });
+          var wearApk = assets.find(function (a) {
+            return a.name && /-release\.apk$/i.test(a.name) && isWearApk(a.name);
+          }) || assets.find(function (a) {
+            return a.name && /\.apk$/i.test(a.name) && isWearApk(a.name);
           });
 
           var downloadUrl = (releaseApk && releaseApk.browser_download_url) || data.html_url;
           if (downloadUrl) {
             document.getElementById("downloadApkBtn").href = downloadUrl;
+          }
+          var wearLinkEl = document.getElementById("downloadWearApkLink");
+          if (wearLinkEl && wearApk && wearApk.browser_download_url) {
+            wearLinkEl.href = wearApk.browser_download_url;
           }
 
           latestReleaseInfo = {

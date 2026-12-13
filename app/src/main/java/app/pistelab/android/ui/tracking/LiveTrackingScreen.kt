@@ -176,6 +176,17 @@ fun LiveTrackingScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var showPreStartGearSheet by rememberSaveable { mutableStateOf(false) }
+    var showGpsDetailSheet by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(showGpsDetailSheet) {
+        viewModel.onGpsDetailSheetVisibilityChanged(showGpsDetailSheet)
+    }
+
+    DisposableEffect(viewModel) {
+        onDispose {
+            viewModel.onGpsDetailSheetVisibilityChanged(false)
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -322,6 +333,10 @@ fun LiveTrackingScreen(
             },
             onSosClick = onOpenSos,
             onOpenGroupClick = onOpenGroup,
+            onSensorPillClick = {
+                GloveHapticsHelper.tickAction(context)
+                showGpsDetailSheet = true
+            },
             onOpenSavedSessionDetail = { sessionId ->
                 viewModel.onDismissSavedSessionBanner()
                 onOpenSessionDetail(sessionId, false)
@@ -351,6 +366,34 @@ fun LiveTrackingScreen(
                 onUnlockCompleted = {
                     GloveHapticsHelper.confirmStrongDoublePulse(context)
                     viewModel.onSetPocketLocked(false)
+                }
+            )
+        }
+    }
+
+    if (showGpsDetailSheet) {
+        val gpsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showGpsDetailSheet = false },
+            sheetState = gpsSheetState,
+            containerColor = SurfaceElevated,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            GpsSignalDetailSheet(
+                diagnostics = state.gpsDiagnostics,
+                onRefreshClick = {
+                    GloveHapticsHelper.tickAction(context)
+                    viewModel.onRefreshGpsDiagnostics()
+                },
+                onRequestLocationPermission = {
+                    GloveHapticsHelper.tickAction(context)
+                    requestPreviewPermission()
+                },
+                onOpenLocationSettings = {
+                    val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { context.startActivity(intent) }
                 }
             )
         }
@@ -435,6 +478,7 @@ internal fun LiveTrackingContent(
     onDismissCarDriveAlertKeepRecording: () -> Unit = {},
     onSosClick: () -> Unit,
     onOpenGroupClick: () -> Unit,
+    onSensorPillClick: () -> Unit,
     onOpenSavedSessionDetail: (String) -> Unit,
     onDismissSavedSessionBanner: () -> Unit,
     onOpenAppSettings: () -> Unit,
@@ -463,7 +507,8 @@ internal fun LiveTrackingContent(
             state = state,
             showLockButton = isActiveOrPaused,
             onLockPocketClick = onLockPocketClick,
-            onOpenGroupClick = onOpenGroupClick
+            onOpenGroupClick = onOpenGroupClick,
+            onSensorPillClick = onSensorPillClick
         )
 
         val carDriveAlertStartMs = state.carDriveAlertStartTimestampMs

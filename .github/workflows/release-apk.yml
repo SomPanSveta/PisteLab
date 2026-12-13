@@ -75,7 +75,7 @@ jobs:
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
         run: ./gradlew assembleRelease --no-daemon --console=plain
 
-      - name: Sign & package release and debug APKs
+      - name: Sign & package phone and Wear OS APKs
         id: package
         shell: bash
         env:
@@ -90,9 +90,12 @@ jobs:
 
           TAG="${{ steps.version.outputs.tag }}"
           DEBUG_OUT="${OUT_DIR}/PisteLab-${TAG}-debug.apk"
+          WEAR_DEBUG_OUT="${OUT_DIR}/PisteLab-wear-${TAG}-debug.apk"
           RELEASE_OUT="${OUT_DIR}/PisteLab-${TAG}-release.apk"
+          WEAR_RELEASE_OUT="${OUT_DIR}/PisteLab-wear-${TAG}-release.apk"
 
           cp app/build/outputs/apk/debug/app-debug.apk "$DEBUG_OUT"
+          cp wear/build/outputs/apk/debug/wear-debug.apk "$WEAR_DEBUG_OUT"
 
           APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
           ZIPALIGN=$(find "${ANDROID_HOME}/build-tools" -name zipalign | sort -V | tail -n 1)
@@ -102,23 +105,28 @@ jobs:
             RAW_RELEASE="app/build/outputs/apk/release/app-release.apk"
           fi
 
-          ALIGNED_RELEASE="${OUT_DIR}/aligned-release.apk"
-          "$ZIPALIGN" -f -p 4 "$RAW_RELEASE" "$ALIGNED_RELEASE"
+          RAW_WEAR_RELEASE="wear/build/outputs/apk/release/wear-release-unsigned.apk"
+          if [[ ! -f "$RAW_WEAR_RELEASE" ]]; then
+            RAW_WEAR_RELEASE="wear/build/outputs/apk/release/wear-release.apk"
+          fi
 
+          ALIGNED_RELEASE="${OUT_DIR}/aligned-release.apk"
+          ALIGNED_WEAR_RELEASE="${OUT_DIR}/aligned-wear-release.apk"
+          "$ZIPALIGN" -f -p 4 "$RAW_RELEASE" "$ALIGNED_RELEASE"
+          "$ZIPALIGN" -f -p 4 "$RAW_WEAR_RELEASE" "$ALIGNED_WEAR_RELEASE"
+
+          # Both phone and Wear OS APKs MUST be signed with the exact same keystore so
+          # Google Play Services Wearable Data Layer can pair and sync them seamlessly.
           if [[ -n "${KEYSTORE_B64}" && -n "${KEYSTORE_PASS}" && -n "${KEY_ALIAS}" && -n "${KEY_PASS}" ]]; then
-            echo "Signing release APK with configured repository keystore secret..."
+            echo "Signing phone & Wear OS release APKs with configured repository keystore secret..."
             echo "${KEYSTORE_B64}" | base64 --decode > release.keystore
-            "$APKSIGNER" sign \
-              --ks release.keystore \
-              --ks-key-alias "${KEY_ALIAS}" \
-              --ks-pass "pass:${KEYSTORE_PASS}" \
-              --key-pass "pass:${KEY_PASS}" \
-              --out "$RELEASE_OUT" \
-              "$ALIGNED_RELEASE"
-            rm -f release.keystore
+            KS_FILE="release.keystore"
+            KS_ALIAS="${KEY_ALIAS}"
+            KS_STORE_PASS="${KEYSTORE_PASS}"
+            KS_KEY_PASS="${KEY_PASS}"
           else
             echo "::warning title=Ephemeral Release Signing Key::ANDROID_KEYSTORE_BASE64 secret is not configured. Release APKs signed with an ephemeral key cannot be installed over previous versions without uninstalling first."
-            echo "No release keystore secret configured — signing with CI installable keystore..."
+            echo "No release keystore secret configured — signing both phone & Wear OS APKs with shared CI keystore..."
             keytool -genkeypair -v \
               -keystore ci-install.keystore \
               -storepass pistelab-ci \
@@ -126,17 +134,31 @@ jobs:
               -alias pistelab \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=PisteLab CI, OU=Mobile, O=PisteLab, L=Tatry, S=SK, C=SK"
-            "$APKSIGNER" sign \
-              --ks ci-install.keystore \
-              --ks-key-alias pistelab \
-              --ks-pass pass:pistelab-ci \
-              --key-pass pass:pistelab-ci \
-              --out "$RELEASE_OUT" \
-              "$ALIGNED_RELEASE"
-            rm -f ci-install.keystore
+            KS_FILE="ci-install.keystore"
+            KS_ALIAS="pistelab"
+            KS_STORE_PASS="pistelab-ci"
+            KS_KEY_PASS="pistelab-ci"
           fi
 
-          rm -f "$ALIGNED_RELEASE"
+          "$APKSIGNER" sign \
+            --ks "$KS_FILE" \
+            --ks-key-alias "$KS_ALIAS" \
+            --ks-pass "pass:${KS_STORE_PASS}" \
+            --key-pass "pass:${KS_KEY_PASS}" \
+            --out "$RELEASE_OUT" \
+            "$ALIGNED_RELEASE"
+
+          "$APKSIGNER" sign \
+            --ks "$KS_FILE" \
+            --ks-key-alias "$KS_ALIAS" \
+            --ks-pass "pass:${KS_STORE_PASS}" \
+            --key-pass "pass:${KS_KEY_PASS}" \
+            --out "$WEAR_RELEASE_OUT" \
+            "$ALIGNED_WEAR_RELEASE"
+
+          rm -f "$KS_FILE" "$ALIGNED_RELEASE" "$ALIGNED_WEAR_RELEASE"
+          "$APKSIGNER" verify --print-certs "$RELEASE_OUT"
+          "$APKSIGNER" verify --print-certs "$WEAR_RELEASE_OUT"
           ls -lh "$OUT_DIR"
 
       - name: Extract changelog section for this version
@@ -173,3 +195,4 @@ jobs:
           generate_release_notes: true
           files: |
             release-artifacts/PisteLab-${{ steps.version.outputs.tag }}-release.apk
+            release-artifacts/PisteLab-wear-${{ steps.version.outputs.tag }}-release.apk

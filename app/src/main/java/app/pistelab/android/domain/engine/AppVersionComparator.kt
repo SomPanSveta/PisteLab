@@ -67,32 +67,60 @@ object AppVersionComparator {
         return compareVersions(remoteTagOrVersion, installedVersion) > 0
     }
 
+    private fun isWearCompanionApkName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.contains("-wear-") ||
+            lower.contains("_wear_") ||
+            lower.startsWith("wear-") ||
+            lower.contains("wearos") ||
+            lower.contains("wear-os")
+    }
+
     /**
-     * Selects the best direct APK download URL from GitHub Release assets `(assetName, downloadUrl)`,
-     * preferring `*-release.apk`, then any non-debug `.apk`, then any `.apk`, and finally falling
-     * back to [releaseHtmlUrl].
+     * Selects the best direct phone APK download URL from GitHub Release assets
+     * `(assetName, downloadUrl)`, strictly excluding Wear OS companion APKs (`*-wear-*.apk`).
+     * Prefers `*-release.apk`, then any non-debug phone `.apk`, then any phone `.apk`, and finally
+     * falls back to [releaseHtmlUrl].
      */
     fun selectPreferredDownloadUrl(
         assets: List<Pair<String, String>>,
         releaseHtmlUrl: String
     ): String {
-        val apkAssets = assets.filter { (name, url) ->
-            name.endsWith(".apk", ignoreCase = true) && url.startsWith("https://", ignoreCase = true)
+        val phoneApkAssets = assets.filter { (name, url) ->
+            name.endsWith(".apk", ignoreCase = true) &&
+                url.startsWith("https://", ignoreCase = true) &&
+                !isWearCompanionApkName(name)
         }
-        val releaseApk = apkAssets.firstOrNull { (name, _) ->
+        val releaseApk = phoneApkAssets.firstOrNull { (name, _) ->
             name.contains("release", ignoreCase = true) && !name.contains("debug", ignoreCase = true)
         }
         if (releaseApk != null) return releaseApk.second
 
-        val nonDebugApk = apkAssets.firstOrNull { (name, _) ->
+        val nonDebugApk = phoneApkAssets.firstOrNull { (name, _) ->
             !name.contains("debug", ignoreCase = true)
         }
         if (nonDebugApk != null) return nonDebugApk.second
 
-        val anyApk = apkAssets.firstOrNull()
+        val anyApk = phoneApkAssets.firstOrNull()
         if (anyApk != null) return anyApk.second
 
         return releaseHtmlUrl
+    }
+
+    /**
+     * Selects the Wear OS companion release APK URL from GitHub Release assets, if attached.
+     */
+    fun selectWearDownloadUrl(
+        assets: List<Pair<String, String>>
+    ): String? {
+        val wearApks = assets.filter { (name, url) ->
+            name.endsWith(".apk", ignoreCase = true) &&
+                url.startsWith("https://", ignoreCase = true) &&
+                isWearCompanionApkName(name)
+        }
+        return wearApks.firstOrNull { (name, _) ->
+            name.contains("release", ignoreCase = true) && !name.contains("debug", ignoreCase = true)
+        }?.second ?: wearApks.firstOrNull()?.second
     }
 
     /**

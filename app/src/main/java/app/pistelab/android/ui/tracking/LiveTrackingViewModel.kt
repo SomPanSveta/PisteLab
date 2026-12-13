@@ -9,13 +9,21 @@ import app.pistelab.android.data.remote.offline.OfflineDownloadProgressState
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
 import app.pistelab.android.data.sensor.BarometerDataSource
 import app.pistelab.android.data.sensor.BleHeartRateDataSource
+import app.pistelab.android.data.sensor.BleHeartRateState
+import app.pistelab.android.data.sensor.BleHrConnectionStatus
 import app.pistelab.android.data.sensor.EnduranceMonitor
+import app.pistelab.android.data.sensor.GnssConstellationCounts
+import app.pistelab.android.data.sensor.GnssStatusSnapshot
 import app.pistelab.android.data.sensor.GpsSignalQuality
 import app.pistelab.android.data.sensor.LocationDataSource
+import app.pistelab.android.data.sensor.NetworkConnectionType
+import app.pistelab.android.data.sensor.NetworkStatusDataSource
 import app.pistelab.android.data.sensor.RawLocationFix
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.data.sensor.UnfinishedSessionInfo
+import app.pistelab.android.data.wear.WearDataLayerBridge
+import app.pistelab.android.data.wear.WearWatchConnectionState
 import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.EnduranceReason
@@ -71,6 +79,51 @@ enum class ActiveTrackingViewMode {
     HUD,
     MAP
 }
+
+enum class AltitudeSourceKind {
+    BAROMETER_FUSED,
+    NATIVE_MSL_GPS,
+    GEOID_GPS,
+    NONE
+}
+
+@Immutable
+data class GpsDiagnosticsUiState(
+    val gpsQuality: GpsSignalQuality = GpsSignalQuality.SEARCHING,
+    val isSimulation: Boolean = false,
+    val isGpsProviderEnabled: Boolean = true,
+    val hasFineLocationPermission: Boolean = false,
+    val hasLocationPermission: Boolean = false,
+    val hasValidGpsFix: Boolean = false,
+    val horizontalAccuracyText: UiText? = null,
+    val verticalAccuracyText: UiText? = null,
+    val satellitesUsed: Int = 0,
+    val satellitesVisible: Int = 0,
+    val meanCn0DbHz: Float? = null,
+    val isDualFrequencyL1L5: Boolean = false,
+    val constellations: GnssConstellationCounts = GnssConstellationCounts(),
+    val fixAgeSeconds: Long? = null,
+    val formattedCoordinates: String? = null,
+    val altitude: FormattedQuantity = UnitFormatter.formatAltitude(0.0, MeasurementSystem.METRIC),
+    val hasValidAltitudeFix: Boolean = false,
+    val altitudeSource: AltitudeSourceKind = AltitudeSourceKind.NONE,
+    val currentSpeed: FormattedQuantity = UnitFormatter.formatLiveSpeed(0f, MeasurementSystem.METRIC),
+    val bearingDeg: Float? = null,
+    val hasBarometerSensor: Boolean = false,
+    val pressureHpa: Float? = null,
+    val networkType: NetworkConnectionType = NetworkConnectionType.OFFLINE,
+    val bleHrStatus: BleHrConnectionStatus = BleHrConnectionStatus.DISCONNECTED,
+    val bleHrDeviceName: String? = null,
+    val bleHrBpm: Int? = null,
+    val isBleHrPaired: Boolean = false,
+    val isWearApiAvailable: Boolean = false,
+    val isWearConnected: Boolean = false,
+    val wearNodeName: String? = null,
+    val wearHeartRateBpm: Int? = null,
+    val activeGroupRoomCode: String? = null,
+    val groupPeerCount: Int = 0,
+    val isRefreshing: Boolean = false
+)
 
 @Immutable
 data class SnowConditionOptionUi(
@@ -172,6 +225,7 @@ data class LiveTrackingUiState(
     val carDriveAlertStartTimestampMs: Long? = null,
     val unfinishedSessionPrompt: UnfinishedSessionPromptUi? = null,
     val isFinalizingRecovery: Boolean = false,
+    val gpsDiagnostics: GpsDiagnosticsUiState = GpsDiagnosticsUiState(),
     val snowConditionOptions: List<SnowConditionOptionUi> = DEFAULT_SNOW_OPTIONS
 ) {
     companion object {
@@ -205,7 +259,9 @@ data class LiveTrackingUiState(
 class LiveTrackingViewModel @Inject constructor(
     private val trackingController: TrackingSessionController,
     private val locationDataSource: LocationDataSource,
-    barometerDataSource: BarometerDataSource,
+    private val barometerDataSource: BarometerDataSource,
+    private val networkStatusDataSource: NetworkStatusDataSource,
+    private val wearDataLayerBridge: WearDataLayerBridge,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val skiSessionRepository: SkiSessionRepository,
     gearRepository: GearRepository,
@@ -218,7 +274,11 @@ class LiveTrackingViewModel @Inject constructor(
     private val hasHardwareBarometer = barometerDataSource.isBarometerAvailable
 
     private val isScreenResumedFlow = MutableStateFlow(false)
+    private val isGpsDetailSheetOpenFlow = MutableStateFlow(false)
+    private val isRefreshingDiagnosticsFlow = MutableStateFlow(false)
     private val hasLocationPermissionFlow = MutableStateFlow(locationDataSource.hasLocationPermission())
+    private val hasFineLocationPermissionFlow = MutableStateFlow(locationDataSource.hasFineLocationPermission())
+    private val isGpsProviderEnabledFlow = MutableStateFlow(locationDataSource.isGpsProviderEnabled())
     private val showPermissionBannerFlow = MutableStateFlow(false)
     private val viewModeFlow = MutableStateFlow(ActiveTrackingViewMode.HUD)
     private val selectedModeFlow = MutableStateFlow(SkiMode.ALPINE)
@@ -226,6 +286,9 @@ class LiveTrackingViewModel @Inject constructor(
     private val isPocketLockedFlow = MutableStateFlow(false)
     private val mapCameraCenterFlow = MutableStateFlow<Pair<Double, Double>?>(null)
     private val previewLocationFixFlow = MutableStateFlow<RawLocationFix?>(null)
+    private val previewGnssStatusFlow = MutableStateFlow(GnssStatusSnapshot())
+    private val previewPressureHpaFlow = MutableStateFlow<Float?>(null)
+    private val networkConnectionTypeFlow = MutableStateFlow(networkStatusDataSource.currentConnectionType())
     private val throttledMapPointsFlow = MutableStateFlow<List<TrackPoint>>(emptyList())
     private val historicalMaxRunSpeedFlow = MutableStateFlow(0f)
     private val isFinalizingRecoveryFlow = MutableStateFlow(false)
@@ -236,16 +299,24 @@ class LiveTrackingViewModel @Inject constructor(
     init {
         loadHistoricalMaxRunSpeed()
         observePassivePreviewLocationWhileIdleAndResumed()
+        observePassivePreviewGnssWhileIdleAndResumed()
+        observeSheetDiagnosticsWhileOpen()
         observeThrottledLiveMapPointsWhileResumed()
         observeDailyStatsForGroupLeaderboard()
         observeSessionStatusToResetPocketLock()
     }
 
-    private val elapsedClockTickFlow: Flow<Long> = trackingController.snapshot
-        .flatMapLatest { snap ->
-            if (snap.status == RecordingLifecycleStatus.RECORDING ||
-                snap.status == RecordingLifecycleStatus.PAUSED
-            ) {
+    private val elapsedClockTickFlow: Flow<Long> = combine(
+        trackingController.snapshot.map { it.status }.distinctUntilChanged(),
+        isGpsDetailSheetOpenFlow
+    ) { status, sheetOpen ->
+        status == RecordingLifecycleStatus.RECORDING ||
+            status == RecordingLifecycleStatus.PAUSED ||
+            sheetOpen
+    }
+        .distinctUntilChanged()
+        .flatMapLatest { shouldTick ->
+            if (shouldTick) {
                 flow {
                     while (true) {
                         emit(System.currentTimeMillis())
@@ -437,12 +508,72 @@ class LiveTrackingViewModel @Inject constructor(
         )
     }
 
+    private data class DiagnosticsSlice(
+        val previewGnss: GnssStatusSnapshot,
+        val previewPressureHpa: Float?,
+        val networkType: NetworkConnectionType,
+        val wearState: WearWatchConnectionState,
+        val bleHrState: BleHeartRateState,
+        val isGpsProviderEnabled: Boolean,
+        val hasFineLocationPermission: Boolean,
+        val isRefreshing: Boolean
+    )
+
+    private data class DiagnosticsSensorsTuple(
+        val previewGnss: GnssStatusSnapshot,
+        val previewPressureHpa: Float?,
+        val networkType: NetworkConnectionType,
+        val wearState: WearWatchConnectionState,
+        val bleHrState: BleHeartRateState
+    )
+
+    private data class DiagnosticsFlagsTuple(
+        val isGpsProviderEnabled: Boolean,
+        val hasFineLocationPermission: Boolean,
+        val isRefreshing: Boolean
+    )
+
+    private val diagnosticsSensorsFlow = combine(
+        previewGnssStatusFlow,
+        previewPressureHpaFlow,
+        networkConnectionTypeFlow,
+        wearDataLayerBridge.connectionState,
+        bleHeartRateDataSource.state
+    ) { gnss, pressure, net, wear, ble ->
+        DiagnosticsSensorsTuple(gnss, pressure, net, wear, ble)
+    }
+
+    private val diagnosticsFlagsFlow = combine(
+        isGpsProviderEnabledFlow,
+        hasFineLocationPermissionFlow,
+        isRefreshingDiagnosticsFlow
+    ) { gpsOn, finePerm, refreshing ->
+        DiagnosticsFlagsTuple(gpsOn, finePerm, refreshing)
+    }
+
+    private val diagnosticsSliceFlow: Flow<DiagnosticsSlice> = combine(
+        diagnosticsSensorsFlow,
+        diagnosticsFlagsFlow
+    ) { sensors, flags ->
+        DiagnosticsSlice(
+            previewGnss = sensors.previewGnss,
+            previewPressureHpa = sensors.previewPressureHpa,
+            networkType = sensors.networkType,
+            wearState = sensors.wearState,
+            bleHrState = sensors.bleHrState,
+            isGpsProviderEnabled = flags.isGpsProviderEnabled,
+            hasFineLocationPermission = flags.hasFineLocationPermission,
+            isRefreshing = flags.isRefreshing
+        )
+    }
+
     val uiState: StateFlow<LiveTrackingUiState> = combine(
         trackingController.snapshot,
         userPreferencesRepository.userPreferences,
         localUiSliceFlow,
-        externalMetaFlow
-    ) { snap, prefs, local, ext ->
+        externalMetaFlow,
+        diagnosticsSliceFlow
+    ) { snap, prefs, local, ext, diag ->
         val measurement = prefs.measurementSystem
         val isIdle = snap.status == RecordingLifecycleStatus.IDLE_READY
         val hasBaro = hasHardwareBarometer || snap.isSimulation
@@ -526,26 +657,28 @@ class LiveTrackingViewModel @Inject constructor(
             else -> GpsSignalQuality.POOR
         }
 
-        val satUsed = if (isIdle) 0 else snap.satellitesUsed
-        val satVisible = if (isIdle) 0 else snap.satellitesVisible
-        val hasL5 = !isIdle && snap.isDualFrequencyL1L5
+        val satUsed = if (isIdle) diag.previewGnss.satellitesUsed else snap.satellitesUsed
+        val satVisible = if (isIdle) diag.previewGnss.satellitesVisible else snap.satellitesVisible
+        val meanCn0 = if (isIdle) diag.previewGnss.meanCn0DbHz else snap.meanCn0DbHz
+        val hasL5 = if (isIdle) diag.previewGnss.isDualFrequencyL1L5 else snap.isDualFrequencyL1L5
+        val constellations = if (isIdle) diag.previewGnss.constellations else snap.gnssConstellations
         val roundedAcc = effectiveAccuracyMeters?.roundToInt()?.coerceAtLeast(1)
 
         val sensorPillUi = when {
             snap.isSimulation -> UiText.StringResource(R.string.gps_quality_simulated)
-            !isIdle && satUsed > 0 && roundedAcc != null && hasL5 -> UiText.StringResource(
+            satUsed > 0 && roundedAcc != null && hasL5 -> UiText.StringResource(
                 resId = R.string.tracking_gnss_sat_l5_accuracy_format,
                 args = listOf(satUsed, roundedAcc)
             )
-            !isIdle && satUsed > 0 && roundedAcc != null -> UiText.StringResource(
+            satUsed > 0 && roundedAcc != null -> UiText.StringResource(
                 resId = R.string.tracking_gnss_sat_accuracy_format,
                 args = listOf(satUsed, roundedAcc)
             )
-            !isIdle && satUsed > 0 && hasL5 -> UiText.StringResource(
+            satUsed > 0 && hasL5 -> UiText.StringResource(
                 resId = R.string.tracking_gnss_sat_l5_only_format,
                 args = listOf(satUsed)
             )
-            !isIdle && satUsed > 0 -> UiText.StringResource(
+            satUsed > 0 -> UiText.StringResource(
                 resId = R.string.tracking_gnss_sat_only_format,
                 args = listOf(satUsed)
             )
@@ -831,6 +964,104 @@ class LiveTrackingViewModel @Inject constructor(
             null
         }
 
+        val effectiveVerticalAccuracyMeters: Float? = if (isIdle) {
+            effectivePreviewFix?.verticalAccuracyMeters
+        } else {
+            snap.verticalAccuracyMeters
+        }
+        val effectivePressureHpa: Float? = if (isIdle) {
+            diag.previewPressureHpa
+        } else {
+            snap.latestPressureHpa ?: diag.previewPressureHpa
+        }
+        val effectiveLastFixEpochMs: Long? = if (isIdle) {
+            effectivePreviewFix?.timestampEpochMs
+        } else {
+            snap.lastFixEpochMs
+        }
+        val fixAgeSeconds: Long? = effectiveLastFixEpochMs?.let { ts ->
+            ((local.nowEpochMs - ts) / 1_000L).coerceAtLeast(0L)
+        }
+        val effectiveLat = if (isIdle) effectivePreviewFix?.latitude else snap.latestLatitude
+        val effectiveLon = if (isIdle) effectivePreviewFix?.longitude else snap.latestLongitude
+        val effectiveBearing = if (isIdle) {
+            effectivePreviewFix?.bearingDeg?.takeIf { it > 0f || effectivePreviewFix.hasSpeed }
+        } else {
+            snap.latestBearingDeg
+        }
+        val horizontalAccLocalizedUi = effectiveAccuracyMeters?.let { acc ->
+            val formatted = UnitFormatter.formatAltitude(
+                meters = acc.toDouble().coerceAtLeast(1.0),
+                preference = measurement
+            )
+            UiText.StringResource(
+                resId = R.string.gps_detail_plus_minus_format,
+                args = listOf(formatted.toUiText())
+            )
+        }
+        val verticalAccLocalizedUi = effectiveVerticalAccuracyMeters?.let { acc ->
+            val formatted = UnitFormatter.formatAltitude(
+                meters = acc.toDouble().coerceAtLeast(1.0),
+                preference = measurement
+            )
+            UiText.StringResource(
+                resId = R.string.gps_detail_plus_minus_format,
+                args = listOf(formatted.toUiText())
+            )
+        }
+        val altitudeSourceKind = when {
+            !effectiveHasAltitude -> AltitudeSourceKind.NONE
+            !isIdle && (snap.latestPressureHpa != null || hasBaro) -> AltitudeSourceKind.BAROMETER_FUSED
+            isIdle && effectivePreviewFix?.isNativeMslAltitude == true -> AltitudeSourceKind.NATIVE_MSL_GPS
+            else -> AltitudeSourceKind.GEOID_GPS
+        }
+        val gpsDiagnosticsUi = GpsDiagnosticsUiState(
+            gpsQuality = effectiveGpsQuality,
+            isSimulation = snap.isSimulation,
+            isGpsProviderEnabled = diag.isGpsProviderEnabled,
+            hasFineLocationPermission = diag.hasFineLocationPermission,
+            hasLocationPermission = local.hasPermission,
+            hasValidGpsFix = effectiveHasFix,
+            horizontalAccuracyText = horizontalAccLocalizedUi,
+            verticalAccuracyText = verticalAccLocalizedUi,
+            satellitesUsed = satUsed,
+            satellitesVisible = satVisible,
+            meanCn0DbHz = meanCn0,
+            isDualFrequencyL1L5 = hasL5,
+            constellations = constellations,
+            fixAgeSeconds = fixAgeSeconds,
+            formattedCoordinates = if (effectiveLat != null && effectiveLon != null) {
+                GpsDiagnosticsFormatter.formatCoordinates(effectiveLat, effectiveLon)
+            } else {
+                null
+            },
+            altitude = UnitFormatter.formatAltitude(
+                meters = effectiveAltMeters,
+                preference = measurement
+            ),
+            hasValidAltitudeFix = effectiveHasAltitude,
+            altitudeSource = altitudeSourceKind,
+            currentSpeed = UnitFormatter.formatLiveSpeed(
+                speedMps = effectiveSpeedMps,
+                preference = measurement
+            ),
+            bearingDeg = effectiveBearing,
+            hasBarometerSensor = hasBaro,
+            pressureHpa = effectivePressureHpa,
+            networkType = diag.networkType,
+            bleHrStatus = diag.bleHrState.status,
+            bleHrDeviceName = diag.bleHrState.connectedName ?: prefs.pairedHrDeviceName,
+            bleHrBpm = diag.bleHrState.currentBpm,
+            isBleHrPaired = !prefs.pairedHrDeviceAddress.isNullOrBlank(),
+            isWearApiAvailable = diag.wearState.isWearApiAvailable,
+            isWearConnected = diag.wearState.isConnected,
+            wearNodeName = diag.wearState.connectedNodeName,
+            wearHeartRateBpm = diag.wearState.watchHeartRateBpm,
+            activeGroupRoomCode = ext.activeGroupRoomCode,
+            groupPeerCount = ext.groupPeerCount,
+            isRefreshing = diag.isRefreshing
+        )
+
         LiveTrackingUiState(
             lifecycleStatus = snap.status,
             viewMode = if (isIdle) ActiveTrackingViewMode.HUD else local.viewMode,
@@ -926,7 +1157,8 @@ class LiveTrackingViewModel @Inject constructor(
             recentlySavedSessionId = snap.recentlySavedSessionId,
             carDriveAlertStartTimestampMs = snap.carDriveAlertStartTimestampMs,
             unfinishedSessionPrompt = unfinishedPromptUi,
-            isFinalizingRecovery = ext.isFinalizingRecovery
+            isFinalizingRecovery = ext.isFinalizingRecovery,
+            gpsDiagnostics = gpsDiagnosticsUi
         )
     }.stateIn(
         scope = viewModelScope,
@@ -947,8 +1179,11 @@ class LiveTrackingViewModel @Inject constructor(
 
     fun hasLocationPermission(): Boolean {
         val granted = trackingController.hasLocationPermission()
+        val fine = trackingController.hasFineLocationPermission()
         hasLocationPermissionFlow.value = granted
-        if (granted && trackingController.hasFineLocationPermission()) {
+        hasFineLocationPermissionFlow.value = fine
+        isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
+        if (granted && fine) {
             showPermissionBannerFlow.value = false
         }
         return granted
@@ -957,6 +1192,8 @@ class LiveTrackingViewModel @Inject constructor(
     fun hasFineLocationPermission(): Boolean {
         val fine = trackingController.hasFineLocationPermission()
         hasLocationPermissionFlow.value = trackingController.hasLocationPermission()
+        hasFineLocationPermissionFlow.value = fine
+        isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
         if (fine) {
             showPermissionBannerFlow.value = false
         }
@@ -966,14 +1203,47 @@ class LiveTrackingViewModel @Inject constructor(
     fun onScreenResumedChanged(isResumed: Boolean) {
         if (isResumed) {
             hasLocationPermission()
+            networkConnectionTypeFlow.value = networkStatusDataSource.currentConnectionType()
         } else {
             resortOfflineManager.clearTransientDownloadBanner()
         }
         isScreenResumedFlow.value = isResumed
     }
 
+    fun onGpsDetailSheetVisibilityChanged(isOpen: Boolean) {
+        isGpsDetailSheetOpenFlow.value = isOpen
+        if (isOpen) {
+            hasLocationPermission()
+            networkConnectionTypeFlow.value = networkStatusDataSource.currentConnectionType()
+            wearDataLayerBridge.refreshConnectedNodes()
+        }
+    }
+
+    fun onRefreshGpsDiagnostics() {
+        if (isRefreshingDiagnosticsFlow.value) return
+        viewModelScope.launch {
+            isRefreshingDiagnosticsFlow.value = true
+            try {
+                hasLocationPermission()
+                networkConnectionTypeFlow.value = networkStatusDataSource.currentConnectionType()
+                wearDataLayerBridge.refreshConnectedNodesSuspend()
+                if (trackingController.snapshot.value.status == RecordingLifecycleStatus.IDLE_READY &&
+                    locationDataSource.hasLocationPermission()
+                ) {
+                    locationDataSource.getFreshCurrentLocation()?.let { fresh ->
+                        previewLocationFixFlow.value = fresh
+                    }
+                }
+            } finally {
+                isRefreshingDiagnosticsFlow.value = false
+            }
+        }
+    }
+
     fun onLocationPermissionGrantedForPreview() {
         hasLocationPermissionFlow.value = true
+        hasFineLocationPermissionFlow.value = trackingController.hasFineLocationPermission()
+        isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
         showPermissionBannerFlow.value = false
     }
 
@@ -1179,6 +1449,67 @@ class LiveTrackingViewModel @Inject constructor(
                             timestampEpochMs = System.currentTimeMillis()
                         )
                     }
+                }
+        }
+    }
+
+    private fun observePassivePreviewGnssWhileIdleAndResumed() {
+        viewModelScope.launch {
+            combine(
+                isScreenResumedFlow,
+                hasFineLocationPermissionFlow,
+                trackingController.snapshot.map { it.status }.distinctUntilChanged()
+            ) { resumed, hasFinePerm, status ->
+                resumed && hasFinePerm && status == RecordingLifecycleStatus.IDLE_READY
+            }
+                .distinctUntilChanged()
+                .flatMapLatest { shouldCollectGnss ->
+                    if (shouldCollectGnss) {
+                        locationDataSource.observeGnssStatus()
+                    } else {
+                        emptyFlow()
+                    }
+                }
+                .collect { gnss ->
+                    previewGnssStatusFlow.value = gnss
+                }
+        }
+    }
+
+    private fun observeSheetDiagnosticsWhileOpen() {
+        // Stream live barometer pressure only while the GPS detail sheet is open in IDLE mode
+        viewModelScope.launch {
+            combine(
+                isGpsDetailSheetOpenFlow,
+                trackingController.snapshot.map { it.status }.distinctUntilChanged()
+            ) { sheetOpen, status ->
+                sheetOpen && hasHardwareBarometer && status == RecordingLifecycleStatus.IDLE_READY
+            }
+                .distinctUntilChanged()
+                .flatMapLatest { shouldCollectPressure ->
+                    if (shouldCollectPressure) {
+                        barometerDataSource.observePressureHpa()
+                    } else {
+                        emptyFlow()
+                    }
+                }
+                .collect { hpa ->
+                    previewPressureHpaFlow.value = hpa
+                }
+        }
+
+        // Stream live network connectivity while the GPS detail sheet is open
+        viewModelScope.launch {
+            isGpsDetailSheetOpenFlow
+                .flatMapLatest { sheetOpen ->
+                    if (sheetOpen) {
+                        networkStatusDataSource.observeConnectionType()
+                    } else {
+                        emptyFlow()
+                    }
+                }
+                .collect { type ->
+                    networkConnectionTypeFlow.value = type
                 }
         }
     }

@@ -33,11 +33,23 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
+data class GnssConstellationCounts(
+    val gps: Int = 0,
+    val galileo: Int = 0,
+    val glonass: Int = 0,
+    val beidou: Int = 0,
+    val qzss: Int = 0
+) {
+    val totalUsed: Int
+        get() = gps + galileo + glonass + beidou + qzss
+}
+
 data class GnssStatusSnapshot(
     val satellitesUsed: Int = 0,
     val satellitesVisible: Int = 0,
     val meanCn0DbHz: Float? = null,
-    val isDualFrequencyL1L5: Boolean = false
+    val isDualFrequencyL1L5: Boolean = false,
+    val constellations: GnssConstellationCounts = GnssConstellationCounts()
 )
 
 data class RawLocationFix(
@@ -94,6 +106,14 @@ class LocationDataSource @Inject constructor(
             Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         return fine || coarse
+    }
+
+    fun isGpsProviderEnabled(): Boolean {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            ?: return false
+        return runCatching {
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+        }.getOrDefault(false)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -186,6 +206,11 @@ class LocationDataSource @Inject constructor(
                 var visibleCn0Count = 0
                 var hasL1 = false
                 var hasL5 = false
+                var gpsUsed = 0
+                var galileoUsed = 0
+                var glonassUsed = 0
+                var beidouUsed = 0
+                var qzssUsed = 0
 
                 for (i in 0 until visible) {
                     val inFix = status.usedInFix(i)
@@ -198,7 +223,16 @@ class LocationDataSource @Inject constructor(
                             usedCn0Count++
                         }
                     }
-                    if (inFix) used++
+                    if (inFix) {
+                        used++
+                        when (status.getConstellationType(i)) {
+                            GnssStatus.CONSTELLATION_GPS -> gpsUsed++
+                            GnssStatus.CONSTELLATION_GALILEO -> galileoUsed++
+                            GnssStatus.CONSTELLATION_GLONASS -> glonassUsed++
+                            GnssStatus.CONSTELLATION_BEIDOU -> beidouUsed++
+                            GnssStatus.CONSTELLATION_QZSS -> qzssUsed++
+                        }
+                    }
 
                     if (status.hasCarrierFrequencyHz(i) && (inFix || cn0 >= 15f)) {
                         val freqHz = status.getCarrierFrequencyHz(i)
@@ -221,7 +255,14 @@ class LocationDataSource @Inject constructor(
                         satellitesUsed = used,
                         satellitesVisible = visible,
                         meanCn0DbHz = meanCn0,
-                        isDualFrequencyL1L5 = hasL1 && hasL5
+                        isDualFrequencyL1L5 = hasL1 && hasL5,
+                        constellations = GnssConstellationCounts(
+                            gps = gpsUsed,
+                            galileo = galileoUsed,
+                            glonass = glonassUsed,
+                            beidou = beidouUsed,
+                            qzss = qzssUsed
+                        )
                     )
                 )
             }

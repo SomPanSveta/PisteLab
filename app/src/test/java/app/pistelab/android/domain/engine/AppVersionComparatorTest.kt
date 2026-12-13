@@ -41,6 +41,25 @@ class AppVersionComparatorTest {
     }
 
     @Test
+    fun selectPreferredDownloadUrl_neverSelectsWearCompanionApkForPhoneUpdater() {
+        val htmlUrl = "https://github.com/SomPanSveta/PisteLab/releases/tag/v0.13.3"
+        val wearUrl = "https://github.com/SomPanSveta/PisteLab/releases/download/v0.13.3/PisteLab-wear-v0.13.3-release.apk"
+        val phoneUrl = "https://github.com/SomPanSveta/PisteLab/releases/download/v0.13.3/PisteLab-v0.13.3-release.apk"
+
+        // Even if Wear APK appears first in assets list, phone updater must pick phone APK
+        val bothAssets = listOf(
+            "PisteLab-wear-v0.13.3-release.apk" to wearUrl,
+            "PisteLab-v0.13.3-release.apk" to phoneUrl
+        )
+        assertEquals(phoneUrl, AppVersionComparator.selectPreferredDownloadUrl(bothAssets, htmlUrl))
+        assertEquals(wearUrl, AppVersionComparator.selectWearDownloadUrl(bothAssets))
+
+        // If only a Wear APK is present, phone updater must fall back to the release HTML page
+        val wearOnlyAssets = listOf("PisteLab-wear-v0.13.3-release.apk" to wearUrl)
+        assertEquals(htmlUrl, AppVersionComparator.selectPreferredDownloadUrl(wearOnlyAssets, htmlUrl))
+    }
+
+    @Test
     fun extractShortReleaseSummary_stripsMarkdownAndTruncatesCleanly() {
         val md = """
             ### Added

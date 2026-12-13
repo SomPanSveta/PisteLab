@@ -3,6 +3,19 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.13.3] - 2026-12-14
+
+### Added
+- **Interactive GPS & Signal Diagnostics Sheet (`GpsSignalDetailSheet`, `GpsDiagnosticsFormatter`, `NetworkStatusDataSource`, `LiveTrackingViewModel`, `LiveTrackingTopAndPreStart`):**
+  - Made the top-right GPS status pill on the Track home screen clickable (both before and during recording) to open a live **GPS & Signal** bottom sheet.
+  - Added live GNSS telemetry even before starting a session: horizontal & vertical accuracy (metric/imperial), satellites used/visible, mean signal strength (`dB-Hz`) with visual strength bar, dual-band `L1 + L5` indicator, per-constellation satellite counts (`GPS`, `Galileo`, `GLONASS`, `BeiDou`, `QZSS`), and live fix age.
+  - Added **Position & Elevation** (1-tap copyable coordinates, elevation with source indicator `Barometer + GPS` / `Native MSL GPS` / `GPS (EGM96)`, speed & compass heading) and **Sensors & Connections** (GPS receiver & permission state, live barometer pressure in `hPa`, Wi-Fi / mobile / offline internet status, BLE heart rate strap, Wear OS watch, and active ski group) plus 1-tap **Refresh** and contextual GPS/permission quick actions, localized across all 10 languages.
+
+- **Wear OS Dual-APK Release Pipeline, Updater Hardening & Website FAQ (`.github/workflows/release-apk.yml`, `AppVersionComparator`, `docs/index.html`, `docs/i18n.js`):**
+  - Updated GitHub Actions release workflow to zipalign, sign with the exact same release keystore, verify (`apksigner verify`), and publish both `PisteLab-vX.Y.Z-release.apk` (phone) and `PisteLab-wear-vX.Y.Z-release.apk` (Wear OS watch) on every release tag so Wearable Data Layer pairing works out of the box.
+  - Hardened in-app phone updater (`AppVersionComparator.selectPreferredDownloadUrl`) and landing page release resolver (`docs/index.html`) to strictly exclude Wear OS companion APKs when selecting the phone APK, and added `selectWearDownloadUrl` + direct Wear OS APK link.
+  - Added a 10-language Wear OS watch installation guide to the website FAQ (both visible accordion and `FAQPage` JSON-LD) and applied European/Slovak/Czech typography rules (replaced em-dashes `—` with en-dashes `–`, joined `100%` without line breaks, and bound single-letter `sk`/`cs` prepositions & conjunctions `a, i, k, o, s, u, v, z` with non-breaking spaces `\u00A0`).
+
 ## [0.13.2] - 2026-12-13
 
 ### Added

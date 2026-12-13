@@ -262,7 +262,8 @@ internal fun LiveCompactTopBar(
     state: LiveTrackingUiState,
     showLockButton: Boolean,
     onLockPocketClick: () -> Unit,
-    onOpenGroupClick: () -> Unit
+    onOpenGroupClick: () -> Unit,
+    onSensorPillClick: () -> Unit
 ) {
     val isIdle = state.lifecycleStatus == RecordingLifecycleStatus.IDLE_READY
     val isRecording = state.lifecycleStatus == RecordingLifecycleStatus.RECORDING
@@ -425,7 +426,8 @@ internal fun LiveCompactTopBar(
 
             SensorStatusPill(
                 quality = state.gpsQuality,
-                label = state.sensorPillText.asString()
+                label = state.sensorPillText.asString(),
+                onClick = onSensorPillClick
             )
         }
     }
@@ -434,7 +436,8 @@ internal fun LiveCompactTopBar(
 @Composable
 private fun SensorStatusPill(
     quality: GpsSignalQuality,
-    label: String
+    label: String,
+    onClick: () -> Unit
 ) {
     val dotColor = when (quality) {
         GpsSignalQuality.EXCELLENT,
@@ -443,8 +446,11 @@ private fun SensorStatusPill(
         GpsSignalQuality.POOR -> SignalAmber
         GpsSignalQuality.SEARCHING -> IdleSlate
     }
+    val pillContentDesc = stringResource(R.string.gps_detail_pill_content_desc, label)
 
     Surface(
+        onClick = onClick,
+        modifier = Modifier.semantics { contentDescription = pillContentDesc },
         shape = RoundedCornerShape(20.dp),
         color = SurfaceCard,
         border = BorderStroke(1.dp, BorderSubtle)
