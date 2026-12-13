@@ -175,3 +175,9 @@ V UI a na MapLibre mape sa farba aj tvar značky mapujú cez `PisteDifficultyMap
 ## 7. Lokalizácia exportu do Stravy
 - Súhrn generovaný do popisu aktivity na Strave používa aktívny jazyk a jednotky aplikácie.
 - V Nastaveniach (sekcia Strava) poskytni prepínač **„Popis pre Stravu vždy v angličtine“** (predvolene vypnutý), ak chce lokálny používateľ zdieľať štatistiky s medzinárodnou komunitou na Strave.
+
+---
+
+## 8. Automatické overovanie lokalizácie a UI regresné testy
+- **`LocalizationIntegrityTest`:** Beží pri každom `./gradlew testDebugUnitTest` a prísne kontroluje 100 % paritu kľúčov `<string>` a `<plurals>`, zhodu pozičných placeholderov (`%1$d`, `%2$s`), správne escapovanie apostrofov (`\'`) a zachovanie názvov značiek (`PisteLab`, `Strava`, `SOS`, `GPX`, `OSM`) vo všetkých 10 jazykových balíkoch.
+- **`PisteLabComposeUiTest` (Robolectric Compose UI):** Overuje kľúčové komponenty v **Svetlom aj OLED Tmavom režime** a v dlhých lokalizáciách (`sk`, `de`) — vrátane celodenného *Výškového profilu* bez checkboxov, *Profilu jazdy* s prepínačom `Tep`, dlhých nemeckých/slovenských názvov zjazdoviek bez orezania KPI metrík, *Top zjazdoviek a lanoviek*, *5 HR zón* a *Osobných rekordov*.

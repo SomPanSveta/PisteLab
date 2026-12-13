@@ -7,6 +7,7 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
 
 ### Documentation
 - Added 5 app screenshots to `docs/screenshots/`, created a detailed visual walkthrough in `docs/SCREENSHOTS.md`, and embedded a screenshot gallery with feature descriptions in `README.md`.
+- Synchronized `README.md`, `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/SEGMENTATION_ENGINE.md`, and `docs/I18N_SPEC.md` with the full `v0.10.0` feature set and package layout.
 
 ### Added
 - **Zero-Config End-to-End Encrypted Live Ski Groups — "Where are you?" (`GroupRoomCrypto`, `HttpGroupLocationRepository`, `GroupViewModel`, `GroupScreen`, `SkiMapView`):**

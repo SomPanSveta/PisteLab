@@ -1,105 +1,79 @@
-# Špecifikácia jadra: Fúzia senzorov a klasifikácia segmentov (PisteLab)
+# Špecifikácia jadra: Fúzia senzorov, segmentácia a analytika (PisteLab `v0.10.0`)
 
-Toto je najkritickejšia doménová logika aplikácie. Musí byť napísaná v čistom Kotline (`domain/engine/`) bez závislosti od Android Frameworku (žiadne `android.*` importy, 100 % pokrytá lokálnymi JUnit testami) a pracovať výhradne v **SI jednotkách** (`m`, `m/s`, `degrees`, `hPa`).
-
----
-
-## 1. Filtrovanie šumu GPS a fúzia nadmorskej výšky (`ElevationFilter`)
-Samotná GPS výška v horách skáče o ±10 až ±20 m, čo kazí výpočet prevýšenia aj detekciu lanovky.
-
-1. **Odmietnutie zlých GPS bodov:** Ignorovať body s `horizontalAccuracyMeters > 25.0f` (okrem prvého fixu) alebo nereálne skoky rýchlosti (`> 50 m/s`, t. j. 180 km/h).
-2. **Výpočet výšky s barometrom (ak zariadenie má `TYPE_PRESSURE`):**
-   - Z relatívnej zmeny tlaku počítame zmenu výšky (`deltaAltBaro`) barometrickou rovnicou.
-   - Použijeme komplementárny filter (Complementary Filter):
-     - Krátkodobé zmeny berieme z barometra (extrémne hladké a presné na decimetre).
-     - Dlhodobý drift tlaku počasia pomaly korigujeme voči GPS výške s nízkou váhou (`alpha = 0.02`, iba ak je dobrá GPS presnosť).
-3. **Fallback bez barometra:** Kĺzavý medián + exponenciálne vyhladenie (EMA, `alpha = 0.25`) nad GPS výškou.
+Toto je kľúčová doménová logika aplikácie. Je napísaná v čistom Kotline (`domain/engine/` a `domain/export/`) bez závislosti od Android Frameworku (žiadne `android.*` importy, 100 % pokrytá lokálnymi JUnit 5 testami) a pracuje výhradne v **SI jednotkách** (`m`, `m/s`, `degrees`, `hPa`).
 
 ---
 
-## 2. Kĺzavé okno pre klasifikáciu (Sliding Window)
-Stav neurčujeme z jedného bodu, ale z kĺzavého okna posledných **10 sekúnd** (min. 5 bodov):
-- `deltaAlt` = `fusedAltitude(now) - fusedAltitude(t - 10s)`
-- `vSpeed` = `deltaAlt / dt` (vertikálna rýchlosť v m/s)
-- `hSpeed` = priemerná horizontálna rýchlosť v okne (m/s)
-- `slopeDeg` = `atan2(abs(deltaAlt), horizontalDistance)` v stupňoch
+## 1. Filtrovanie šumu GPS, geoid, DEM a fúzia nadmorskej výšky (`ElevationFilter`)
+Samotná GPS výška v horách kolíše o ±10 až ±20 m a občas môže krátkodobo spadnúť o stovky metrov pri odraze signálu v údolí (multipath).
+
+1. **Odmietnutie zlých GPS bodov:** Ignorujú sa body s `horizontalAccuracyMeters > 25.0f` (okrem prvého fixu) alebo fyzikálne nereálne skoky rýchlosti (`> 50 m/s`, t. j. 180 km/h).
+2. **EGM96 Geoid korekcia (`GeoidModel`):** Ak Android neposkytne natívnu MSL výšku (`getMslAltitudeMeters()`), elipsoidálna WGS84 výška sa koriguje lokálnou EGM96 unduláciou.
+3. **Ochrana pred výškovými útesmi (Vertical Cliff Rejection) & 3D Speed Guard:**
+   - Pre-Kalman detekcia kauzálnych výškových skokov (`max(60 m, dt * 9 m/s)` v live režime; `max(40 m, dt * 12 m/s)` v post-processingu) a brána nezhody voči DEM (`> 80 m`) bránia tomu, aby dočasný prepad GPS výšky prekalibroval výškomer alebo vytvoril falošné klesanie.
+   - Výpočet 3D rýchlosti stráži fyzikálny limit vertikálnej zložky (`|vz| <= horiz * tan(55°) + 2 m/s`).
+4. **Fúzia s barometrom (`TYPE_PRESSURE`):** Krátkodobé zmeny výšky vychádzajú z hladkého barometra; dlhodobý tlakový drift sa koriguje voči GPS a v post-processingu ukotvuje voči **AWS Terrarium DEM** výlučne na pozemných stavoch (`SKIING`, `QUEUE`, `IDLE` — nikdy počas jazdy vo vzduchu na `LIFT`).
+5. **Fallback bez barometra:** Kĺzavý medián + exponenciálne vyhladenie (EMA, `alpha = 0.25`) + DEM ukotvenie v post-processingu.
 
 ---
 
-## 3. Stavový automat (Real-Time State Machine s hysteréziou)
-Aby nedochádzalo k rýchlemu prepínaniu stavov na nerovnostiach, prechod do nového stavu vyžaduje splnenie podmienky po dobu **aspoň 5–10 sekúnd** (hysterézia):
+## 2. Kĺzavé okno a 5-stavový automat (`SegmentationEngine`)
+Stav sa vyhodnocuje z kĺzavého okna posledných **10 sekúnd** (min. 5 bodov) s hysteréziou **5–10 sekúnd** a podporou IMU ZUPT (Zero-Velocity Update pre potlačenie „pavučiny“ GPS driftu pri státí):
 
 | Cieľový stav | Podmienky prechodu | Poznámka |
 | :--- | :--- | :--- |
-| **IDLE (Prestávka)** | `hSpeed < 0.8 m/s` (cca 2,9 km/h) AND `abs(vSpeed) < 0.15 m/s` počas min. 10 s | Státie v rade na lanovku, chata, oddych na svahu. |
-| **LIFT (Lanovka/Vlek)** | `vSpeed > +0.35 m/s` AND `hSpeed` v rozsahu `1.2 – 8.5 m/s` (4–30 km/h) AND `deltaAlt > +5 m` počas min. 8 s | Pokrýva pomalé pomy, 4/6-sedačky aj rýchle kabínky (do ~7 m/s). |
-| **SKIING (Zjazd)** | (`vSpeed < -0.40 m/s` AND `hSpeed > 1.8 m/s`) OR (`hSpeed > 4.5 m/s` AND `vSpeed <= +0.15 m/s`) počas min. 5 s | Druhá vetva pokrýva ploché prejazdové cesty (traverzy) a dojazdy k lanovke. |
+| **IDLE (Prestávka)** | `hSpeed < 0.8 m/s` AND `abs(vSpeed) < 0.15 m/s` počas min. 10 s (alebo IMU ZUPT) | Chata, oddych na svahu, státie mimo nástupu lanovky. |
+| **LIFT (Lanovka/Vlek)** | `vSpeed > +0.35 m/s` AND `hSpeed` v rozsahu `1.2 – 8.5 m/s` AND `deltaAlt > +5 m` počas min. 8 s | Pomy, sedačky aj rýchle kabínky (režim `ALPINE`). |
+| **SKINNING (Výšľap)** | Pomalé stúpanie v režime `SKITOUR` (`vSpeed > +0.08 m/s`, nízka horizontálna rýchlosť) | Výpočet výstupovej rýchlosti **VAM (`m/h`)** a nastúpaných metrov. |
+| **SKIING (Zjazd)** | (`vSpeed < -0.40 m/s` AND `hSpeed > 1.8 m/s`) OR (`hSpeed > 4.5 m/s` AND `vSpeed <= +0.15 m/s`) počas min. 5 s | Pokrýva aj ploché traverzy a dojazdy k lanovke. |
+| **QUEUE (Rad na lanovku)** | `IDLE` bezprostredne pred `LIFT` v okruhu `<= 100 m` od nástupu lanovky (20 s – 40 min) | Rozlišuje čakanie pri turnikete od prestávky v chate. |
 
-### Ošetrenie špeciálnych hraničných prípadov (Edge Cases – Post-processing)
-- **Zastavenie lanovky uprostred jazdy:** Ak bol stav `LIFT`, prejde do `IDLE` na menej ako **120 sekúnd** a hneď pokračuje v `LIFT`, pri post-processingu sa tieto úseky spoja do jednej súvislej jazdy lanovkou.
-- **Krátke zastavenie počas zjazdu (čakanie na parťáka / úprava okuliarov):** Ak je medzi dvoma `SKIING` segmentmi `IDLE` kratší ako **45 sekúnd** (konfigurovateľné), segmenty zostávajú logicky súčasťou jedného zjazdu (`runNumber`), ale čas státia sa **nezapočítava** do čistého času lyžovania ani do priemernej rýchlosti zjazdu.
-- **Krátky protisvah na zjazdovke:** Ak zjazd obsahuje krátke vybehnutie do kopca (< 15 výškových metrov alebo < 15 sekúnd), nesmie rozbiť zjazd na lanovku.
-- **Minimálne kritérium platného zjazdu:** Segment `SKIING` sa považuje za samostatný započítaný zjazd (`runNumber != null`), len ak má celkové klesanie **>= 25 výškových metrov** A dĺžku **>= 150 metrov**. Kratšie presuny (napr. z parkoviska k pokladni) sa klasifikujú ako presun/`IDLE` a nezvyšujú počet jázd.
-- **Detekcia zabudnutého vypnutia v aute (Auto-warning):** Ak aplikácia deteguje dlhšiu jazdu vysokou rýchlosťou (`hSpeed > 18 m/s` / 65 km/h) pri takmer nulovom alebo premenlivom sklone (`abs(slopeDeg) < 4°`) po dobu > 60 sekúnd, vráti odporúčaný časový bod `suggestedTrimEndTimeMs` na orezanie (Trim).
-
----
-
-## 4. Výpočet metrík (`MetricsCalculator`) a Trim logika (`TrimProcessor`)
-- **Čistá vzdialenosť lyžovania:** Súčet 3D vzdialeností (`sqrt(dHoriz^2 + dAlt^2)`) iba pre po sebe idúce páry bodov patriace do segmentov typu `SKIING` (mimo mikro-pauzy).
-- **Max. rýchlosť:** Počítaná ako maximum z vyhladenej **3-sekundovej rýchlosti** (zabraňuje falošným GPS špičkám typu 142 km/h pri krátkom výpadku signálu).
-- **Priemerná rýchlosť zjazdu:** Čistá vzdialenosť lyžovania delená čistým časom lyžovania (bez `LIFT`, `QUEUE` a `IDLE`, vrátane vylúčenia krátkych mikro-pauz v zjazde).
-- **Trim funkcia (`TrimProcessor`):** Nedeštruktívna – nezmazáva pôvodné body z databázy, ale uloží `trimStartTimeMs` a `trimEndTimeMs`, na základe čoho `SegmentationEngine` a `MetricsCalculator` znova prepočítajú všetky segmenty a denné štatistiky iba z bodov v tomto rozsahu.
+### Hraničné prípady v post-processingu
+- **Zastavenie lanovky uprostred jazdy:** `LIFT -> IDLE (< 120 s) -> LIFT` sa zlúči do jednej súvislej jazdy lanovkou.
+- **Mikro-pauza počas zjazdu:** `SKIING -> IDLE (< 45 s) -> SKIING` zostáva jedným zjazdom (`runNumber`), ale čas státia sa nezapočítava do čistého času ani priemernej rýchlosti.
+- **Minimálne kritérium platného zjazdu:** Celkové klesanie **>= 25 m** A dĺžka **>= 150 m**.
+- **Detekcia jazdy autom:** Dlhé úseky s `hSpeed > 18 m/s` (65 km/h) pri `abs(slopeDeg) < 4°` (> 60 s) nastavia odporúčaný bod orezania `suggestedTrimEndTimeMs`.
 
 ---
 
-## 5. Formát GPX 1.1 exportu
-- Štandardný `<gpx version="1.1" creator="PisteLab Android">`.
-- Každý `<trkpt lat="..." lon="...">` obsahuje `<ele>` (použiť `fusedAltitudeMeters`), `<time>` (ISO-8601 UTC).
-- Rozšírenie `<extensions>` pre vlastné metadáta (typ segmentu) a v Fáze 2 `<gpxtpx:TrackPointExtension><gpxtpx:hr>`.
-- Režim exportu **Len čisté zjazdy**: každý platný zjazd typu `SKIING` zapísať ako samostatný `<trkseg>`, aby sa na mape v externých nástrojoch nespájali priamky cez lanovky.
+## 3. Metriky (`MetricsCalculator`), Trim (`TrimProcessor`) a Analytika dňa
+- **Čistá vzdialenosť lyžovania:** Súčet 3D vzdialeností výlučne v segmentoch `SKIING` (mimo mikro-pauzy).
+- **Prevýšenie (Peak-to-Trough Directional Hysteresis):** Sledovanie klesania a stúpania cez smerovú hysteréziu (`DirectionalHysteresisTracker`) eliminuje akumuláciu 1 Hz výškového šumu.
+- **Max. rýchlosť:** Maximum z vyhladenej **3-sekundovej rýchlosti** výlučne v segmentoch `SKIING` s fyzikálnou ochranou proti jednobodovým GPS špičkám.
+- **Nedeštruktívny Trim (`TrimProcessor`):** Uloží `trimStartTimeMs` / `trimEndTimeMs` a prepočíta všetky segmenty a štatistiky bez mazania pôvodných bodov.
+- **Top zjazdovky & lanovky (`DayPisteAndLiftSummaryCalculator`):** Agreguje opakované jazdy na rovnakej zjazdovke (počet, km, max. rýchlosť) a priraďuje bezprostredné `QUEUE -> LIFT` segmenty k príslušnej lanovke (celkové aj priemerné čakanie).
+- **Tepové zóny (`HeartRateZoneCalculator`):** Klasifikuje vzorky tepu do 5 zón (Z1–Z5 podľa max. HR) a oddeľuje priemerný tep počas `SKIING` vs. regeneráciu na `LIFT`.
+- **Osobné rekordy (`SeasonStatsCalculator`):** Počíta sezónne súhrny aj all-time *Personal Bests* (max. rýchlosť, najdlhšia jazda, najväčší deň, najstrmší sklon, top stredisko).
 
 ---
 
-## 6. Detekcia čakania v rade na lanovku (`QUEUE`)
-Rozlíšenie medzi radom a chatou prebieha v post-processingu (a orientačne aj v real-time po 2. jazde na tej istej lanovke):
-1. Vyhľadaj každý segment typu `IDLE`, po ktorom bezprostredne nasleduje segment typu `LIFT`.
-2. Ak má tento `IDLE` segment celkovú plochu pohybu (bounding box) do polomeru **100 metrov** od štartovacieho bodu nasledujúcej lanovky (`LIFT.startPoint`) A celkové trvanie v rozsahu **20 sekúnd až 40 minút**:
-   - Ak sa používateľ počas tohto intervalu pomaly posúval vpred smerom k štartu lanovky (`avgSpeed` v rozsahu `0.05 – 0.8 m/s`) alebo stál priamo v zóne nástupu (`distanceToLiftStart <= 60 m`), preklasifikuj tento úsek (alebo jeho záverečnú časť v okruhu 60–100 m) z `IDLE` na **`QUEUE`**.
-3. Dlhšie státie v chate (> 15 minút bez posúvania sa k turniketu, alebo vzdialenosť > 100 m od nástupu) zostáva vždy `IDLE`.
+## 4. Export a Import: GPX 1.1 & Binárny `.fit`
+- **GPX 1.1 export (`GpxGenerator`):**
+  - Zapisuje `<ele>` (`fusedAltitudeMeters`), `<time>` (ISO-8601 UTC), natívne PisteLab rozšírenia (`<pistelab:segmentType>`, `<pistelab:speed>`, `<pistelab:accuracy>`, `<pistelab:pressure>`) a Garmin `TrackPointExtension v2` (`<gpxtpx:hr>`, `<gpxtpx:speed>`) pre 100 % bezstratový round-trip aj kompatibilitu so Stravou.
+  - Režimy *Celý deň* alebo *Len čisté zjazdy* (samostatný `<trkseg>` pre každý zjazd).
+- **GPX import (`GpxParser`):**
+  - Uprednostňuje natívne `<pistelab:speed>` / `<gpxtpx:speed>` a bránu presnosti `<pistelab:accuracy> <= 25 m`.
+  - Pri chýbajúcej rýchlosti používa 2D Haversine okno s minimálnym rozostupom **`>= 1.0 s`** na potlačenie subsekundového GPS šumu a následný priechod cez celý `TrimProcessor` + Terrarium DEM + odložené `WorkManager` obohatenie.
+- **Natívny binárny `.fit` import (`FitParser`):**
+  - Čistý Kotlin dekodér Garmin/Wahoo FIT 1.0/2.0 (little/big-endian, developer polia, komprimované timestampy, enhanced altitude/speed, HR, detekcia skialpu), podporovaný aj v dávkovom (multi-file) importe s 60 s detekciou duplicít.
 
 ---
 
-## 7. Analýza techniky oblúkov (`TurnAnalyzer` – IMU)
-Aby nedošlo k zahlteniu databázy ani batérie:
-- **Vzorkovanie:** `ImuDataSource` zapína `TYPE_LINEAR_ACCELERATION` a `TYPE_ROTATION_VECTOR` (cca 25–50 Hz) **výhradne** počas stavu `SKIING`. V stavoch `LIFT`, `QUEUE` a `IDLE` sú senzory odregistrované.
-- **Neukladáme raw 50 Hz dáta do SQLite.** V pamäti beží iba priebežný filter:
-  1. Pomocou `TYPE_ROTATION_VECTOR` transformuj akceleráciu zo súradnicového systému telefónu (vo vrecku bundy môže byť otočený akokoľvek) do horizontálnej roviny (svetový rámec) a z GPS azimutu (`bearingDeg`) vypočítaj priečnu zložku zrýchlenia (`lateralAccel`, vpravo = kladná, vľavo = záporná).
-  2. Aplikuj dolnopriepustný filter (Low-Pass, cutoff ~1.5 Hz), čím odstrániš vibrácie z ľadu a bubnov.
-  3. **Detekcia oblúka:** Prechod cez nulu (`zero-crossing`) so zmenou znamienka `lateralAccel`, kde špička oblúka prekročí prah `>= 0.25 G` a trvanie je v rozsahu `0.6 s – 8.0 s`.
-  4. Započítaj `leftTurnCount` vs. `rightTurnCount`, vypočítaj `turnSymmetryPct = (1.0f - abs(L - R) / (L + R)) * 100f` a maximum `maxLateralG`. Do `TrackPointEntity` zapisuj iba 1-sekundovú špičku `lateralG`.
+## 5. Analýza techniky oblúkov (`TurnAnalyzer` – IMU)
+- `ImuDataSource` zapína `TYPE_LINEAR_ACCELERATION` a `TYPE_ROTATION_VECTOR` (~25–50 Hz) **výhradne** počas stavu `SKIING` (a vypína ich v Endurance Mode).
+- V pamäti transformuje akceleráciu do svetovej horizontálnej roviny, aplikuje dolnopriepustný filter (~1.5 Hz) a deteguje oblúky cez zmenu znamienka priečneho zrýchlenia (`>= 0.25 G`, trvanie `0.6 – 8.0 s`).
+- Do databázy sa ukladajú iba 1-sekundové špičky `lateralG` a agregované štatistiky zjazdu (`turnCount`, `leftTurnCount`, `rightTurnCount`, `turnSymmetryPct`, `avgTurnDurationSec`, `maxLateralG`).
 
 ---
 
-## 8. Párovanie zjazdoviek a lanoviek (`OsmPisteMatcher`)
-1. Po ukončení dňa skontroluj `OsmAreaCacheEntity` pre bounding box dňa (+ 300 m rezerva). Ak chýba alebo je starší než 30 dní, stiahni cez Overpass API prvky:
-   - `way["piste:type"="downhill"]` (tagy: `name`, `piste:name`, `ref`, `piste:difficulty`)
-   - `way["aerialway"~"cable_car|gondola|chair_lift|drag_lift|t-bar|platter|magic_carpet"]` (tagy: `name`, `ref`, `aerialway`)
-2. Pre každý `SKIING` segment odober vzorku bodov (každý 5. bod) a spočítaj vzdialenosť k lomovým čiaram (polylines) zjazdoviek.
-   - Zjazdovka s najvyšším podielom bodov vo vzdialenosti `<= 35 m` (minimálne 40 % bodov segmentu) vyhráva a zapíše sa do `featureName`, `pisteDifficulty` (surový OSM tag) a `osmFeatureId`.
-   - Ak menej ako 40 % bodov leží na vyznačenej trati, označ segment ako `pisteDifficulty = "freeride"`.
-3. Rovnaká logika pre `LIFT` segmenty proti `aerialway` geometriám (tolerancia `<= 25 m`).
+## 6. Párovanie zjazdoviek (`OsmPisteMatcher`), Ghost Compare & EXIF Fotky
+- **OSM Matching (`OverpassApiClient` + `OsmPisteMatcher`):** 30-dňová cache strediska s dotiahnutím `way["piste:type"="downhill"]`, `way["aerialway"]` aj rodičovských relácií `route=piste|ski` pre plné názvy zjazdoviek (`14 Familienabfahrt`) + tolerancia `<= 35 m` (zjazdovky, min. 40 % bodov) a `<= 25 m` (lanovky).
+- **Ghost Compare (`GhostComparator`):** Normalizácia dvoch jázd na spoločný výškový interval po **5 m** krokoch s interpoláciou rýchlosti, časovej delty a GPS súradníc pre sektorovú mapu.
+- **EXIF Fotky (`SessionPhotoMatcher`):** Prioritne umiestňuje fotku podľa EXIF GPS súradníc (`<= 2.5 km` od trasy), prípadne podľa najbližšieho časového bodu trasy (`<= 15 min`).
 
 ---
 
-## 9. Porovnanie dvoch jázd (`GhostComparator`)
-Pre porovnanie zjazdu A a zjazdu B:
-1. Nájdi spoločný výškový interval: `topAlt = min(A.maxAlt, B.maxAlt)` až `bottomAlt = max(A.minAlt, B.minAlt)`.
-2. Rozdeľ interval na pevné výškové kroky (napr. každých **5 výškových metrov**).
-3. Pre každý výškový krok interpoluj rýchlosť a uplynutý čas od `topAlt` pre jazdu A aj jazdu B.
-4. Výstupom je zoznam párov `(altitude, speedA, speedB, deltaTimeSec)`, z ktorého Compose vykreslí dve prekryté krivky a vypočíta celkový časový rozdiel v sekundách.
-
----
-
-## 10. Spúšťač TTS a Globálny SOS (`EmergencyResolver`)
-- **Spúšťač TTS:** Aktivuje sa raz pri potvrdenom ukončení platného zjazdu (`elevationLoss >= 25 m`, `distance >= 150 m`) pri prechode `SKIING -> LIFT` alebo `SKIING -> QUEUE` (prípadne po 20 s v `IDLE`). Lokalizácia jazyka, jednotiek a `AudioFocus` ducking sa riadia podľa `docs/I18N_SPEC.md` (Sekcia 5).
-- **Globálny offline `EmergencyResolver`:** Prioritne vyhodnocuje krajinu offline z GPS súradníc (s presnými prioritnými oblasťami pre Alpy a strednú Európu, sekundárne spresnenie cez Android `Geocoder` ak je online). Kompletná globálna tabuľka čísel Horskej služby (SK `18300`, CZ `1210`, AT `140`, IT `118`, CH `1414`, PL `985`, US/CA `911`, JP `110`, AU `000`, NZ `111`, fallback `112`) je záväzne definovaná v `docs/I18N_SPEC.md` (Sekcia 6).
+## 7. Šifrované skupiny (`GroupRoomCrypto`), TTS a Globálny SOS (`EmergencyResolver`)
+- **E2EE skupiny (`GroupRoomCrypto`):** 6-znakový jednoznačný kód miestnosti (`ABCDEFGHJKMNPQRSTUVWXYZ23456789`), odvodená SHA-256 relay téma (`pistelab-grp-<24 hex>`) a **AES-256-GCM** šifrovanie každého GPS paketu (náhodný 96-bit IV + 128-bit auth tag).
+- **Spúšťač TTS:** Aktivuje sa raz pri ukončení platného zjazdu (`SKIING -> LIFT / QUEUE` alebo po 20 s v `IDLE`) podľa `docs/I18N_SPEC.md`.
+- **Globálny offline `EmergencyResolver`:** Offline mapovanie GPS súradníc na lokálne čísla Horskej služby podľa `docs/I18N_SPEC.md` (sekundárne spresnenie cez Android `Geocoder`).
