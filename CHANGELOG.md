@@ -12,7 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
 
 - **Landing Page & Group Invite Web (`docs/favicon.svg`, `docs/index.html`, `docs/i18n.js`, `docs/group/index.html`):**
   - Replaced web favicon and navbar logo with the exact Android adaptive app icon vector (`#070B12` topographic background, white alpine peak, Glacier Cyan carved S-turn).
-  - Added a 10-language (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) **Features Showcase** and accessible country-flag dropdown language picker (`docs/i18n.js`, inline SVG flags for crisp rendering on Windows/macOS/Android/iOS, browser auto-detection, `?lang=` support, and `localStorage` persistence).
+  - Added a 10-language (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) **Features Showcase** and accessible country-flag dropdown language picker (`docs/i18n.js`, inline SVG flags for crisp rendering on Windows/macOS/Android/iOS, browser auto-detection, `?lang=` support, and `localStorage` persistence), refined editorial typography (`text-wrap: balance/pretty`, section dividers, structured bold spotlight highlights, localized footer), and polished copy across all 10 locales.
 
 ## [0.13.1] - 2026-12-13
 
