@@ -711,4 +711,25 @@
     <string name="settings_support_revolut_action">Supporta tramite Revolut</string>
     <string name="settings_support_revolut_qr_desc">Mostra codice QR Revolut</string>
     <string name="settings_support_paypal_action">Supporta tramite PayPal</string>
+    <!-- === REPLAY & VIDEO EXPORT === -->
+    <string name="replay_screen_title">Replay Flyover</string>
+    <string name="replay_action_short">Replay</string>
+    <string name="replay_scope_full_day">Intera giornata</string>
+    <string name="replay_badge_single_run">Discesa #%1$d</string>
+    <string name="replay_not_available">Il replay richiede almeno 2 punti GPS.</string>
+    <string name="replay_action_restart">Riavvia replay</string>
+    <string name="replay_action_close">Chiudi</string>
+    <string name="replay_action_toggle_3d_flyover">Attiva/disattiva flyover 2D / 3D</string>
+    <string name="replay_action_follow_camera">Segui lo sciatore</string>
+    <string name="replay_action_export_mp4">Esporta MP4 9:16</string>
+    <string name="replay_action_export_mp4_short">MP4</string>
+    <string name="replay_hud_speed">Velocità</string>
+    <string name="replay_hud_heart_rate">FC</string>
+    <string name="replay_hud_lateral_g">G laterale</string>
+    <string name="replay_hud_lateral_g_value">%1$s G</string>
+    <string name="replay_export_dialog_title">Esporta video Replay 9:16</string>
+    <string name="replay_export_progress_format">Rendering video MP4… %1$d%%</string>
+    <string name="replay_export_cancelled">Esportazione video annullata</string>
+    <string name="replay_export_error_generic">Impossibile codificare il video MP4 su questo dispositivo. Riprova.</string>
+    <string name="replay_share_chooser_title">Condividi video Replay</string>
 </resources>

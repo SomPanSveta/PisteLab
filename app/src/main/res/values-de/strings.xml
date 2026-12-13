@@ -705,4 +705,25 @@
     <string name="settings_support_revolut_action">Über Revolut unterstützen</string>
     <string name="settings_support_revolut_qr_desc">Revolut-QR-Code anzeigen</string>
     <string name="settings_support_paypal_action">Über PayPal unterstützen</string>
+    <!-- === REPLAY & VIDEO EXPORT === -->
+    <string name="replay_screen_title">Replay-Überflug</string>
+    <string name="replay_action_short">Replay</string>
+    <string name="replay_scope_full_day">Ganzer Tag</string>
+    <string name="replay_badge_single_run">Abfahrt #%1$d</string>
+    <string name="replay_not_available">Für das Replay werden mindestens 2 GPS-Punkte benötigt.</string>
+    <string name="replay_action_restart">Von vorn abspielen</string>
+    <string name="replay_action_close">Schließen</string>
+    <string name="replay_action_toggle_3d_flyover">2D / 3D-Überflug umschalten</string>
+    <string name="replay_action_follow_camera">Skifahrer mit Kamera folgen</string>
+    <string name="replay_action_export_mp4">9:16 MP4 exportieren</string>
+    <string name="replay_action_export_mp4_short">MP4</string>
+    <string name="replay_hud_speed">Tempo</string>
+    <string name="replay_hud_heart_rate">Puls</string>
+    <string name="replay_hud_lateral_g">Seiten-G</string>
+    <string name="replay_hud_lateral_g_value">%1$s G</string>
+    <string name="replay_export_dialog_title">9:16 Replay-Video exportieren</string>
+    <string name="replay_export_progress_format">MP4-Video wird gerendert… %1$d%%</string>
+    <string name="replay_export_cancelled">Videoexport abgebrochen</string>
+    <string name="replay_export_error_generic">MP4-Video konnte auf diesem Gerät nicht codiert werden. Bitte erneut versuchen.</string>
+    <string name="replay_share_chooser_title">Replay-Video teilen</string>
 </resources>

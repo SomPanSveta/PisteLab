@@ -40,6 +40,13 @@ data class RunCompareRoute(
 )
 
 @Serializable
+data class RunReplayRoute(
+    val sessionId: String,
+    val segmentId: String = "",
+    val segmentIdsCsv: String = ""
+)
+
+@Serializable
 data class GroupRoute(
     val initialRoomCode: String = ""
 ) {

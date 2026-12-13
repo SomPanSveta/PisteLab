@@ -711,4 +711,25 @@
     <string name="settings_support_revolut_action">Soutenir via Revolut</string>
     <string name="settings_support_revolut_qr_desc">Afficher le QR code Revolut</string>
     <string name="settings_support_paypal_action">Soutenir via PayPal</string>
+    <!-- === REPLAY & VIDEO EXPORT === -->
+    <string name="replay_screen_title">Survol Replay</string>
+    <string name="replay_action_short">Replay</string>
+    <string name="replay_scope_full_day">Journée entière</string>
+    <string name="replay_badge_single_run">Descente #%1$d</string>
+    <string name="replay_not_available">Le replay nécessite au moins 2 points GPS.</string>
+    <string name="replay_action_restart">Recommencer le replay</string>
+    <string name="replay_action_close">Fermer</string>
+    <string name="replay_action_toggle_3d_flyover">Basculer le survol 2D / 3D</string>
+    <string name="replay_action_follow_camera">Suivre le skieur</string>
+    <string name="replay_action_export_mp4">Exporter MP4 9:16</string>
+    <string name="replay_action_export_mp4_short">MP4</string>
+    <string name="replay_hud_speed">Vitesse</string>
+    <string name="replay_hud_heart_rate">FC</string>
+    <string name="replay_hud_lateral_g">G latéral</string>
+    <string name="replay_hud_lateral_g_value">%1$s G</string>
+    <string name="replay_export_dialog_title">Export vidéo Replay 9:16</string>
+    <string name="replay_export_progress_format">Rendu de la vidéo MP4… %1$d%%</string>
+    <string name="replay_export_cancelled">Export vidéo annulé</string>
+    <string name="replay_export_error_generic">Impossible d\'encoder la vidéo MP4 sur cet appareil. Veuillez réessayer.</string>
+    <string name="replay_share_chooser_title">Partager la vidéo Replay</string>
 </resources>

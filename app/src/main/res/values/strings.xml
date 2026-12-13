@@ -728,4 +728,25 @@
     <string name="settings_support_revolut_action">Support via Revolut</string>
     <string name="settings_support_revolut_qr_desc">Show Revolut QR code</string>
     <string name="settings_support_paypal_action">Support via PayPal</string>
+    <!-- === REPLAY & VIDEO EXPORT === -->
+    <string name="replay_screen_title">Replay Flyover</string>
+    <string name="replay_action_short">Replay</string>
+    <string name="replay_scope_full_day">Full day</string>
+    <string name="replay_badge_single_run" tools:ignore="PluralsCandidate">Run #%1$d</string>
+    <string name="replay_not_available">Replay requires at least 2 GPS track points.</string>
+    <string name="replay_action_restart">Restart replay</string>
+    <string name="replay_action_close">Close</string>
+    <string name="replay_action_toggle_3d_flyover">Toggle 2D / 3D flyover</string>
+    <string name="replay_action_follow_camera">Follow skier camera</string>
+    <string name="replay_action_export_mp4">Export 9:16 MP4</string>
+    <string name="replay_action_export_mp4_short">MP4</string>
+    <string name="replay_hud_speed">Speed</string>
+    <string name="replay_hud_heart_rate">HR</string>
+    <string name="replay_hud_lateral_g">Lateral G</string>
+    <string name="replay_hud_lateral_g_value">%1$s G</string>
+    <string name="replay_export_dialog_title">Export 9:16 Replay Video</string>
+    <string name="replay_export_progress_format">Rendering MP4 video… %1$d%%</string>
+    <string name="replay_export_cancelled">Video export cancelled</string>
+    <string name="replay_export_error_generic">Could not encode MP4 video on this device. Please try again.</string>
+    <string name="replay_share_chooser_title">Share Replay Video</string>
 </resources>

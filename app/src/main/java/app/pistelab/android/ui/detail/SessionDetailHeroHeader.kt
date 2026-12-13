@@ -1,8 +1,10 @@
 package app.pistelab.android.ui.detail
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -28,6 +31,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +44,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pistelab.android.R
 import app.pistelab.android.ui.map.FloatingMapCircleButton
@@ -51,6 +56,7 @@ import app.pistelab.android.ui.map.SkiMapOverlayLegendPill
 import app.pistelab.android.ui.map.SkiMapView
 import app.pistelab.android.ui.theme.GlacierCyan
 import app.pistelab.android.ui.theme.OledBlack
+import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.RescueRed
 import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
@@ -68,7 +74,8 @@ internal fun EdgeToEdgeHeroMapHeader(
     onToggleHideLifts: () -> Unit,
     onCenterRoute: () -> Unit,
     onOpenFullscreen: () -> Unit,
-    onClearHighlightedRun: () -> Unit
+    onClearHighlightedRun: () -> Unit,
+    onOpenDayReplay: () -> Unit = {}
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val isAnalyticsSplitMode = state.selectedTab == DetailSectionTab.ANALYTICS ||
@@ -138,72 +145,105 @@ internal fun EdgeToEdgeHeroMapHeader(
                 .padding(start = 12.dp, top = 8.dp)
         )
 
-        // Top-end floating circular 3-dot overflow menu (Rename / Delete)
-        Box(
+        // Top-end Replay pill + floating circular 3-dot overflow menu (Rename / Delete)
+        Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(end = 12.dp, top = 8.dp)
+                .padding(end = 12.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FloatingMapCircleButton(
-                icon = Icons.Outlined.MoreVert,
-                contentDescription = stringResource(R.string.session_more_options_desc),
-                onClick = { menuExpanded = true }
-            )
-
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                containerColor = SurfaceElevated
-            ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.session_action_recalculate_metrics)) },
-                    enabled = !state.isRecalculatingMetrics && state.activeTrackPoints.size >= 2,
-                    leadingIcon = {
+            if (state.activeTrackPoints.size >= 2) {
+                Surface(
+                    onClick = onOpenDayReplay,
+                    shape = RoundedCornerShape(20.dp),
+                    color = GlacierCyan,
+                    border = BorderStroke(1.dp, GlacierCyan)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Icon(
-                            imageVector = Icons.Outlined.Refresh,
+                            imageVector = Icons.Outlined.PlayArrow,
                             contentDescription = null,
-                            tint = GlacierCyan
+                            tint = OnGlacierCyan,
+                            modifier = Modifier.size(16.dp)
                         )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onRecalculateMetrics()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.session_action_rename)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = null,
-                            tint = GlacierCyan
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onOpenRename()
-                    }
-                )
-                DropdownMenuItem(
-                    text = {
                         Text(
-                            text = stringResource(R.string.session_action_delete),
-                            color = RescueRed
+                            text = stringResource(R.string.replay_action_short),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = OnGlacierCyan,
+                            maxLines = 1
                         )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
-                            tint = RescueRed
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onOpenDelete()
                     }
+                }
+            }
+
+            Box {
+                FloatingMapCircleButton(
+                    icon = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.session_more_options_desc),
+                    onClick = { menuExpanded = true }
                 )
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = SurfaceElevated
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.session_action_recalculate_metrics)) },
+                        enabled = !state.isRecalculatingMetrics && state.activeTrackPoints.size >= 2,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                tint = GlacierCyan
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onRecalculateMetrics()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.session_action_rename)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = GlacierCyan
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenRename()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.session_action_delete),
+                                color = RescueRed
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = null,
+                                tint = RescueRed
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenDelete()
+                        }
+                    )
+                }
             }
         }
 

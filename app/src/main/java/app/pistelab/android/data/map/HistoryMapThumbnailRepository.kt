@@ -96,6 +96,83 @@ class HistoryMapThumbnailRepository @Inject constructor(
         return memoryCache.get(key)?.takeIf { !it.isRecycled }
     }
 
+    suspend fun loadCustomMapBitmap(
+        viewport: HistoryMapViewportSpec,
+        widthPx: Int,
+        heightPx: Int,
+        isDarkTheme: Boolean = false
+    ): Bitmap? = withContext(ioDispatcher) {
+        if (viewport.tiles.isEmpty() || widthPx <= 0 || heightPx <= 0) return@withContext null
+
+        val localOsmFeatures = loadLocalOsmFeatures(viewport)
+        val shouldFetchPisteRasterOverlay = localOsmFeatures.isEmpty()
+        val fetchedTiles = coroutineScope {
+            viewport.tiles.map { tileCoord ->
+                async(ioDispatcher) {
+                    val base = fetchOrLoadBaseTile(tileCoord)
+                    val pisteOverlay = if (shouldFetchPisteRasterOverlay && base != null) {
+                        fetchOrLoadPisteOverlayTile(tileCoord)
+                    } else {
+                        null
+                    }
+                    Triple(tileCoord, base, pisteOverlay)
+                }
+            }.awaitAll()
+        }
+
+        val loadedCount = fetchedTiles.count { it.second != null }
+        if (loadedCount == 0 && localOsmFeatures.isEmpty()) {
+            return@withContext null
+        }
+
+        val output = createBitmap(widthPx, heightPx)
+        val canvas = Canvas(output)
+        canvas.drawColor(if (isDarkTheme) DARK_BASE_FILL_ARGB else LIGHT_BASE_FILL_ARGB)
+
+        val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+            if (isDarkTheme) {
+                colorFilter = buildDarkInvertColorFilter()
+            }
+        }
+        val pisteOverlayPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+            alpha = PISTE_RASTER_OVERLAY_ALPHA
+        }
+
+        val destRect = RectF()
+        for ((coord, loadedBitmap, pisteBitmap) in fetchedTiles) {
+            if (loadedBitmap == null) {
+                pisteBitmap?.recycle()
+                continue
+            }
+            destRect.set(
+                coord.destLeftNorm * widthPx,
+                coord.destTopNorm * heightPx,
+                coord.destRightNorm * widthPx,
+                coord.destBottomNorm * heightPx
+            )
+            canvas.drawBitmap(loadedBitmap, null, destRect, tilePaint)
+            loadedBitmap.recycle()
+            if (pisteBitmap != null) {
+                canvas.drawBitmap(pisteBitmap, null, destRect, pisteOverlayPaint)
+                pisteBitmap.recycle()
+            }
+        }
+
+        if (localOsmFeatures.isNotEmpty()) {
+            drawLocalOsmOverlay(
+                canvas = canvas,
+                viewport = viewport,
+                features = localOsmFeatures,
+                widthPx = widthPx.toFloat(),
+                heightPx = heightPx.toFloat(),
+                isDarkTheme = isDarkTheme,
+                hasBasemapTiles = loadedCount > 0
+            )
+        }
+
+        output
+    }
+
     suspend fun loadThumbnail(
         viewport: HistoryMapViewportSpec,
         isDarkTheme: Boolean

@@ -717,4 +717,25 @@
     <string name="settings_support_revolut_action">Wesprzyj przez Revolut</string>
     <string name="settings_support_revolut_qr_desc">Pokaż kod QR Revolut</string>
     <string name="settings_support_paypal_action">Wesprzyj przez PayPal</string>
+    <!-- === REPLAY & VIDEO EXPORT === -->
+    <string name="replay_screen_title">Powtórka trasy</string>
+    <string name="replay_action_short">Powtórka</string>
+    <string name="replay_scope_full_day">Cały dzień</string>
+    <string name="replay_badge_single_run">Zjazd #%1$d</string>
+    <string name="replay_not_available">Powtórka wymaga co najmniej 2 punktów GPS trasy.</string>
+    <string name="replay_action_restart">Odtwórz od początku</string>
+    <string name="replay_action_close">Zamknij</string>
+    <string name="replay_action_toggle_3d_flyover">Przełącz przelot 2D / 3D</string>
+    <string name="replay_action_follow_camera">Śledź narciarza kamerą</string>
+    <string name="replay_action_export_mp4">Eksportuj 9:16 MP4</string>
+    <string name="replay_action_export_mp4_short">MP4</string>
+    <string name="replay_hud_speed">Prędkość</string>
+    <string name="replay_hud_heart_rate">Tętno</string>
+    <string name="replay_hud_lateral_g">Boczne G</string>
+    <string name="replay_hud_lateral_g_value">%1$s G</string>
+    <string name="replay_export_dialog_title">Eksport wideo 9:16</string>
+    <string name="replay_export_progress_format">Renderowanie wideo MP4… %1$d%%</string>
+    <string name="replay_export_cancelled">Eksport wideo anulowany</string>
+    <string name="replay_export_error_generic">Nie udało się zakodować wideo MP4 na tym urządzeniu. Spróbuj ponownie.</string>
+    <string name="replay_share_chooser_title">Udostępnij wideo ze zjazdu</string>
 </resources>

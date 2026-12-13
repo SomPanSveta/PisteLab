@@ -699,4 +699,25 @@
     <string name="settings_support_revolut_action">Revolut で支援</string>
     <string name="settings_support_revolut_qr_desc">Revolut の QR コードを表示</string>
     <string name="settings_support_paypal_action">PayPal で支援</string>
+    <!-- === REPLAY & VIDEO EXPORT === -->
+    <string name="replay_screen_title">フライオーバー再生</string>
+    <string name="replay_action_short">リプレイ</string>
+    <string name="replay_scope_full_day">1日全体</string>
+    <string name="replay_badge_single_run">滑走 #%1$d</string>
+    <string name="replay_not_available">リプレイには2点以上のGPSトラックが必要です。</string>
+    <string name="replay_action_restart">最初から再生</string>
+    <string name="replay_action_close">閉じる</string>
+    <string name="replay_action_toggle_3d_flyover">2D / 3D フライオーバー切替</string>
+    <string name="replay_action_follow_camera">スキーヤーをカメラ追尾</string>
+    <string name="replay_action_export_mp4">9:16 MP4を書き出す</string>
+    <string name="replay_action_export_mp4_short">MP4</string>
+    <string name="replay_hud_speed">速度</string>
+    <string name="replay_hud_heart_rate">心拍</string>
+    <string name="replay_hud_lateral_g">横G</string>
+    <string name="replay_hud_lateral_g_value">%1$s G</string>
+    <string name="replay_export_dialog_title">9:16 リプレイ動画を書き出す</string>
+    <string name="replay_export_progress_format">MP4動画をレンダリング中… %1$d%%</string>
+    <string name="replay_export_cancelled">動画の書き出しをキャンセルしました</string>
+    <string name="replay_export_error_generic">この端末でMP4動画をエンコードできませんでした。もう一度お試しください。</string>
+    <string name="replay_share_chooser_title">リプレイ動画を共有</string>
 </resources>
