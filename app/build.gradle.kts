@@ -33,6 +33,17 @@ val skiPmTilesUrl = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("SKI_PM
 val groupSyncUrl = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("GROUP_SYNC_URL"))
 val groupSyncApiKey = escapeBuildConfigLiteral(readLocalOrEnvBuildProperty("GROUP_SYNC_API_KEY"))
 
+val robolectricRuntimeSdk = configurations.create("robolectricRuntimeSdk") {
+    isTransitive = false
+}
+
+val robolectricOfflineDepsDir = layout.buildDirectory.dir("robolectric-deps")
+
+val prepareRobolectricOfflineDeps = tasks.register<Sync>("prepareRobolectricOfflineDeps") {
+    from(robolectricRuntimeSdk)
+    into(robolectricOfflineDepsDir)
+}
+
 android {
     namespace = "app.pistelab.android"
     compileSdk = 35
@@ -41,8 +52,8 @@ android {
         applicationId = "app.pistelab.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "0.9.1"
+        versionCode = 25
+        versionName = "0.9.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -90,6 +101,12 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.useJUnitPlatform()
+            it.dependsOn(prepareRobolectricOfflineDeps)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty(
+                "robolectric.dependency.dir",
+                robolectricOfflineDepsDir.get().asFile.absolutePath
+            )
         }
     }
 
@@ -154,6 +171,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.robolectric)
+    robolectricRuntimeSdk(libs.robolectric.android.all.sdk35)
     testImplementation(libs.asm.core)
     testImplementation(libs.asm.commons)
     testImplementation(libs.asm.tree)

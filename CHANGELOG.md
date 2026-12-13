@@ -3,6 +3,14 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.9.2] - 2026-12-13
+
+### Fixed
+- **Offline Robolectric SDK Resolution for CI (`app/build.gradle.kts`, `gradle/libs.versions.toml`):**
+  - Declared `org.robolectric:android-all-instrumented:15-robolectric-12650502-i7` in a Gradle-managed `robolectricRuntimeSdk` configuration synced to `build/robolectric-deps` with `-Drobolectric.offline=true`, preventing flaky runtime `HttpURLConnection` failures in `MavenArtifactFetcher` on GitHub Actions runners.
+- **GitHub Actions Modernization (`.github/workflows/release-apk.yml`, `.github/workflows/ci.yml`):**
+  - Upgraded `actions/checkout` and `actions/setup-java` to `v5` (eliminating Node.js 20 deprecation warnings) and removed obsolete `CARTO_API_KEY` workflow environment variables.
+
 ## [0.9.1] - 2026-12-13
 
 ### Removed

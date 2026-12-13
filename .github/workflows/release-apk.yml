@@ -26,12 +26,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -57,25 +57,21 @@ jobs:
 
       - name: Run JUnit 5 unit tests
         env:
-          CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
         run: ./gradlew testDebugUnitTest --no-daemon --console=plain
 
       - name: Run Android Lint
         env:
-          CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
         run: ./gradlew lintDebug --no-daemon --console=plain
 
       - name: Assemble Debug APK
         env:
-          CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
         run: ./gradlew assembleDebug --no-daemon --console=plain
 
       - name: Assemble Release APK
         env:
-          CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
         run: ./gradlew assembleRelease --no-daemon --console=plain
 
