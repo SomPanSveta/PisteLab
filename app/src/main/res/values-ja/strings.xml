@@ -699,4 +699,20 @@
     <string name="settings_support_revolut_action">Revolut で支援</string>
     <string name="settings_support_revolut_qr_desc">Revolut の QR コードを表示</string>
     <string name="settings_support_paypal_action">PayPal で支援</string>
+    <!-- === IN-APP UPDATER === -->
+    <string name="update_downloading_title">%1$s をダウンロード中…</string>
+    <string name="update_downloading_progress_known">%1$s / %2$s MB (%3$d%%)</string>
+    <string name="update_downloading_progress_unknown">%1$s MB ダウンロード済み</string>
+    <string name="update_verifying_title">APK を検証中…</string>
+    <string name="update_ready_title">%1$s をインストールできます</string>
+    <string name="update_ready_verified_hint">APK 検証済み • SHA-256: %1$s</string>
+    <string name="update_install_action">インストール</string>
+    <string name="update_cancel_action">キャンセル</string>
+    <string name="update_retry_action">再試行</string>
+    <string name="update_open_in_browser_action">ブラウザで開く</string>
+    <string name="update_permission_required_hint">Android の設定で PisteLab からのインストールを許可してから戻ってください。</string>
+    <string name="update_error_download_failed">ダウンロードに失敗しました。再試行するかブラウザで開いてください。</string>
+    <string name="update_error_invalid_apk">ダウンロードしたファイルは有効な APK ではありません。再試行するかブラウザで開いてください。</string>
+    <string name="update_error_checksum_mismatch">SHA-256 検証に失敗しました。安全のためダウンロードを中止しました。</string>
+    <string name="update_error_install_failed">Android インストーラーを起動できませんでした。ブラウザで開いてください。</string>
 </resources>

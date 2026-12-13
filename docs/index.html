@@ -107,7 +107,7 @@
             "name": "How do I receive automatic updates without Google Play?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "You can add PisteLab's GitHub repository to Obtainium for automatic APK updates, and PisteLab also checks GitHub Releases automatically in-app and notifies you whenever a new version is ready to download."
+              "text": "PisteLab includes a built-in 1-tap in-app APK updater with SHA-256 verification, works with Obtainium via GitHub Releases, and ships clean Fastlane metadata ready for IzzyOnDroid / F-Droid."
             }
           }
         ]
@@ -974,9 +974,9 @@
                 <polyline points="1 20 1 14 7 14"/>
                 <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
               </svg>
-              <span data-i18n="obt_title">Obtainium &amp; GitHub Releases</span>
+              <span data-i18n="obt_title">Obtainium, IzzyOnDroid &amp; In-App Updates</span>
             </h3>
-            <p data-i18n="obt_sub">Using Obtainium? Add the PisteLab GitHub repository once and receive automatic release APK updates straight from GitHub Releases. PisteLab also checks for new releases built-in.</p>
+            <p data-i18n="obt_sub">Using Obtainium? Add the PisteLab GitHub repository once for automatic updates. PisteLab also includes a 1-tap in-app APK self-updater and clean Fastlane metadata ready for IzzyOnDroid / F-Droid.</p>
 
             <div class="repo-copy-row">
               <code id="repoUrlText">https://github.com/SomPanSveta/PisteLab</code>
@@ -1034,7 +1034,7 @@
 
           <details class="faq-item">
             <summary data-i18n="faq5_q">How do automatic updates work without Google Play?</summary>
-            <p data-i18n="faq5_a">Add PisteLab's GitHub repository to Obtainium for automatic APK updates. In addition, PisteLab checks GitHub Releases automatically inside the app and notifies you with a direct 1-tap download link whenever a new version is published.</p>
+            <p data-i18n="faq5_a">PisteLab includes a built-in 1-tap in-app APK updater (with live progress and SHA-256 verification), works automatically with Obtainium, and ships clean Fastlane metadata ready for IzzyOnDroid / F-Droid.</p>
           </details>
         </div>
       </div>
@@ -1115,8 +1115,8 @@
           step1_desc: 'Tap the "Download APK" button at the top of this page (or add PisteLab to Obtainium for automatic background updates).',
           step2_title: "Allow installing & tap Install",
           step2_desc: 'Open the downloaded .apk file. If Android asks for permission, tap Settings → enable "Allow from this source" for your browser, go back, and tap Install.',
-          obt_title: "Obtainium & GitHub Releases",
-          obt_sub: "Using Obtainium? Add the PisteLab GitHub repository once and receive automatic release APK updates straight from GitHub Releases. PisteLab also checks for new releases built-in.",
+          obt_title: "Obtainium, IzzyOnDroid & In-App Updates",
+          obt_sub: "Using Obtainium? Add the PisteLab GitHub repository once for automatic updates. PisteLab also includes a 1-tap in-app APK self-updater and clean Fastlane metadata ready for IzzyOnDroid / F-Droid.",
           copy_btn: "Copy",
           copied_btn: "Copied",
           obt_open_btn: "Open in Obtainium",
@@ -1138,7 +1138,7 @@
           faq4_q: "How do Turn Analytics and Ghost Mode work?",
           faq4_a: "Turn Analytics processes your phone's IMU sensors in memory while skiing to estimate carved turn count, left/right balance %, average turn duration, and peak lateral G-force. Ghost Mode compares any two runs on the same piste on a 5 m elevation grid to show where you gained or lost time.",
           faq5_q: "How do automatic updates work without Google Play?",
-          faq5_a: "Add PisteLab's GitHub repository to Obtainium for automatic APK updates. In addition, PisteLab checks GitHub Releases automatically inside the app and notifies you with a direct 1-tap download link whenever a new version is published.",
+          faq5_a: "PisteLab includes a built-in 1-tap in-app APK updater (with live progress and SHA-256 verification), works automatically with Obtainium, and ships clean Fastlane metadata ready for IzzyOnDroid / F-Droid.",
           footer_releases: "Releases",
           footer_issues: "Issues",
           downloads_label: "downloads"
@@ -1172,8 +1172,8 @@
           step1_desc: 'Ťukni na tlačidlo „Stiahnuť APK“ hore na stránke (alebo si pridaj repozitár do Obtainium pre automatické aktualizácie).',
           step2_title: "Povoľ inštaláciu a ťukni na Inštalovať",
           step2_desc: 'Otvor stiahnutý súbor .apk. Ak ťa Android vyzve, ťukni na Nastavenia → zapni „Povoliť z tohto zdroja“ pre tvoj prehliadač, vráť sa späť a ťukni na Inštalovať.',
-          obt_title: "Obtainium a GitHub Releases",
-          obt_sub: "Používaš Obtainium? Pridaj si repozitár PisteLab raz a bude ti automaticky sťahovať nové vydania priamo z GitHub Releases. Aktualizácie vie navyše strážiť aj samotná aplikácia.",
+          obt_title: "Obtainium, IzzyOnDroid a aktualizácie v appke",
+          obt_sub: "Používaš Obtainium? Pridaj si repozitár PisteLab raz pre automatické aktualizácie. PisteLab má navyše vstavanú 1-klik aktualizáciu APK priamo v appke a Fastlane metadáta pripravené pre IzzyOnDroid / F-Droid.",
           copy_btn: "Kopírovať",
           copied_btn: "Skopírované",
           obt_open_btn: "Otvoriť v Obtainium",
@@ -1195,7 +1195,7 @@
           faq4_q: "Ako funguje analýza oblúkov a Ghost mód?",
           faq4_a: "Analýza oblúkov spracováva IMU senzory telefónu vo vrecku iba počas zjazdu a odhaduje počet carvingových oblúkov, pomer ľavých/pravých oblúkov, priemerné trvanie a špičkové bočné preťaženie G. Ghost mód porovná ľubovoľné dve jazdy na tej istej zjazdovke po 5 m výškových krokoch.",
           faq5_q: "Ako fungujú automatické aktualizácie bez Google Play?",
-          faq5_a: "Pridaj si repozitár PisteLabu do aplikácie Obtainium, ktorá bude aktualizácie sťahovať automaticky. Navyše samotný PisteLab kontroluje nové vydania na GitHub Releases a upozorní ťa notifikáciou s priamym odkazom na stiahnutie APK.",
+          faq5_a: "PisteLab má vstavanú 1-klik aktualizáciu APK priamo v aplikácii (so živým priebehom a overením SHA-256), podporuje automatické aktualizácie cez Obtainium a obsahuje čisté Fastlane metadáta pripravené pre IzzyOnDroid / F-Droid.",
           footer_releases: "Vydania",
           footer_issues: "Chyby a nápady",
           downloads_label: "stiahnutí"

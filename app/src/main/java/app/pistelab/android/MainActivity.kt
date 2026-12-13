@@ -19,6 +19,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.pistelab.android.data.remote.strava.StravaAuthManager
 import app.pistelab.android.data.remote.update.AppUpdateChecker
+import app.pistelab.android.data.remote.update.AppUpdateDownloader
+import app.pistelab.android.data.remote.update.AppUpdateInstaller
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.data.sensor.TrackingNotificationHelper
 import app.pistelab.android.data.sensor.TrackingSessionController
@@ -52,6 +54,12 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var appUpdateChecker: AppUpdateChecker
 
+    @Inject
+    lateinit var appUpdateDownloader: AppUpdateDownloader
+
+    @Inject
+    lateinit var appUpdateInstaller: AppUpdateInstaller
+
     private val openSosChannel = Channel<Unit>(capacity = Channel.BUFFERED)
     private val openSosEvents = openSosChannel.receiveAsFlow()
 
@@ -84,6 +92,7 @@ class MainActivity : AppCompatActivity() {
                 initialValue = UserPreferences()
             )
             val appUpdateState by appUpdateChecker.state.collectAsStateWithLifecycle()
+            val appUpdateDownloadState by appUpdateDownloader.state.collectAsStateWithLifecycle()
             val darkTheme = rememberIsDarkTheme(prefs.themeMode)
             DisposableEffect(darkTheme) {
                 val palette = if (darkTheme) DarkPalette else LightPalette
@@ -104,6 +113,10 @@ class MainActivity : AppCompatActivity() {
                     openSosEvents = openSosEvents,
                     openGroupRoomEvents = openGroupRoomEvents,
                     appUpdateState = appUpdateState,
+                    appUpdateDownloadState = appUpdateDownloadState,
+                    appUpdateInstaller = appUpdateInstaller,
+                    onStartUpdateDownload = appUpdateDownloader::startDownload,
+                    onCancelUpdateDownload = appUpdateDownloader::cancelDownload,
                     onDismissUpdateBanner = appUpdateChecker::dismissBannerForVersion
                 )
             }

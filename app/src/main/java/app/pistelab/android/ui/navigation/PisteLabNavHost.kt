@@ -15,12 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -28,9 +32,13 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,21 +56,32 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
 import app.pistelab.android.R
+import app.pistelab.android.data.remote.update.AppUpdateInstaller
 import app.pistelab.android.data.remote.update.AppUpdateState
 import app.pistelab.android.data.remote.update.AvailableAppUpdate
+import app.pistelab.android.domain.engine.AppUpdateDownloadState
 import app.pistelab.android.ui.compare.RunCompareScreen
+import app.pistelab.android.ui.components.formatDownloadProgressText
+import app.pistelab.android.ui.components.rememberApkInstallTrigger
+import app.pistelab.android.ui.components.updateErrorMessageRes
 import app.pistelab.android.ui.detail.SessionDetailScreen
 import app.pistelab.android.ui.group.GroupScreen
 import app.pistelab.android.ui.history.HistoryScreen
 import app.pistelab.android.ui.settings.SettingsScreen
 import app.pistelab.android.ui.sos.SosScreen
+import app.pistelab.android.ui.theme.AlpineGreen
+import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
+import app.pistelab.android.ui.theme.OnAlpineGreen
 import app.pistelab.android.ui.theme.OnGlacierCyan
+import app.pistelab.android.ui.theme.RescueRed
+import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextPrimary
 import app.pistelab.android.ui.theme.TextSecondary
 import app.pistelab.android.ui.tracking.LiveTrackingScreen
 import app.pistelab.android.ui.trim.TrimSessionScreen
+import java.io.File
 import kotlinx.coroutines.flow.Flow
 
 @Composable
@@ -71,10 +90,21 @@ fun PisteLabAppScaffold(
     openSosEvents: Flow<Unit>? = null,
     openGroupRoomEvents: Flow<String>? = null,
     appUpdateState: AppUpdateState = AppUpdateState(),
+    appUpdateDownloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
+    appUpdateInstaller: AppUpdateInstaller? = null,
+    onStartUpdateDownload: (AvailableAppUpdate) -> Unit = {},
+    onCancelUpdateDownload: () -> Unit = {},
     onDismissUpdateBanner: (String) -> Unit = {}
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
+    var showBannerInstallPermissionHint by remember { mutableStateOf(false) }
+    var bannerInstallFailed by remember { mutableStateOf(false) }
+    val launchApkInstall = rememberApkInstallTrigger(
+        installer = appUpdateInstaller,
+        onPermissionHintChanged = { showBannerInstallPermissionHint = it },
+        onInstallLaunchFailed = { bannerInstallFailed = true }
+    )
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val hideBottomBar = currentDestination?.hasRoute(SosRoute::class) == true ||
@@ -176,7 +206,29 @@ fun PisteLabAppScaffold(
             if (showUpdateBanner && bannerUpdate != null) {
                 AppUpdateBanner(
                     update = bannerUpdate,
+                    downloadState = appUpdateDownloadState,
+                    showPermissionHint = showBannerInstallPermissionHint,
+                    installLaunchFailed = bannerInstallFailed,
                     onDownloadClick = {
+                        bannerInstallFailed = false
+                        showBannerInstallPermissionHint = false
+                        if (bannerUpdate.hasDirectApkAsset) {
+                            onStartUpdateDownload(bannerUpdate)
+                        } else {
+                            val intent = Intent(Intent.ACTION_VIEW, bannerUpdate.directApkUrl.toUri())
+                            runCatching { context.startActivity(intent) }
+                        }
+                    },
+                    onCancelDownloadClick = {
+                        bannerInstallFailed = false
+                        showBannerInstallPermissionHint = false
+                        onCancelUpdateDownload()
+                    },
+                    onInstallClick = { apkFile ->
+                        bannerInstallFailed = false
+                        launchApkInstall(apkFile, bannerUpdate.directApkUrl)
+                    },
+                    onOpenInBrowserClick = {
                         val intent = Intent(Intent.ACTION_VIEW, bannerUpdate.directApkUrl.toUri())
                         runCatching { context.startActivity(intent) }
                     },
@@ -328,76 +380,321 @@ fun PisteLabAppScaffold(
 }
 
 @Composable
-private fun AppUpdateBanner(
+internal fun AppUpdateBanner(
     update: AvailableAppUpdate,
+    downloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
+    showPermissionHint: Boolean = false,
+    installLaunchFailed: Boolean = false,
     onDownloadClick: () -> Unit,
+    onCancelDownloadClick: () -> Unit = {},
+    onInstallClick: (File) -> Unit = {},
+    onOpenInBrowserClick: () -> Unit = {},
     onDismissClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val activeDownloadState = when (downloadState) {
+        AppUpdateDownloadState.Idle -> AppUpdateDownloadState.Idle
+        is AppUpdateDownloadState.Downloading ->
+            if (downloadState.versionTag.isEmpty() || downloadState.versionTag == update.tagName) {
+                downloadState
+            } else {
+                AppUpdateDownloadState.Idle
+            }
+        is AppUpdateDownloadState.Verifying ->
+            if (downloadState.versionTag.isEmpty() || downloadState.versionTag == update.tagName) {
+                downloadState
+            } else {
+                AppUpdateDownloadState.Idle
+            }
+        is AppUpdateDownloadState.ReadyToInstall ->
+            if (downloadState.versionTag.isEmpty() || downloadState.versionTag == update.tagName) {
+                downloadState
+            } else {
+                AppUpdateDownloadState.Idle
+            }
+        is AppUpdateDownloadState.Error ->
+            if (downloadState.versionTag.isEmpty() || downloadState.versionTag == update.tagName) {
+                downloadState
+            } else {
+                AppUpdateDownloadState.Idle
+            }
+    }
+
+    val borderColor = when (activeDownloadState) {
+        is AppUpdateDownloadState.ReadyToInstall -> AlpineGreen.copy(alpha = 0.8f)
+        is AppUpdateDownloadState.Error -> RescueRed.copy(alpha = 0.8f)
+        else -> GlacierCyan.copy(alpha = 0.7f)
+    }
+
+    val displayVersion = "v${update.versionName}"
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = SurfaceElevated,
-        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.7f))
+        border = BorderStroke(1.dp, borderColor)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                imageVector = Icons.Outlined.SystemUpdate,
-                contentDescription = null,
-                tint = GlacierCyan,
-                modifier = Modifier.size(20.dp)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.update_available_title, "v${update.versionName}"),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (update.releaseSummary.isNotBlank()) {
-                    Text(
-                        text = update.releaseSummary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Button(
-                onClick = onDownloadClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GlacierCyan,
-                    contentColor = OnGlacierCyan
-                ),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.update_download_action),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
-            IconButton(
-                onClick = onDismissClick,
-                modifier = Modifier.size(32.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.update_dismiss_desc),
-                    tint = TextSecondary,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = when (activeDownloadState) {
+                        is AppUpdateDownloadState.ReadyToInstall -> Icons.Outlined.CheckCircle
+                        is AppUpdateDownloadState.Error -> Icons.Outlined.ErrorOutline
+                        else -> Icons.Outlined.SystemUpdate
+                    },
+                    contentDescription = null,
+                    tint = when (activeDownloadState) {
+                        is AppUpdateDownloadState.ReadyToInstall -> AlpineGreen
+                        is AppUpdateDownloadState.Error -> RescueRed
+                        else -> GlacierCyan
+                    },
+                    modifier = Modifier.size(20.dp)
                 )
+
+                Column(modifier = Modifier.weight(1f)) {
+                    val headlineText = when (activeDownloadState) {
+                        is AppUpdateDownloadState.Downloading ->
+                            stringResource(R.string.update_downloading_title, displayVersion)
+                        is AppUpdateDownloadState.Verifying ->
+                            stringResource(R.string.update_verifying_title)
+                        is AppUpdateDownloadState.ReadyToInstall ->
+                            stringResource(R.string.update_ready_title, displayVersion)
+                        is AppUpdateDownloadState.Error ->
+                            stringResource(updateErrorMessageRes(activeDownloadState.errorKind))
+                        AppUpdateDownloadState.Idle ->
+                            stringResource(R.string.update_available_title, displayVersion)
+                    }
+
+                    Text(
+                        text = headlineText,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (activeDownloadState is AppUpdateDownloadState.Error) RescueRed else TextPrimary,
+                        maxLines = if (activeDownloadState is AppUpdateDownloadState.Error) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    when (activeDownloadState) {
+                        is AppUpdateDownloadState.Downloading -> {
+                            Text(
+                                text = formatDownloadProgressText(activeDownloadState),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        is AppUpdateDownloadState.ReadyToInstall -> {
+                            val subText = when {
+                                installLaunchFailed -> stringResource(R.string.update_error_install_failed)
+                                showPermissionHint -> stringResource(R.string.update_permission_required_hint)
+                                else -> null
+                            }
+                            if (subText != null) {
+                                Text(
+                                    text = subText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (installLaunchFailed) RescueRed else SignalAmber,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        AppUpdateDownloadState.Idle -> {
+                            if (update.releaseSummary.isNotBlank()) {
+                                Text(
+                                    text = update.releaseSummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        is AppUpdateDownloadState.Verifying,
+                        is AppUpdateDownloadState.Error -> Unit
+                    }
+                }
+
+                when (activeDownloadState) {
+                    AppUpdateDownloadState.Idle -> {
+                        Button(
+                            onClick = onDownloadClick,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = GlacierCyan,
+                                contentColor = OnGlacierCyan
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_download_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismissClick,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.update_dismiss_desc),
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    is AppUpdateDownloadState.Downloading -> {
+                        TextButton(
+                            onClick = onCancelDownloadClick,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_cancel_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    is AppUpdateDownloadState.Verifying -> Unit
+
+                    is AppUpdateDownloadState.ReadyToInstall -> {
+                        Button(
+                            onClick = { onInstallClick(activeDownloadState.file) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AlpineGreen,
+                                contentColor = OnAlpineGreen
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_install_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismissClick,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.update_dismiss_desc),
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    is AppUpdateDownloadState.Error -> {
+                        Button(
+                            onClick = onDownloadClick,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = GlacierCyan,
+                                contentColor = OnGlacierCyan
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_retry_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismissClick,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.update_dismiss_desc),
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            when (activeDownloadState) {
+                is AppUpdateDownloadState.Downloading -> {
+                    if (activeDownloadState.isIndeterminate) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 6.dp),
+                            color = GlacierCyan,
+                            trackColor = BorderSubtle
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { (activeDownloadState.percent.coerceIn(0, 100)) / 100f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 6.dp),
+                            color = GlacierCyan,
+                            trackColor = BorderSubtle
+                        )
+                    }
+                }
+
+                is AppUpdateDownloadState.Verifying -> {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 6.dp),
+                        color = GlacierCyan,
+                        trackColor = BorderSubtle
+                    )
+                }
+
+                is AppUpdateDownloadState.Error -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = onOpenInBrowserClick,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.update_open_in_browser_action),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                AppUpdateDownloadState.Idle,
+                is AppUpdateDownloadState.ReadyToInstall -> Unit
             }
         }
     }

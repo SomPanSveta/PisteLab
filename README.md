@@ -12,7 +12,7 @@
 
 - **Website & 2-Step Install Guide:** [sompansveta.github.io/PisteLab](https://sompansveta.github.io/PisteLab/)
 - **Download Latest APK:** [GitHub Releases](https://github.com/SomPanSveta/PisteLab/releases/latest) *(built & published automatically by [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) on every `v*` tag)*
-- **Automatic Updates via Obtainium:** Add `https://github.com/SomPanSveta/PisteLab` in [Obtainium](https://obtainium.imranr.dev/) (or import [`obtainium-pistelab.json`](https://sompansveta.github.io/PisteLab/obtainium-pistelab.json)) — PisteLab also checks GitHub Releases automatically inside the app.
+- **Automatic Updates (In-App, Obtainium & IzzyOnDroid-Ready):** PisteLab includes a built-in 1-tap in-app APK updater (with live progress & SHA-256 verification), supports [Obtainium](https://obtainium.imranr.dev/) (`https://github.com/SomPanSveta/PisteLab` or [`obtainium-pistelab.json`](https://sompansveta.github.io/PisteLab/obtainium-pistelab.json)), and ships clean `dependenciesInfo`-free APKs with Fastlane metadata ready for [IzzyOnDroid / F-Droid](docs/IZZYONDROID_SUBMISSION.md).
 - **Per-Asset Download Stats (JSON):** [GitHub Releases API](https://api.github.com/repos/SomPanSveta/PisteLab/releases) (`download_count` per `.apk`) · [Repository Traffic](https://github.com/SomPanSveta/PisteLab/graphs/traffic) · [Report a Bug / Feature Request](https://github.com/SomPanSveta/PisteLab/issues)
 
 ---
@@ -114,6 +114,7 @@ See also:
 - [`docs/SEGMENTATION_ENGINE.md`](docs/SEGMENTATION_ENGINE.md) – Sensor fusion, segmentation, IMU & export algorithms
 - [`docs/I18N_SPEC.md`](docs/I18N_SPEC.md) – 10-language localization, SI units, regional piste colors, TTS & SOS tables
 - [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md) – Full-size UI showcase
+- [`docs/IZZYONDROID_SUBMISSION.md`](docs/IZZYONDROID_SUBMISSION.md) – IzzyOnDroid / F-Droid Fastlane metadata checklist & Anti-Features audit
 
 ---
 

@@ -717,4 +717,20 @@
     <string name="settings_support_revolut_action">Podporiť cez Revolut</string>
     <string name="settings_support_revolut_qr_desc">Zobraziť Revolut QR kód</string>
     <string name="settings_support_paypal_action">Podporiť cez PayPal</string>
+    <!-- === IN-APP UPDATER === -->
+    <string name="update_downloading_title">Sťahujem %1$s…</string>
+    <string name="update_downloading_progress_known">%1$s / %2$s MB (%3$d%%)</string>
+    <string name="update_downloading_progress_unknown">Stiahnuté: %1$s MB</string>
+    <string name="update_verifying_title">Overujem APK…</string>
+    <string name="update_ready_title">Aktualizácia %1$s pripravená</string>
+    <string name="update_ready_verified_hint">APK overené • SHA-256: %1$s</string>
+    <string name="update_install_action">Inštalovať</string>
+    <string name="update_cancel_action">Zrušiť</string>
+    <string name="update_retry_action">Skúsiť znova</string>
+    <string name="update_open_in_browser_action">Otvoriť v prehliadači</string>
+    <string name="update_permission_required_hint">Povoľ inštaláciu aplikácií z PisteLab v nastaveniach Androidu a potom sa vráť.</string>
+    <string name="update_error_download_failed">Sťahovanie zlyhalo. Skús znova alebo otvor v prehliadači.</string>
+    <string name="update_error_invalid_apk">Stiahnutý súbor nie je platné APK. Skús znova alebo otvor v prehliadači.</string>
+    <string name="update_error_checksum_mismatch">Overenie SHA-256 zlyhalo. Sťahovanie bolo z bezpečnostných dôvodov zrušené.</string>
+    <string name="update_error_install_failed">Nepodarilo sa spustiť inštalátor Androidu. Skús otvoriť v prehliadači.</string>
 </resources>

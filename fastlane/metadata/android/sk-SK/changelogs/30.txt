@@ -1,0 +1,3 @@
+- Vstavaná 1-klik aktualizácia APK priamo v aplikácii so živým priebehom sťahovania, overením SHA-256 a spustením inštalátora Androidu.
+- Pripravenosť pre IzzyOnDroid / F-Droid: čisté release APK bez Google DependencyInfo bloku a kompletné Fastlane metadáta.
+- Ďalšie vylepšenia stability, zimnej ergonómie a telemetrie vo verzii v0.12.0.
