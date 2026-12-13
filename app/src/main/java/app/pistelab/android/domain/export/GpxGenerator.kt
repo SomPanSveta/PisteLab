@@ -62,9 +62,11 @@ class GpxPayloadTooLargeException(
  * Emits standard `<gpx version="1.1" creator="PisteLab Android">` documents using barometrically
  * fused `<ele>` (`fusedAltitudeMeters`), ISO-8601 UTC `<metadata><time>` and `<trkpt><time>`,
  * Strava-compatible `<trk><name>`, `<trk><desc>`, and numeric `<trk><type>` (`2` = Alpine Ski,
- * `3` = Backcountry Ski), active non-destructive trim bounds, `<extensions>` segment metadata
- * (plus `<gpxtpx:hr>` when BLE heart rate is recorded), and multi-`<trkseg>` segmentation in
- * [GpxExportMode.SKIING_ONLY] so external map viewers never draw straight lines across chairlifts.
+ * `3` = Backcountry Ski), active non-destructive trim bounds, `<extensions>` segment & sensor
+ * telemetry (`pistelab:segmentType`, `pistelab:runNumber`, `pistelab:speed`, `pistelab:accuracy`,
+ * `pistelab:pressure`, plus Garmin TrackPointExtension v2 `<gpxtpx:hr>` and `<gpxtpx:speed>`),
+ * and multi-`<trkseg>` segmentation in [GpxExportMode.SKIING_ONLY] so external map viewers never
+ * draw straight lines across chairlifts.
  */
 class GpxGenerator {
 
@@ -133,17 +135,17 @@ class GpxGenerator {
         }
 
         val exportedPointCount = trackSegmentsToWrite.sumOf { it.size }
-        val sb = StringBuilder(320 + exportedPointCount * 220)
+        val sb = StringBuilder(384 + exportedPointCount * 320)
 
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         sb.append("<gpx version=\"1.1\" creator=\"")
             .append(CREATOR_ATTR)
             .append("\" xmlns=\"http://www.topografix.com/GPX/1/1\"")
             .append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"")
-            .append(" xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v1\"")
+            .append(" xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v2\"")
             .append(" xmlns:pistelab=\"https://pistelab.app/gpx/1\"")
             .append(" xsi:schemaLocation=\"http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd")
-            .append(" http://www.garmin.com/xmlschemas/TrackPointExtension/v1 http://www.garmin.com/xmlschemas/TrackPointExtensionv1.xsd\">\n")
+            .append(" http://www.garmin.com/xmlschemas/TrackPointExtension/v2 http://www.garmin.com/xmlschemas/TrackPointExtensionv2.xsd\">\n")
 
         sb.append("  <metadata>\n")
         sb.append("    <name>").append(escapedTitle).append("</name>\n")
@@ -301,10 +303,35 @@ class GpxGenerator {
                 .append(runNumber)
                 .append("</pistelab:runNumber>\n")
         }
-        val hr = point.heartRateBpm
-        if (hr != null && hr > 0) {
+        val validSpeedMps = point.speedMps.takeIf { it.isFinite() && it >= 0f }
+        if (validSpeedMps != null) {
+            sb.append("          <pistelab:speed>")
+                .append(String.format(Locale.US, "%.2f", validSpeedMps))
+                .append("</pistelab:speed>\n")
+        }
+        val validAccuracyM = point.horizontalAccuracyMeters.takeIf { it.isFinite() && it > 0f }
+        if (validAccuracyM != null) {
+            sb.append("          <pistelab:accuracy>")
+                .append(String.format(Locale.US, "%.1f", validAccuracyM))
+                .append("</pistelab:accuracy>\n")
+        }
+        val validPressureHpa = point.pressureHpa?.takeIf { it.isFinite() && it in 300f..1100f }
+        if (validPressureHpa != null) {
+            sb.append("          <pistelab:pressure>")
+                .append(String.format(Locale.US, "%.2f", validPressureHpa))
+                .append("</pistelab:pressure>\n")
+        }
+        val hr = point.heartRateBpm?.takeIf { it > 0 }
+        if (hr != null || validSpeedMps != null) {
             sb.append("          <gpxtpx:TrackPointExtension>\n")
-            sb.append("            <gpxtpx:hr>").append(hr).append("</gpxtpx:hr>\n")
+            if (hr != null) {
+                sb.append("            <gpxtpx:hr>").append(hr).append("</gpxtpx:hr>\n")
+            }
+            if (validSpeedMps != null) {
+                sb.append("            <gpxtpx:speed>")
+                    .append(String.format(Locale.US, "%.2f", validSpeedMps))
+                    .append("</gpxtpx:speed>\n")
+            }
             sb.append("          </gpxtpx:TrackPointExtension>\n")
         }
         sb.append("        </extensions>\n")

@@ -270,9 +270,22 @@ internal fun ExpandableRunCard(
                         if (run.routeSummaryText != null) {
                             Text(
                                 text = run.routeSummaryText.asString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                                maxLines = 1,
+                                style = if (run.isPisteSubtitle) {
+                                    MaterialTheme.typography.bodySmall
+                                } else {
+                                    MaterialTheme.typography.labelSmall
+                                },
+                                fontWeight = if (run.isPisteSubtitle) {
+                                    FontWeight.Medium
+                                } else {
+                                    FontWeight.Normal
+                                },
+                                color = if (run.isPisteSubtitle) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    TextSecondary
+                                },
+                                maxLines = if (run.isPisteSubtitle) 2 else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -330,7 +343,8 @@ internal fun ExpandableRunCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = TextPrimary,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Text(
                             text = stringResource(
@@ -339,7 +353,8 @@ internal fun ExpandableRunCard(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = GlacierCyan,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 

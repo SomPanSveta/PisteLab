@@ -480,6 +480,7 @@ fun SessionDetailScreen(
                                             } else {
                                                 null
                                             },
+                                            allowSpeedSeries = false,
                                             onScrubSampleChanged = viewModel::onChartScrubSampleChanged,
                                             modifier = Modifier.padding(horizontal = hPad)
                                         )

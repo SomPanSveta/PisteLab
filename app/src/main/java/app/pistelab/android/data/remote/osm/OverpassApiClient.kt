@@ -119,9 +119,28 @@ class OverpassApiClient(
 
     private data class RichOsmTagExtras(
         val ref: String?,
+        val rawName: String?,
         val pisteType: String?,
         val occupancy: Int?,
         val capacityPerHour: Int?
+    )
+
+    private data class ParentRelationMeta(
+        val ref: String?,
+        val name: String?
+    )
+
+    private data class ParsedWayDraft(
+        val osmFeatureId: String,
+        val kind: OsmFeatureKind,
+        val ref: String?,
+        val descriptiveName: String?,
+        val difficulty: String?,
+        val aerialwayType: String?,
+        val pisteType: String?,
+        val occupancy: Int?,
+        val capacityPerHour: Int?,
+        val polyline: List<GeoCoordinate>
     )
 
     private val richTagExtrasLock = Any()
@@ -277,6 +296,7 @@ class OverpassApiClient(
     fun encodeDatasetToGeoJson(dataset: OsmAreaDataset): String {
         val root = buildJsonObject {
             put("type", JsonPrimitive("FeatureCollection"))
+            put(PROP_PISTE_NAMES_ENRICHED, JsonPrimitive(true))
             if (!dataset.resortName.isNullOrBlank()) {
                 put("resortName", JsonPrimitive(dataset.resortName))
             }
@@ -299,6 +319,9 @@ class OverpassApiClient(
                                         put("featureKind", JsonPrimitive(feature.kind.name))
                                         if (!feature.displayName.isNullOrBlank()) {
                                             put("name", JsonPrimitive(feature.displayName))
+                                        }
+                                        if (!extras?.rawName.isNullOrBlank()) {
+                                            put("piste:name", JsonPrimitive(extras!!.rawName))
                                         }
                                         if (!extras?.ref.isNullOrBlank()) {
                                             put("ref", JsonPrimitive(extras!!.ref))
@@ -354,6 +377,14 @@ class OverpassApiClient(
         return json.encodeToString(JsonObject.serializer(), root)
     }
 
+    fun isGeoJsonPisteNamesEnriched(geoJsonPayload: String): Boolean {
+        if (geoJsonPayload.isBlank()) return false
+        return runCatching {
+            val root = json.parseToJsonElement(geoJsonPayload).jsonObject
+            root[PROP_PISTE_NAMES_ENRICHED]?.jsonPrimitive?.content?.equals("true", ignoreCase = true) == true
+        }.getOrDefault(false)
+    }
+
     fun decodeDatasetFromGeoJson(geoJsonPayload: String): OsmAreaDataset {
         val root = json.parseToJsonElement(geoJsonPayload).jsonObject
         val resortName = root["resortName"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
@@ -388,9 +419,15 @@ class OverpassApiClient(
             val osmId = props["osmFeatureId"]?.jsonPrimitive?.content
                 ?: obj["id"]?.jsonPrimitive?.content
                 ?: continue
-            val name = props["name"]?.jsonPrimitive?.content
-                ?: props["piste:name"]?.jsonPrimitive?.content
-                ?: props["ref"]?.jsonPrimitive?.content
+            val rawRef = props["ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+                ?: props["piste:ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val rawPisteName = props["piste:name"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val rawName = props["name"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val bestName = selectDescriptiveName(
+                ref = rawRef,
+                candidates = listOf(rawPisteName, rawName)
+            )
+            val displayName = combineRefAndName(ref = rawRef, name = bestName)
 
             val difficulty = props["piste:difficulty"]?.jsonPrimitive?.content
 
@@ -398,7 +435,7 @@ class OverpassApiClient(
                 OsmFeature(
                     osmFeatureId = osmId,
                     kind = kind,
-                    displayName = name?.takeIf { it.isNotBlank() },
+                    displayName = displayName?.takeIf { it.isNotBlank() },
                     rawPisteDifficulty = difficulty?.takeIf { it.isNotBlank() },
                     aerialwayType = aerialwayTag?.takeIf { it.isNotBlank() },
                     polyline = polyline
@@ -484,12 +521,12 @@ class OverpassApiClient(
         }
 
         var resortName: String? = null
-        val parsedFeatures = ArrayList<OsmFeature>()
+        val relationMetaByWayId = HashMap<Long, ParentRelationMeta>()
 
+        // Pass 1: collect resort names and parent piste/ski route relation names mapped by member way ID
         for (element in elements) {
             val obj = element.jsonObject
             val elemType = obj["type"]?.jsonPrimitive?.content.orEmpty()
-            val elemId = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
             val tags = obj["tags"]?.jsonObject ?: continue
 
             val landuse = tags["landuse"]?.jsonPrimitive?.content
@@ -501,7 +538,37 @@ class OverpassApiClient(
                 }
             }
 
+            if (elemType != "relation") continue
+            val route = tags["route"]?.jsonPrimitive?.content
+            val pisteType = tags["piste:type"]?.jsonPrimitive?.content
+            if (route != "piste" && route != "ski" && pisteType != "downhill") continue
+
+            val relRef = extractRefTag(tags)
+            val relName = extractDescriptiveNameTag(tags, ref = relRef)
+            if (relRef == null && relName == null) continue
+
+            val members = obj["members"]?.jsonArray ?: continue
+            for (memberElem in members) {
+                val memberObj = memberElem.jsonObject
+                if (memberObj["type"]?.jsonPrimitive?.content != "way") continue
+                val wayId = memberObj["ref"]?.jsonPrimitive?.longOrNull ?: continue
+                val existing = relationMetaByWayId[wayId]
+                val mergedRef = existing?.ref ?: relRef
+                val mergedName = existing?.name ?: relName
+                relationMetaByWayId[wayId] = ParentRelationMeta(ref = mergedRef, name = mergedName)
+            }
+        }
+
+        val drafts = ArrayList<ParsedWayDraft>()
+
+        // Pass 2: parse downhill pistes and aerialways, enriching from parent route relations
+        for (element in elements) {
+            val obj = element.jsonObject
+            val elemType = obj["type"]?.jsonPrimitive?.content.orEmpty()
             if (elemType != "way") continue
+            val elemId = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
+            val tags = obj["tags"]?.jsonObject ?: continue
+
             val pisteType = tags["piste:type"]?.jsonPrimitive?.content
             val aerialway = tags["aerialway"]?.jsonPrimitive?.content
 
@@ -524,30 +591,72 @@ class OverpassApiClient(
             val simplified = simplifyPolyline(rawCoords, minVertexStepMeters = 3.0)
             if (simplified.size < 2) continue
 
-            val displayName = buildFeatureDisplayName(tags)
+            val parentRel = if (kind == OsmFeatureKind.PISTE) relationMetaByWayId[elemId] else null
+            val refTag = extractRefTag(tags) ?: parentRel?.ref
+            val descriptiveName = extractDescriptiveNameTag(tags, ref = refTag) ?: parentRel?.name
             val difficulty = tags["piste:difficulty"]?.jsonPrimitive?.content
             val osmFeatureId = "way/$elemId"
-            val refTag = tags["ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
-                ?: tags["piste:ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
             val occupancyTag = tags["aerialway:occupancy"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
             val capacityTag = tags["aerialway:capacity"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
-            synchronized(richTagExtrasLock) {
-                richTagExtrasCache[osmFeatureId] = RichOsmTagExtras(
+
+            drafts.add(
+                ParsedWayDraft(
+                    osmFeatureId = osmFeatureId,
+                    kind = kind,
                     ref = refTag,
+                    descriptiveName = descriptiveName,
+                    difficulty = difficulty,
+                    aerialwayType = aerialway,
                     pisteType = pisteType,
                     occupancy = occupancyTag,
-                    capacityPerHour = capacityTag
+                    capacityPerHour = capacityTag,
+                    polyline = simplified
+                )
+            )
+        }
+
+        // Pass 3: inherit unambiguous resort-local piste name onto unnamed sibling ways with the same ref
+        val uniqueNameByRefAndDiff = HashMap<Pair<String, String?>, MutableSet<String>>()
+        val uniqueNameByRefOnly = HashMap<String, MutableSet<String>>()
+        for (draft in drafts) {
+            if (draft.kind != OsmFeatureKind.PISTE) continue
+            val refNorm = draft.ref?.lowercase(Locale.ROOT) ?: continue
+            val name = draft.descriptiveName ?: continue
+            val diffNorm = draft.difficulty?.trim()?.lowercase(Locale.ROOT)
+            uniqueNameByRefAndDiff.getOrPut(refNorm to diffNorm) { LinkedHashSet() }.add(name)
+            uniqueNameByRefOnly.getOrPut(refNorm) { LinkedHashSet() }.add(name)
+        }
+
+        val parsedFeatures = ArrayList<OsmFeature>(drafts.size)
+        for (draft in drafts) {
+            val resolvedName = draft.descriptiveName ?: if (draft.kind == OsmFeatureKind.PISTE && draft.ref != null) {
+                val refNorm = draft.ref.lowercase(Locale.ROOT)
+                val diffNorm = draft.difficulty?.trim()?.lowercase(Locale.ROOT)
+                uniqueNameByRefAndDiff[refNorm to diffNorm]?.singleOrNull()
+                    ?: uniqueNameByRefOnly[refNorm]?.singleOrNull()
+            } else {
+                null
+            }
+            val displayName = combineRefAndName(ref = draft.ref, name = resolvedName)
+
+            synchronized(richTagExtrasLock) {
+                richTagExtrasCache[draft.osmFeatureId] = RichOsmTagExtras(
+                    ref = draft.ref,
+                    rawName = resolvedName,
+                    pisteType = draft.pisteType,
+                    occupancy = draft.occupancy,
+                    capacityPerHour = draft.capacityPerHour
                 )
             }
 
             parsedFeatures.add(
                 OsmFeature(
-                    osmFeatureId = osmFeatureId,
-                    kind = kind,
+                    osmFeatureId = draft.osmFeatureId,
+                    kind = draft.kind,
                     displayName = displayName,
-                    rawPisteDifficulty = difficulty,
-                    aerialwayType = aerialway,
-                    polyline = simplified
+                    rawPisteDifficulty = draft.difficulty,
+                    aerialwayType = draft.aerialwayType,
+                    polyline = draft.polyline
                 )
             )
         }
@@ -558,24 +667,30 @@ class OverpassApiClient(
         )
     }
 
-    private fun buildFeatureDisplayName(tags: JsonObject): String? {
-        val ref = tags["ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
-            ?: tags["piste:ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
-        val primaryName = tags["piste:name"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
-            ?: tags["name"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+    private fun extractRefTag(tags: JsonObject): String? {
+        return tags["piste:ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            ?: tags["ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+    }
 
-        return when {
-            ref != null && primaryName != null -> {
-                if (primaryName.startsWith(ref, ignoreCase = true)) {
-                    primaryName
-                } else {
-                    "$ref $primaryName"
-                }
-            }
-            primaryName != null -> primaryName
-            ref != null -> ref
-            else -> null
-        }
+    private fun extractDescriptiveNameTag(tags: JsonObject, ref: String?): String? {
+        val candidates = listOf(
+            tags["piste:name"]?.jsonPrimitive?.content,
+            tags["name"]?.jsonPrimitive?.content,
+            tags["official_name"]?.jsonPrimitive?.content,
+            tags["loc_name"]?.jsonPrimitive?.content,
+            tags["alt_name"]?.jsonPrimitive?.content,
+            tags["short_name"]?.jsonPrimitive?.content
+        )
+        return selectDescriptiveName(ref = ref, candidates = candidates)
+    }
+
+    private fun selectDescriptiveName(ref: String?, candidates: List<String?>): String? {
+        val trimmed = candidates.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }
+        if (trimmed.isEmpty()) return null
+        if (ref == null) return trimmed.first()
+        // Prefer any candidate that adds descriptive text beyond the bare ref number
+        return trimmed.firstOrNull { !it.equals(ref, ignoreCase = true) }
+            ?: trimmed.first()
     }
 
     private fun simplifyPolyline(
@@ -616,6 +731,34 @@ class OverpassApiClient(
     }
 
     companion object {
+        private const val PROP_PISTE_NAMES_ENRICHED = "pisteNamesEnriched"
+
+        internal fun combineRefAndName(ref: String?, name: String?): String? {
+            val cleanRef = ref?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanName = name?.trim()?.takeIf { it.isNotEmpty() }
+            return when {
+                cleanRef != null && cleanName != null -> {
+                    if (cleanName.equals(cleanRef, ignoreCase = true)) {
+                        cleanRef
+                    } else if (startsWithRefToken(cleanName, cleanRef)) {
+                        cleanName
+                    } else {
+                        "$cleanRef $cleanName"
+                    }
+                }
+                cleanName != null -> cleanName
+                cleanRef != null -> cleanRef
+                else -> null
+            }
+        }
+
+        private fun startsWithRefToken(name: String, ref: String): Boolean {
+            if (!name.startsWith(ref, ignoreCase = true)) return false
+            if (name.length == ref.length) return true
+            val next = name[ref.length]
+            return next.isWhitespace() || next == '-' || next == '–' || next == '—' || next == ':' || next == '/'
+        }
+
         val DEFAULT_OVERPASS_MIRRORS = listOf(
             "https://overpass-api.de/api/interpreter",
             "https://overpass.private.coffee/api/interpreter",
@@ -658,8 +801,10 @@ class OverpassApiClient(
                 (
                   way["piste:type"="downhill"]($boxStr);
                   way["aerialway"~"^(cable_car|gondola|chair_lift|mixed_lift|drag_lift|t-bar|j-bar|platter|rope_tow|magic_carpet|funicular)$"]($boxStr);
-                );
-                out body geom;
+                )->.features;
+                .features out body geom;
+                rel(bw.features)["route"~"^(piste|ski)$"];
+                out body;
             """.trimIndent()
         }
     }

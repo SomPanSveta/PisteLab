@@ -212,33 +212,39 @@ class OsmPisteMatchingService @Inject constructor(
         val nowMs = System.currentTimeMillis()
         runCatching { osmAreaCacheRepository.purgeExpiredCaches(nowMs) }
 
-        val existingCache = if (!forceNetworkRefresh) {
-            osmAreaCacheRepository.findValidContainingCache(
-                minLat = queryBox.minLat,
-                maxLat = queryBox.maxLat,
-                minLon = queryBox.minLon,
-                maxLon = queryBox.maxLon,
-                nowEpochMs = nowMs
-            ) ?: osmAreaCacheRepository.getValidCacheByKey(
-                areaKey = queryBox.toRoundedAreaKey(),
-                nowEpochMs = nowMs
-            )
-        } else {
-            null
-        }
+        val existingCache = osmAreaCacheRepository.findValidContainingCache(
+            minLat = queryBox.minLat,
+            maxLat = queryBox.maxLat,
+            minLon = queryBox.minLon,
+            maxLon = queryBox.maxLon,
+            nowEpochMs = nowMs
+        ) ?: osmAreaCacheRepository.getValidCacheByKey(
+            areaKey = queryBox.toRoundedAreaKey(),
+            nowEpochMs = nowMs
+        )
 
         val cachedDataset = existingCache?.let { cache ->
             runCatching {
                 overpassApiClient.decodeDatasetFromGeoJson(cache.geoJsonPayload)
             }.getOrNull()?.takeIf { it.features.isNotEmpty() }
         }
+        val cacheHasEnrichedPisteNames = existingCache?.let { cache ->
+            overpassApiClient.isGeoJsonPisteNamesEnriched(cache.geoJsonPayload)
+        } ?: false
 
-        val (dataset, fromCache) = if (cachedDataset != null) {
+        val (dataset, fromCache) = if (!forceNetworkRefresh && cachedDataset != null && cacheHasEnrichedPisteNames) {
             cachedDataset to true
         } else {
             when (val fetchOutcome = fetchAndCacheArea(points, nowMs)) {
                 is FetchOutcome.Success -> fetchOutcome.dataset to false
-                is FetchOutcome.Failure -> return fetchOutcome.syncOutcome
+                is FetchOutcome.Failure -> {
+                    // Graceful offline fallback: reuse valid local cache if network refresh failed
+                    if (cachedDataset != null) {
+                        cachedDataset to true
+                    } else {
+                        return fetchOutcome.syncOutcome
+                    }
+                }
             }
         }
 

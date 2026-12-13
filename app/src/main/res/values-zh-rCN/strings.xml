@@ -140,7 +140,7 @@
     <string name="wmo_weather_thunderstorm">高山雷暴</string>
     <string name="wmo_weather_unknown">山地天气</string>
     <!-- Elevation & Speed profile chart -->
-    <string name="chart_profile_title">海拔与速度曲线</string>
+    <string name="chart_profile_title">海拔曲线</string>
     <string name="chart_run_profile_title">单趟滑行曲线</string>
     <string name="chart_legend_elevation">海拔</string>
     <string name="chart_legend_speed">速度</string>
@@ -355,6 +355,7 @@
     <string name="chart_car_segment_badge">乘车</string>
     <string name="session_more_options_desc">记录选项</string>
     <string name="session_action_rename">重命名记录</string>
+    <string name="session_action_upload_to_strava">上传至 Strava</string>
     <string name="session_action_delete">删除记录</string>
     <string name="session_rename_dialog_title">重命名滑雪日</string>
     <string name="session_rename_field_label">标题</string>

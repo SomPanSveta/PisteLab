@@ -140,7 +140,7 @@
     <string name="wmo_weather_thunderstorm">Berggewitter</string>
     <string name="wmo_weather_unknown">Bergwetter</string>
     <!-- Elevation & Speed profile chart -->
-    <string name="chart_profile_title">Höhen- &amp; Geschwindigkeitsprofil</string>
+    <string name="chart_profile_title">Höhenprofil</string>
     <string name="chart_run_profile_title">Abfahrtsprofil</string>
     <string name="chart_legend_elevation">Höhe</string>
     <string name="chart_legend_speed">Tempo</string>
@@ -358,6 +358,7 @@
     <string name="chart_car_segment_badge">Auto</string>
     <string name="session_more_options_desc">Aufzeichnungsoptionen</string>
     <string name="session_action_rename">Aufzeichnung umbenennen</string>
+    <string name="session_action_upload_to_strava">Auf Strava hochladen</string>
     <string name="session_action_delete">Aufzeichnung löschen</string>
     <string name="session_rename_dialog_title">Skitag umbenennen</string>
     <string name="session_rename_field_label">Titel</string>

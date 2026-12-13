@@ -140,7 +140,7 @@
     <string name="wmo_weather_thunderstorm">Tormenta alpina</string>
     <string name="wmo_weather_unknown">Condiciones de montaña</string>
     <!-- Elevation & Speed profile chart -->
-    <string name="chart_profile_title">Perfil de altitud y velocidad</string>
+    <string name="chart_profile_title">Perfil de altitud</string>
     <string name="chart_run_profile_title">Perfil de la bajada</string>
     <string name="chart_legend_elevation">Altitud</string>
     <string name="chart_legend_speed">Velocidad</string>
@@ -361,6 +361,7 @@
     <string name="chart_car_segment_badge">Auto</string>
     <string name="session_more_options_desc">Opciones de sesión</string>
     <string name="session_action_rename">Renombrar sesión</string>
+    <string name="session_action_upload_to_strava">Subir a Strava</string>
     <string name="session_action_delete">Eliminar sesión</string>
     <string name="session_rename_dialog_title">Renombrar día de esquí</string>
     <string name="session_rename_field_label">Título</string>

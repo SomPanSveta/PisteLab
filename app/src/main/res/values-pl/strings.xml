@@ -140,7 +140,7 @@
     <string name="wmo_weather_thunderstorm">Burza górska</string>
     <string name="wmo_weather_unknown">Warunki górskie</string>
     <!-- Elevation & Speed profile chart -->
-    <string name="chart_profile_title">Profil wysokości i prędkości</string>
+    <string name="chart_profile_title">Profil wysokości</string>
     <string name="chart_run_profile_title">Profil zjazdu</string>
     <string name="chart_legend_elevation">Wysokość</string>
     <string name="chart_legend_speed">Prędkość</string>
@@ -364,6 +364,7 @@
     <string name="chart_car_segment_badge">Auto</string>
     <string name="session_more_options_desc">Opcje zapisu</string>
     <string name="session_action_rename">Zmień nazwę</string>
+    <string name="session_action_upload_to_strava">Prześlij na Stravę</string>
     <string name="session_action_delete">Usuń zapis</string>
     <string name="session_rename_dialog_title">Zmień nazwę dnia na nartach</string>
     <string name="session_rename_field_label">Nazwa</string>

@@ -161,6 +161,7 @@ data class RunDetailItemUi(
     val runNumber: Int,
     val title: UiText,
     val routeSummaryText: UiText? = null,
+    val isPisteSubtitle: Boolean = false,
     val pisteSpec: PisteVisualSpec?,
     val prBadge: PistePrBadgeUi? = null,
     val startTimeEpochMs: Long,
@@ -493,17 +494,12 @@ class SessionDetailViewModel @Inject constructor(
 
         val runItems = validSkiRuns.map { seg ->
             val runNum = seg.runNumber ?: 1
-            val runTitle = if (!seg.featureName.isNullOrBlank()) {
-                UiText.StringResource(
-                    resId = R.string.detail_run_named_title,
-                    args = listOf(runNum, seg.featureName)
-                )
-            } else {
-                UiText.StringResource(
-                    resId = R.string.detail_run_default_title,
-                    args = listOf(runNum)
-                )
-            }
+            val segPisteNames = listOfNotNull(seg.featureName?.trim()?.takeIf(String::isNotEmpty))
+            val header = formatRunHeaderTexts(
+                runNumber = runNum,
+                pisteNames = segPisteNames,
+                constituentSegmentCount = 1
+            )
 
             val pisteSpec = seg.pisteDifficulty?.takeIf { it.isNotBlank() }?.let { rawTag ->
                 PisteDifficultyMapper.map(
@@ -560,7 +556,9 @@ class SessionDetailViewModel @Inject constructor(
                 compareSegmentId = seg.id,
                 mapHighlightSegmentIds = setOf(seg.id),
                 runNumber = runNum,
-                title = runTitle,
+                title = header.title,
+                routeSummaryText = header.subtitle,
+                isPisteSubtitle = header.isPisteSubtitle,
                 pisteSpec = pisteSpec,
                 prBadge = prBadgeUi,
                 startTimeEpochMs = seg.startTimeEpochMs,
@@ -609,29 +607,11 @@ class SessionDetailViewModel @Inject constructor(
 
         val combinedRuns = RunGroupingEngine.groupIntoFullDescents(enrichedSegments)
         val fullDescentItems = combinedRuns.map { combined ->
-            val runTitle = if (combined.pisteNames.size == 1) {
-                UiText.StringResource(
-                    resId = R.string.detail_run_named_title,
-                    args = listOf(combined.runNumber, combined.pisteNames.first())
-                )
-            } else {
-                UiText.StringResource(
-                    resId = R.string.detail_run_default_title,
-                    args = listOf(combined.runNumber)
-                )
-            }
-
-            val routeSummary = when {
-                combined.pisteNames.size >= 2 -> UiText.DynamicString(
-                    combined.pisteNames.joinToString(" → ")
-                )
-                combined.constituentSegments.size >= 2 -> UiText.pluralResource(
-                    resId = R.plurals.detail_run_segments_count,
-                    quantity = combined.constituentSegments.size,
-                    combined.constituentSegments.size
-                )
-                else -> null
-            }
+            val header = formatRunHeaderTexts(
+                runNumber = combined.runNumber,
+                pisteNames = combined.pisteNames,
+                constituentSegmentCount = combined.constituentSegments.size
+            )
 
             val pisteSpec = combined.dominantPisteDifficulty?.takeIf { it.isNotBlank() }?.let { rawTag ->
                 PisteDifficultyMapper.map(
@@ -664,8 +644,9 @@ class SessionDetailViewModel @Inject constructor(
                 compareSegmentId = combined.primarySegmentId,
                 mapHighlightSegmentIds = combined.segmentIds.toSet(),
                 runNumber = combined.runNumber,
-                title = runTitle,
-                routeSummaryText = routeSummary,
+                title = header.title,
+                routeSummaryText = header.subtitle,
+                isPisteSubtitle = header.isPisteSubtitle,
                 pisteSpec = pisteSpec,
                 prBadge = singleUnderlyingPr,
                 startTimeEpochMs = combined.startTimeEpochMs,
@@ -1913,7 +1894,7 @@ class SessionDetailViewModel @Inject constructor(
 
             val outcome = osmPisteMatchingService.matchSession(
                 sessionId = sessionId,
-                forceNetworkRefresh = false
+                forceNetworkRefresh = true
             )
             val (statusUi, isError) = when (outcome) {
                 is OsmSyncOutcome.Matched -> {
@@ -2187,5 +2168,81 @@ class SessionDetailViewModel @Inject constructor(
             }
         }
         return if (lastIdx >= firstIdx) sortedPoints.subList(firstIdx, lastIdx + 1) else emptyList()
+    }
+
+    internal data class RunHeaderTexts(
+        val title: UiText,
+        val subtitle: UiText?,
+        val isPisteSubtitle: Boolean
+    )
+
+    companion object {
+        private const val SHORT_INLINE_PISTE_REF_MAX_LEN = 6
+
+        /**
+         * Formats the run header title and optional subtitle for both full descents and individual
+         * segments:
+         * - Bare short piste refs (e.g. `"14"`, `"1a"`) stay compact inline (`"Run #2 – 14"`).
+         * - Descriptive piste names (e.g. `"14 Familienabfahrt"`, `"Pretekárska"`) are placed as a
+         *   prominent subtitle below `"Run #2"` so long names remain legible without squeezing
+         *   right-aligned KPI metrics.
+         * - Multi-piste full descents join piste labels with `" → "` in the subtitle.
+         */
+        internal fun formatRunHeaderTexts(
+            runNumber: Int,
+            pisteNames: List<String>,
+            constituentSegmentCount: Int
+        ): RunHeaderTexts {
+            val cleaned = pisteNames.mapNotNull { it.trim().takeIf(String::isNotEmpty) }.distinct()
+            val defaultTitle = UiText.StringResource(
+                resId = R.string.detail_run_default_title,
+                args = listOf(runNumber)
+            )
+            val segmentsSubtitle = if (constituentSegmentCount >= 2) {
+                UiText.pluralResource(
+                    resId = R.plurals.detail_run_segments_count,
+                    quantity = constituentSegmentCount,
+                    constituentSegmentCount
+                )
+            } else {
+                null
+            }
+
+            return when {
+                cleaned.isEmpty() -> RunHeaderTexts(
+                    title = defaultTitle,
+                    subtitle = segmentsSubtitle,
+                    isPisteSubtitle = false
+                )
+
+                cleaned.size == 1 -> {
+                    val single = cleaned.first()
+                    val isCompactRefOnly = single.length <= SHORT_INLINE_PISTE_REF_MAX_LEN &&
+                        single.none { it.isWhitespace() }
+                    if (isCompactRefOnly) {
+                        RunHeaderTexts(
+                            title = UiText.StringResource(
+                                resId = R.string.detail_run_named_title,
+                                args = listOf(runNumber, single)
+                            ),
+                            subtitle = segmentsSubtitle,
+                            isPisteSubtitle = false
+                        )
+                    } else {
+                        RunHeaderTexts(
+                            title = defaultTitle,
+                            subtitle = UiText.DynamicString(single),
+                            isPisteSubtitle = true
+                        )
+                    }
+                }
+
+                else -> RunHeaderTexts(
+                    title = defaultTitle,
+                    subtitle = UiText.DynamicString(cleaned.joinToString(" → ")),
+                    isPisteSubtitle = true
+                )
+            }
+        }
     }
 }

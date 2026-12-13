@@ -3,6 +3,31 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.8.0] - 2026-12-13
+
+### Added
+- **Cached Basemap Thumbnails in History Cards (`HistoryMapThumbnailMath`, `HistoryMapThumbnailRepository`, `TrackSilhouetteBuilder`, `HistoryScreen`):**
+  - Replaced the blank solid-background GPS track silhouette on `HistoryScreen` day cards with a real geo-aligned static basemap preview centered on each session's Web Mercator bounding box with 16% padding.
+  - Renders theme-matched CARTO Voyager (light mode) and CARTO Dark Matter (dark mode) raster tiles with automatic OpenStreetMap fallback, 2-tier in-memory `LruCache` + disk PNG caching (for both stitched thumbnails and shared raw resort tiles), and zero MapLibre GL overhead during `LazyColumn` scrolling.
+- **Upload to Strava Action in History Menu (`HistoryScreen`):**
+  - Added localized **Upload to Strava** (`Nahrať na Stravu` across all 10 locales) with `Icons.Outlined.CloudUpload` between Rename and Delete in each day card's overflow menu (`⋮`), opening `https://www.strava.com/upload/select` in the default browser with safe `ActivityNotFoundException` handling.
+- **Lossless GPX Sensor Round-Trip (`GpxGenerator`, `GpxParser`):**
+  - Exported native per-point `<pistelab:speed>` (`m/s`), `<pistelab:accuracy>` (`m`), and `<pistelab:pressure>` (`hPa`) in PisteLab GPX extensions, and upgraded Garmin `TrackPointExtension` to `v2` emitting both `<gpxtpx:hr>` and `<gpxtpx:speed>` for external interoperability.
+  - Updated `GpxParser` to parse `<pistelab:speed>`, `<pistelab:accuracy>`, `<pistelab:pressure>`, and external `<gpxtpx:speed>` (tagging external speed as `hasDopplerSpeed = true` while preserving PisteLab 3D speed without double-adding `vz`, and applying the same `horizontalAccuracyMeters <= 25 m` quality gate as live tracking).
+
+### Improved
+- **Full OSM Piste Names in Run Detail Cards (`OverpassApiClient`, `OsmPisteMatchingService`, `SessionDetailViewModel`, `SessionDetailRunsSection`):**
+  - Enriched Overpass piste fetching with lightweight parent `route=piste|ski` relation tags (`rel(bw.features)` without heavy geometry expansion), alternate OSM name tags (`piste:name`, `name`, `official_name`, `loc_name`, `alt_name`, `short_name`), and unambiguous resort-local sibling-way name inheritance, while preserving `ref` fallback and fixing ref prefix-boundary matching.
+  - Displayed descriptive piste names (e.g., `14 Familienabfahrt`) as a legible 2-line ellipsized subtitle under `Run #N` while keeping bare short refs compact inline (`Run #2 – 14`) and protecting right-aligned KPI metrics (`km`, vertical drop, `Max km/h`) with `softWrap = false`.
+- **Clean Full-Day Elevation Profile Chart on Analytics Tab (`ElevationSpeedProfileChart`, `SessionDetailScreen`):**
+  - Parameterized `ElevationSpeedProfileChartCard` with `allowSpeedSeries` so the full-day chart on the **Analytics** (`Analýza`) tab renders directly as **Elevation Profile** (`Výškový profil`, localized across all 10 languages) without the `Speed` / `Elevation` checkboxes or speed curve, preventing title truncation while preserving both toggles intact on individual run detail cards (**Runs** -> **Run Profile**).
+
+### Fixed
+- **Sub-Second GPX Jitter Suppression (`GpxParser`):**
+  - Added a `>= 1.0 s` 2D horizontal chord window for fallback kinematic speed derivation on GPX files without explicit `<speed>` tags, preventing sub-second timestamp bursts (`0.45–0.9 s`) from amplifying GPS noise into false speed spikes.
+- **Live Vertical Cliff & Re-Anchor Guard (`ElevationFilter`):**
+  - Brought causal vertical cliff rejection and physical reachability bounds (`max(60 m, elapsed * 9 m/s)`) to live `ElevationFilter.process()` (`stepLiveAltimeterKalman`), ensuring sustained valley-floor GPS altitude glitches (`2,000 m -> 720 m`) with low horizontal error can no longer force a live Kalman re-anchor during recording.
+
 ## [0.7.2] - 2026-12-12
 
 ### Fixed

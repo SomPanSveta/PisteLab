@@ -152,7 +152,7 @@
     <string name="wmo_weather_thunderstorm">Alpine storm</string>
     <string name="wmo_weather_unknown">Mountain conditions</string>
     <!-- Elevation & Speed profile chart -->
-    <string name="chart_profile_title">Elevation &amp; Speed Profile</string>
+    <string name="chart_profile_title">Elevation Profile</string>
     <string name="chart_run_profile_title">Run Profile</string>
     <string name="chart_legend_elevation">Elevation</string>
     <string name="chart_legend_speed">Speed</string>
@@ -371,6 +371,7 @@
     <string name="chart_car_segment_badge">Vehicle</string>
     <string name="session_more_options_desc">Session options</string>
     <string name="session_action_rename">Rename session</string>
+    <string name="session_action_upload_to_strava">Upload to Strava</string>
     <string name="session_action_delete">Delete session</string>
     <string name="session_rename_dialog_title">Rename ski day</string>
     <string name="session_rename_field_label">Title</string>

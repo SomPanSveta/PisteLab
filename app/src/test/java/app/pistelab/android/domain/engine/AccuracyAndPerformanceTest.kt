@@ -638,4 +638,52 @@ class AccuracyAndPerformanceTest {
             "Smoothed altitude must never drop to corrupted 720 m valley floor"
         )
     }
+
+    @Test
+    fun liveProcessRejectsSustainedCorruptedGpsAltitudeCliffWithoutReanchoring() {
+        val sessionId = "live-cliff-guard"
+        val baseMs = 1_797_062_400_000L
+        val origin = GeoMath.EnuOrigin(46.8700, 12.7870, 2_250.0)
+
+        // Feed 150 s of live 1 Hz samples with a 60-second valley-floor GPS altitude drop (720 m)
+        // despite good horizontal accuracy (5.0 m), which previously bypassed the > 15 streak gate.
+        val filter = ElevationFilter()
+        val liveAccepted = ArrayList<TrackPoint>(151)
+        for (s in 0..150) {
+            val southMeters = -15.0 * s
+            val trueAlt = 2_250.0 - 3.0 * s
+            val corruptedAlt = if (s in 30..90) 720.0 else trueAlt
+            val (lat, lon, _) = origin.toWgs84(0.0, southMeters, 0.0)
+            val raw = TrackPoint(
+                id = (s + 1).toLong(),
+                sessionId = sessionId,
+                timestampEpochMs = baseMs + s * 1_000L,
+                latitude = lat,
+                longitude = lon,
+                gpsAltitudeMeters = corruptedAlt,
+                fusedAltitudeMeters = corruptedAlt,
+                horizontalAccuracyMeters = 5.0f,
+                speedMps = 15.0f,
+                bearingDeg = 180f,
+                pressureHpa = null,
+                verticalSpeedMps = -3.0f,
+                slopeDeg = 11f,
+                hasDopplerSpeed = true,
+                speedAccuracyMps = 0.5f
+            )
+            filter.process(raw, hasValidGpsAltitude = true)?.let { liveAccepted.add(it) }
+        }
+
+        assertEquals(151, liveAccepted.size)
+        assertTrue(
+            liveAccepted.all { it.fusedAltitudeMeters > 1_700.0 },
+            "Live ElevationFilter.process() must never re-anchor onto a -1300 m GPS altitude cliff; min=${liveAccepted.minOf { it.fusedAltitudeMeters }}"
+        )
+        assertEquals(
+            1_800.0,
+            liveAccepted.last().fusedAltitudeMeters,
+            25.0,
+            "Live altitude must smoothly track back onto true end altitude (~1800 m) after GPS recovers"
+        )
+    }
 }

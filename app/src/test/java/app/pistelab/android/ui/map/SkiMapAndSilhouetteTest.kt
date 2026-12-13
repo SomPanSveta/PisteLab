@@ -1,5 +1,6 @@
 package app.pistelab.android.ui.map
 
+import app.pistelab.android.data.map.HistoryMapThumbnailRepository
 import app.pistelab.android.data.remote.osm.OverpassApiClient
 import app.pistelab.android.domain.engine.GeoBoundingBox
 import app.pistelab.android.domain.engine.OsmFeatureKind
@@ -12,6 +13,7 @@ import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
+import app.pistelab.android.ui.history.HistoryMapThumbnailMath
 import app.pistelab.android.ui.history.TrackSilhouetteBuilder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -213,6 +215,46 @@ class SkiMapAndSilhouetteTest {
 
         val distinctColors = silhouette.segments.map { it.colorHex }.toSet()
         assertTrue(distinctColors.size >= 3, "Expected speed-gradient colors across silhouette, got $distinctColors")
+
+        val viewport = silhouette.mapViewport
+        assertNotNull(viewport)
+        assertTrue(viewport!!.tiles.isNotEmpty())
+        assertTrue(viewport.tiles.size <= HistoryMapThumbnailMath.MAX_TILES_PER_THUMBNAIL)
+        assertEquals(silhouette.vertices.size, silhouette.mapAlignedVertices.size)
+        assertEquals(silhouette.segments.size, silhouette.mapAlignedSegments.size)
+    }
+
+    @Test
+    fun `HistoryMapThumbnailMath centers track with padding, covers viewport without gaps, and selects light or dark tiles`() {
+        val samples = listOf(
+            SessionSilhouetteSample(latitude = 46.8420, longitude = 12.7760, speedMps = 4f),
+            SessionSilhouetteSample(latitude = 46.8580, longitude = 12.7940, speedMps = 14f),
+            SessionSilhouetteSample(latitude = 46.8750, longitude = 12.8110, speedMps = 19f)
+        )
+
+        val viewport = HistoryMapThumbnailMath.computeViewport(samples)
+        assertNotNull(viewport)
+        val vp = viewport!!
+        assertTrue(vp.zoom in HistoryMapThumbnailMath.MIN_ZOOM..HistoryMapThumbnailMath.MAX_ZOOM)
+        assertTrue(vp.tiles.size in 1..HistoryMapThumbnailMath.MAX_TILES_PER_THUMBNAIL)
+
+        // Tile grid must span the full [0, 1] viewport horizontally and vertically with no blank gaps
+        assertTrue(vp.tiles.minOf { it.destLeftNorm } <= 0.001f)
+        assertTrue(vp.tiles.maxOf { it.destRightNorm } >= 0.999f)
+        assertTrue(vp.tiles.minOf { it.destTopNorm } <= 0.001f)
+        assertTrue(vp.tiles.maxOf { it.destBottomNorm } >= 0.999f)
+
+        // Projected track coordinates must stay centered with padding inside [0.10, 0.90]
+        val projected = HistoryMapThumbnailMath.projectToViewport(samples, vp)
+        assertEquals(samples.size, projected.size)
+        assertTrue(projected.all { it.x in 0.10f..0.90f && it.y in 0.10f..0.90f })
+
+        val sampleTile = vp.tiles.first()
+        val lightUrl = HistoryMapThumbnailRepository.buildCartoTileUrl(sampleTile, isDarkTheme = false, cartoApiKey = "")
+        val darkUrl = HistoryMapThumbnailRepository.buildCartoTileUrl(sampleTile, isDarkTheme = true, cartoApiKey = "")
+        assertTrue(lightUrl.contains("/rastertiles/voyager/"))
+        assertTrue(darkUrl.contains("/rastertiles/dark_all/"))
+        assertTrue(vp.cacheKey(isDarkTheme = false) != vp.cacheKey(isDarkTheme = true))
     }
 
     @Test

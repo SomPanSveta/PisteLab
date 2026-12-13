@@ -200,6 +200,7 @@ fun ElevationSpeedProfileChartCard(
     carSegmentStartEpochMs: Long? = null,
     chartHeight: Dp = 196.dp,
     embeddedInCard: Boolean = true,
+    allowSpeedSeries: Boolean = true,
     onScrubSampleChanged: ((ProfileSample?) -> Unit)? = null
 ) {
     if (samples.size < 2) return
@@ -221,6 +222,7 @@ fun ElevationSpeedProfileChartCard(
                 titleText = titleText,
                 carSegmentStartEpochMs = carSegmentStartEpochMs,
                 chartHeight = chartHeight,
+                allowSpeedSeries = allowSpeedSeries,
                 onScrubSampleChanged = onScrubSampleChanged,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -236,6 +238,7 @@ fun ElevationSpeedProfileChartCard(
             titleText = titleText,
             carSegmentStartEpochMs = carSegmentStartEpochMs,
             chartHeight = chartHeight,
+            allowSpeedSeries = allowSpeedSeries,
             onScrubSampleChanged = onScrubSampleChanged,
             modifier = modifier.fillMaxWidth()
         )
@@ -251,6 +254,7 @@ private fun ElevationSpeedProfileChartContent(
     titleText: String,
     carSegmentStartEpochMs: Long?,
     chartHeight: Dp,
+    allowSpeedSeries: Boolean,
     onScrubSampleChanged: ((ProfileSample?) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -261,6 +265,8 @@ private fun ElevationSpeedProfileChartContent(
     var isReplaying by remember(samples, axisMode) { mutableStateOf(false) }
     var showElevation by rememberSaveable { mutableStateOf(true) }
     var showSpeed by rememberSaveable { mutableStateOf(true) }
+    val effectiveShowElevation = if (allowSpeedSeries) showElevation else true
+    val effectiveShowSpeed = if (allowSpeedSeries) showSpeed else false
 
     LaunchedEffect(isReplaying, samples, axisMode) {
         if (!isReplaying) return@LaunchedEffect
@@ -350,30 +356,32 @@ private fun ElevationSpeedProfileChartContent(
                 modifier = Modifier.weight(1f)
             )
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SeriesToggleCheckbox(
-                    checked = showElevation,
-                    accentColor = AlpineGreen,
-                    label = stringResource(R.string.chart_legend_elevation),
-                    onToggle = {
-                        if (!showElevation || showSpeed) {
-                            showElevation = !showElevation
+            if (allowSpeedSeries) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SeriesToggleCheckbox(
+                        checked = showElevation,
+                        accentColor = AlpineGreen,
+                        label = stringResource(R.string.chart_legend_elevation),
+                        onToggle = {
+                            if (!showElevation || showSpeed) {
+                                showElevation = !showElevation
+                            }
                         }
-                    }
-                )
-                SeriesToggleCheckbox(
-                    checked = showSpeed,
-                    accentColor = GlacierCyan,
-                    label = stringResource(R.string.chart_legend_speed),
-                    onToggle = {
-                        if (!showSpeed || showElevation) {
-                            showSpeed = !showSpeed
+                    )
+                    SeriesToggleCheckbox(
+                        checked = showSpeed,
+                        accentColor = GlacierCyan,
+                        label = stringResource(R.string.chart_legend_speed),
+                        onToggle = {
+                            if (!showSpeed || showElevation) {
+                                showSpeed = !showSpeed
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
         }
 
@@ -500,13 +508,13 @@ private fun ElevationSpeedProfileChartContent(
                 scrubbedSample.timestampEpochMs >= carSegmentStartEpochMs
 
             val readoutText = when {
-                showElevation && showSpeed -> stringResource(
+                effectiveShowElevation && effectiveShowSpeed -> stringResource(
                     R.string.chart_scrub_readout_format,
                     xText,
                     altText,
                     spdText
                 )
-                showElevation -> stringResource(
+                effectiveShowElevation -> stringResource(
                     R.string.chart_scrub_single_format,
                     xText,
                     altText
@@ -522,8 +530,8 @@ private fun ElevationSpeedProfileChartContent(
                 text = readoutText,
                 style = MaterialTheme.typography.labelLarge,
                 color = when {
-                    isInCarZone && showSpeed -> RescueRed
-                    showSpeed -> GlacierCyan
+                    isInCarZone -> RescueRed
+                    effectiveShowSpeed -> GlacierCyan
                     else -> AlpineGreen
                 },
                 maxLines = 1,
@@ -671,7 +679,7 @@ private fun ElevationSpeedProfileChartContent(
                     )
                 }
 
-                if (showSpeed && carX != null && overallMaxSpeedMps > skiPeakSpeedMps * 1.05f) {
+                if (effectiveShowSpeed && carX != null && overallMaxSpeedMps > skiPeakSpeedMps * 1.05f) {
                     val skiPeakY = h - ((skiPeakSpeedMps / overallMaxSpeedMps).coerceIn(0f, 1f) * h * 0.88f + h * 0.04f)
                     drawLine(
                         color = pal.glacierCyan.copy(alpha = 0.45f),
@@ -734,7 +742,7 @@ private fun ElevationSpeedProfileChartContent(
                     }
                 }
 
-                if (showElevation) {
+                if (effectiveShowElevation) {
                     drawPath(
                         path = elevFillPath,
                         brush = Brush.verticalGradient(
@@ -758,7 +766,7 @@ private fun ElevationSpeedProfileChartContent(
                     )
                 }
 
-                if (showSpeed) {
+                if (effectiveShowSpeed) {
                     drawPath(
                         path = skiSpeedPath,
                         color = pal.glacierCyan,
@@ -801,14 +809,14 @@ private fun ElevationSpeedProfileChartContent(
                         end = Offset(activeX, h),
                         strokeWidth = 1.2.dp.toPx()
                     )
-                    if (showElevation) {
+                    if (effectiveShowElevation) {
                         drawCircle(
                             color = pal.alpineGreen,
                             radius = 4.2.dp.toPx(),
                             center = Offset(activeX, activeAltY)
                         )
                     }
-                    if (showSpeed) {
+                    if (effectiveShowSpeed) {
                         drawCircle(
                             color = if (activeIsCar) pal.rescueRed else pal.glacierCyan,
                             radius = 5.dp.toPx(),
@@ -818,7 +826,7 @@ private fun ElevationSpeedProfileChartContent(
                 }
             }
 
-            if (showElevation) {
+            if (effectiveShowElevation) {
                 Text(
                     text = maxAltText,
                     style = MaterialTheme.typography.labelSmall,
@@ -838,7 +846,7 @@ private fun ElevationSpeedProfileChartContent(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
-            if (showSpeed) {
+            if (effectiveShowSpeed) {
                 Text(
                     text = topSpeedLabel,
                     style = MaterialTheme.typography.labelSmall,

@@ -140,7 +140,7 @@
     <string name="wmo_weather_thunderstorm">Horská búrka</string>
     <string name="wmo_weather_unknown">Horské podmienky</string>
     <!-- Elevation & Speed profile chart -->
-    <string name="chart_profile_title">Výškový a rýchlostný profil</string>
+    <string name="chart_profile_title">Výškový profil</string>
     <string name="chart_run_profile_title">Profil jazdy</string>
     <string name="chart_legend_elevation">Výška</string>
     <string name="chart_legend_speed">Rýchlosť</string>
@@ -364,6 +364,7 @@
     <string name="chart_car_segment_badge">Auto</string>
     <string name="session_more_options_desc">Možnosti záznamu</string>
     <string name="session_action_rename">Premenovať záznam</string>
+    <string name="session_action_upload_to_strava">Nahrať na Stravu</string>
     <string name="session_action_delete">Zmazať záznam</string>
     <string name="session_rename_dialog_title">Premenovať lyžiarsky deň</string>
     <string name="session_rename_field_label">Názov</string>

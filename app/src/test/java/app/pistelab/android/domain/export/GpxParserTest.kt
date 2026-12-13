@@ -4,8 +4,11 @@ import app.pistelab.android.domain.engine.ElevationFilter
 import app.pistelab.android.domain.engine.MetricsCalculator
 import app.pistelab.android.domain.engine.SegmentationEngine
 import app.pistelab.android.domain.engine.SyntheticSkiDayGenerator
+import app.pistelab.android.domain.engine.TrimProcessor
 import app.pistelab.android.domain.model.SkiMode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -270,5 +273,155 @@ class GpxParserTest {
             aggregated.maxSpeedMps in 10.0f..25.0f,
             "Expected realistic skiing maxSpeedMps in 10..25 m/s, got ${aggregated.maxSpeedMps} m/s (${aggregated.maxSpeedMps * 3.6f} km/h)"
         )
+    }
+
+    @Test
+    fun `round-trip PisteLab GPX preserves speed, accuracy, pressure and exact maxSpeedMps`() {
+        val sourceSessionId = "orig-rt-exact"
+        val dayGen = SyntheticSkiDayGenerator(
+            sessionId = sourceSessionId,
+            startAltitudeMeters = 1_650.0
+        )
+            .appendLift(durationSec = 180, elevationGainMeters = 450.0)
+            .appendSkiRun(
+                activeDurationSec = 140,
+                elevationLossMeters = 430.0,
+                cruiseHorizSpeedMps = 14.0,
+                peakHorizSpeedMps = 19.5
+            )
+
+        val smoothedOriginal = TrimProcessor().processSession(
+            session = dayGen.createBaseSession(title = "Exact Round-Trip"),
+            originalPoints = dayGen.buildRawPoints(),
+            recomputeElevationFusion = true
+        )
+
+        val gpxDoc = generator.generate(
+            session = smoothedOriginal.session,
+            points = smoothedOriginal.classifiedPoints,
+            segments = smoothedOriginal.segments,
+            mode = GpxExportMode.FULL_DAY
+        )
+
+        val parsed = parser.parseXml(gpxDoc.xmlContent, targetSessionId = "imported-rt-exact")
+        assertEquals(smoothedOriginal.classifiedPoints.size, parsed.points.size)
+        // PisteLab <pistelab:speed> is already 3D slope-tangent speed -> must NOT double-add vz
+        assertTrue(parsed.points.all { !it.hasDopplerSpeed })
+        assertNotNull(parsed.points.first().pressureHpa)
+        assertEquals(
+            smoothedOriginal.classifiedPoints.first().horizontalAccuracyMeters,
+            parsed.points.first().horizontalAccuracyMeters,
+            0.15f
+        )
+
+        val reProcessed = TrimProcessor().processSession(
+            session = smoothedOriginal.session.copy(id = "imported-rt-exact"),
+            originalPoints = parsed.points,
+            recomputeElevationFusion = true
+        )
+
+        assertEquals(
+            smoothedOriginal.session.maxSpeedMps.toDouble(),
+            reProcessed.session.maxSpeedMps.toDouble(),
+            0.25,
+            "Round-trip maxSpeedMps must closely match original session without re-derivation inflation"
+        )
+        assertEquals(
+            smoothedOriginal.session.totalDescentMeters,
+            reProcessed.session.totalDescentMeters,
+            15.0
+        )
+    }
+
+    @Test
+    fun `sub-second GPX bursts without speed tag use 1s horizontal chord window to suppress jitter spikes`() {
+        val sb = StringBuilder()
+        sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
+        sb.appendLine("""<gpx version="1.1" creator="External Logger" xmlns="http://www.topografix.com/GPX/1/1">""")
+        sb.appendLine("""  <trk><name>Sub-Second Jitter</name><type>AlpineSki</type><trkseg>""")
+
+        // True speed: 12.0 m/s south (~43.2 km/h) sampled every 0.45 s with alternating +-3.5 m
+        // lateral GPS noise. Naive point-to-point 0.45 s differentiation would spike to ~21 m/s (76 km/h).
+        val startMs = 1_797_000_000_000L
+        val baseLat = 46.8700
+        val baseLon = 12.7870
+        for (i in 0..40) {
+            val tSec = i * 0.45
+            val southM = 12.0 * tSec
+            val eastJitterM = if (i % 2 == 0) 3.5 else -3.5
+            val lat = baseLat - southM / 111_111.0
+            val lon = baseLon + eastJitterM / (111_111.0 * kotlin.math.cos(Math.toRadians(baseLat)))
+            val ele = 2_000.0 - 2.0 * tSec
+            val iso = java.time.Instant.ofEpochMilli(startMs + (tSec * 1_000.0).toLong()).toString()
+            sb.appendLine(
+                String.format(
+                    java.util.Locale.US,
+                    """    <trkpt lat="%.7f" lon="%.7f"><ele>%.1f</ele><time>%s</time></trkpt>""",
+                    lat,
+                    lon,
+                    ele,
+                    iso
+                )
+            )
+        }
+        sb.appendLine("""  </trkseg></trk></gpx>""")
+
+        val parsed = parser.parseXml(sb.toString(), targetSessionId = "subsec-jitter")
+        assertEquals(41, parsed.points.size)
+        val maxParsedSpeedMps = parsed.points.maxOf { it.speedMps }
+        assertTrue(
+            maxParsedSpeedMps in 10.5f..15.5f,
+            "Expected 1s chord window to suppress sub-second jitter near 12 m/s, got $maxParsedSpeedMps m/s"
+        )
+    }
+
+    @Test
+    fun `parses external gpxtpx v2 speed as Doppler and gates inaccurate pistelab accuracy fixes`() {
+        val gpxXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" creator="Garmin Fenix"
+                 xmlns="http://www.topografix.com/GPX/1/1"
+                 xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v2"
+                 xmlns:pistelab="https://pistelab.app/gpx/1">
+              <trk><name>External Doppler + Accuracy</name><type>2</type><trkseg>
+                <trkpt lat="48.9400000" lon="19.5900000">
+                  <ele>2000.0</ele>
+                  <time>2026-12-12T09:00:00Z</time>
+                  <extensions>
+                    <pistelab:accuracy>4.2</pistelab:accuracy>
+                    <gpxtpx:TrackPointExtension><gpxtpx:speed>14.50</gpxtpx:speed></gpxtpx:TrackPointExtension>
+                  </extensions>
+                </trkpt>
+                <trkpt lat="48.9398700" lon="19.5900000">
+                  <ele>1997.0</ele>
+                  <time>2026-12-12T09:00:01Z</time>
+                  <extensions>
+                    <pistelab:accuracy>38.0</pistelab:accuracy>
+                    <gpxtpx:TrackPointExtension><gpxtpx:speed>14.80</gpxtpx:speed></gpxtpx:TrackPointExtension>
+                  </extensions>
+                </trkpt>
+                <trkpt lat="48.9397400" lon="19.5900000">
+                  <ele>1994.0</ele>
+                  <time>2026-12-12T09:00:02Z</time>
+                  <extensions>
+                    <pistelab:accuracy>4.5</pistelab:accuracy>
+                    <gpxtpx:TrackPointExtension><gpxtpx:speed>15.10</gpxtpx:speed></gpxtpx:TrackPointExtension>
+                  </extensions>
+                </trkpt>
+              </trkseg></trk>
+            </gpx>
+        """.trimIndent()
+
+        val parsed = parser.parseXml(gpxXml, targetSessionId = "ext-doppler")
+        assertEquals(3, parsed.points.size)
+        assertTrue(parsed.points.all { it.hasDopplerSpeed })
+        assertEquals(14.5f, parsed.points[0].speedMps, 1e-3f)
+        assertEquals(4.2f, parsed.points[0].horizontalAccuracyMeters, 1e-3f)
+        assertEquals(38.0f, parsed.points[1].horizontalAccuracyMeters, 1e-3f)
+
+        // ElevationFilter rejects point[1] (accuracy 38.0 m > 25 m), matching live tracking
+        val filtered = ElevationFilter().smoothTrack(parsed.points)
+        assertEquals(2, filtered.size)
+        assertFalse(filtered.any { it.horizontalAccuracyMeters > 25.0f })
     }
 }

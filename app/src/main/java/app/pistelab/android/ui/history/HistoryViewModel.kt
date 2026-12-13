@@ -1,5 +1,6 @@
 package app.pistelab.android.ui.history
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
@@ -7,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
 import app.pistelab.android.data.export.GpxImportOutcome
 import app.pistelab.android.data.export.GpxSessionImporter
+import app.pistelab.android.data.map.HistoryMapThumbnailRepository
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.strava.StravaWebUploadCoordinator
 import app.pistelab.android.di.DefaultDispatcher
@@ -154,8 +156,19 @@ class HistoryViewModel @Inject constructor(
     userPreferencesRepository: UserPreferencesRepository,
     private val gpxSessionImporter: GpxSessionImporter,
     private val osmPisteMatchingService: OsmPisteMatchingService,
+    private val mapThumbnailRepository: HistoryMapThumbnailRepository,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
+
+    fun getCachedMapThumbnail(
+        viewport: HistoryMapViewportSpec,
+        isDarkTheme: Boolean
+    ): Bitmap? = mapThumbnailRepository.getCachedThumbnail(viewport, isDarkTheme)
+
+    suspend fun loadMapThumbnail(
+        viewport: HistoryMapViewportSpec,
+        isDarkTheme: Boolean
+    ): Bitmap? = mapThumbnailRepository.loadThumbnail(viewport, isDarkTheme)
 
     private val localControlsFlow = MutableStateFlow(LocalHistoryControls())
 

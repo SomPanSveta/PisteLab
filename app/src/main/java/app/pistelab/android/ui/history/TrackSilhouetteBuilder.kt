@@ -23,7 +23,10 @@ data class NormalizedSilhouetteSegment(
 @Immutable
 data class TrackSilhouetteUi(
     val vertices: List<NormalizedSilhouettePoint>,
-    val segments: List<NormalizedSilhouetteSegment>
+    val segments: List<NormalizedSilhouetteSegment>,
+    val mapViewport: HistoryMapViewportSpec? = null,
+    val mapAlignedVertices: List<NormalizedSilhouettePoint> = emptyList(),
+    val mapAlignedSegments: List<NormalizedSilhouetteSegment> = emptyList()
 )
 
 /**
@@ -103,9 +106,39 @@ object TrackSilhouetteBuilder {
             )
         }
 
+        val mapViewport = HistoryMapThumbnailMath.computeViewport(reduced)
+        val mapAlignedVertices = if (mapViewport != null) {
+            HistoryMapThumbnailMath.projectToViewport(reduced, mapViewport)
+        } else {
+            emptyList()
+        }
+        val mapAlignedSegments = if (mapAlignedVertices.size >= 2) {
+            val aligned = ArrayList<NormalizedSilhouetteSegment>(mapAlignedVertices.size - 1)
+            for (i in 0 until mapAlignedVertices.size - 1) {
+                val colorHex = segments.getOrNull(i)?.colorHex
+                    ?: SpeedColorInterpolator.colorHexForSpeed(
+                        ((reduced[i].speedMps + reduced[i + 1].speedMps) * 0.5f).coerceAtLeast(0f),
+                        peakRef
+                    )
+                aligned.add(
+                    NormalizedSilhouetteSegment(
+                        start = mapAlignedVertices[i],
+                        end = mapAlignedVertices[i + 1],
+                        colorHex = colorHex
+                    )
+                )
+            }
+            aligned
+        } else {
+            emptyList()
+        }
+
         return TrackSilhouetteUi(
             vertices = vertices,
-            segments = segments
+            segments = segments,
+            mapViewport = mapViewport,
+            mapAlignedVertices = mapAlignedVertices,
+            mapAlignedSegments = mapAlignedSegments
         )
     }
 

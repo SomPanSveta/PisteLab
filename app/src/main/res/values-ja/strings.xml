@@ -140,7 +140,7 @@
     <string name="wmo_weather_thunderstorm">雷雪・荒天</string>
     <string name="wmo_weather_unknown">山の天候</string>
     <!-- Elevation & Speed profile chart -->
-    <string name="chart_profile_title">標高・速度プロファイル</string>
+    <string name="chart_profile_title">標高プロファイル</string>
     <string name="chart_run_profile_title">滑走プロファイル</string>
     <string name="chart_legend_elevation">標高</string>
     <string name="chart_legend_speed">速度</string>
@@ -355,6 +355,7 @@
     <string name="chart_car_segment_badge">車移動</string>
     <string name="session_more_options_desc">記録のオプション</string>
     <string name="session_action_rename">名前を変更</string>
+    <string name="session_action_upload_to_strava">Stravaにアップロード</string>
     <string name="session_action_delete">記録を削除</string>
     <string name="session_rename_dialog_title">スキー記録の名前を変更</string>
     <string name="session_rename_field_label">タイトル</string>

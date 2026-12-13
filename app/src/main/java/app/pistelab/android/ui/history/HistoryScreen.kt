@@ -1,9 +1,16 @@
 package app.pistelab.android.ui.history
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.net.toUri
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +33,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownhillSkiing
@@ -61,7 +69,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -70,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.R
+import app.pistelab.android.data.remote.strava.StravaWebUploadCoordinator
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
@@ -298,8 +309,11 @@ fun HistoryScreen(
                         item = item,
                         onClick = { onOpenSessionDetail(item.id) },
                         onOpenStravaClick = { url -> launchStravaCustomTab(context, url) },
+                        onUploadToStravaClick = { openStravaUploadInBrowser(context) },
                         onRenameClick = { viewModel.onRequestRenameSession(item.id) },
-                        onDeleteClick = { viewModel.onRequestDeleteSession(item.id) }
+                        onDeleteClick = { viewModel.onRequestDeleteSession(item.id) },
+                        getCachedMapThumbnail = viewModel::getCachedMapThumbnail,
+                        loadMapThumbnail = viewModel::loadMapThumbnail
                     )
                 }
             }
@@ -515,8 +529,11 @@ private fun HistorySessionBentoCard(
     item: HistorySessionItemUi,
     onClick: () -> Unit,
     onOpenStravaClick: (String) -> Unit,
+    onUploadToStravaClick: () -> Unit,
     onRenameClick: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    getCachedMapThumbnail: (HistoryMapViewportSpec, Boolean) -> Bitmap?,
+    loadMapThumbnail: suspend (HistoryMapViewportSpec, Boolean) -> Bitmap?
 ) {
     val telemetryType = LocalTelemetryTypography.current
     val columns = rememberAdaptiveKpiColumns()
@@ -655,9 +672,11 @@ private fun HistorySessionBentoCard(
                     }
                 }
 
-                // Speed-gradient GPS track mini-silhouette (Compose Canvas, zero MapLibre overhead)
+                // Cached static basemap thumbnail + geo-aligned speed-gradient GPS track overlay
                 SpeedGradientTrackSilhouette(
                     silhouette = item.silhouette,
+                    getCachedMapThumbnail = getCachedMapThumbnail,
+                    loadMapThumbnail = loadMapThumbnail,
                     modifier = Modifier
                         .width(96.dp)
                         .height(70.dp)
@@ -724,6 +743,25 @@ private fun HistorySessionBentoCard(
                             onClick = {
                                 menuExpanded = false
                                 onRenameClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.session_action_upload_to_strava),
+                                    color = TextPrimary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudUpload,
+                                    contentDescription = null,
+                                    tint = SignalAmber
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onUploadToStravaClick()
                             }
                         )
                         DropdownMenuItem(
@@ -823,18 +861,74 @@ private fun HistorySessionBentoCard(
 @Composable
 private fun SpeedGradientTrackSilhouette(
     silhouette: TrackSilhouetteUi?,
+    getCachedMapThumbnail: (HistoryMapViewportSpec, Boolean) -> Bitmap?,
+    loadMapThumbnail: suspend (HistoryMapViewportSpec, Boolean) -> Bitmap?,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val pal = LocalPisteLabPalette.current
+    val viewport = silhouette?.mapViewport
+    val viewportKey = remember(viewport, pal.isDark) {
+        viewport?.cacheKey(pal.isDark)
+    }
+
+    var mapBitmap by remember(viewportKey) {
+        mutableStateOf(
+            if (viewport != null) getCachedMapThumbnail(viewport, pal.isDark) else null
+        )
+    }
+
+    LaunchedEffect(viewportKey) {
+        if (mapBitmap == null && viewport != null) {
+            mapBitmap = loadMapThumbnail(viewport, pal.isDark)
+        }
+    }
+
+    val placeholderBg = if (pal.isDark) Color(0xFF0D141F) else Color(0xFFE8EFF6)
 
     Box(
         modifier = modifier
             .clip(shape)
-            .background(OledBlack)
+            .background(placeholderBg)
             .border(1.dp, BorderSubtle, shape),
         contentAlignment = Alignment.Center
     ) {
-        if (silhouette == null || silhouette.segments.isEmpty()) {
+        val loadedBitmap = mapBitmap
+        if (loadedBitmap != null && !loadedBitmap.isRecycled) {
+            val imageBitmap = remember(loadedBitmap) { loadedBitmap.asImageBitmap() }
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            // Subtle contrast scrim so the speed-gradient polyline stays vivid on both dark and light tiles
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (pal.isDark) {
+                            Color.Black.copy(alpha = 0.14f)
+                        } else {
+                            Color.White.copy(alpha = 0.08f)
+                        }
+                    )
+            )
+        }
+
+        val useMapAligned = silhouette != null && silhouette.mapAlignedSegments.isNotEmpty()
+        val activeSegments = when {
+            silhouette == null -> emptyList()
+            useMapAligned -> silhouette.mapAlignedSegments
+            else -> silhouette.segments
+        }
+        val activeVertices = when {
+            silhouette == null -> emptyList()
+            useMapAligned -> silhouette.mapAlignedVertices
+            else -> silhouette.vertices
+        }
+
+        if (activeSegments.isEmpty()) {
             Icon(
                 imageVector = Icons.Outlined.Terrain,
                 contentDescription = null,
@@ -842,25 +936,32 @@ private fun SpeedGradientTrackSilhouette(
                 modifier = Modifier.size(24.dp)
             )
         } else {
-            val coloredSegments = remember(silhouette) {
-                silhouette.segments.map { seg ->
+            val coloredSegments = remember(activeSegments) {
+                activeSegments.map { seg ->
                     seg to parseRgbHexColor(seg.colorHex)
                 }
             }
 
-            val pal = LocalPisteLabPalette.current
-            val casingColor = if (pal.isDark) pal.background else Color(0xFF1E293B)
+            val casingColor = if (pal.isDark) {
+                Color(0xE0070B12)
+            } else {
+                Color(0xE60F172A)
+            }
             Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(9.dp)
+                modifier = if (useMapAligned) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .padding(9.dp)
+                }
             ) {
                 val w = size.width
                 val h = size.height
-                val strokePx = 2.4.dp.toPx()
-                val casingPx = if (pal.isDark) 4.2.dp.toPx() else 4.8.dp.toPx()
+                val strokePx = 2.3.dp.toPx()
+                val casingPx = if (pal.isDark) 4.1.dp.toPx() else 4.6.dp.toPx()
 
-                // Contrast dark casing so crossing segments stay crisp in both dark and light themes
+                // High-contrast dark casing so crossing segments pop over both light and dark map tiles
                 for ((seg, _) in coloredSegments) {
                     drawLine(
                         color = casingColor,
@@ -871,7 +972,7 @@ private fun SpeedGradientTrackSilhouette(
                     )
                 }
 
-                // 4-stop speed-gradient track silhouette (#00E5FF -> #22E58A -> #FFB300 -> #FF2E54)
+                // 4-stop speed-gradient track polyline (#00E5FF -> #22E58A -> #FFB300 -> #FF2E54)
                 for ((seg, segColor) in coloredSegments) {
                     drawLine(
                         color = segColor,
@@ -882,8 +983,8 @@ private fun SpeedGradientTrackSilhouette(
                     )
                 }
 
-                val firstPt = silhouette.vertices.firstOrNull()
-                val lastPt = silhouette.vertices.lastOrNull()
+                val firstPt = activeVertices.firstOrNull()
+                val lastPt = activeVertices.lastOrNull()
                 if (firstPt != null) {
                     val startOffset = Offset(firstPt.x * w, firstPt.y * h)
                     drawCircle(
@@ -900,7 +1001,7 @@ private fun SpeedGradientTrackSilhouette(
                 if (lastPt != null) {
                     val endOffset = Offset(lastPt.x * w, lastPt.y * h)
                     drawCircle(
-                        color = pal.textPrimary,
+                        color = Color.White,
                         radius = 3.5.dp.toPx(),
                         center = endOffset
                     )
@@ -1033,6 +1134,23 @@ private fun HistoryFiltersAndCompareRow(
                 }
             }
         }
+    }
+}
+
+private fun openStravaUploadInBrowser(context: Context) {
+    val intent = Intent(
+        Intent.ACTION_VIEW,
+        StravaWebUploadCoordinator.STRAVA_WEB_UPLOAD_URL.toUri()
+    ).apply {
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        if (context !is Activity) {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // Device has no browser registered to handle web URLs; fail safely without crashing.
     }
 }
 

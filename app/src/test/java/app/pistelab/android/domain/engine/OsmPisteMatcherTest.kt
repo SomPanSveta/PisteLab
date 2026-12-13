@@ -1,5 +1,6 @@
 package app.pistelab.android.domain.engine
 
+import app.pistelab.android.R
 import app.pistelab.android.data.remote.osm.OverpassApiClient
 import app.pistelab.android.data.remote.osm.OverpassApiException
 import app.pistelab.android.data.remote.osm.OverpassFailureKind
@@ -9,6 +10,8 @@ import app.pistelab.android.domain.model.SegmentType
 import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.model.TrackPoint
+import app.pistelab.android.ui.detail.SessionDetailViewModel
+import app.pistelab.android.ui.i18n.UiText
 import java.net.UnknownHostException
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -400,6 +403,160 @@ class OsmPisteMatcherTest {
             throwError = UnknownHostException("overpass-api.de")
         ).fetchAreaDataset(bbox).exceptionOrNull() as OverpassApiException
         assertEquals(OverpassFailureKind.NO_INTERNET, offlineErr.kind)
+    }
+
+    @Test
+    fun `OverpassApiClient enriches ref-only pistes from parent route relations and sibling ways while keeping ref fallback`() {
+        val sampleJson = """
+            {
+              "version": 0.6,
+              "elements": [
+                {
+                  "type": "way",
+                  "id": 3001,
+                  "tags": {
+                    "piste:type": "downhill",
+                    "piste:ref": "14",
+                    "piste:difficulty": "intermediate"
+                  },
+                  "geometry": [
+                    {"lat": 46.8700, "lon": 12.7900},
+                    {"lat": 46.8600, "lon": 12.7920}
+                  ]
+                },
+                {
+                  "type": "relation",
+                  "id": 9001,
+                  "tags": {
+                    "type": "route",
+                    "route": "piste",
+                    "piste:ref": "14",
+                    "piste:name": "Familienabfahrt"
+                  },
+                  "members": [
+                    {"type": "way", "ref": 3001, "role": ""}
+                  ]
+                },
+                {
+                  "type": "way",
+                  "id": 3002,
+                  "tags": {
+                    "piste:type": "downhill",
+                    "ref": "7",
+                    "name": "Sonnenhang",
+                    "piste:difficulty": "easy"
+                  },
+                  "geometry": [
+                    {"lat": 46.8680, "lon": 12.7850},
+                    {"lat": 46.8610, "lon": 12.7860}
+                  ]
+                },
+                {
+                  "type": "way",
+                  "id": 3003,
+                  "tags": {
+                    "piste:type": "downhill",
+                    "ref": "7",
+                    "piste:difficulty": "easy"
+                  },
+                  "geometry": [
+                    {"lat": 46.8610, "lon": 12.7860},
+                    {"lat": 46.8540, "lon": 12.7870}
+                  ]
+                },
+                {
+                  "type": "way",
+                  "id": 3004,
+                  "tags": {
+                    "piste:type": "downhill",
+                    "ref": "21",
+                    "piste:difficulty": "advanced"
+                  },
+                  "geometry": [
+                    {"lat": 46.8720, "lon": 12.8010},
+                    {"lat": 46.8650, "lon": 12.8030}
+                  ]
+                },
+                {
+                  "type": "way",
+                  "id": 3005,
+                  "tags": {
+                    "aerialway": "gondola",
+                    "ref": "A",
+                    "name": "Almbahn"
+                  },
+                  "geometry": [
+                    {"lat": 46.8450, "lon": 12.7780},
+                    {"lat": 46.8650, "lon": 12.7880}
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val client = OverpassApiClient(
+            baseOkHttpClient = OkHttpClient(),
+            json = NetworkModule.provideNetworkJson(),
+            ioDispatcher = UnconfinedTestDispatcher(),
+            endpointUrls = emptyList()
+        )
+
+        val dataset = client.parseOverpassResponse(sampleJson)
+        val byId = dataset.features.associateBy { it.osmFeatureId }
+
+        assertEquals("14 Familienabfahrt", byId.getValue("way/3001").displayName)
+        assertEquals("7 Sonnenhang", byId.getValue("way/3002").displayName)
+        assertEquals("7 Sonnenhang", byId.getValue("way/3003").displayName)
+        assertEquals("21", byId.getValue("way/3004").displayName)
+        assertEquals("A Almbahn", byId.getValue("way/3005").displayName)
+
+        val geoJson = client.encodeDatasetToGeoJson(dataset)
+        assertTrue(client.isGeoJsonPisteNamesEnriched(geoJson))
+        val roundTripped = client.decodeDatasetFromGeoJson(geoJson).features.associateBy { it.osmFeatureId }
+        assertEquals("14 Familienabfahrt", roundTripped.getValue("way/3001").displayName)
+        assertEquals("21", roundTripped.getValue("way/3004").displayName)
+    }
+
+    @Test
+    fun `formatRunHeaderTexts puts descriptive piste names in subtitle and keeps bare ref inline`() {
+        val refOnly = SessionDetailViewModel.formatRunHeaderTexts(
+            runNumber = 2,
+            pisteNames = listOf("14"),
+            constituentSegmentCount = 1
+        )
+        assertEquals(
+            UiText.StringResource(R.string.detail_run_named_title, listOf(2, "14")),
+            refOnly.title
+        )
+        assertNull(refOnly.subtitle)
+        assertEquals(false, refOnly.isPisteSubtitle)
+
+        val refAndName = SessionDetailViewModel.formatRunHeaderTexts(
+            runNumber = 2,
+            pisteNames = listOf("14 Familienabfahrt"),
+            constituentSegmentCount = 1
+        )
+        assertEquals(
+            UiText.StringResource(R.string.detail_run_default_title, listOf(2)),
+            refAndName.title
+        )
+        assertEquals(UiText.DynamicString("14 Familienabfahrt"), refAndName.subtitle)
+        assertEquals(true, refAndName.isPisteSubtitle)
+
+        val multiPiste = SessionDetailViewModel.formatRunHeaderTexts(
+            runNumber = 3,
+            pisteNames = listOf("14 Familienabfahrt", "12 Talabfahrt"),
+            constituentSegmentCount = 2
+        )
+        assertEquals(
+            UiText.StringResource(R.string.detail_run_default_title, listOf(3)),
+            multiPiste.title
+        )
+        assertEquals(
+            UiText.DynamicString("14 Familienabfahrt → 12 Talabfahrt"),
+            multiPiste.subtitle
+        )
+        assertEquals(true, multiPiste.isPisteSubtitle)
     }
 
     private fun generateLinearPoints(

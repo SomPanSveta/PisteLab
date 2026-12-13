@@ -108,7 +108,10 @@ class GpxParser @Inject constructor() {
         val elevationMeters: Double?,
         val timestampEpochMs: Long?,
         val heartRateBpm: Int?,
+        val pisteLabSpeedMps: Float?,
         val explicitSpeedMps: Float?,
+        val accuracyMeters: Float?,
+        val pressureHpa: Float?,
         val explicitState: ActivityState
     )
 
@@ -133,7 +136,10 @@ class GpxParser @Inject constructor() {
         private var ptEle: Double? = null
         private var ptTimeMs: Long? = null
         private var ptDirectSpeed: Float? = null
+        private var ptPisteLabSpeed: Float? = null
         private var ptExtSpeed: Float? = null
+        private var ptAccuracyMeters: Float? = null
+        private var ptPressureHpa: Float? = null
         private var ptHeartRate: Int? = null
         private var ptRawState: ActivityState = ActivityState.UNKNOWN
         private var extensionsDepth = 0
@@ -167,7 +173,10 @@ class GpxParser @Inject constructor() {
                 ptEle = null
                 ptTimeMs = null
                 ptDirectSpeed = null
+                ptPisteLabSpeed = null
                 ptExtSpeed = null
+                ptAccuracyMeters = null
+                ptPressureHpa = null
                 ptHeartRate = null
                 ptRawState = ActivityState.UNKNOWN
                 extensionsDepth = 0
@@ -202,7 +211,10 @@ class GpxParser @Inject constructor() {
                                 elevationMeters = ptEle,
                                 timestampEpochMs = ptTimeMs,
                                 heartRateBpm = ptHeartRate,
+                                pisteLabSpeedMps = ptPisteLabSpeed,
                                 explicitSpeedMps = ptDirectSpeed ?: ptExtSpeed,
+                                accuracyMeters = ptAccuracyMeters,
+                                pressureHpa = ptPressureHpa,
                                 explicitState = ptRawState
                             )
                             if (pointIsRoute) {
@@ -220,6 +232,8 @@ class GpxParser @Inject constructor() {
                     }
 
                     extensionsDepth > 0 && text.isNotEmpty() -> {
+                        val isPisteLabNs = uri.equals(PISTELAB_GPX_NAMESPACE, ignoreCase = true) ||
+                            qName?.startsWith("pistelab:", ignoreCase = true) == true
                         when (tag) {
                             "hr", "heartrate" -> {
                                 if (ptHeartRate == null) {
@@ -227,8 +241,28 @@ class GpxParser @Inject constructor() {
                                 }
                             }
                             "speed" -> {
-                                if (ptExtSpeed == null) {
-                                    ptExtSpeed = text.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+                                val parsed = text.toFloatOrNull()
+                                    ?.takeIf { it.isFinite() && it in 0f..MAX_EXPLICIT_GPX_SPEED_MPS }
+                                if (parsed != null) {
+                                    if (isPisteLabNs) {
+                                        ptPisteLabSpeed = parsed
+                                    } else if (ptExtSpeed == null) {
+                                        ptExtSpeed = parsed
+                                    }
+                                }
+                            }
+                            "accuracy", "hacc" -> {
+                                val parsed = text.toFloatOrNull()
+                                    ?.takeIf { it.isFinite() && it in MIN_GPX_ACCURACY_METERS..MAX_GPX_ACCURACY_METERS }
+                                if (parsed != null && (isPisteLabNs || ptAccuracyMeters == null)) {
+                                    ptAccuracyMeters = parsed
+                                }
+                            }
+                            "pressure" -> {
+                                val parsed = text.toFloatOrNull()
+                                    ?.takeIf { it.isFinite() && it in MIN_GPX_PRESSURE_HPA..MAX_GPX_PRESSURE_HPA }
+                                if (parsed != null && (isPisteLabNs || ptPressureHpa == null)) {
+                                    ptPressureHpa = parsed
                                 }
                             }
                             "segmenttype" -> {
@@ -243,7 +277,8 @@ class GpxParser @Inject constructor() {
                         when (tag) {
                             "ele" -> ptEle = text.toDoubleOrNull()?.takeIf { it.isFinite() }
                             "time" -> ptTimeMs = parseIsoEpochMillisOrNull(text)
-                            "speed" -> ptDirectSpeed = text.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+                            "speed" -> ptDirectSpeed = text.toFloatOrNull()
+                                ?.takeIf { it.isFinite() && it in 0f..MAX_EXPLICIT_GPX_SPEED_MPS }
                         }
                     }
                 }
@@ -337,13 +372,18 @@ class GpxParser @Inject constructor() {
         val out = ArrayList<TrackPoint>(working.size)
         var lastTimestampMs = working.first().timestampEpochMs ?: fallbackStartEpochMs
         var lastElevation = working.first().elevationMeters ?: firstValidElevation
+        var blockStartIdx = 0
+        var kinematicAnchorIdx = 0
 
         for (idx in working.indices) {
             val s = working[idx]
             val ele = s.elevationMeters ?: lastElevation
             lastElevation = ele
+            val resolvedAccuracyM = s.accuracyMeters ?: DEFAULT_IMPORTED_ACCURACY_METERS
 
             if (idx == 0) {
+                val explicitSpeed = s.pisteLabSpeedMps ?: s.explicitSpeedMps
+                val hasExternalDoppler = s.pisteLabSpeedMps == null && s.explicitSpeedMps != null
                 out.add(
                     TrackPoint(
                         sessionId = sessionId,
@@ -352,14 +392,15 @@ class GpxParser @Inject constructor() {
                         longitude = s.longitude,
                         gpsAltitudeMeters = ele,
                         fusedAltitudeMeters = ele,
-                        horizontalAccuracyMeters = DEFAULT_IMPORTED_ACCURACY_METERS,
-                        speedMps = s.explicitSpeedMps ?: 0f,
+                        horizontalAccuracyMeters = resolvedAccuracyM,
+                        speedMps = explicitSpeed ?: 0f,
                         bearingDeg = 0f,
-                        pressureHpa = null,
+                        pressureHpa = s.pressureHpa,
                         verticalSpeedMps = 0f,
                         slopeDeg = 0f,
                         rawState = s.explicitState,
-                        heartRateBpm = s.heartRateBpm
+                        heartRateBpm = s.heartRateBpm,
+                        hasDopplerSpeed = hasExternalDoppler
                     )
                 )
                 continue
@@ -393,11 +434,45 @@ class GpxParser @Inject constructor() {
                 lastTimestampMs + stepMs
             }
 
-            val dtSec = ((resolvedTimestampMs - lastTimestampMs) / 1_000.0).coerceAtLeast(0.1)
-            // Compute kinematic GPX speed strictly from horizontal displacement (immune to raw <ele>
-            // glitches/cliffs); true 3D slope-tangent speed is refined later by ElevationFilter RTS.
-            val kinematicSpeedMps = if (dtSec > 15.0) 0f else (horizMeters / dtSec).toFloat()
-            val speedMps = s.explicitSpeedMps ?: kinematicSpeedMps
+            val stepDtMs = resolvedTimestampMs - lastTimestampMs
+            val dtSec = (stepDtMs / 1_000.0).coerceAtLeast(0.1)
+
+            // Compute fallback kinematic GPX speed strictly from horizontal 2D displacement over a
+            // >= 1.0 s window (immune to raw <ele> glitches and sub-second GPS jitter amplification);
+            // true 3D slope-tangent speed is refined later by ElevationFilter RTS.
+            val kinematicSpeedMps: Float = when {
+                stepDtMs > MAX_KINEMATIC_GAP_MS -> 0f
+                stepDtMs >= MIN_KINEMATIC_SPEED_WINDOW_MS -> {
+                    kinematicAnchorIdx = out.lastIndex
+                    (horizMeters / dtSec).toFloat()
+                }
+                else -> {
+                    if (kinematicAnchorIdx < blockStartIdx) {
+                        kinematicAnchorIdx = blockStartIdx
+                    }
+                    while (kinematicAnchorIdx + 1 < out.size &&
+                        resolvedTimestampMs - out[kinematicAnchorIdx + 1].timestampEpochMs >= MIN_KINEMATIC_SPEED_WINDOW_MS
+                    ) {
+                        kinematicAnchorIdx += 1
+                    }
+                    val anchor = out[kinematicAnchorIdx]
+                    val anchorDtMs = resolvedTimestampMs - anchor.timestampEpochMs
+                    if (anchorDtMs in MIN_KINEMATIC_SPEED_WINDOW_MS..MAX_KINEMATIC_GAP_MS) {
+                        val chordMeters = GeoMath.haversineDistanceMeters(
+                            anchor.latitude,
+                            anchor.longitude,
+                            s.latitude,
+                            s.longitude
+                        )
+                        (chordMeters / (anchorDtMs / 1_000.0)).toFloat()
+                    } else {
+                        prev.speedMps.coerceIn(0f, MAX_EXPLICIT_GPX_SPEED_MPS)
+                    }
+                }
+            }
+
+            val speedMps = s.pisteLabSpeedMps ?: s.explicitSpeedMps ?: kinematicSpeedMps
+            val hasExternalDoppler = s.pisteLabSpeedMps == null && s.explicitSpeedMps != null
             val bearing = if (horizMeters > 0.3) {
                 GeoMath.bearingDegrees(prev.latitude, prev.longitude, s.latitude, s.longitude)
             } else {
@@ -413,16 +488,21 @@ class GpxParser @Inject constructor() {
                     longitude = s.longitude,
                     gpsAltitudeMeters = ele,
                     fusedAltitudeMeters = ele,
-                    horizontalAccuracyMeters = DEFAULT_IMPORTED_ACCURACY_METERS,
+                    horizontalAccuracyMeters = resolvedAccuracyM,
                     speedMps = speedMps,
                     bearingDeg = bearing,
-                    pressureHpa = null,
+                    pressureHpa = s.pressureHpa,
                     verticalSpeedMps = (deltaAlt / dtSec).toFloat(),
                     slopeDeg = 0f,
                     rawState = s.explicitState,
-                    heartRateBpm = s.heartRateBpm
+                    heartRateBpm = s.heartRateBpm,
+                    hasDopplerSpeed = hasExternalDoppler
                 )
             )
+            if (stepDtMs > MAX_KINEMATIC_GAP_MS) {
+                blockStartIdx = out.lastIndex
+                kinematicAnchorIdx = blockStartIdx
+            }
         }
 
         return out
@@ -452,8 +532,16 @@ class GpxParser @Inject constructor() {
     }
 
     companion object {
+        private const val PISTELAB_GPX_NAMESPACE = "https://pistelab.app/gpx/1"
         private const val DEFAULT_IMPORTED_ACCURACY_METERS = 5.0f
         private const val DEFAULT_SYNTHETIC_START_EPOCH_MS = 1_738_396_800_000L
+        private const val MIN_KINEMATIC_SPEED_WINDOW_MS = 1_000L
+        private const val MAX_KINEMATIC_GAP_MS = 15_000L
+        private const val MAX_EXPLICIT_GPX_SPEED_MPS = 50.0f
+        private const val MIN_GPX_ACCURACY_METERS = 0.5f
+        private const val MAX_GPX_ACCURACY_METERS = 500.0f
+        private const val MIN_GPX_PRESSURE_HPA = 300.0f
+        private const val MAX_GPX_PRESSURE_HPA = 1_100.0f
 
         internal fun parseIsoEpochMillisOrNull(rawText: String): Long? {
             val trimmed = rawText.trim()

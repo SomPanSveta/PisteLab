@@ -159,6 +159,11 @@ class ElevationFilter(
     private var hasInitializedAltitude: Boolean = false
     private var initializedFromBaroOnly: Boolean = false
     private var consecutiveGatedGpsCount: Int = 0
+    private var consecutiveGatedGpsStartTimeMs: Long = 0L
+    private var lastAcceptedLiveGpsAltMeters: Double? = null
+    private var lastAcceptedLiveGpsAltTimeMs: Long = 0L
+    private var liveCumHorizSinceAcceptedGpsAlt: Double = 0.0
+    private var lastGpsWindowTimestampMs: Long = Long.MIN_VALUE
     private val recentGpsAltWindow = ArrayDeque<Double>()
 
     // Live Zero-Velocity Update (ZUPT) detector state
@@ -193,6 +198,11 @@ class ElevationFilter(
         hasInitializedAltitude = false
         initializedFromBaroOnly = false
         consecutiveGatedGpsCount = 0
+        consecutiveGatedGpsStartTimeMs = 0L
+        lastAcceptedLiveGpsAltMeters = null
+        lastAcceptedLiveGpsAltTimeMs = 0L
+        liveCumHorizSinceAcceptedGpsAlt = 0.0
+        lastGpsWindowTimestampMs = Long.MIN_VALUE
         recentGpsAltWindow.clear()
         spatialTrail.clear()
         smoothedLiveSlopeDeg = 0f
@@ -751,6 +761,10 @@ class ElevationFilter(
             lowPassPressureRateHpaPerSec = null
             accumulatedBaroAltMeters = null
             consecutiveGatedGpsCount = 0
+            consecutiveGatedGpsStartTimeMs = 0L
+            lastAcceptedLiveGpsAltMeters = null
+            lastAcceptedLiveGpsAltTimeMs = 0L
+            liveCumHorizSinceAcceptedGpsAlt = 0.0
             spatialTrail.clear()
             resetLiveSlopeMotion()
         } else if (isKinematicDropout) {
@@ -760,7 +774,9 @@ class ElevationFilter(
 
         val fusedAltitude = stepLiveAltimeterKalman(
             point = rawPoint,
+            safeTimestampMs = safeTimestampMs,
             dtSec = dtSec,
+            stepHorizMeters = stepHorizMeters,
             enuHorizSpeedMps = enuState.horizontalSpeedMps,
             hasValidGpsAltitude = hasValidGpsAltitude,
             isGapReset = isGapReset,
@@ -851,7 +867,9 @@ class ElevationFilter(
 
     private fun stepLiveAltimeterKalman(
         point: TrackPoint,
+        safeTimestampMs: Long,
         dtSec: Double,
+        stepHorizMeters: Double,
         enuHorizSpeedMps: Double,
         hasValidGpsAltitude: Boolean,
         isGapReset: Boolean,
@@ -861,10 +879,37 @@ class ElevationFilter(
         val hasBaro = rawPressure != null
         if (isGapReset) {
             recentGpsAltWindow.clear()
+            lastGpsWindowTimestampMs = Long.MIN_VALUE
+        } else if (lastAcceptedLiveGpsAltMeters != null) {
+            liveCumHorizSinceAcceptedGpsAlt += stepHorizMeters
         }
-        val effectiveGpsAlt = if (hasValidGpsAltitude) {
+
+        val liveCliffAnchor = lastAcceptedLiveGpsAltMeters
+        val isLiveVerticalCliff = if (hasValidGpsAltitude &&
+            hasInitializedAltitude &&
+            !isGapReset &&
+            !initializedFromBaroOnly &&
+            liveCliffAnchor != null
+        ) {
+            val elapsedSec = ((safeTimestampMs - lastAcceptedLiveGpsAltTimeMs) / 1_000.0).coerceAtLeast(0.0)
+            val maxByTime = elapsedSec * MAX_PLAUSIBLE_VERTICAL_RATE_MPS
+            val maxByHoriz = liveCumHorizSinceAcceptedGpsAlt * MAX_CLIFF_SLOPE_TAN + 40.0
+            val maxPlausibleDelta = max(40.0, min(maxByTime, maxByHoriz))
+            abs(point.gpsAltitudeMeters - liveCliffAnchor) > maxPlausibleDelta
+        } else {
+            false
+        }
+
+        val effectiveGpsAlt = if (hasValidGpsAltitude && !isLiveVerticalCliff) {
+            if (recentGpsAltWindow.isNotEmpty() &&
+                lastGpsWindowTimestampMs != Long.MIN_VALUE &&
+                (safeTimestampMs - lastGpsWindowTimestampMs) > 10_000L
+            ) {
+                recentGpsAltWindow.clear()
+            }
             if (recentGpsAltWindow.size >= 5) recentGpsAltWindow.removeFirst()
             recentGpsAltWindow.addLast(point.gpsAltitudeMeters)
+            lastGpsWindowTimestampMs = safeTimestampMs
             if (hasBaro) point.gpsAltitudeMeters else medianOfCollection(recentGpsAltWindow)
         } else {
             point.gpsAltitudeMeters
@@ -878,6 +923,9 @@ class ElevationFilter(
             }
             val initAlt = if (hasValidGpsAltitude) {
                 initializedFromBaroOnly = false
+                lastAcceptedLiveGpsAltMeters = effectiveGpsAlt
+                lastAcceptedLiveGpsAltTimeMs = safeTimestampMs
+                liveCumHorizSinceAcceptedGpsAlt = 0.0
                 effectiveGpsAlt
             } else {
                 initializedFromBaroOnly = true
@@ -917,6 +965,9 @@ class ElevationFilter(
                 accumulatedBaroAltMeters = effectiveGpsAlt
             }
             initializedFromBaroOnly = false
+            lastAcceptedLiveGpsAltMeters = effectiveGpsAlt
+            lastAcceptedLiveGpsAltTimeMs = safeTimestampMs
+            liveCumHorizSinceAcceptedGpsAlt = 0.0
             spatialTrail.clear()
             return altKalman.h
         }
@@ -988,7 +1039,7 @@ class ElevationFilter(
             accumulatedBaroAltMeters = null
         }
 
-        if (hasValidGpsAltitude) {
+        if (hasValidGpsAltitude && !isLiveVerticalCliff) {
             val accepted = altKalman.updateGpsWithMahalanobisGate(
                 zGpsMeters = effectiveGpsAlt,
                 rGpsVar = rGpsVar,
@@ -996,16 +1047,36 @@ class ElevationFilter(
             )
             if (accepted) {
                 consecutiveGatedGpsCount = 0
+                consecutiveGatedGpsStartTimeMs = 0L
+                lastAcceptedLiveGpsAltMeters = effectiveGpsAlt
+                lastAcceptedLiveGpsAltTimeMs = safeTimestampMs
+                liveCumHorizSinceAcceptedGpsAlt = 0.0
             } else if (point.horizontalAccuracyMeters <= 12.0f) {
+                if (consecutiveGatedGpsCount == 0) {
+                    consecutiveGatedGpsStartTimeMs = safeTimestampMs
+                }
                 consecutiveGatedGpsCount += 1
                 if (consecutiveGatedGpsCount > 15) {
-                    altKalman.inflateAltitudeAndBiasVariance(144.0)
-                    altKalman.updateGpsWithMahalanobisGate(
-                        zGpsMeters = effectiveGpsAlt,
-                        rGpsVar = rGpsVar,
-                        chi2Threshold = config.mahalanobisGateChi2 * 4.0
-                    )
-                    consecutiveGatedGpsCount = 0
+                    val streakElapsedSec = ((safeTimestampMs - consecutiveGatedGpsStartTimeMs) / 1_000.0)
+                        .coerceAtLeast(1.0)
+                    val maxReachableAltDelta = max(60.0, streakElapsedSec * MAX_PLAUSIBLE_VERTICAL_RATE_MPS)
+                    // Guard against permanent lock-out after long tunnel / bad initial fix,
+                    // while NEVER forcing a re-anchor onto an impossible vertical cliff.
+                    if (abs(effectiveGpsAlt - altKalman.h) <= maxReachableAltDelta) {
+                        altKalman.inflateAltitudeAndBiasVariance(144.0)
+                        val reanchored = altKalman.updateGpsWithMahalanobisGate(
+                            zGpsMeters = effectiveGpsAlt,
+                            rGpsVar = rGpsVar,
+                            chi2Threshold = config.mahalanobisGateChi2 * 4.0
+                        )
+                        if (reanchored) {
+                            lastAcceptedLiveGpsAltMeters = effectiveGpsAlt
+                            lastAcceptedLiveGpsAltTimeMs = safeTimestampMs
+                            liveCumHorizSinceAcceptedGpsAlt = 0.0
+                        }
+                        consecutiveGatedGpsCount = 0
+                        consecutiveGatedGpsStartTimeMs = 0L
+                    }
                 }
             }
         }

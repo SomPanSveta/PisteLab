@@ -111,18 +111,52 @@ class GpxGeneratorTest {
         assertEquals(Instant.ofEpochMilli(baseEpochMs + 10_000L).toString(), firstTime)
 
         val hrNodesFirst = firstPtEl.getElementsByTagNameNS(
-            "http://www.garmin.com/xmlschemas/TrackPointExtension/v1",
+            "http://www.garmin.com/xmlschemas/TrackPointExtension/v2",
             "hr"
         )
         assertEquals(1, hrNodesFirst.length)
         assertEquals("158", hrNodesFirst.item(0).textContent)
 
+        val gpxtpxSpeedFirst = firstPtEl.getElementsByTagNameNS(
+            "http://www.garmin.com/xmlschemas/TrackPointExtension/v2",
+            "speed"
+        )
+        assertEquals(1, gpxtpxSpeedFirst.length)
+        assertEquals("14.00", gpxtpxSpeedFirst.item(0).textContent)
+
+        val pistelabSpeedFirst = firstPtEl.getElementsByTagNameNS(
+            "https://pistelab.app/gpx/1",
+            "speed"
+        )
+        assertEquals(1, pistelabSpeedFirst.length)
+        assertEquals("14.00", pistelabSpeedFirst.item(0).textContent)
+
+        val pistelabAccuracyFirst = firstPtEl.getElementsByTagNameNS(
+            "https://pistelab.app/gpx/1",
+            "accuracy"
+        )
+        assertEquals(1, pistelabAccuracyFirst.length)
+        assertEquals("3.5", pistelabAccuracyFirst.item(0).textContent)
+
+        val pistelabPressureFirst = firstPtEl.getElementsByTagNameNS(
+            "https://pistelab.app/gpx/1",
+            "pressure"
+        )
+        assertEquals(1, pistelabPressureFirst.length)
+        assertEquals("845.00", pistelabPressureFirst.item(0).textContent)
+
         val secondPtEl = trkpts.item(1) as Element
         val hrNodesSecond = secondPtEl.getElementsByTagNameNS(
-            "http://www.garmin.com/xmlschemas/TrackPointExtension/v1",
+            "http://www.garmin.com/xmlschemas/TrackPointExtension/v2",
             "hr"
         )
         assertEquals(0, hrNodesSecond.length)
+        val gpxtpxSpeedSecond = secondPtEl.getElementsByTagNameNS(
+            "http://www.garmin.com/xmlschemas/TrackPointExtension/v2",
+            "speed"
+        )
+        assertEquals(1, gpxtpxSpeedSecond.length)
+        assertEquals("14.00", gpxtpxSpeedSecond.item(0).textContent)
     }
 
     @Test
