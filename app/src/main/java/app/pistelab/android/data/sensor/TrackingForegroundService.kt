@@ -27,8 +27,10 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -70,6 +72,7 @@ class TrackingForegroundService : Service() {
     )
     private var telemetryCollectionJob: Job? = null
     private var notificationSyncJob: Job? = null
+    private var carDriveAlertJob: Job? = null
     private var stopJob: Job? = null
 
     @Volatile
@@ -134,6 +137,17 @@ class TrackingForegroundService : Service() {
             ACTION_PAUSE -> sessionController.markPaused()
             ACTION_RESUME -> sessionController.markResumed()
             ACTION_STOP -> stopRecordingPipelineAndSelf()
+            ACTION_STOP_AND_TRIM_CAR_DRIVE -> {
+                val trimStartMs = intent.getLongExtra(EXTRA_CAR_DRIVE_START_MS, -1L)
+                    .takeIf { it > 0L }
+                    ?: sessionController.snapshot.value.carDriveAlertStartTimestampMs
+                notificationHelper.cancelCarDriveAlertNotification()
+                stopRecordingPipelineAndSelf(hardTrimEndTimestampMs = trimStartMs)
+            }
+            ACTION_KEEP_RECORDING_CAR_DRIVE -> {
+                notificationHelper.cancelCarDriveAlertNotification()
+                sessionController.dismissCarDriveAlertAndKeepRecording()
+            }
         }
         return START_NOT_STICKY
     }
@@ -154,9 +168,11 @@ class TrackingForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        notificationHelper.cancelCarDriveAlertNotification()
         sessionController.flushPendingTrackPointsAsync()
         telemetryCollectionJob?.cancel()
         notificationSyncJob?.cancel()
+        carDriveAlertJob?.cancel()
         stopJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()
@@ -184,6 +200,28 @@ class TrackingForegroundService : Service() {
 
         telemetryCollectionJob?.cancel()
         notificationSyncJob?.cancel()
+        carDriveAlertJob?.cancel()
+
+        carDriveAlertJob = serviceScope.launch {
+            launch {
+                userPreferencesRepository.userPreferences
+                    .map { it.liveCarDriveProtectionEnabled }
+                    .distinctUntilChanged()
+                    .collect { enabled ->
+                        sessionController.setLiveCarDriveProtectionEnabled(enabled)
+                    }
+            }
+            sessionController.snapshot
+                .map { it.carDriveAlertStartTimestampMs }
+                .distinctUntilChanged()
+                .collect { carDriveStartMs ->
+                    if (carDriveStartMs != null) {
+                        notificationHelper.showCarDriveAlertNotification(carDriveStartMs)
+                    } else {
+                        notificationHelper.cancelCarDriveAlertNotification()
+                    }
+                }
+        }
 
         notificationSyncJob = serviceScope.launch {
             var lastNotifiedElapsedMs = 0L
@@ -349,16 +387,24 @@ class TrackingForegroundService : Service() {
         }
     }
 
-    private fun stopRecordingPipelineAndSelf() {
+    private fun stopRecordingPipelineAndSelf(
+        hardTrimEndTimestampMs: Long? = null
+    ) {
         // Guard against a second ACTION_STOP cancelling an in-progress save
         if (stopJob?.isActive == true) return
 
+        notificationHelper.cancelCarDriveAlertNotification()
         val activeTelemetryJob = telemetryCollectionJob
         telemetryCollectionJob = null
+        val activeCarDriveJob = carDriveAlertJob
+        carDriveAlertJob = null
 
         stopJob = serviceScope.launch {
+            activeCarDriveJob?.cancelAndJoin()
             activeTelemetryJob?.cancelAndJoin()
-            sessionController.finalizeActiveSession()
+            sessionController.finalizeActiveSession(
+                hardTrimEndTimestampMs = hardTrimEndTimestampMs
+            )
             val activeNotifJob = notificationSyncJob
             notificationSyncJob = null
             activeNotifJob?.cancelAndJoin()
@@ -415,9 +461,12 @@ class TrackingForegroundService : Service() {
         const val ACTION_PAUSE = "app.pistelab.android.action.PAUSE"
         const val ACTION_RESUME = "app.pistelab.android.action.RESUME"
         const val ACTION_STOP = "app.pistelab.android.action.STOP"
+        const val ACTION_STOP_AND_TRIM_CAR_DRIVE = "app.pistelab.android.action.STOP_AND_TRIM_CAR_DRIVE"
+        const val ACTION_KEEP_RECORDING_CAR_DRIVE = "app.pistelab.android.action.KEEP_RECORDING_CAR_DRIVE"
         const val EXTRA_SKI_MODE = "app.pistelab.android.extra.SKI_MODE"
         const val EXTRA_GEAR_ID = "app.pistelab.android.extra.GEAR_ID"
         const val EXTRA_SESSION_ID = "app.pistelab.android.extra.SESSION_ID"
+        const val EXTRA_CAR_DRIVE_START_MS = "app.pistelab.android.extra.CAR_DRIVE_START_MS"
     }
 }
 

@@ -156,6 +156,7 @@ data class LiveTrackingUiState(
     val showSnowConditionSheet: Boolean = false,
     val postSessionSummary: PostSessionSummaryUi? = null,
     val recentlySavedSessionId: String? = null,
+    val carDriveAlertStartTimestampMs: Long? = null,
     val unfinishedSessionPrompt: UnfinishedSessionPromptUi? = null,
     val isFinalizingRecovery: Boolean = false,
     val snowConditionOptions: List<SnowConditionOptionUi> = DEFAULT_SNOW_OPTIONS
@@ -817,6 +818,7 @@ class LiveTrackingViewModel @Inject constructor(
             showSnowConditionSheet = snap.pendingSnowTagSessionId != null,
             postSessionSummary = postSessionSummaryUi,
             recentlySavedSessionId = snap.recentlySavedSessionId,
+            carDriveAlertStartTimestampMs = snap.carDriveAlertStartTimestampMs,
             unfinishedSessionPrompt = unfinishedPromptUi,
             isFinalizingRecovery = ext.isFinalizingRecovery
         )
@@ -928,6 +930,17 @@ class LiveTrackingViewModel @Inject constructor(
         isPocketLockedFlow.value = false
         trackingController.stopTrackingService()
         viewModeFlow.value = ActiveTrackingViewMode.HUD
+    }
+
+    fun onStopAndTrimCarDrive() {
+        val trimEndMs = uiState.value.carDriveAlertStartTimestampMs ?: return
+        isPocketLockedFlow.value = false
+        trackingController.stopAndTrimCarDriveTrackingService(trimEndMs)
+        viewModeFlow.value = ActiveTrackingViewMode.HUD
+    }
+
+    fun onDismissCarDriveAlertKeepRecording() {
+        trackingController.dismissCarDriveAlertKeepRecording()
     }
 
     fun onToggleTts() {

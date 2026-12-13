@@ -7,26 +7,33 @@ import app.pistelab.android.data.local.dao.SkiSessionDao
 import app.pistelab.android.data.local.dao.TrackPointDao
 import app.pistelab.android.data.local.mapper.toDomain
 import app.pistelab.android.data.local.mapper.toEntity
+import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.domain.engine.SegmentOsmMatchUpdate
+import app.pistelab.android.domain.engine.SessionMerger
 import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 @Singleton
 class RoomSkiSessionRepository @Inject constructor(
     private val database: PisteLabDatabase,
     private val skiSessionDao: SkiSessionDao,
     private val trackPointDao: TrackPointDao,
-    private val sessionSegmentDao: SessionSegmentDao
+    private val sessionSegmentDao: SessionSegmentDao,
+    private val sessionPhotoRepository: SessionPhotoRepository,
+    private val terrariumDemSampler: TerrariumDemElevationSampler
 ) : SkiSessionRepository {
 
     override fun observeAllSessions(): Flow<List<SkiSession>> =
@@ -204,6 +211,92 @@ class RoomSkiSessionRepository @Inject constructor(
             sessionId = sessionId,
             gearId = gearId
         )
+    }
+
+    override suspend fun updateSessionResortName(
+        sessionId: String,
+        resortName: String?
+    ) {
+        val sanitized = resortName?.trim()?.takeIf { it.isNotEmpty() }
+        skiSessionDao.updateSessionResortName(
+            sessionId = sessionId,
+            resortName = sanitized
+        )
+    }
+
+    override suspend fun deleteTrackPointsFrom(
+        sessionId: String,
+        fromEpochMs: Long
+    ) {
+        trackPointDao.deleteTrackPointsFrom(
+            sessionId = sessionId,
+            fromEpochMs = fromEpochMs
+        )
+    }
+
+    override suspend fun mergeSessions(
+        sessionIds: List<String>,
+        overrideTitle: String?
+    ): Result<String> = runCatching {
+        val distinctIds = sessionIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        require(distinctIds.size >= 2) {
+            "At least 2 distinct sessions are required to merge"
+        }
+
+        val fragments = distinctIds.map { id ->
+            val session = skiSessionDao.getSessionById(id)?.toDomain()
+                ?: error("Session $id not found")
+            require(!session.isRecording) {
+                "Cannot merge actively recording session $id"
+            }
+            val points = trackPointDao.getTrackPointsForSession(id).map { it.toDomain() }
+            val segments = sessionSegmentDao.getSegmentsForSession(id).map { it.toDomain() }
+            SessionMerger.FragmentInput(
+                session = session,
+                trackPoints = points,
+                segments = segments
+            )
+        }
+
+        val allPointsForDem = fragments.flatMap { it.trackPoints }
+        val demLookup = runCatching {
+            if (allPointsForDem.isNotEmpty()) {
+                terrariumDemSampler.prepareLookupForPoints(allPointsForDem)
+            } else {
+                null
+            }
+        }.getOrNull()
+
+        val mergedSessionId = UUID.randomUUID().toString()
+        val mergedResult = withContext(Dispatchers.Default) {
+            SessionMerger().merge(
+                fragments = fragments,
+                mergedSessionId = mergedSessionId,
+                overrideTitle = overrideTitle,
+                recomputeElevationFusion = true,
+                demLookup = demLookup
+            )
+        }
+
+        database.withTransaction {
+            skiSessionDao.upsertSession(mergedResult.mergedSession.toEntity())
+            mergedResult.trackPoints.chunked(500).forEach { batch ->
+                trackPointDao.insertTrackPoints(batch.map { it.toEntity() })
+            }
+            replaceSegmentsInternal(mergedSessionId, mergedResult.segments)
+            mergedResult.replacedSessionIds.forEach { replacedId ->
+                skiSessionDao.deleteSessionById(replacedId)
+            }
+        }
+
+        runCatching {
+            sessionPhotoRepository.mergeSessionPhotos(
+                sourceSessionIds = mergedResult.replacedSessionIds,
+                targetSessionId = mergedSessionId
+            )
+        }
+
+        mergedSessionId
     }
 
     override suspend fun deleteSession(sessionId: String) {

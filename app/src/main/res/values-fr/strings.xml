@@ -711,4 +711,34 @@
     <string name="settings_support_revolut_action">Soutenir via Revolut</string>
     <string name="settings_support_revolut_qr_desc">Afficher le QR code Revolut</string>
     <string name="settings_support_paypal_action">Soutenir via PayPal</string>
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">Protection trajet en voiture</string>
+    <string name="notif_channel_car_drive_desc">Alerte prioritaire lorsque PisteLab détecte un trajet en voiture pendant un enregistrement actif</string>
+    <string name="car_drive_alert_title">Enregistrement actif en voiture ?</string>
+    <string name="car_drive_alert_body_format">Trajet en voiture détecté depuis %1$s. Arrêtez maintenant pour couper automatiquement la route.</string>
+    <string name="car_drive_action_stop_and_trim">Arrêter et couper</string>
+    <string name="car_drive_action_keep_recording">Continuer</string>
+    <string name="settings_car_drive_protection_title">Protection trajet en voiture</string>
+    <string name="settings_car_drive_protection_hint">Vous avertit si vous oubliez d\'arrêter l\'enregistrement en quittant la station et coupe le trajet en voiture.</string>
+    <string name="session_action_edit_metadata">Modifier station et matériel</string>
+    <string name="session_metadata_dialog_title">Modifier station et matériel</string>
+    <string name="session_metadata_resort_section">Station de ski</string>
+    <string name="session_metadata_resort_label">Nom de la station</string>
+    <string name="session_metadata_resort_placeholder">ex. Chamonix, Val Thorens…</string>
+    <string name="session_metadata_known_resorts_label">Vos stations</string>
+    <string name="session_metadata_gear_section">Matériel assigné</string>
+    <string name="session_metadata_gear_empty_hint">Aucun ski dans votre casier. Ajoutez votre matériel dans les Paramètres.</string>
+    <string name="session_metadata_gear_none">Aucun</string>
+    <string name="session_metadata_add_resort_pill">Ajouter une station</string>
+    <string name="session_metadata_saved_snackbar">Détails de la session mis à jour</string>
+    <string name="session_action_merge_sessions">Fusionner des sessions</string>
+    <string name="merge_sessions_dialog_title">Fusionner des sessions séparées</string>
+    <string name="merge_sessions_dialog_subtitle">Sélectionnez 2 enregistrements ou plus à combiner chronologiquement en une seule journée.</string>
+    <string name="merge_sessions_same_day_badge">Même jour</string>
+    <string name="merge_sessions_preview_title">Aperçu combiné</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">Fusionner %1$d sessions</string>
+    <string name="merge_sessions_in_progress">Fusion…</string>
+    <string name="merge_sessions_success_snackbar">%1$d sessions fusionnées en une journée</string>
+    <string name="merge_sessions_error_snackbar">Impossible de fusionner les sessions sélectionnées</string>
 </resources>

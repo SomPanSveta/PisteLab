@@ -16,13 +16,16 @@ import app.pistelab.android.data.remote.strava.StravaWebUploadPrepOutcome
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.RunGroupingEngine
 import app.pistelab.android.domain.engine.SeasonStatsCalculator
+import app.pistelab.android.domain.engine.SessionMerger
 import app.pistelab.android.domain.engine.WinterSeason
 import app.pistelab.android.domain.export.GpxExportMode
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.SessionSegment
+import app.pistelab.android.domain.model.SkiGear
 import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.model.SlopeUnit
+import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
@@ -33,7 +36,10 @@ import app.pistelab.android.ui.i18n.SnowConditionUiMapper
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -147,6 +153,13 @@ data class HistorySessionItemUi(
 )
 
 @Immutable
+data class PendingEditMetadataUi(
+    val sessionId: String,
+    val resortName: String?,
+    val gearId: String?
+)
+
+@Immutable
 data class HistoryUiState(
     val title: UiText = UiText.StringResource(R.string.history_screen_title),
     val totalSessionsText: UiText = UiText.pluralResource(R.plurals.sessions_count, 0, 0),
@@ -154,8 +167,11 @@ data class HistoryUiState(
     val importProgressText: UiText? = null,
     val hasAnyRecordedSessions: Boolean = false,
     val canOpenGhostCompare: Boolean = false,
+    val canMergeSessions: Boolean = false,
     val selectedModeFilter: HistoryModeFilter = HistoryModeFilter.ALL,
     val availableResorts: List<String> = emptyList(),
+    val allKnownResorts: List<String> = emptyList(),
+    val availableGears: List<SkiGear> = emptyList(),
     val selectedResortFilter: String? = null,
     val hasActiveListFilter: Boolean = false,
     val seasonOptions: List<SeasonOptionUi> = emptyList(),
@@ -164,6 +180,8 @@ data class HistoryUiState(
     val sessions: List<HistorySessionItemUi> = emptyList(),
     val pendingDeleteSession: HistorySessionItemUi? = null,
     val pendingRenameSession: HistorySessionItemUi? = null,
+    val pendingEditMetadata: PendingEditMetadataUi? = null,
+    val mergeDialog: MergeSessionsDialogUi? = null,
     val isPreparingStravaUpload: Boolean = false,
     val stravaWebSkipGuide: Boolean = false,
     val webUploadDialog: StravaWebUploadDialogUi? = null,
@@ -183,6 +201,10 @@ private data class LocalHistoryControls(
     val resortFilter: String? = null,
     val pendingDeleteId: String? = null,
     val pendingRenameId: String? = null,
+    val pendingEditMetadataId: String? = null,
+    val mergeAnchorSessionId: String? = null,
+    val mergeSelectedIds: Set<String> = emptySet(),
+    val isMergingSessions: Boolean = false,
     val isImportingGpx: Boolean = false,
     val importProgressText: UiText? = null,
     val isPreparingStravaUpload: Boolean = false,
@@ -195,6 +217,7 @@ private data class LocalHistoryControls(
 class HistoryViewModel @Inject constructor(
     private val skiSessionRepository: SkiSessionRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
+    private val gearRepository: GearRepository,
     private val gpxSessionImporter: GpxSessionImporter,
     private val osmPisteMatchingService: OsmPisteMatchingService,
     private val mapThumbnailRepository: HistoryMapThumbnailRepository,
@@ -254,14 +277,20 @@ class HistoryViewModel @Inject constructor(
         ) { sessions, silhouettes, validRuns ->
             Triple(sessions, silhouettes, validRuns)
         },
-        userPreferencesRepository.userPreferences,
+        combine(
+            userPreferencesRepository.userPreferences,
+            gearRepository.gearItems
+        ) { prefs, gears ->
+            prefs to gears
+        },
         osmPisteMatchingService.matchingSessionIds,
         localControlsFlow
-    ) { (allSessions, silhouettesBySession, allValidRuns), prefs, matchingOsmIds, controls ->
+    ) { (allSessions, silhouettesBySession, allValidRuns), (prefs, gears), matchingOsmIds, controls ->
         buildHistoryUiState(
             allSessions = allSessions,
             silhouettesBySession = silhouettesBySession,
             allValidRuns = allValidRuns,
+            availableGears = gears,
             measurement = prefs.measurementSystem,
             slopeUnit = prefs.slopeUnit,
             stravaWebSkipGuide = prefs.stravaWebSkipGuide,
@@ -280,6 +309,7 @@ class HistoryViewModel @Inject constructor(
         allSessions: List<SkiSession>,
         silhouettesBySession: Map<String, List<SessionSilhouetteSample>>,
         allValidRuns: List<SessionSegment>,
+        availableGears: List<SkiGear>,
         measurement: MeasurementSystem,
         slopeUnit: SlopeUnit,
         stravaWebSkipGuide: Boolean,
@@ -457,6 +487,25 @@ class HistoryViewModel @Inject constructor(
         val pendingRenameItem = controls.pendingRenameId?.let { id ->
             items.firstOrNull { it.id == id }
         }
+        val pendingEditMeta = controls.pendingEditMetadataId?.let { id ->
+            completedSessions.firstOrNull { it.id == id }?.let { session ->
+                PendingEditMetadataUi(
+                    sessionId = session.id,
+                    resortName = session.resortName,
+                    gearId = session.gearId
+                )
+            }
+        }
+        val mergeDialogUi = controls.mergeAnchorSessionId?.let { anchorId ->
+            buildMergeDialogUi(
+                anchorSessionId = anchorId,
+                selectedIds = controls.mergeSelectedIds,
+                isMerging = controls.isMergingSessions,
+                completedSessions = completedSessions,
+                measurement = measurement
+            )
+        }
+        val allKnownResorts = HistoryFilterEngine.extractResorts(completedSessions)
         val hasActiveFilter = controls.modeFilter != HistoryModeFilter.ALL || activeResortFilter != null
 
         return HistoryUiState(
@@ -470,8 +519,11 @@ class HistoryViewModel @Inject constructor(
             importProgressText = controls.importProgressText,
             hasAnyRecordedSessions = completedSessions.isNotEmpty(),
             canOpenGhostCompare = totalValidRunsAcrossHistory >= 2,
+            canMergeSessions = completedSessions.size >= 2,
             selectedModeFilter = controls.modeFilter,
             availableResorts = availableResorts,
+            allKnownResorts = allKnownResorts,
+            availableGears = availableGears,
             selectedResortFilter = activeResortFilter,
             hasActiveListFilter = hasActiveFilter,
             seasonOptions = seasonOptions,
@@ -480,6 +532,8 @@ class HistoryViewModel @Inject constructor(
             sessions = items,
             pendingDeleteSession = pendingDeleteItem,
             pendingRenameSession = pendingRenameItem,
+            pendingEditMetadata = pendingEditMeta,
+            mergeDialog = mergeDialogUi,
             isPreparingStravaUpload = controls.isPreparingStravaUpload,
             stravaWebSkipGuide = stravaWebSkipGuide,
             webUploadDialog = controls.webUploadDialog,
@@ -641,6 +695,147 @@ class HistoryViewModel @Inject constructor(
         viewModelScope.launch {
             skiSessionRepository.deleteSession(targetId)
         }
+    }
+
+    fun onRequestEditMetadata(sessionId: String) {
+        localControlsFlow.update { it.copy(pendingEditMetadataId = sessionId) }
+    }
+
+    fun onDismissEditMetadataDialog() {
+        localControlsFlow.update { it.copy(pendingEditMetadataId = null) }
+    }
+
+    fun onConfirmEditMetadata(resortName: String?, gearId: String?) {
+        val targetId = localControlsFlow.value.pendingEditMetadataId ?: return
+        localControlsFlow.update { it.copy(pendingEditMetadataId = null) }
+        viewModelScope.launch {
+            skiSessionRepository.updateSessionResortName(targetId, resortName)
+            skiSessionRepository.updateSessionGear(targetId, gearId)
+            eventChannel.trySend(
+                HistoryEvent.ShowSnackbar(UiText.StringResource(R.string.session_metadata_saved_snackbar))
+            )
+        }
+    }
+
+    fun onRequestMergeFromSession(sessionId: String) {
+        localControlsFlow.update {
+            it.copy(
+                mergeAnchorSessionId = sessionId,
+                mergeSelectedIds = setOf(sessionId),
+                isMergingSessions = false
+            )
+        }
+    }
+
+    fun onToggleMergeCandidate(sessionId: String) {
+        localControlsFlow.update { current ->
+            val nextSelected = if (sessionId in current.mergeSelectedIds) {
+                current.mergeSelectedIds - sessionId
+            } else {
+                current.mergeSelectedIds + sessionId
+            }
+            current.copy(mergeSelectedIds = nextSelected)
+        }
+    }
+
+    fun onDismissMergeDialog() {
+        if (localControlsFlow.value.isMergingSessions) return
+        localControlsFlow.update {
+            it.copy(mergeAnchorSessionId = null, mergeSelectedIds = emptySet())
+        }
+    }
+
+    fun onConfirmMergeSessions() {
+        val controls = localControlsFlow.value
+        val selectedIds = controls.mergeSelectedIds.toList()
+        if (controls.isMergingSessions || selectedIds.size < 2) return
+        localControlsFlow.update { it.copy(isMergingSessions = true) }
+        viewModelScope.launch {
+            val result = skiSessionRepository.mergeSessions(selectedIds)
+            localControlsFlow.update {
+                it.copy(
+                    isMergingSessions = false,
+                    mergeAnchorSessionId = null,
+                    mergeSelectedIds = emptySet()
+                )
+            }
+            result.onSuccess {
+                eventChannel.trySend(
+                    HistoryEvent.ShowSnackbar(
+                        UiText.StringResource(
+                            R.string.merge_sessions_success_snackbar,
+                            listOf(selectedIds.size)
+                        )
+                    )
+                )
+            }.onFailure {
+                eventChannel.trySend(
+                    HistoryEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.merge_sessions_error_snackbar)
+                    )
+                )
+            }
+        }
+    }
+
+    private fun buildMergeDialogUi(
+        anchorSessionId: String,
+        selectedIds: Set<String>,
+        isMerging: Boolean,
+        completedSessions: List<SkiSession>,
+        measurement: MeasurementSystem
+    ): MergeSessionsDialogUi? {
+        val anchor = completedSessions.firstOrNull { it.id == anchorSessionId } ?: return null
+        val zone = ZoneId.systemDefault()
+        val anchorDate = Instant.ofEpochMilli(anchor.startTimeEpochMs).atZone(zone).toLocalDate()
+
+        val orderedCandidates = completedSessions.sortedWith(
+            compareByDescending<SkiSession> { it.id == anchorSessionId }
+                .thenByDescending {
+                    Instant.ofEpochMilli(it.startTimeEpochMs).atZone(zone).toLocalDate() == anchorDate
+                }
+                .thenBy { abs(it.startTimeEpochMs - anchor.startTimeEpochMs) }
+        )
+
+        val candidateItems = orderedCandidates.map { session ->
+            val sessionDate = Instant.ofEpochMilli(session.startTimeEpochMs).atZone(zone).toLocalDate()
+            val displayTitle = session.title.trim().ifBlank {
+                session.resortName?.trim().orEmpty()
+            }
+            MergeCandidateItemUi(
+                id = session.id,
+                title = displayTitle,
+                resortSubtitle = session.resortName?.trim()?.takeIf { it.isNotEmpty() },
+                startTimeEpochMs = session.trimStartTimeMs ?: session.startTimeEpochMs,
+                endTimeEpochMs = session.trimEndTimeMs ?: session.endTimeEpochMs,
+                dateText = UnitFormatter.formatDate(session.startTimeEpochMs),
+                runsText = UiText.pluralResource(R.plurals.runs_count, session.runCount, session.runCount),
+                cleanDistance = UnitFormatter.formatDistance(session.skiDistanceMeters, measurement),
+                isAnchor = session.id == anchorSessionId,
+                isSameDayAsAnchor = sessionDate == anchorDate,
+                isSelected = session.id in selectedIds
+            )
+        }
+
+        val selectedSessions = completedSessions.filter { it.id in selectedIds }
+        val previewUi = SessionMerger().previewMerge(selectedSessions)?.let { p ->
+            MergePreviewSummaryUi(
+                selectedCount = p.sessionCount,
+                startTimeEpochMs = p.startTimeEpochMs,
+                endTimeEpochMs = p.endTimeEpochMs,
+                dateText = UnitFormatter.formatDate(p.startTimeEpochMs),
+                runsText = UiText.pluralResource(R.plurals.runs_count, p.estimatedRuns, p.estimatedRuns),
+                cleanDistance = UnitFormatter.formatDistance(p.estimatedSkiDistanceMeters, measurement),
+                verticalDrop = UnitFormatter.formatAltitude(p.estimatedDescentMeters, measurement)
+            )
+        }
+
+        return MergeSessionsDialogUi(
+            candidates = candidateItems,
+            selectedCount = selectedSessions.size,
+            preview = previewUi,
+            isMerging = isMerging
+        )
     }
 
     fun onAssistedStravaWebUploadClick(sessionId: String) {

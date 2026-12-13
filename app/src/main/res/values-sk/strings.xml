@@ -717,4 +717,34 @@
     <string name="settings_support_revolut_action">Podporiť cez Revolut</string>
     <string name="settings_support_revolut_qr_desc">Zobraziť Revolut QR kód</string>
     <string name="settings_support_paypal_action">Podporiť cez PayPal</string>
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">Ochrana pri jazde autom</string>
+    <string name="notif_channel_car_drive_desc">Prioritné upozornenie, keď PisteLab rozpozná súvislú jazdu autom počas aktívneho záznamu</string>
+    <string name="car_drive_alert_title">Stále nahrávaš v aute?</string>
+    <string name="car_drive_alert_body_format">Jazda autom rozpoznaná od %1$s. Zastav záznam a cesta autom sa automaticky oreže.</string>
+    <string name="car_drive_action_stop_and_trim">Zastaviť a orezať jazdu</string>
+    <string name="car_drive_action_keep_recording">Pokračovať</string>
+    <string name="settings_car_drive_protection_title">Živá ochrana pri jazde autom</string>
+    <string name="settings_car_drive_protection_hint">Upozorní ťa, ak zabudneš vypnúť záznam pri odchode autom zo strediska, a oreže jazdu autom.</string>
+    <string name="session_action_edit_metadata">Upraviť stredisko a výbavu</string>
+    <string name="session_metadata_dialog_title">Upraviť stredisko a výbavu</string>
+    <string name="session_metadata_resort_section">Lyžiarske stredisko</string>
+    <string name="session_metadata_resort_label">Názov strediska</string>
+    <string name="session_metadata_resort_placeholder">napr. Jasná, Zermatt…</string>
+    <string name="session_metadata_known_resorts_label">Tvoje strediská</string>
+    <string name="session_metadata_gear_section">Priradená výbava</string>
+    <string name="session_metadata_gear_empty_hint">V skrinke výbavy zatiaľ nemáš lyže. Pridaj si ich v Nastaveniach.</string>
+    <string name="session_metadata_gear_none">Žiadna</string>
+    <string name="session_metadata_add_resort_pill">Pridať stredisko</string>
+    <string name="session_metadata_saved_snackbar">Údaje dňa boli aktualizované</string>
+    <string name="session_action_merge_sessions">Zlúčiť záznamy</string>
+    <string name="merge_sessions_dialog_title">Zlúčiť rozdelené záznamy</string>
+    <string name="merge_sessions_dialog_subtitle">Vyber 2 alebo viac záznamov na chronologické spojenie do jedného lyžiarskeho dňa.</string>
+    <string name="merge_sessions_same_day_badge">Rovnaký deň</string>
+    <string name="merge_sessions_preview_title">Náhľad zlúčenia</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">Zlúčiť %1$d záznamy</string>
+    <string name="merge_sessions_in_progress">Zlučujem…</string>
+    <string name="merge_sessions_success_snackbar">Zlúčené %1$d záznamy do jedného dňa</string>
+    <string name="merge_sessions_error_snackbar">Nepodarilo sa zlúčiť vybrané záznamy</string>
 </resources>

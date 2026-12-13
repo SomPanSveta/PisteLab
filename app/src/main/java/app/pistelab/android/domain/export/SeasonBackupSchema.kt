@@ -52,6 +52,7 @@ data class UserPreferencesBackupDto(
     val stravaWebSkipGuide: Boolean = false,
     val volumeKeysPauseResume: Boolean = false,
     val enduranceModeEnabled: Boolean = false,
+    val liveCarDriveProtectionEnabled: Boolean = true,
     val pairedHrDeviceAddress: String? = null,
     val pairedHrDeviceName: String? = null
 )
@@ -175,6 +176,7 @@ object SeasonBackupMapper {
         stravaWebSkipGuide = prefs.stravaWebSkipGuide,
         volumeKeysPauseResume = prefs.volumeKeysPauseResume,
         enduranceModeEnabled = prefs.enduranceModeEnabled,
+        liveCarDriveProtectionEnabled = prefs.liveCarDriveProtectionEnabled,
         pairedHrDeviceAddress = prefs.pairedHrDeviceAddress,
         pairedHrDeviceName = prefs.pairedHrDeviceName
     )
@@ -191,6 +193,7 @@ object SeasonBackupMapper {
         stravaWebSkipGuide = dto.stravaWebSkipGuide,
         volumeKeysPauseResume = dto.volumeKeysPauseResume,
         enduranceModeEnabled = dto.enduranceModeEnabled,
+        liveCarDriveProtectionEnabled = dto.liveCarDriveProtectionEnabled,
         pairedHrDeviceAddress = dto.pairedHrDeviceAddress,
         pairedHrDeviceName = dto.pairedHrDeviceName
     )

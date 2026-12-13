@@ -73,6 +73,25 @@ interface SkiSessionRepository {
         upsertSession(current.copy(gearId = gearId))
     }
 
+    suspend fun updateSessionResortName(
+        sessionId: String,
+        resortName: String?
+    ) {
+        val current = getSessionById(sessionId) ?: return
+        val sanitized = resortName?.trim()?.takeIf { it.isNotEmpty() }
+        upsertSession(current.copy(resortName = sanitized))
+    }
+
+    suspend fun deleteTrackPointsFrom(
+        sessionId: String,
+        fromEpochMs: Long
+    ) = Unit
+
+    suspend fun mergeSessions(
+        sessionIds: List<String>,
+        overrideTitle: String? = null
+    ): Result<String> = Result.failure(UnsupportedOperationException("mergeSessions not implemented"))
+
     suspend fun deleteSession(sessionId: String)
 
     suspend fun insertTrackPoint(point: TrackPoint): Long

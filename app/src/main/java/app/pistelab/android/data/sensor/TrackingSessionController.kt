@@ -18,6 +18,7 @@ import app.pistelab.android.widget.TrackingQuickSettingsTileService
 import app.pistelab.android.domain.engine.ElevationFilter
 import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GeoMath
+import app.pistelab.android.domain.engine.LiveCarDriveDetector
 import app.pistelab.android.domain.engine.MetricsCalculator
 import app.pistelab.android.domain.engine.SegmentationEngine
 import app.pistelab.android.domain.engine.TrimProcessor
@@ -114,6 +115,7 @@ data class LiveTelemetrySnapshot(
     val isDualFrequencyL1L5: Boolean = false,
     val currentHeartRateBpm: Int? = null,
     val enduranceStatus: EnduranceStatus = EnduranceStatus(),
+    val carDriveAlertStartTimestampMs: Long? = null,
     val pendingSnowTagSessionId: String? = null,
     val recentlySavedSessionId: String? = null
 )
@@ -206,6 +208,10 @@ class TrackingSessionController @Inject constructor(
     )
     private val turnAnalyzer = TurnAnalyzer()
     private val turnAnalyzerLock = Any()
+    private val liveCarDriveDetector = LiveCarDriveDetector()
+    private val carDriveDetectorLock = Any()
+    @Volatile
+    private var liveCarDriveProtectionEnabled: Boolean = true
     private val finalizeMutex = Mutex()
 
     @Volatile
@@ -472,6 +478,41 @@ class TrackingSessionController @Inject constructor(
             action = TrackingForegroundService.ACTION_STOP
         }
         appContext.startService(intent)
+    }
+
+    fun stopAndTrimCarDriveTrackingService(trimEndTimestampMs: Long) {
+        val intent = Intent(appContext, TrackingForegroundService::class.java).apply {
+            action = TrackingForegroundService.ACTION_STOP_AND_TRIM_CAR_DRIVE
+            putExtra(TrackingForegroundService.EXTRA_CAR_DRIVE_START_MS, trimEndTimestampMs)
+        }
+        appContext.startService(intent)
+    }
+
+    fun dismissCarDriveAlertKeepRecording() {
+        dismissCarDriveAlertAndKeepRecording()
+        val intent = Intent(appContext, TrackingForegroundService::class.java).apply {
+            action = TrackingForegroundService.ACTION_KEEP_RECORDING_CAR_DRIVE
+        }
+        runCatching { appContext.startService(intent) }
+    }
+
+    internal fun setLiveCarDriveProtectionEnabled(enabled: Boolean) {
+        liveCarDriveProtectionEnabled = enabled
+        if (!enabled) {
+            synchronized(carDriveDetectorLock) {
+                liveCarDriveDetector.reset()
+            }
+            if (_snapshot.value.carDriveAlertStartTimestampMs != null) {
+                _snapshot.update { it.copy(carDriveAlertStartTimestampMs = null) }
+            }
+        }
+    }
+
+    internal fun dismissCarDriveAlertAndKeepRecording(nowEpochMs: Long = System.currentTimeMillis()) {
+        synchronized(carDriveDetectorLock) {
+            liveCarDriveDetector.suppressForCooldown(nowEpochMs)
+        }
+        _snapshot.update { it.copy(carDriveAlertStartTimestampMs = null) }
     }
 
     fun selectPostSessionSnowCondition(snowCondition: SnowCondition?) {
@@ -956,6 +997,15 @@ class TrackingSessionController @Inject constructor(
         val nextRunCount = newlyCompletedRun?.runNumber ?: currentSnap.runCount
         val nextLastRun = newlyCompletedRun ?: currentSnap.lastCompletedRun
 
+        val detectedCarDriveStartMs: Long? = if (!isSimulation && liveCarDriveProtectionEnabled) {
+            val event = synchronized(carDriveDetectorLock) {
+                liveCarDriveDetector.processTrackPoint(persistedPoint)
+            }
+            (event as? LiveCarDriveDetector.DetectionEvent.CarDriveDetected)?.carDriveStartTimestampMs
+        } else {
+            null
+        }
+
         _snapshot.update {
             it.copy(
                 gpsQuality = gpsQuality,
@@ -982,7 +1032,8 @@ class TrackingSessionController @Inject constructor(
                 latestLatitude = persistedPoint.latitude,
                 latestLongitude = persistedPoint.longitude,
                 latestBearingDeg = persistedPoint.bearingDeg,
-                currentHeartRateBpm = heartRateBpm ?: it.currentHeartRateBpm
+                currentHeartRateBpm = heartRateBpm ?: it.currentHeartRateBpm,
+                carDriveAlertStartTimestampMs = detectedCarDriveStartMs ?: it.carDriveAlertStartTimestampMs
             )
         }
 
@@ -1015,7 +1066,9 @@ class TrackingSessionController @Inject constructor(
         }
     }
 
-    internal suspend fun finalizeActiveSession() = finalizeMutex.withLock {
+    internal suspend fun finalizeActiveSession(
+        hardTrimEndTimestampMs: Long? = null
+    ) = finalizeMutex.withLock {
         flushPendingTrackPoints()
         val sessionToFinalize = activeSession
         if (sessionToFinalize == null) {
@@ -1026,9 +1079,30 @@ class TrackingSessionController @Inject constructor(
         }
         activeSession = null
 
-        _snapshot.update { it.copy(status = RecordingLifecycleStatus.SAVING) }
+        _snapshot.update {
+            it.copy(
+                status = RecordingLifecycleStatus.SAVING,
+                carDriveAlertStartTimestampMs = null
+            )
+        }
+
+        if (hardTrimEndTimestampMs != null) {
+            runCatching {
+                skiSessionRepository.deleteTrackPointsFrom(
+                    sessionId = sessionToFinalize.id,
+                    fromEpochMs = hardTrimEndTimestampMs
+                )
+            }
+        }
 
         val recordedPoints = skiSessionRepository.getTrackPoints(sessionToFinalize.id)
+            .let { pts ->
+                if (hardTrimEndTimestampMs != null) {
+                    pts.filter { it.timestampEpochMs < hardTrimEndTimestampMs }
+                } else {
+                    pts
+                }
+            }
         if (recordedPoints.size < 2) {
             skiSessionRepository.deleteSession(sessionToFinalize.id)
             resetPipelineState()
@@ -1036,10 +1110,14 @@ class TrackingSessionController @Inject constructor(
             return@withLock
         }
 
-        val endEpochMs = max(
-            System.currentTimeMillis(),
+        val endEpochMs = if (hardTrimEndTimestampMs != null) {
             recordedPoints.last().timestampEpochMs
-        )
+        } else {
+            max(
+                System.currentTimeMillis(),
+                recordedPoints.last().timestampEpochMs
+            )
+        }
         val closedBase = sessionToFinalize.copy(
             isRecording = false,
             endTimeEpochMs = endEpochMs
@@ -1370,6 +1448,9 @@ class TrackingSessionController @Inject constructor(
         segmentationEngine.resetRealTime()
         synchronized(turnAnalyzerLock) {
             turnAnalyzer.reset()
+        }
+        synchronized(carDriveDetectorLock) {
+            liveCarDriveDetector.reset()
         }
         lastRawSampleWallClockMs = 0L
         previousAcceptedPoint = null

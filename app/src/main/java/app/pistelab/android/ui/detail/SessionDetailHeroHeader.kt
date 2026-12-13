@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -49,6 +50,7 @@ import app.pistelab.android.ui.map.MapBasemapPickerButton
 import app.pistelab.android.ui.map.MapPitchToggleButton
 import app.pistelab.android.ui.map.SkiMapOverlayLegendPill
 import app.pistelab.android.ui.map.SkiMapView
+import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.GlacierCyan
 import app.pistelab.android.ui.theme.OledBlack
 import app.pistelab.android.ui.theme.RescueRed
@@ -64,6 +66,7 @@ internal fun EdgeToEdgeHeroMapHeader(
     onNavigateBack: () -> Unit,
     onRecalculateMetrics: () -> Unit,
     onOpenRename: () -> Unit,
+    onOpenEditMetadata: () -> Unit = {},
     onOpenDelete: () -> Unit,
     onToggleHideLifts: () -> Unit,
     onCenterRoute: () -> Unit,
@@ -183,6 +186,20 @@ internal fun EdgeToEdgeHeroMapHeader(
                     onClick = {
                         menuExpanded = false
                         onOpenRename()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.session_action_edit_metadata)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Place,
+                            contentDescription = null,
+                            tint = AlpineGreen
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenEditMetadata()
                     }
                 )
                 DropdownMenuItem(

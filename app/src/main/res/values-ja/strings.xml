@@ -699,4 +699,34 @@
     <string name="settings_support_revolut_action">Revolut で支援</string>
     <string name="settings_support_revolut_qr_desc">Revolut の QR コードを表示</string>
     <string name="settings_support_paypal_action">PayPal で支援</string>
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">車移動の自動保護</string>
+    <string name="notif_channel_car_drive_desc">記録中に連続した車での移動を検知したときの優先アラート</string>
+    <string name="car_drive_alert_title">車内で記録が続いていますか？</string>
+    <string name="car_drive_alert_body_format">%1$s から車での移動を検知しました。今すぐ停止すると車移動分を自動でカットします。</string>
+    <string name="car_drive_action_stop_and_trim">停止してカット</string>
+    <string name="car_drive_action_keep_recording">記録を続ける</string>
+    <string name="settings_car_drive_protection_title">車移動のライブ保護</string>
+    <string name="settings_car_drive_protection_hint">スキー場から車で出発した際の止め忘れを通知し、車移動部分を自動でトリムします。</string>
+    <string name="session_action_edit_metadata">スキー場・ギアを編集</string>
+    <string name="session_metadata_dialog_title">スキー場とギアを編集</string>
+    <string name="session_metadata_resort_section">スキー場</string>
+    <string name="session_metadata_resort_label">スキー場名</string>
+    <string name="session_metadata_resort_placeholder">例：ニセコ、白馬…</string>
+    <string name="session_metadata_known_resorts_label">履歴のスキー場</string>
+    <string name="session_metadata_gear_section">使用ギア</string>
+    <string name="session_metadata_gear_empty_hint">ギアロッカーにスキーが登録されていません。設定から追加できます。</string>
+    <string name="session_metadata_gear_none">なし</string>
+    <string name="session_metadata_add_resort_pill">スキー場を追加</string>
+    <string name="session_metadata_saved_snackbar">セッション情報を更新しました</string>
+    <string name="session_action_merge_sessions">セッションを結合</string>
+    <string name="merge_sessions_dialog_title">分割セッションを結合</string>
+    <string name="merge_sessions_dialog_subtitle">2件以上の記録を選択し、時系列で1つのスキー日に統合します。</string>
+    <string name="merge_sessions_same_day_badge">同日</string>
+    <string name="merge_sessions_preview_title">結合プレビュー</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">%1$d 件を結合</string>
+    <string name="merge_sessions_in_progress">結合中…</string>
+    <string name="merge_sessions_success_snackbar">%1$d 件のセッションを1日に統合しました</string>
+    <string name="merge_sessions_error_snackbar">選択したセッションを結合できませんでした</string>
 </resources>

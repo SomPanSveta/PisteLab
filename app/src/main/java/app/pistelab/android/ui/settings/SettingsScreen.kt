@@ -408,6 +408,11 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )
+
+            SettingsCarDriveProtectionRow(
+                enabled = state.liveCarDriveProtectionEnabled,
+                onCheckedChange = viewModel::onToggleLiveCarDriveProtection
+            )
         }
 
         Text(

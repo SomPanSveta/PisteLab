@@ -717,4 +717,34 @@
     <string name="settings_support_revolut_action">Wesprzyj przez Revolut</string>
     <string name="settings_support_revolut_qr_desc">Pokaż kod QR Revolut</string>
     <string name="settings_support_paypal_action">Wesprzyj przez PayPal</string>
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">Ochrona podczas jazdy autem</string>
+    <string name="notif_channel_car_drive_desc">Priorytetowy alert, gdy PisteLab wykryje ciągłą jazdę samochodem podczas aktywnego nagrywania</string>
+    <string name="car_drive_alert_title">Nadal nagrywasz w aucie?</string>
+    <string name="car_drive_alert_body_format">Wykryto jazdę samochodem od %1$s. Zatrzymaj nagrywanie, aby automatycznie przyciąć przejazd.</string>
+    <string name="car_drive_action_stop_and_trim">Zatrzymaj i przytnij</string>
+    <string name="car_drive_action_keep_recording">Nagrywaj dalej</string>
+    <string name="settings_car_drive_protection_title">Ochrona przed jazdą autem na żywo</string>
+    <string name="settings_car_drive_protection_hint">Powiadamia, gdy zapomnisz zatrzymać nagrywanie po wyjeździe ze stoku, i przycina odcinek samochodowy.</string>
+    <string name="session_action_edit_metadata">Edytuj ośrodek i sprzęt</string>
+    <string name="session_metadata_dialog_title">Edytuj ośrodek i sprzęt</string>
+    <string name="session_metadata_resort_section">Ośrodek narciarski</string>
+    <string name="session_metadata_resort_label">Nazwa ośrodka</string>
+    <string name="session_metadata_resort_placeholder">np. Szczyrk, Jasná…</string>
+    <string name="session_metadata_known_resorts_label">Twoje ośrodki</string>
+    <string name="session_metadata_gear_section">Przypisany sprzęt</string>
+    <string name="session_metadata_gear_empty_hint">Brak nart w schowku sprzętu. Dodaj swój sprzęt w Ustawieniach.</string>
+    <string name="session_metadata_gear_none">Brak</string>
+    <string name="session_metadata_add_resort_pill">Dodaj ośrodek</string>
+    <string name="session_metadata_saved_snackbar">Zaktualizowano szczegóły sesji</string>
+    <string name="session_action_merge_sessions">Połącz sesje</string>
+    <string name="merge_sessions_dialog_title">Połącz podzielone sesje</string>
+    <string name="merge_sessions_dialog_subtitle">Wybierz 2 lub więcej nagrań, aby połączyć je chronologicznie w jeden dzień narciarski.</string>
+    <string name="merge_sessions_same_day_badge">Ten sam dzień</string>
+    <string name="merge_sessions_preview_title">Podgląd połączenia</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">Połącz %1$d sesje</string>
+    <string name="merge_sessions_in_progress">Łączenie…</string>
+    <string name="merge_sessions_success_snackbar">Połączono %1$d sesje w jeden dzień</string>
+    <string name="merge_sessions_error_snackbar">Nie udało się połączyć wybranych sesji</string>
 </resources>
