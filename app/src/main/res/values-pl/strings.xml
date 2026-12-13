@@ -887,4 +887,15 @@
     <string name="health_connect_sync_unavailable">Health Connect nie jest zainstalowane lub wymaga aktualizacji.</string>
     <string name="health_connect_permissions_denied">Do synchronizacji tej sesji wymagane są uprawnienia zapisu Health Connect.</string>
     <string name="health_connect_sync_failed">Nie udało się zsynchronizować treningu z Health Connect. Spróbuj ponownie.</string>
+
+    <!-- === LIVE PISTE HUD === -->
+    <string name="notif_live_piste_with_diff_speed_format">%1$s (%2$s) • %3$s</string>
+    <string name="notif_live_piste_speed_format">%1$s • %2$s</string>
+    <string name="live_piste_hud_current_run_label">Bieżący zjazd</string>
+    <string name="live_piste_hud_new_best_badge">REKORD DNIA</string>
+    <string name="live_piste_hud_drop_label">Spadek</string>
+    <string name="live_piste_hud_max_speed_label">Maks.</string>
+    <string name="live_piste_hud_distance_label">Dyst.</string>
+    <string name="live_piste_hud_unnamed_piste">Trasa</string>
+    <string name="live_piste_hud_lift_badge">Wyciąg</string>
 </resources>

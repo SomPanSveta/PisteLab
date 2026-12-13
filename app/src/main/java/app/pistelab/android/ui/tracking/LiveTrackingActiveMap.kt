@@ -182,6 +182,13 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
 
+        if (state.livePisteHud != null || state.liveCurrentRun != null) {
+            LivePisteHudCard(
+                piste = state.livePisteHud,
+                currentRun = state.liveCurrentRun
+            )
+        }
+
         // 1. Dominant Hero Live Speed Display + Clean Ski / Total Elapsed Time
         BentoCard(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
@@ -529,59 +536,69 @@ internal fun ActiveLiveMapBody(
         )
 
         // Floating dark translucent HUD pill at top of live map (Speed + State + Clean km / Ascent)
+        // plus optional compact Live Piste / Lift pill underneath.
         ForceDarkPalette {
-        Surface(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(10.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = OledBlack.copy(alpha = 0.84f),
-            border = BorderStroke(1.dp, TextPrimary.copy(alpha = 0.16f))
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = if (state.hasValidGpsFix) {
-                        "${state.currentSpeed.numericText} ${stringResource(state.currentSpeed.unitResId)}"
-                    } else {
-                        dash
-                    },
-                    style = telemetryType.floatingPillSpeed,
-                    color = GlacierCyan,
-                    maxLines = 1
-                )
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = OledBlack.copy(alpha = 0.84f),
+                    border = BorderStroke(1.dp, TextPrimary.copy(alpha = 0.16f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (state.hasValidGpsFix) {
+                                "${state.currentSpeed.numericText} ${stringResource(state.currentSpeed.unitResId)}"
+                            } else {
+                                dash
+                            },
+                            style = telemetryType.floatingPillSpeed,
+                            color = GlacierCyan,
+                            maxLines = 1
+                        )
 
-                ActivityStateBadge(
-                    lifecycleStatus = state.lifecycleStatus,
-                    activityState = state.activityState,
-                    label = state.stateBadgeText.asString()
-                )
+                        ActivityStateBadge(
+                            lifecycleStatus = state.lifecycleStatus,
+                            activityState = state.activityState,
+                            label = state.stateBadgeText.asString()
+                        )
 
-                Text(
-                    text = if (state.selectedSkiMode == SkiMode.SKITOUR && state.activityState == ActivityState.SKINNING) {
-                        "↑ ${state.totalAscent.toUiText().asString()}"
-                    } else {
-                        state.skiDistance.toUiText().asString()
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TextPrimary,
-                    maxLines = 1
-                )
+                        Text(
+                            text = if (state.selectedSkiMode == SkiMode.SKITOUR && state.activityState == ActivityState.SKINNING) {
+                                "↑ ${state.totalAscent.toUiText().asString()}"
+                            } else {
+                                state.skiDistance.toUiText().asString()
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
 
-                if (state.heartRateBpm != null) {
-                    Text(
-                        text = "♥ ${state.heartRateBpm}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = RescueRed,
-                        maxLines = 1
-                    )
+                        if (state.heartRateBpm != null) {
+                            Text(
+                                text = "♥ ${state.heartRateBpm}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = RescueRed,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                state.livePisteHud?.let { pisteHud ->
+                    LivePisteMapOverlayPill(piste = pisteHud)
                 }
             }
-        }
         }
 
         // Bottom-start discreet map attribution icon (ⓘ)
