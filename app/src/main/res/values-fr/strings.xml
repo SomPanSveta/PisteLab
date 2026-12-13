@@ -689,4 +689,26 @@
     <string name="group_leave_room_action">Quitter le salon</string>
     <string name="group_members_section_title">Membres du groupe (%1$d)</string>
     <string name="group_member_self_format">%1$s (Vous)</string>
+    <!-- App Update Notifications & Settings -->
+    <string name="notif_channel_updates_name">Mises à jour de l\'application</string>
+    <string name="notif_channel_updates_desc">Notifications lorsqu\'une nouvelle version de PisteLab est prête à être téléchargée</string>
+    <string name="update_available_title">Nouvelle version %1$s disponible</string>
+    <string name="update_available_notif_body">Appuyez pour télécharger PisteLab %1$s.</string>
+    <string name="update_download_action">Télécharger</string>
+    <string name="update_release_notes_action">Notes de version</string>
+    <string name="update_dismiss_desc">Fermer l\'avis de mise à jour</string>
+    <string name="settings_section_updates">Mises à jour</string>
+    <string name="settings_current_version_format">Version installée : %1$s</string>
+    <string name="settings_update_check_now">Rechercher des mises à jour</string>
+    <string name="settings_update_checking">Recherche de mises à jour…</string>
+    <string name="settings_update_up_to_date">Vous disposez de la dernière version.</string>
+    <string name="settings_update_check_failed">Impossible de vérifier les mises à jour. Vérifiez votre connexion et réessayez.</string>
+    <!-- Support Development -->
+    <string name="settings_section_support">Soutenir le développement</string>
+    <string name="settings_support_card_title">Offrez-moi un café</string>
+    <string name="settings_support_card_desc">PisteLab est développé de manière indépendante, entièrement gratuit et sans publicité. Si l\'application améliore vos journées de ski, vous pouvez soutenir son développement.</string>
+    <string name="settings_support_kofi_action">Soutenir sur Ko-fi</string>
+    <string name="settings_support_revolut_action">Soutenir via Revolut</string>
+    <string name="settings_support_revolut_qr_desc">Afficher le QR code Revolut</string>
+    <string name="settings_support_paypal_action">Soutenir via PayPal</string>
 </resources>

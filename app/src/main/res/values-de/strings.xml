@@ -683,4 +683,26 @@
     <string name="group_leave_room_action">Raum verlassen</string>
     <string name="group_members_section_title">Gruppenmitglieder (%1$d)</string>
     <string name="group_member_self_format">%1$s (Du)</string>
+    <!-- App Update Notifications & Settings -->
+    <string name="notif_channel_updates_name">App-Updates</string>
+    <string name="notif_channel_updates_desc">Benachrichtigungen, wenn eine neue Version von PisteLab zum Download bereitsteht</string>
+    <string name="update_available_title">Neue Version %1$s verfügbar</string>
+    <string name="update_available_notif_body">Tippen, um PisteLab %1$s herunterzuladen.</string>
+    <string name="update_download_action">Herunterladen</string>
+    <string name="update_release_notes_action">Änderungen</string>
+    <string name="update_dismiss_desc">Update-Hinweis schließen</string>
+    <string name="settings_section_updates">App-Updates</string>
+    <string name="settings_current_version_format">Installierte Version: %1$s</string>
+    <string name="settings_update_check_now">Nach Updates suchen</string>
+    <string name="settings_update_checking">Suche nach Updates…</string>
+    <string name="settings_update_up_to_date">Du nutzt bereits die neueste Version.</string>
+    <string name="settings_update_check_failed">Update-Prüfung fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.</string>
+    <!-- Support Development -->
+    <string name="settings_section_support">Entwicklung unterstützen</string>
+    <string name="settings_support_card_title">Spendiere mir einen Kaffee</string>
+    <string name="settings_support_card_desc">PisteLab wird unabhängig, komplett kostenlos und werbefrei entwickelt. Wenn dir die App auf der Piste Freude macht, kannst du die Weiterentwicklung unterstützen.</string>
+    <string name="settings_support_kofi_action">Auf Ko-fi unterstützen</string>
+    <string name="settings_support_revolut_action">Über Revolut unterstützen</string>
+    <string name="settings_support_revolut_qr_desc">Revolut-QR-Code anzeigen</string>
+    <string name="settings_support_paypal_action">Über PayPal unterstützen</string>
 </resources>

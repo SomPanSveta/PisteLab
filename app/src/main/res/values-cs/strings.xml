@@ -695,4 +695,26 @@
     <string name="group_leave_room_action">Opustit místnost</string>
     <string name="group_members_section_title">Členové skupiny (%1$d)</string>
     <string name="group_member_self_format">%1$s (Vy)</string>
+    <!-- App Update Notifications & Settings -->
+    <string name="notif_channel_updates_name">Aktualizace aplikace</string>
+    <string name="notif_channel_updates_desc">Upozornění, když je ke stažení nová verze PisteLab</string>
+    <string name="update_available_title">Dostupná nová verze %1$s</string>
+    <string name="update_available_notif_body">Klepnutím stáhneš PisteLab %1$s.</string>
+    <string name="update_download_action">Stáhnout</string>
+    <string name="update_release_notes_action">Seznam změn</string>
+    <string name="update_dismiss_desc">Zavřít upozornění na aktualizaci</string>
+    <string name="settings_section_updates">Aktualizace aplikace</string>
+    <string name="settings_current_version_format">Nainstalovaná verze: %1$s</string>
+    <string name="settings_update_check_now">Zkontrolovat aktualizace</string>
+    <string name="settings_update_checking">Kontroluji aktualizace…</string>
+    <string name="settings_update_up_to_date">Máš nejnovější verzi.</string>
+    <string name="settings_update_check_failed">Nepodařilo se zkontrolovat aktualizace. Zkontroluj připojení a zkus to znovu.</string>
+    <!-- Support Development -->
+    <string name="settings_section_support">Podpořit vývoj</string>
+    <string name="settings_support_card_title">Pozvi mě na kávu</string>
+    <string name="settings_support_card_desc">PisteLab vyvíjím samostatně, zcela zdarma a bez reklam. Pokud ti dělá radost na svahu, můžeš podpořit další vývoj.</string>
+    <string name="settings_support_kofi_action">Podpořit přes Ko-fi</string>
+    <string name="settings_support_revolut_action">Podpořit přes Revolut</string>
+    <string name="settings_support_revolut_qr_desc">Zobrazit Revolut QR kód</string>
+    <string name="settings_support_paypal_action">Podpořit přes PayPal</string>
 </resources>

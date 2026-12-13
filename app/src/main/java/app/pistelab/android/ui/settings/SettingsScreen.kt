@@ -681,6 +681,29 @@ fun SettingsScreen(
             }
         )
 
+        SettingsAppUpdatesSection(
+            state = state,
+            onCheckForUpdatesClick = viewModel::onCheckForUpdatesClick,
+            onDownloadUpdateClick = { url ->
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                }
+            },
+            onOpenReleaseNotesClick = { url ->
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                }
+            }
+        )
+
+        SettingsSupportDevelopmentSection(
+            onOpenSupportUrl = { url ->
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                }
+            }
+        )
+
         if (BuildConfig.DEBUG && state.isDebugSimulatorSupported) {
             Text(
                 text = stringResource(R.string.settings_section_developer_debug),

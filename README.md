@@ -6,10 +6,14 @@
 [![Android CI](https://img.shields.io/github/actions/workflow/status/SomPanSveta/PisteLab/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/SomPanSveta/PisteLab/actions/workflows/ci.yml)
 [![Release APK](https://img.shields.io/github/actions/workflow/status/SomPanSveta/PisteLab/release-apk.yml?style=for-the-badge&label=Release%20APK)](https://github.com/SomPanSveta/PisteLab/actions/workflows/release-apk.yml)
 
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/sompansveta)
+
 **PisteLab** is a native Android alpine skiing and ski-touring telemetry application built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow in direct sunlight (both Light Mode and pure `#000000` OLED Dark Mode) and glove-friendly operation in freezing temperatures, PisteLab delivers barometric + DEM sensor fusion, automatic run/lift/queue/skinning segmentation, interactive 2D/3D vector ski maps, turn-technique IMU analytics, BLE heart-rate zones, zero-config end-to-end encrypted live ski groups, and free Strava / GPX / FIT import & export.
 
+- **Website & 2-Step Install Guide:** [sompansveta.github.io/PisteLab](https://sompansveta.github.io/PisteLab/)
 - **Download Latest APK:** [GitHub Releases](https://github.com/SomPanSveta/PisteLab/releases/latest) *(built & published automatically by [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) on every `v*` tag)*
-- **Per-Asset Download Stats (JSON):** [GitHub Releases API](https://api.github.com/repos/SomPanSveta/PisteLab/releases) (`download_count` per `.apk`) · [Repository Traffic](https://github.com/SomPanSveta/PisteLab/graphs/traffic)
+- **Automatic Updates via Obtainium:** Add `https://github.com/SomPanSveta/PisteLab` in [Obtainium](https://obtainium.imranr.dev/) (or import [`obtainium-pistelab.json`](https://sompansveta.github.io/PisteLab/obtainium-pistelab.json)) — PisteLab also checks GitHub Releases automatically inside the app.
+- **Per-Asset Download Stats (JSON):** [GitHub Releases API](https://api.github.com/repos/SomPanSveta/PisteLab/releases) (`download_count` per `.apk`) · [Repository Traffic](https://github.com/SomPanSveta/PisteLab/graphs/traffic) · [Report a Bug / Feature Request](https://github.com/SomPanSveta/PisteLab/issues)
 
 ---
 
@@ -158,6 +162,15 @@ Run Gradle tasks sequentially:
 
 ### Self-Hosted Ski Vector Tiles (Optional)
 See [`tools/ski-tiles/README.md`](tools/ski-tiles/README.md) for the reproducible `tippecanoe` scripts (`build_ski_pmtiles.sh` and `build_ski_pmtiles.ps1`) and Cloudflare R2 CORS/Range hosting guide.
+
+---
+
+## Support PisteLab
+
+PisteLab is developed independently, completely free, and ad-free. If it makes your ski days better, you can voluntarily support future updates:
+
+- **Ko-fi (card / PayPal / Apple Pay / Google Pay):** [ko-fi.com/sompansveta](https://ko-fi.com/sompansveta)
+- **Revolut:** [revolut.me/markomico](https://revolut.me/markomico)
 
 ---
 

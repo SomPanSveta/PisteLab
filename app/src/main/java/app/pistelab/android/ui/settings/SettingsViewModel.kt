@@ -13,6 +13,8 @@ import app.pistelab.android.data.remote.offline.ResortOfflineManager
 import app.pistelab.android.data.remote.strava.StravaAuthError
 import app.pistelab.android.data.remote.strava.StravaAuthManager
 import app.pistelab.android.data.remote.strava.StravaAuthOperationState
+import app.pistelab.android.data.remote.update.AppUpdateChecker
+import app.pistelab.android.data.remote.update.AppUpdateState
 import app.pistelab.android.data.sensor.BleHeartRateDataSource
 import app.pistelab.android.data.sensor.BleHeartRateState
 import app.pistelab.android.data.sensor.EnduranceMonitor
@@ -131,6 +133,7 @@ data class SettingsUiState(
     val isBackupBusy: Boolean = false,
     val backupStatusMessage: UiText? = null,
     val isBackupError: Boolean = false,
+    val appUpdateState: AppUpdateState = AppUpdateState(),
     val isDebugSimulatorSupported: Boolean = false,
     val isDebugSimulationRunning: Boolean = false
 ) {
@@ -191,7 +194,8 @@ class SettingsViewModel @Inject constructor(
     private val stravaAuthManager: StravaAuthManager,
     private val bleHeartRateDataSource: BleHeartRateDataSource,
     private val enduranceMonitor: EnduranceMonitor,
-    private val seasonBackupManager: SeasonBackupManager
+    private val seasonBackupManager: SeasonBackupManager,
+    private val appUpdateChecker: AppUpdateChecker
 ) : ViewModel() {
 
     private val selectedLanguageTagFlow = MutableStateFlow(readCurrentAppLanguageTag())
@@ -210,20 +214,23 @@ class SettingsViewModel @Inject constructor(
         val bleHrState: BleHeartRateState,
         val enduranceStatus: EnduranceStatus,
         val bleHrFeedback: UiText?,
-        val backup: BackupUiSlice
+        val backup: BackupUiSlice,
+        val appUpdate: AppUpdateState
     )
 
     private val hardwareAndBackupFlow: Flow<HardwareAndBackupSlice> = combine(
         bleHeartRateDataSource.state,
         enduranceMonitor.status,
         bleHrFeedbackFlow,
-        backupUiFlow
-    ) { bleState, endurance, hrFeedback, backup ->
+        backupUiFlow,
+        appUpdateChecker.state
+    ) { bleState, endurance, hrFeedback, backup, appUpdate ->
         HardwareAndBackupSlice(
             bleHrState = bleState,
             enduranceStatus = endurance,
             bleHrFeedback = hrFeedback,
-            backup = backup
+            backup = backup,
+            appUpdate = appUpdate
         )
     }
 
@@ -422,6 +429,7 @@ class SettingsViewModel @Inject constructor(
             isBackupBusy = hwBackup.backup.isBusy,
             backupStatusMessage = hwBackup.backup.message,
             isBackupError = hwBackup.backup.isError,
+            appUpdateState = hwBackup.appUpdate,
             isDebugSimulatorSupported = skiDaySimulator.isSupported,
             isDebugSimulationRunning = isSimRunning
         )
@@ -758,6 +766,12 @@ class SettingsViewModel @Inject constructor(
                     isError = true
                 )
             }
+        }
+    }
+
+    fun onCheckForUpdatesClick() {
+        viewModelScope.launch {
+            appUpdateChecker.checkNowManual()
         }
     }
 

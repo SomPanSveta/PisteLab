@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#000000" />
+  <title>PisteLab – Free Android Ski &amp; Ski-Touring Telemetry</title>
+  <meta name="description" content="Free, ad-free Android ski &amp; ski-touring telemetry app with 2D/3D vector ski maps, turn analytics, Ghost Run comparison, barometric elevation fusion, and E2EE live ski groups." />
+
+  <!-- Open Graph / Social preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://sompansveta.github.io/PisteLab/" />
+  <meta property="og:title" content="PisteLab – Precision Ski &amp; Ski-Touring Telemetry for Android" />
+  <meta property="og:description" content="100% free &amp; ad-free Android ski tracker: 2D/3D ski maps, carved turn analytics, Ghost comparison, offline resort packs, and E2EE ski groups." />
+  <meta property="og:image" content="https://sompansveta.github.io/PisteLab/screenshots/01-live-tracking-map.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #000000;
+      --bg-glow: #071926;
+      --card: #0c1219;
+      --card-elevated: #121b25;
+      --border: #1e2c3b;
+      --border-bright: rgba(0, 229, 255, 0.35);
+      --cyan: #00e5ff;
+      --cyan-soft: rgba(0, 229, 255, 0.12);
+      --on-cyan: #00181d;
+      --green: #2bd97a;
+      --green-soft: rgba(43, 217, 122, 0.12);
+      --amber: #ffb300;
+      --kofi: #ff5e5b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --subtle: #64748b;
+      --radius-lg: 22px;
+      --radius-md: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse 80% 45% at 50% -5%, rgba(0, 229, 255, 0.16), transparent 65%),
+        radial-gradient(ellipse 60% 35% at 85% 25%, rgba(43, 217, 122, 0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+
+    .container {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Navbar */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(0, 0, 0, 0.78);
+      border-bottom: 1px solid rgba(30, 44, 59, 0.7);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 64px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #00e5ff 0%, #0088a8 100%);
+      color: #00181d;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 20px rgba(0, 229, 255, 0.35);
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    .lang-toggle {
+      display: inline-flex;
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .lang-btn.active {
+      background: var(--cyan);
+      color: var(--on-cyan);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 44px;
+      text-align: center;
+    }
+
+    .pill-row {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .pill.live {
+      border-color: var(--border-bright);
+      background: var(--cyan-soft);
+      color: var(--cyan);
+    }
+
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    .hero h1 {
+      margin: 0 auto 16px;
+      max-width: 780px;
+      font-size: clamp(32px, 6vw, 56px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-weight: 850;
+    }
+
+    .hero h1 .accent {
+      background: linear-gradient(90deg, #00e5ff 0%, #2bd97a 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-sub {
+      margin: 0 auto 28px;
+      max-width: 650px;
+      color: var(--muted);
+      font-size: clamp(16px, 2.2vw, 19px);
+    }
+
+    .cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      text-decoration: none;
+      font-weight: 750;
+      font-size: 15px;
+      padding: 14px 22px;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: var(--cyan);
+      color: var(--on-cyan);
+      box-shadow: 0 8px 30px rgba(0, 229, 255, 0.28);
+      min-width: 230px;
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 10px 36px rgba(0, 229, 255, 0.42);
+    }
+
+    .btn-secondary {
+      background: var(--card-elevated);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-bright);
+      background: #172330;
+    }
+
+    .btn-kofi {
+      background: rgba(255, 94, 91, 0.14);
+      color: #ff8a88;
+      border-color: rgba(255, 94, 91, 0.45);
+    }
+
+    .btn-kofi:hover {
+      background: rgba(255, 94, 91, 0.22);
+      border-color: #ff5e5b;
+      color: #ffffff;
+    }
+
+    .release-meta {
+      font-size: 13px;
+      color: var(--subtle);
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 16px;
+    }
+
+    .release-meta strong { color: var(--muted); font-weight: 600; }
+
+    /* Sections */
+    section {
+      padding: 36px 0;
+    }
+
+    .section-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 28px;
+    }
+
+    .section-eyebrow {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 8px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 4vw, 34px);
+      letter-spacing: -0.02em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    /* 4 Screenshot Showcase Grid */
+    .shots-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    @media (max-width: 980px) {
+      .shots-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .shots-grid {
+        grid-template-columns: 1fr;
+      }
+      .nav-links .hide-sm { display: none; }
+    }
+
+    .shot-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .shot-card:hover {
+      border-color: var(--border-bright);
+      transform: translateY(-3px);
+    }
+
+    .phone-frame {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #000;
+      border: 1px solid #223040;
+      aspect-ratio: 9 / 19;
+      cursor: zoom-in;
+    }
+
+    .phone-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+    }
+
+    .shot-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(0, 0, 0, 0.78);
+      border: 1px solid rgba(0, 229, 255, 0.4);
+      color: var(--cyan);
+      backdrop-filter: blur(6px);
+    }
+
+    .shot-card h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 750;
+      color: var(--text);
+    }
+
+    .shot-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    /* Two-column Bento cards */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    @media (max-width: 780px) {
+      .bento-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+    }
+
+    .card-highlight {
+      border-color: var(--border-bright);
+      background: linear-gradient(180deg, rgba(0, 229, 255, 0.05) 0%, var(--card) 100%);
+    }
+
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+
+    /* 2-step install list */
+    .steps {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .step-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: var(--cyan);
+      color: var(--on-cyan);
+      font-weight: 850;
+      font-size: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .step-body strong {
+      display: block;
+      font-size: 15px;
+      margin-bottom: 3px;
+      color: var(--text);
+    }
+
+    .step-body span {
+      display: block;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    /* Obtainium box */
+    .repo-copy-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #060a0f;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+    }
+
+    .repo-copy-row code {
+      flex: 1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      color: var(--cyan);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .copy-mini {
+      border: 1px solid var(--border);
+      background: var(--card-elevated);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 8px;
+      padding: 6px 11px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .copy-mini.copied {
+      border-color: var(--green);
+      color: var(--green);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn-sm {
+      padding: 10px 15px;
+      font-size: 13.5px;
+      border-radius: 11px;
+    }
+
+    /* Support banner */
+    .support-card {
+      background: linear-gradient(135deg, rgba(255, 94, 91, 0.12) 0%, rgba(0, 229, 255, 0.08) 100%), var(--card);
+      border: 1px solid rgba(255, 94, 91, 0.35);
+      border-radius: var(--radius-lg);
+      padding: 28px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .support-copy {
+      max-width: 600px;
+    }
+
+    .support-copy h3 {
+      margin: 0 0 6px;
+      font-size: 22px;
+    }
+
+    .support-copy p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      margin-top: 32px;
+      padding: 28px 0 42px;
+      color: var(--subtle);
+      font-size: 13.5px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .footer-links a {
+      text-decoration: none;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .footer-links a:hover { color: var(--cyan); }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      backdrop-filter: blur(8px);
+    }
+
+    .lightbox.open { display: flex; }
+
+    .lightbox-inner {
+      position: relative;
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+    }
+
+    .lightbox img {
+      max-height: 82vh;
+      max-width: 100%;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+    }
+
+    .lightbox-caption {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .lightbox-close {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--card-elevated);
+      color: var(--text);
+      font-size: 22px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 19l6-11 4 6 3-4 5 9H3z"/>
+          </svg>
+        </span>
+        <span>PisteLab</span>
+      </a>
+      <nav class="nav-links" aria-label="Navigation">
+        <a class="hide-sm" href="#screenshots" data-i18n="nav_screens">Screenshots</a>
+        <a class="hide-sm" href="#install" data-i18n="nav_install">Install</a>
+        <a class="hide-sm" href="#obtainium">Obtainium</a>
+        <a class="hide-sm" href="#support" data-i18n="nav_support">Support</a>
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button id="langEn" class="lang-btn" type="button">EN</button>
+          <button id="langSk" class="lang-btn" type="button">SK</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="pill-row">
+          <span class="pill live">
+            <span class="pill-dot"></span>
+            <span id="versionBadge" data-i18n="pill_latest">Latest Android APK</span>
+          </span>
+          <span class="pill" data-i18n="pill_free">100% Free • No Ads • No Account</span>
+          <span class="pill">Android 8.0+</span>
+        </div>
+
+        <h1 data-i18n-html="hero_title">
+          Precision Ski &amp; Ski-Touring Telemetry <span class="accent">Built for Real Snow</span>
+        </h1>
+        <p class="hero-sub" data-i18n="hero_sub">
+          Offline 2D/3D vector ski maps, carved turn IMU analytics, Ghost Run comparison, barometric elevation fusion, and end-to-end encrypted live ski groups — with zero subscriptions.
+        </p>
+
+        <div class="cta-group">
+          <a id="downloadApkBtn" class="btn btn-primary" href="https://github.com/SomPanSveta/PisteLab/releases/latest">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span id="downloadBtnLabel" data-i18n="cta_download">Download APK</span>
+          </a>
+
+          <a class="btn btn-secondary" href="#obtainium">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/>
+              <polyline points="1 20 1 14 7 14"/>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+            </svg>
+            <span data-i18n="cta_obtainium">Auto-updates via Obtainium</span>
+          </a>
+
+          <a class="btn btn-kofi" href="https://ko-fi.com/sompansveta" target="_blank" rel="noopener noreferrer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8h1a4 4 0 0 1 0 8h-1"/>
+              <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>
+              <line x1="6" y1="1" x2="6" y2="4"/>
+              <line x1="10" y1="1" x2="10" y2="4"/>
+              <line x1="14" y1="1" x2="14" y2="4"/>
+            </svg>
+            <span data-i18n="cta_kofi">Buy me a coffee (Ko-fi)</span>
+          </a>
+        </div>
+
+        <div class="release-meta" id="releaseMeta">
+          <span><strong id="metaVersion">GitHub Releases</strong></span>
+          <span id="metaSize"></span>
+          <span id="metaDownloads"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Hero Screenshots -->
+    <section id="screenshots">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow" data-i18n="shots_eyebrow">App Preview</div>
+          <h2 data-i18n="shots_title">Built for Visibility on Snow &amp; Real Telemetry</h2>
+          <p data-i18n="shots_sub">Tap any screen to inspect full resolution. Supports Light Mode, pure #000000 OLED Dark Mode, 10 languages, and Metric/Imperial units.</p>
+        </div>
+
+        <div class="shots-grid">
+          <article class="shot-card">
+            <div class="phone-frame" data-lightbox="screenshots/01-live-tracking-map.jpg" data-caption-key="shot1_title">
+              <span class="shot-badge">2D / 3D</span>
+              <img src="screenshots/01-live-tracking-map.jpg" alt="PisteLab 2D and 3D ski map with pistes and live tracking" loading="eager" />
+            </div>
+            <h3 data-i18n="shot1_title">2D / 3D Ski Map</h3>
+            <p data-i18n="shot1_desc">API-key-free OpenFreeMap winter pistes, 3D terrain tilt, 1-tap offline resort download, live E2EE ski groups, and glove-ready SOS dock.</p>
+          </article>
+
+          <article class="shot-card">
+            <div class="phone-frame" data-lightbox="screenshots/04-run-detail-turn-technique.png" data-caption-key="shot2_title">
+              <span class="shot-badge">IMU</span>
+              <img src="screenshots/04-run-detail-turn-technique.png" alt="PisteLab turn technique analytics with turn symmetry and lateral G-force" loading="lazy" />
+            </div>
+            <h3 data-i18n="shot2_title">Turn Analytics</h3>
+            <p data-i18n="shot2_desc">Focused run highlight on the map with carved turn count, L/R balance %, average turn duration, and peak lateral G-force from pocket IMU sensors.</p>
+          </article>
+
+          <article class="shot-card">
+            <div class="phone-frame" data-lightbox="screenshots/05-ghost-run-comparison.png" data-caption-key="shot3_title">
+              <span class="shot-badge">Ghost</span>
+              <img src="screenshots/05-ghost-run-comparison.png" alt="PisteLab Ghost Run Comparison showing speed by elevation" loading="lazy" />
+            </div>
+            <h3 data-i18n="shot3_title">Ghost Mode</h3>
+            <p data-i18n="shot3_desc">Compare any two runs on the same piste normalized on a 5 m elevation grid with shared-drop time verdict and sector speed delta.</p>
+          </article>
+
+          <article class="shot-card">
+            <div class="phone-frame" data-lightbox="screenshots/02-session-overview-efficiency.jpg" data-caption-key="shot4_title">
+              <span class="shot-badge" data-i18n="shot4_badge">Profile</span>
+              <img src="screenshots/02-session-overview-efficiency.jpg" alt="PisteLab ski day overview with speed track, weather, and day efficiency" loading="lazy" />
+            </div>
+            <h3 data-i18n="shot4_title">Run &amp; Day Profile</h3>
+            <p data-i18n="shot4_desc">Speed-gradient GPS track, automatic Skiing / Lift / Queue / Break segmentation, weather conditions, and lossless GPX / FIT / Strava export.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2-Step Install + Obtainium & GitHub Releases -->
+    <section id="install">
+      <div class="container">
+        <div class="bento-grid">
+          <!-- 2-Step Install Guide -->
+          <div class="card">
+            <h3>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
+                <line x1="12" y1="18" x2="12.01" y2="18"/>
+              </svg>
+              <span data-i18n="install_title">2-Step Android APK Install</span>
+            </h3>
+            <p data-i18n="install_sub">PisteLab is distributed directly via GitHub Releases with zero Google Play bloat. Installation takes less than 30 seconds:</p>
+
+            <ol class="steps">
+              <li class="step">
+                <span class="step-num">1</span>
+                <div class="step-body">
+                  <strong data-i18n="step1_title">Download the latest APK</strong>
+                  <span data-i18n="step1_desc">Tap the "Download APK" button at the top of this page (or add PisteLab to Obtainium for automatic background updates).</span>
+                </div>
+              </li>
+              <li class="step">
+                <span class="step-num">2</span>
+                <div class="step-body">
+                  <strong data-i18n="step2_title">Allow installing &amp; tap Install</strong>
+                  <span data-i18n="step2_desc">Open the downloaded .apk file. If Android asks for permission, tap Settings → enable "Allow from this source" for your browser, go back, and tap Install.</span>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <!-- Obtainium + GitHub Releases -->
+          <div class="card card-highlight" id="obtainium">
+            <h3>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2bd97a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"/>
+                <polyline points="1 20 1 14 7 14"/>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+              </svg>
+              <span data-i18n="obt_title">Obtainium &amp; GitHub Releases</span>
+            </h3>
+            <p data-i18n="obt_sub">Using Obtainium? Add the PisteLab GitHub repository once and receive automatic release APK updates straight from GitHub Releases. PisteLab also checks for new releases built-in.</p>
+
+            <div class="repo-copy-row">
+              <code id="repoUrlText">https://github.com/SomPanSveta/PisteLab</code>
+              <button id="copyRepoBtn" class="copy-mini" type="button" data-i18n="copy_btn">Copy</button>
+            </div>
+
+            <div class="btn-row">
+              <a class="btn btn-primary btn-sm" href="obtainium://add/https://github.com/SomPanSveta/PisteLab">
+                <span data-i18n="obt_open_btn">Open in Obtainium</span>
+              </a>
+              <a class="btn btn-secondary btn-sm" href="obtainium-pistelab.json" download="obtainium-pistelab.json">
+                <span data-i18n="obt_json_btn">Obtainium JSON</span>
+              </a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/SomPanSveta/PisteLab/releases" target="_blank" rel="noopener noreferrer">
+                <span data-i18n="obt_releases_btn">Releases &amp; Changelog</span>
+              </a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/SomPanSveta/PisteLab/issues" target="_blank" rel="noopener noreferrer">
+                <span data-i18n="obt_issues_btn">Report a Bug</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Support Section -->
+    <section id="support">
+      <div class="container">
+        <div class="support-card">
+          <div class="support-copy">
+            <h3 data-i18n="support_title">Support PisteLab Development</h3>
+            <p data-i18n="support_desc">PisteLab is built independently in my spare time — completely free, without ads, paywalls, or tracking. If it makes your ski days better, you can buy me a coffee on the slopes.</p>
+          </div>
+          <div class="btn-row">
+            <a class="btn btn-kofi" href="https://ko-fi.com/sompansveta" target="_blank" rel="noopener noreferrer">
+              <span data-i18n="support_kofi">Support on Ko-fi</span>
+            </a>
+            <a class="btn btn-secondary" href="https://revolut.me/markomico" target="_blank" rel="noopener noreferrer">
+              <span data-i18n="support_revolut">Support via Revolut</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>PisteLab • Android Ski &amp; Ski-Touring Telemetry</div>
+      <div class="footer-links">
+        <a href="https://github.com/SomPanSveta/PisteLab" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/SomPanSveta/PisteLab/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer_releases">Releases</a>
+        <a href="https://github.com/SomPanSveta/PisteLab/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+        <a href="https://github.com/SomPanSveta/PisteLab/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer_issues">Issues</a>
+        <a href="https://ko-fi.com/sompansveta" target="_blank" rel="noopener noreferrer">Ko-fi</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Fullscreen Screenshot Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true">
+    <button id="lightboxClose" class="lightbox-close" type="button" aria-label="Close">&times;</button>
+    <div class="lightbox-inner">
+      <img id="lightboxImg" src="" alt="" />
+      <div id="lightboxCaption" class="lightbox-caption"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var STRINGS = {
+        en: {
+          nav_screens: "Screenshots",
+          nav_install: "Install",
+          nav_support: "Support",
+          pill_latest: "Latest Android APK",
+          pill_free: "100% Free • No Ads • No Account",
+          hero_title: 'Precision Ski &amp; Ski-Touring Telemetry <span class="accent">Built for Real Snow</span>',
+          hero_sub: "Offline 2D/3D vector ski maps, carved turn IMU analytics, Ghost Run comparison, barometric elevation fusion, and end-to-end encrypted live ski groups — with zero subscriptions.",
+          cta_download: "Download APK",
+          cta_obtainium: "Auto-updates via Obtainium",
+          cta_kofi: "Buy me a coffee (Ko-fi)",
+          shots_eyebrow: "App Preview",
+          shots_title: "Built for Visibility on Snow & Real Telemetry",
+          shots_sub: "Tap any screen to inspect full resolution. Supports Light Mode, pure #000000 OLED Dark Mode, 10 languages, and Metric/Imperial units.",
+          shot1_title: "2D / 3D Ski Map",
+          shot1_desc: "API-key-free OpenFreeMap winter pistes, 3D terrain tilt, 1-tap offline resort download, live E2EE ski groups, and glove-ready SOS dock.",
+          shot2_title: "Turn Analytics",
+          shot2_desc: "Focused run highlight on the map with carved turn count, L/R balance %, average turn duration, and peak lateral G-force from pocket IMU sensors.",
+          shot3_title: "Ghost Mode",
+          shot3_desc: "Compare any two runs on the same piste normalized on a 5 m elevation grid with shared-drop time verdict and sector speed delta.",
+          shot4_badge: "Profile",
+          shot4_title: "Run & Day Profile",
+          shot4_desc: "Speed-gradient GPS track, automatic Skiing / Lift / Queue / Break segmentation, weather conditions, and lossless GPX / FIT / Strava export.",
+          install_title: "2-Step Android APK Install",
+          install_sub: "PisteLab is distributed directly via GitHub Releases with zero Google Play bloat. Installation takes less than 30 seconds:",
+          step1_title: "Download the latest APK",
+          step1_desc: 'Tap the "Download APK" button at the top of this page (or add PisteLab to Obtainium for automatic background updates).',
+          step2_title: "Allow installing & tap Install",
+          step2_desc: 'Open the downloaded .apk file. If Android asks for permission, tap Settings → enable "Allow from this source" for your browser, go back, and tap Install.',
+          obt_title: "Obtainium & GitHub Releases",
+          obt_sub: "Using Obtainium? Add the PisteLab GitHub repository once and receive automatic release APK updates straight from GitHub Releases. PisteLab also checks for new releases built-in.",
+          copy_btn: "Copy",
+          copied_btn: "Copied",
+          obt_open_btn: "Open in Obtainium",
+          obt_json_btn: "Obtainium JSON",
+          obt_releases_btn: "Releases & Changelog",
+          obt_issues_btn: "Report a Bug",
+          support_title: "Support PisteLab Development",
+          support_desc: "PisteLab is built independently in my spare time — completely free, without ads, paywalls, or tracking. If it makes your ski days better, you can buy me a coffee on the slopes.",
+          support_kofi: "Support on Ko-fi",
+          support_revolut: "Support via Revolut",
+          footer_releases: "Releases",
+          footer_issues: "Issues",
+          downloads_label: "downloads"
+        },
+        sk: {
+          nav_screens: "Ukážky",
+          nav_install: "Inštalácia",
+          nav_support: "Podpora",
+          pill_latest: "Najnovšie Android APK",
+          pill_free: "100 % zadarmo • Bez reklám • Bez účtu",
+          hero_title: 'Presná lyžiarska a skialp telemetria <span class="accent">stavaná na reálny sneh</span>',
+          hero_sub: "Offline 2D/3D vektorové lyžiarske mapy, analýza oblúkov z IMU, Ghost porovnanie jázd, barometrická výška a šifrované živé lyžiarske skupiny — bez predplatného.",
+          cta_download: "Stiahnuť APK",
+          cta_obtainium: "Auto-aktualizácie cez Obtainium",
+          cta_kofi: "Pozvi ma na kávu (Ko-fi)",
+          shots_eyebrow: "Ukážky aplikácie",
+          shots_title: "Navrhnuté pre čitateľnosť na snehu a presné dáta",
+          shots_sub: "Ťukni na ľubovoľný obrázok pre zväčšenie. Podporuje svetlý režim, čistý #000000 OLED tmavý režim, 10 jazykov a metrické aj imperiálne jednotky.",
+          shot1_title: "2D / 3D lyžiarska mapa",
+          shot1_desc: "Zjazdovky OpenFreeMap bez API kľúčov, 3D náklon terénu, offline stiahnutie strediska na 1 klik, E2EE lyžiarske skupiny a SOS panel pre rukavice.",
+          shot2_title: "Analýza oblúkov",
+          shot2_desc: "Zvýraznenie jazdy na mape s počtom carvingových oblúkov, pomerom L/P %, priemerným trvaním oblúka a špičkovým bočným preťažením G z IMU senzorov.",
+          shot3_title: "Ghost mód",
+          shot3_desc: "Porovnanie dvoch jázd na tej istej zjazdovke na 5 m výškovej mriežke s časovým rozdielom na spoločnom prevýšení a profilom rýchlosti.",
+          shot4_badge: "Profil",
+          shot4_title: "Profil jazdy a dňa",
+          shot4_desc: "GPS trasa podľa rýchlosti, automatická segmentácia Lyžovanie / Vlek / Rad / Pauza, počasie a bezstratový export do GPX / FIT / Stravy.",
+          install_title: "Inštalácia APK na Androide v 2 krokoch",
+          install_sub: "PisteLab sa distribuuje priamo cez GitHub Releases bez Google Play byrokracie. Inštalácia trvá menej ako 30 sekúnd:",
+          step1_title: "Stiahni najnovšie APK",
+          step1_desc: 'Ťukni na tlačidlo „Stiahnuť APK“ hore na stránke (alebo si pridaj repozitár do Obtainium pre automatické aktualizácie).',
+          step2_title: "Povoľ inštaláciu a ťukni na Inštalovať",
+          step2_desc: 'Otvor stiahnutý súbor .apk. Ak ťa Android vyzve, ťukni na Nastavenia → zapni „Povoliť z tohto zdroja“ pre tvoj prehliadač, vráť sa späť a ťukni na Inštalovať.',
+          obt_title: "Obtainium a GitHub Releases",
+          obt_sub: "Používaš Obtainium? Pridaj si repozitár PisteLab raz a bude ti automaticky sťahovať nové vydania priamo z GitHub Releases. Aktualizácie vie navyše strážiť aj samotná aplikácia.",
+          copy_btn: "Kopírovať",
+          copied_btn: "Skopírované",
+          obt_open_btn: "Otvoriť v Obtainium",
+          obt_json_btn: "Obtainium JSON",
+          obt_releases_btn: "Vydania a Changelog",
+          obt_issues_btn: "Nahlásiť chybu",
+          support_title: "Podpor ďalší vývoj PisteLabu",
+          support_desc: "PisteLab vyvíjam samostatne po večeroch — úplne zadarmo, bez reklám, paywallu a sledovania. Ak ti robí radosť na svahu, môžeš ma pozvať na kávu.",
+          support_kofi: "Podporiť cez Ko-fi",
+          support_revolut: "Podporiť cez Revolut",
+          footer_releases: "Vydania",
+          footer_issues: "Chyby a nápady",
+          downloads_label: "stiahnutí"
+        }
+      };
+
+      var currentLang = /^sk|^cs/i.test(navigator.language || "") ? "sk" : "en";
+      var latestReleaseInfo = null;
+
+      function applyLang(lang) {
+        currentLang = lang;
+        document.documentElement.lang = lang;
+        document.getElementById("langEn").classList.toggle("active", lang === "en");
+        document.getElementById("langSk").classList.toggle("active", lang === "sk");
+
+        var dict = STRINGS[lang];
+        document.querySelectorAll("[data-i18n]").forEach(function (el) {
+          var key = el.getAttribute("data-i18n");
+          if (dict[key]) el.textContent = dict[key];
+        });
+        document.querySelectorAll("[data-i18n-html]").forEach(function (el) {
+          var key = el.getAttribute("data-i18n-html");
+          if (dict[key]) el.innerHTML = dict[key];
+        });
+
+        renderReleaseMeta();
+      }
+
+      function renderReleaseMeta() {
+        var dict = STRINGS[currentLang];
+        var labelEl = document.getElementById("downloadBtnLabel");
+        if (!latestReleaseInfo) {
+          labelEl.textContent = dict.cta_download;
+          return;
+        }
+        labelEl.textContent = dict.cta_download + " (" + latestReleaseInfo.tag + ")";
+        document.getElementById("versionBadge").textContent = "PisteLab " + latestReleaseInfo.tag;
+        document.getElementById("metaVersion").textContent = latestReleaseInfo.tag;
+        if (latestReleaseInfo.sizeMb) {
+          document.getElementById("metaSize").textContent = "• " + latestReleaseInfo.sizeMb + " MB";
+        }
+        if (typeof latestReleaseInfo.downloads === "number") {
+          document.getElementById("metaDownloads").textContent =
+            "• " + latestReleaseInfo.downloads.toLocaleString() + " " + dict.downloads_label;
+        }
+      }
+
+      document.getElementById("langEn").addEventListener("click", function () { applyLang("en"); });
+      document.getElementById("langSk").addEventListener("click", function () { applyLang("sk"); });
+
+      // Copy GitHub repo URL for Obtainium
+      var copyBtn = document.getElementById("copyRepoBtn");
+      copyBtn.addEventListener("click", function () {
+        var url = document.getElementById("repoUrlText").textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function () {
+            copyBtn.textContent = STRINGS[currentLang].copied_btn;
+            copyBtn.classList.add("copied");
+            window.setTimeout(function () {
+              copyBtn.textContent = STRINGS[currentLang].copy_btn;
+              copyBtn.classList.remove("copied");
+            }, 2200);
+          });
+        }
+      });
+
+      // Lightbox
+      var lightbox = document.getElementById("lightbox");
+      var lightboxImg = document.getElementById("lightboxImg");
+      var lightboxCaption = document.getElementById("lightboxCaption");
+
+      function closeLightbox() {
+        lightbox.classList.remove("open");
+        lightbox.setAttribute("aria-hidden", "true");
+      }
+
+      document.querySelectorAll("[data-lightbox]").forEach(function (frame) {
+        frame.addEventListener("click", function () {
+          lightboxImg.src = frame.getAttribute("data-lightbox");
+          var captionKey = frame.getAttribute("data-caption-key");
+          lightboxCaption.textContent = STRINGS[currentLang][captionKey] || "";
+          lightbox.classList.add("open");
+          lightbox.setAttribute("aria-hidden", "false");
+        });
+      });
+
+      document.getElementById("lightboxClose").addEventListener("click", closeLightbox);
+      lightbox.addEventListener("click", function (e) {
+        if (e.target === lightbox) closeLightbox();
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeLightbox();
+      });
+
+      applyLang(currentLang);
+
+      // Fetch latest GitHub Release APK directly so 1 tap downloads the exact latest .apk
+      fetch("https://api.github.com/repos/SomPanSveta/PisteLab/releases/latest", {
+        headers: { "Accept": "application/vnd.github+json" }
+      })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          if (!data || !data.tag_name) return;
+          var assets = Array.isArray(data.assets) ? data.assets : [];
+          var releaseApk = assets.find(function (a) {
+            return a.name && /-release\.apk$/i.test(a.name);
+          }) || assets.find(function (a) {
+            return a.name && /\.apk$/i.test(a.name);
+          });
+
+          var downloadUrl = (releaseApk && releaseApk.browser_download_url) || data.html_url;
+          if (downloadUrl) {
+            document.getElementById("downloadApkBtn").href = downloadUrl;
+          }
+
+          latestReleaseInfo = {
+            tag: data.tag_name,
+            sizeMb: releaseApk && releaseApk.size ? (releaseApk.size / (1024 * 1024)).toFixed(1) : null,
+            downloads: releaseApk && typeof releaseApk.download_count === "number" ? releaseApk.download_count : null
+          };
+          renderReleaseMeta();
+        })
+        .catch(function () { /* keep static fallback link */ });
+    })();
+  </script>
+</body>
+</html>

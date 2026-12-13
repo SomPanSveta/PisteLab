@@ -695,4 +695,26 @@
     <string name="group_leave_room_action">Opuść pokój</string>
     <string name="group_members_section_title">Członkowie grupy (%1$d)</string>
     <string name="group_member_self_format">%1$s (Ty)</string>
+    <!-- App Update Notifications & Settings -->
+    <string name="notif_channel_updates_name">Aktualizacje aplikacji</string>
+    <string name="notif_channel_updates_desc">Powiadomienia o nowej wersji PisteLab gotowej do pobrania</string>
+    <string name="update_available_title">Dostępna nowa wersja %1$s</string>
+    <string name="update_available_notif_body">Stuknij, aby pobrać PisteLab %1$s.</string>
+    <string name="update_download_action">Pobierz</string>
+    <string name="update_release_notes_action">Lista zmian</string>
+    <string name="update_dismiss_desc">Zamknij powiadomienie o aktualizacji</string>
+    <string name="settings_section_updates">Aktualizacje aplikacji</string>
+    <string name="settings_current_version_format">Zainstalowana wersja: %1$s</string>
+    <string name="settings_update_check_now">Sprawdź aktualizacje</string>
+    <string name="settings_update_checking">Sprawdzanie aktualizacji…</string>
+    <string name="settings_update_up_to_date">Masz najnowszą wersję.</string>
+    <string name="settings_update_check_failed">Nie udało się sprawdzić aktualizacji. Sprawdź połączenie i spróbuj ponownie.</string>
+    <!-- Support Development -->
+    <string name="settings_section_support">Wesprzyj rozwój</string>
+    <string name="settings_support_card_title">Postaw mi kawę</string>
+    <string name="settings_support_card_desc">PisteLab tworzę niezależnie, całkowicie za darmo i bez reklam. Jeśli umila Ci dni na stoku, możesz wesprzeć dalszy rozwój.</string>
+    <string name="settings_support_kofi_action">Wesprzyj na Ko-fi</string>
+    <string name="settings_support_revolut_action">Wesprzyj przez Revolut</string>
+    <string name="settings_support_revolut_qr_desc">Pokaż kod QR Revolut</string>
+    <string name="settings_support_paypal_action">Wesprzyj przez PayPal</string>
 </resources>

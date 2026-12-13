@@ -1,10 +1,13 @@
-name: Deploy Group Invite Pages
+name: Deploy PisteLab Website & Group Invite Pages
 
 on:
   push:
     branches: ["main"]
     paths:
+      - "docs/index.html"
+      - "docs/obtainium-pistelab.json"
       - "docs/group/**"
+      - "docs/screenshots/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -29,21 +32,12 @@ jobs:
 
       - name: Stage Pages site
         run: |
-          mkdir -p _site/group
+          mkdir -p _site/group _site/screenshots
+          touch _site/.nojekyll
+          cp docs/index.html _site/index.html
+          cp docs/obtainium-pistelab.json _site/obtainium-pistelab.json
           cp docs/group/index.html _site/group/index.html
-          cat <<'EOF' > _site/index.html
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8" />
-            <meta http-equiv="refresh" content="0; url=https://github.com/SomPanSveta/PisteLab" />
-            <title>PisteLab</title>
-          </head>
-          <body>
-            <a href="https://github.com/SomPanSveta/PisteLab">PisteLab on GitHub</a>
-          </body>
-          </html>
-          EOF
+          cp docs/screenshots/* _site/screenshots/
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

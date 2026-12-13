@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in PisteLab
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: app-version
+    attributes:
+      label: PisteLab Version
+      description: Check Settings → App updates (e.g. v0.11.0)
+      placeholder: v0.11.0
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android Version
+      placeholder: e.g. Pixel 8 / Samsung S24, Android 15
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue and steps to reproduce it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Screenshots or GPX file (optional)
+      description: Drag & drop screenshots or attach an exported GPX if this relates to tracking, elevation, or segmentation.

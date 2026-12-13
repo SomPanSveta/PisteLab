@@ -706,4 +706,26 @@
     <string name="group_leave_room_action">Leave room</string>
     <string name="group_members_section_title">Group members (%1$d)</string>
     <string name="group_member_self_format">%1$s (You)</string>
+    <!-- App Update Notifications & Settings -->
+    <string name="notif_channel_updates_name">App updates</string>
+    <string name="notif_channel_updates_desc">Notifications when a new version of PisteLab is ready to download</string>
+    <string name="update_available_title">New version %1$s available</string>
+    <string name="update_available_notif_body">Tap to download PisteLab %1$s.</string>
+    <string name="update_download_action">Download</string>
+    <string name="update_release_notes_action">Release notes</string>
+    <string name="update_dismiss_desc">Dismiss update notice</string>
+    <string name="settings_section_updates">App updates</string>
+    <string name="settings_current_version_format">Installed version: %1$s</string>
+    <string name="settings_update_check_now">Check for updates</string>
+    <string name="settings_update_checking">Checking for updates…</string>
+    <string name="settings_update_up_to_date">You are on the latest version.</string>
+    <string name="settings_update_check_failed">Could not check for updates. Check your connection and try again.</string>
+    <!-- Support Development -->
+    <string name="settings_section_support">Support development</string>
+    <string name="settings_support_card_title">Buy me a coffee</string>
+    <string name="settings_support_card_desc">PisteLab is developed independently, completely free and ad-free. If it makes your ski days better, you can support future updates.</string>
+    <string name="settings_support_kofi_action">Support on Ko-fi</string>
+    <string name="settings_support_revolut_action">Support via Revolut</string>
+    <string name="settings_support_revolut_qr_desc">Show Revolut QR code</string>
+    <string name="settings_support_paypal_action">Support via PayPal</string>
 </resources>

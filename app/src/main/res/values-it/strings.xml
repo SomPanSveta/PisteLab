@@ -689,4 +689,26 @@
     <string name="group_leave_room_action">Esci dalla stanza</string>
     <string name="group_members_section_title">Membri del gruppo (%1$d)</string>
     <string name="group_member_self_format">%1$s (Tu)</string>
+    <!-- App Update Notifications & Settings -->
+    <string name="notif_channel_updates_name">Aggiornamenti app</string>
+    <string name="notif_channel_updates_desc">Notifiche quando una nuova versione di PisteLab è pronta per il download</string>
+    <string name="update_available_title">Nuova versione %1$s disponibile</string>
+    <string name="update_available_notif_body">Tocca per scaricare PisteLab %1$s.</string>
+    <string name="update_download_action">Scarica</string>
+    <string name="update_release_notes_action">Note di rilascio</string>
+    <string name="update_dismiss_desc">Chiudi avviso aggiornamento</string>
+    <string name="settings_section_updates">Aggiornamenti app</string>
+    <string name="settings_current_version_format">Versione installata: %1$s</string>
+    <string name="settings_update_check_now">Verifica aggiornamenti</string>
+    <string name="settings_update_checking">Verifica aggiornamenti…</string>
+    <string name="settings_update_up_to_date">Hai già l\'ultima versione.</string>
+    <string name="settings_update_check_failed">Impossibile verificare gli aggiornamenti. Controlla la connessione e riprova.</string>
+    <!-- Support Development -->
+    <string name="settings_section_support">Supporta lo sviluppo</string>
+    <string name="settings_support_card_title">Offrimi un caffè</string>
+    <string name="settings_support_card_desc">PisteLab è sviluppato in modo indipendente, completamente gratuito e senza pubblicità. Se migliora le tue giornate sulla neve, puoi supportare i futuri aggiornamenti.</string>
+    <string name="settings_support_kofi_action">Supporta su Ko-fi</string>
+    <string name="settings_support_revolut_action">Supporta tramite Revolut</string>
+    <string name="settings_support_revolut_qr_desc">Mostra codice QR Revolut</string>
+    <string name="settings_support_paypal_action">Supporta tramite PayPal</string>
 </resources>

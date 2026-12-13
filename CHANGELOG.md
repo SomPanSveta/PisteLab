@@ -3,6 +3,20 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.11.0] - 2026-12-13
+
+### Added
+- **Automatic App Update Notifications & 1-Tap Direct APK Download (`AppVersionComparator`, `AppUpdateChecker`, `UpdateNotificationHelper`, `PisteLabNavHost`, `SettingsScreen`):**
+  - Added automatic GitHub Releases update checking (`SomPanSveta/PisteLab`, throttled to every 6 hours on startup) comparing semantic versions against the installed build and selecting the direct `*-release.apk` asset URL.
+  - Added a dedicated localized Android notification channel (`pistelab_app_updates`) that posts a notification once per new release version with direct **Download** and **Release notes** actions.
+  - Added a dismissible high-contrast in-app **Update Available** banner on top-level tabs with 1-tap APK download, plus an **App updates** card in **Settings** showing the installed version, status, direct download link, and manual **Check for updates** trigger (localized across all 10 supported languages).
+- **Voluntary Support Development Card (`PisteLabConfig`, `SettingsSensorsAndBackupSection`, `SettingsScreen`, `.github/FUNDING.yml`, `README.md`):**
+  - Added a non-intrusive **Support development** OLED Bento card in **Settings** (localized across all 10 languages, guarded by `PisteLabConfig.ENABLE_EXTERNAL_TIPS`) with direct **Ko-fi** (`ko-fi.com/sompansveta`) and **Revolut** (`revolut.me/markomico`) buttons plus a collapsible scannable **Revolut QR code** (and ready-to-enable `PAYPAL_SUPPORT_URL` hook).
+  - Added GitHub Sponsor funding metadata (`.github/FUNDING.yml`) and Ko-fi / Revolut support links to `README.md`.
+- **PisteLab Landing Page, Obtainium Auto-Update Config & GitHub Issue Templates (`docs/index.html`, `docs/obtainium-pistelab.json`, `.github/workflows/pages.yml`, `.github/ISSUE_TEMPLATE/`):**
+  - Built a responsive OLED dark-mode landing page deployed automatically to GitHub Pages (`https://sompansveta.github.io/PisteLab/`) with automatic EN/SK switching, live GitHub Releases direct APK download button, 4 interactive lightbox screenshots (2D/3D ski map, turn analytics, Ghost mode, run & day profile), 2-step Android APK install guide, Obtainium 1-tap add + JSON import, and Ko-fi / Revolut support links.
+  - Added structured GitHub Issue templates (`bug_report.yml`, `feature_request.yml`, `config.yml`) for user bug reports and feature requests.
+
 ## [0.10.1] - 2026-12-13
 
 ### Improved

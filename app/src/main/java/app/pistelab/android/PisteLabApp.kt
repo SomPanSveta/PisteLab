@@ -3,6 +3,7 @@ package app.pistelab.android
 import android.app.Application
 import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
+import app.pistelab.android.data.remote.update.AppUpdateChecker
 import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.ui.map.MapLibreInitializer
 import dagger.hilt.android.HiltAndroidApp
@@ -20,6 +21,9 @@ class PisteLabApp : Application() {
     @Inject
     lateinit var sessionEnrichmentWorkScheduler: SessionEnrichmentWorkScheduler
 
+    @Inject
+    lateinit var appUpdateChecker: AppUpdateChecker
+
     override fun onCreate() {
         super.onCreate()
         MapLibreInitializer.ensureInitialized(this)
@@ -30,5 +34,7 @@ class PisteLabApp : Application() {
         // enrichment (weather + DEM + OSM) that survives app/process exit.
         osmPisteMatchingService.startAutoSync()
         sessionEnrichmentWorkScheduler.enqueuePendingSweep()
+        // Silently checks GitHub Releases (throttled to 6h) and notifies when a newer APK is ready.
+        appUpdateChecker.checkOnStartupIfDue()
     }
 }

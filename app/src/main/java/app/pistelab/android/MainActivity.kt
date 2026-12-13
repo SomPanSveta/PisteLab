@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.pistelab.android.data.remote.strava.StravaAuthManager
+import app.pistelab.android.data.remote.update.AppUpdateChecker
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.data.sensor.TrackingNotificationHelper
 import app.pistelab.android.data.sensor.TrackingSessionController
@@ -47,6 +48,9 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var trackingSessionController: TrackingSessionController
+
+    @Inject
+    lateinit var appUpdateChecker: AppUpdateChecker
 
     private val openSosChannel = Channel<Unit>(capacity = Channel.BUFFERED)
     private val openSosEvents = openSosChannel.receiveAsFlow()
@@ -79,6 +83,7 @@ class MainActivity : AppCompatActivity() {
             val prefs by userPreferencesRepository.userPreferences.collectAsStateWithLifecycle(
                 initialValue = UserPreferences()
             )
+            val appUpdateState by appUpdateChecker.state.collectAsStateWithLifecycle()
             val darkTheme = rememberIsDarkTheme(prefs.themeMode)
             DisposableEffect(darkTheme) {
                 val palette = if (darkTheme) DarkPalette else LightPalette
@@ -97,7 +102,9 @@ class MainActivity : AppCompatActivity() {
             ) {
                 PisteLabAppScaffold(
                     openSosEvents = openSosEvents,
-                    openGroupRoomEvents = openGroupRoomEvents
+                    openGroupRoomEvents = openGroupRoomEvents,
+                    appUpdateState = appUpdateState,
+                    onDismissUpdateBanner = appUpdateChecker::dismissBannerForVersion
                 )
             }
         }

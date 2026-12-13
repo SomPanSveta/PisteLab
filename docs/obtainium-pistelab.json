@@ -1,0 +1,8 @@
+{
+  "id": "app.pistelab.android",
+  "url": "https://github.com/SomPanSveta/PisteLab",
+  "author": "SomPanSveta",
+  "name": "PisteLab",
+  "preferredApkIndex": 0,
+  "additionalSettings": "{\"includePrereleases\":false,\"fallbackToOlderReleases\":true,\"filterReleaseTitlesByRegEx\":\"\",\"filterReleaseNotesByRegEx\":\"\",\"verifyLatestTag\":false,\"dontSortReleasesList\":false,\"useLatestAssetDateAsReleaseDate\":false,\"trackOnly\":false,\"versionExtractionRegEx\":\"\",\"matchGroupToUse\":\"\",\"versionDetection\":true,\"releaseDateAsVersion\":false,\"useVersionCodeAsOSVersion\":false,\"apkFilterRegEx\":\"-release\\\\.apk$\",\"invertAPKFilter\":false,\"autoApkFilterByArch\":false,\"appName\":\"PisteLab\",\"exemptFromBackgroundUpdates\":false,\"skipUpdateNotifications\":false,\"about\":\"Precision Android ski & ski-touring telemetry with 2D/3D vector ski maps, turn analytics, Ghost Run comparison, and E2EE live ski groups.\"}"
+}

@@ -1,6 +1,7 @@
 package app.pistelab.android.ui.settings
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,10 +15,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.BluetoothSearching
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,9 +34,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import app.pistelab.android.R
 import app.pistelab.android.data.sensor.BleHrConnectionStatus
 import app.pistelab.android.domain.engine.EnduranceReason
+import app.pistelab.android.domain.engine.QrMatrixGenerator
+import app.pistelab.android.domain.model.PisteLabConfig
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.PisteLabSwitch
@@ -437,6 +453,343 @@ internal fun SettingsSeasonBackupSection(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 8.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsAppUpdatesSection(
+    state: SettingsUiState,
+    onCheckForUpdatesClick: () -> Unit,
+    onDownloadUpdateClick: (String) -> Unit,
+    onOpenReleaseNotesClick: (String) -> Unit
+) {
+    val updateState = state.appUpdateState
+    val available = updateState.availableUpdate
+
+    Text(
+        text = stringResource(R.string.settings_section_updates),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+
+    BentoCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.SystemUpdate,
+                    contentDescription = null,
+                    tint = if (available != null) GlacierCyan else TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(
+                        R.string.settings_current_version_format,
+                        "v${updateState.installedVersion}"
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            when {
+                available != null -> {
+                    Text(
+                        text = stringResource(
+                            R.string.update_available_title,
+                            "v${available.versionName}"
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GlacierCyan
+                    )
+                    if (available.releaseSummary.isNotBlank()) {
+                        Text(
+                            text = available.releaseSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Button(
+                        onClick = { onDownloadUpdateClick(available.directApkUrl) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                        shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GlacierCyan,
+                            contentColor = OnGlacierCyan
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CloudDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.update_download_action),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
+                    TextButton(
+                        onClick = { onOpenReleaseNotesClick(available.releasePageUrl) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.update_release_notes_action),
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                updateState.lastCheckFailed -> {
+                    Text(
+                        text = stringResource(R.string.settings_update_check_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = RescueRed
+                    )
+                }
+                updateState.hasCheckedSuccessfully -> {
+                    Text(
+                        text = stringResource(R.string.settings_update_up_to_date),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AlpineGreen
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onCheckForUpdatesClick,
+                enabled = !updateState.isChecking,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                border = BorderStroke(1.dp, BorderSubtle)
+            ) {
+                if (updateState.isChecking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = GlacierCyan
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = stringResource(
+                        if (updateState.isChecking) {
+                            R.string.settings_update_checking
+                        } else {
+                            R.string.settings_update_check_now
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsSupportDevelopmentSection(
+    onOpenSupportUrl: (String) -> Unit
+) {
+    if (!PisteLabConfig.ENABLE_EXTERNAL_TIPS) return
+
+    var showRevolutQr by rememberSaveable { mutableStateOf(false) }
+    val revolutQrMatrix = remember {
+        QrMatrixGenerator.encode(PisteLabConfig.REVOLUT_SUPPORT_URL)
+    }
+
+    Text(
+        text = stringResource(R.string.settings_section_support),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+
+    BentoCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.LocalCafe,
+                    contentDescription = null,
+                    tint = GlacierCyan,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.settings_support_card_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.settings_support_card_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+
+            Button(
+                onClick = { onOpenSupportUrl(PisteLabConfig.KOFI_SUPPORT_URL) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GlacierCyan,
+                    contentColor = OnGlacierCyan
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.LocalCafe,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.settings_support_kofi_action),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { onOpenSupportUrl(PisteLabConfig.REVOLUT_SUPPORT_URL) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                    border = BorderStroke(1.dp, BorderSubtle)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AccountBalanceWallet,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_support_revolut_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { showRevolutQr = !showRevolutQr },
+                    modifier = Modifier.heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                    border = BorderStroke(1.dp, if (showRevolutQr) GlacierCyan else BorderSubtle)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.QrCode2,
+                        contentDescription = stringResource(R.string.settings_support_revolut_qr_desc),
+                        tint = if (showRevolutQr) GlacierCyan else TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (PisteLabConfig.PAYPAL_SUPPORT_URL.isNotBlank()) {
+                OutlinedButton(
+                    onClick = { onOpenSupportUrl(PisteLabConfig.PAYPAL_SUPPORT_URL) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                    border = BorderStroke(1.dp, BorderSubtle)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_support_paypal_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (showRevolutQr) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White,
+                        border = BorderStroke(1.dp, BorderSubtle)
+                    ) {
+                        Canvas(
+                            modifier = Modifier
+                                .padding(14.dp)
+                                .size(156.dp)
+                        ) {
+                            val cellW = size.width / revolutQrMatrix.size
+                            val cellH = size.height / revolutQrMatrix.size
+                            for (y in 0 until revolutQrMatrix.size) {
+                                for (x in 0 until revolutQrMatrix.size) {
+                                    if (revolutQrMatrix.isDark(x, y)) {
+                                        drawRect(
+                                            color = Color.Black,
+                                            topLeft = Offset(x * cellW, y * cellH),
+                                            size = Size(cellW + 0.5f, cellH + 0.5f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = "revolut.me/markomico",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

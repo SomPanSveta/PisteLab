@@ -695,4 +695,26 @@
     <string name="group_leave_room_action">Opustiť miestnosť</string>
     <string name="group_members_section_title">Členovia skupiny (%1$d)</string>
     <string name="group_member_self_format">%1$s (Vy)</string>
+    <!-- App Update Notifications & Settings -->
+    <string name="notif_channel_updates_name">Aktualizácie aplikácie</string>
+    <string name="notif_channel_updates_desc">Upozornenia na novú verziu PisteLab pripravenú na stiahnutie</string>
+    <string name="update_available_title">Dostupná nová verzia %1$s</string>
+    <string name="update_available_notif_body">Ťuknutím stiahneš PisteLab %1$s.</string>
+    <string name="update_download_action">Stiahnuť</string>
+    <string name="update_release_notes_action">Zoznam zmien</string>
+    <string name="update_dismiss_desc">Zavrieť upozornenie na aktualizáciu</string>
+    <string name="settings_section_updates">Aktualizácie aplikácie</string>
+    <string name="settings_current_version_format">Nainštalovaná verzia: %1$s</string>
+    <string name="settings_update_check_now">Skontrolovať aktualizácie</string>
+    <string name="settings_update_checking">Kontrolujem aktualizácie…</string>
+    <string name="settings_update_up_to_date">Máš najnovšiu verziu.</string>
+    <string name="settings_update_check_failed">Nepodarilo sa skontrolovať aktualizácie. Skontroluj pripojenie a skús znova.</string>
+    <!-- Support Development -->
+    <string name="settings_section_support">Podporiť vývoj</string>
+    <string name="settings_support_card_title">Pozvi ma na kávu</string>
+    <string name="settings_support_card_desc">PisteLab vyvíjam samostatne, úplne zadarmo a bez reklám. Ak ti robí radosť na svahu, môžeš podporiť ďalší vývoj.</string>
+    <string name="settings_support_kofi_action">Podporiť cez Ko-fi</string>
+    <string name="settings_support_revolut_action">Podporiť cez Revolut</string>
+    <string name="settings_support_revolut_qr_desc">Zobraziť Revolut QR kód</string>
+    <string name="settings_support_paypal_action">Podporiť cez PayPal</string>
 </resources>

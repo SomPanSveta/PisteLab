@@ -677,4 +677,26 @@
     <string name="group_leave_room_action">ルームを退出</string>
     <string name="group_members_section_title">グループメンバー（%1$d）</string>
     <string name="group_member_self_format">%1$s（自分）</string>
+    <!-- App Update Notifications & Settings -->
+    <string name="notif_channel_updates_name">アプリのアップデート</string>
+    <string name="notif_channel_updates_desc">PisteLab の新しいバージョンがダウンロード可能になった際の通知</string>
+    <string name="update_available_title">新しいバージョン %1$s が利用可能</string>
+    <string name="update_available_notif_body">タップして PisteLab %1$s をダウンロードします。</string>
+    <string name="update_download_action">ダウンロード</string>
+    <string name="update_release_notes_action">リリースノート</string>
+    <string name="update_dismiss_desc">アップデート通知を閉じる</string>
+    <string name="settings_section_updates">アプリのアップデート</string>
+    <string name="settings_current_version_format">インストール済みバージョン: %1$s</string>
+    <string name="settings_update_check_now">アップデートを確認</string>
+    <string name="settings_update_checking">アップデートを確認中…</string>
+    <string name="settings_update_up_to_date">最新バージョンです。</string>
+    <string name="settings_update_check_failed">アップデートを確認できませんでした。接続を確認して再試行してください。</string>
+    <!-- Support Development -->
+    <string name="settings_section_support">開発を支援</string>
+    <string name="settings_support_card_title">コーヒーを奢る</string>
+    <string name="settings_support_card_desc">PisteLab は個人で開発されており、完全無料・広告なしです。スキーの日々を楽しめたら、今後のアップデートを支援していただけます。</string>
+    <string name="settings_support_kofi_action">Ko-fi で支援</string>
+    <string name="settings_support_revolut_action">Revolut で支援</string>
+    <string name="settings_support_revolut_qr_desc">Revolut の QR コードを表示</string>
+    <string name="settings_support_paypal_action">PayPal で支援</string>
 </resources>
