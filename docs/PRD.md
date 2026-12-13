@@ -1,4 +1,4 @@
-# PRD: PisteLab – Lyžiarska telemetrická Android aplikácia (`v0.10.0`)
+# PRD: PisteLab – Lyžiarska telemetrická Android aplikácia (`v0.12.0`)
 
 ## 1. Cieľ, identita a vízia
 - **Názov aplikácie:** `PisteLab`
@@ -64,7 +64,7 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 
 ---
 
-## 5. Stav dodávky (`v0.10.0`)
+## 5. Stav dodávky (`v0.12.0`)
 
 | Fáza / Modul | Stav | Poznámka |
 | :--- | :---: | :--- |
@@ -77,5 +77,11 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 | **EXIF fotky na mape a v Ski Karte** | **Hotové** | Pripnutie podľa EXIF GPS alebo času |
 | **Natívny `.fit` import, batch import & `.zip` záloha sezóny** | **Hotové** | Garmin/Wahoo `.fit` + bezstratový merge restore |
 | **Home Screen Widget (4×2) & Quick Settings dlaždica** | **Hotové** | Ovládanie v rukaviciach priamo z plochy/lišty |
-| **Živé E2EE skupiny („Kde ste?“)** | **Hotové** | AES-256-GCM zero-config live sync + živá mapa skupiny |
-| **Pasívna detekcia tvrdého pádu (Fall Detection)** | **Mimo rozsahu** | Zámene vylúčené na želanie používateľa |
+| **Živé E2EE skupiny v2 („Kde ste?“)** | **Hotové** | AES-256-GCM sync, Meet-up Pin s kompasom, 1-klik statusy, denný rebríček |
+| **In-App 1-Tap APK Self-Updater & IzzyOnDroid pripravenosť** | **Hotové** | SHA-256 overenie, inštalátor v aplikácii, Fastlane metadáta bez `dependenciesInfo` |
+| **Zlučovanie rozdelených dní & post-recording úprava strediska/výbavy** | **Hotové** | Atomická Room transakcia, prepočet metrík, úprava v Histórii aj Detaile |
+| **Živá detekcia jazdy autom (Auto-Stop / Auto-Trim)** | **Hotové** | Reálny detektor, notifikácia a banner „Zastaviť a orezať“ / „Pokračovať“ |
+| **Animovaný 2D/3D Replay Flyover & 9:16 MP4 export videa** | **Hotové** | Interaktívny 2D/3D prelet dňa aj zjazdu + `MediaCodec`/`MediaMuxer` MP4 export |
+| **Sezónny pas (Season Passport), mapa stredísk, kalendár & CSV export** | **Hotové** | Mesačné grafy, mapa stredísk, zimný kalendár a RFC 4180 CSV |
+| **Android Health Connect Sync** | **Hotové** | Idempotentný zápis tréningov, vzdialenosti, kalórií, výšky a HR + Auto-sync |
+| **Pasívna detekcia tvrdého pádu (Fall Detection)** | **Mimo rozsahu** | Zámerne vylúčené na želanie používateľa |

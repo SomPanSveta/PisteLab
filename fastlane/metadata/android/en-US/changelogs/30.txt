@@ -1,3 +1,8 @@
-- In-app 1-tap APK self-updater with live download progress, SHA-256 integrity verification, and Android installer handoff.
-- IzzyOnDroid / F-Droid ecosystem readiness: clean APK builds without Google DependencyInfo block and complete Fastlane metadata.
-- Additional v0.12.0 stability, winter UX, and telemetry improvements across tracking, history, and group sync.
+- In-app 1-tap APK updater with SHA-256 verification.
+- Merge split sessions & edit resort/gear after recording.
+- Live car-drive auto-stop & auto-trim protection.
+- E2EE Groups v2: Meet-up Pin, quick statuses & daily leaderboard.
+- Animated 2D/3D Replay Flyover + 9:16 MP4 video export.
+- Season Passport: monthly charts, resort map, calendar & CSV export.
+- Android Health Connect sync (manual & auto-sync).
+- IzzyOnDroid / F-Droid clean APK & Fastlane metadata.

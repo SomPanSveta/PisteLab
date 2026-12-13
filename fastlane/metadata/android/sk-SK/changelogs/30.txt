@@ -1,3 +1,8 @@
-- Vstavaná 1-klik aktualizácia APK priamo v aplikácii so živým priebehom sťahovania, overením SHA-256 a spustením inštalátora Androidu.
-- Pripravenosť pre IzzyOnDroid / F-Droid: čisté release APK bez Google DependencyInfo bloku a kompletné Fastlane metadáta.
-- Ďalšie vylepšenia stability, zimnej ergonómie a telemetrie vo verzii v0.12.0.
+- 1-klik aktualizácia APK v aplikácii s overením SHA-256.
+- Zlučovanie dní a úprava strediska/výbavy po zázname.
+- Živá ochrana pred záznamom v aute (Stop & Trim).
+- E2EE Skupiny v2: Meet-up Pin, rýchle statusy a rebríček.
+- Animovaný 2D/3D Replay + 9:16 MP4 export videa.
+- Sezónny pas: grafy, mapa stredísk, kalendár a CSV export.
+- Synchronizácia s Android Health Connect.
+- Pripravenosť pre IzzyOnDroid / F-Droid.

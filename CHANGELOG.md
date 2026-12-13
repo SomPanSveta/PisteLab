@@ -3,6 +3,34 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.12.0] - 2026-12-13
+
+### Added
+- **In-App 1-Tap APK Self-Updater (`ApkIntegrityVerifier`, `AppUpdateDownloader`, `AppUpdateInstaller`, `AppUpdateUiSupport`, `PisteLabNavHost`, `SettingsScreen`):**
+  - Upgraded the update flow to download GitHub release APKs directly inside the app to `cacheDir/updates/` with live MB/% progress bar, cancellation, verified-cache reuse, ZIP/APK header validation, and SHA-256 checksum verification (`digest` / `.sha256` companion asset).
+  - Added 1-tap Android `FileProvider` package-installer handoff (`REQUEST_INSTALL_PACKAGES`) with guided Android 8+ "Install unknown apps" auto-resume and browser fallback across both the top `AppUpdateBanner` and the Settings **App updates** card.
+- **Merge Split Sessions & Post-Recording Resort / Gear Editor (`SessionMerger`, `MergeSessionsDialog`, `EditSessionMetadataDialog`, `RoomSkiSessionRepository`, `HistoryScreen`, `SessionDetailScreen`):**
+  - Added atomic Room transaction merging of 2+ split ski sessions (`mergeSessions`) with chronological point merging, overlapping timestamp deduplication, photo sidecar migration, and full `TrimProcessor` / OSM / IMU metric recalculation, accessible via History `⋮` -> **Merge sessions**.
+  - Added post-recording **Resort & Gear** metadata editing directly from Session Detail (tappable Resort / Gear pills and `⋮` menu) and History (`⋮` menu).
+- **Live Car-Drive Auto-Stop / Auto-Trim Protection (`LiveCarDriveDetector`, `TrackingForegroundService`, `TrackingNotificationHelper`, `CarDriveAlertBanner`, `SettingsCarDriveProtectionSection`):**
+  - Added a real-time streaming car-drive detector (`>55 km/h` sustained on flat `<4%` gradient for `>=90 s`, immune to steep downhill skiing and brief tunnels) that backtracks the exact drive start timestamp.
+  - Triggers a high-priority localized alert notification (`pistelab_car_drive_alert`) and live in-app banner with **Stop & Trim Car Drive** (stops and trims out the drive automatically) and **Keep Recording** (20-minute snooze), plus an opt-out toggle in Settings persisted in DataStore and Season Backup.
+- **E2EE Live Ski Groups v2 (`GroupV2Models`, `GroupBeaconCodec`, `GroupMeetupNavigator`, `GroupLeaderboardCalculator`, `HttpGroupLocationRepository`, `GroupScreen`, `LiveTrackingScreen`):**
+  - Added shared **Meet-up Pin** (drop by GPS or tap-on-map, move, or clear with last-write-wins sync) with live distance, rotating compass bearing arrow, cardinal direction, and high-contrast MapLibre marker on both `GroupScreen` and `LiveTrackingScreen`.
+  - Added 1-tap glove-friendly **Quick Statuses** (*Waiting at bottom*, *On lift*, *Coffee break*, *Wait for me*, *Heading to meet-up*) displayed on member cards and map pins, plus an opt-in **Daily Group Leaderboard** (Vertical / Runs / Max Speed) over backward-compatible AES-256-GCM beacons.
+- **Animated 2D/3D Run & Day Replay Flyover + 9:16 MP4 Video Export (`ReplayTimelineEngine`, `RunReplayScreen`, `RunReplayMapView`, `ReplayVideoExporter`):**
+  - Added interactive full-screen 2D/3D MapLibre flyover replay reachable for both the full ski day (hero header) and individual runs, with `1x`–`16x` playback speeds, scrub slider, live OLED telemetry HUD (speed, altitude, vertical drop, optional G-force & HR), and progressive speed-colored trail.
+  - Added pure Android SDK (`MediaCodec` + Canvas + `MediaMuxer`, zero FFmpeg) 9:16 vertical MP4 video export with offline-capable alpine map tiles, HUD overlay, live progress/cancel, and `FileProvider` Share Sheet integration.
+- **Season Overview, Resort Passport Map, Ski Calendar & CSV Export (`SeasonPassportCalculator`, `SeasonCsvExporter`, `SeasonPassportScreen`, `SeasonPassportViewModel`):**
+  - Added a dedicated **Season Passport** screen reachable from `HistoryScreen` with winter season selector (`YYYY/YYYY` + All Seasons), season-vs-previous deltas, toggleable Canvas monthly bar chart (Vertical / Distance), interactive MapLibre **Resort Passport Map** with tappable resort cards, interactive **Winter Ski Calendar** linking straight to each ski day, and RFC 4180 **CSV export**.
+- **Android Health Connect Sync (`HealthConnectRecordMapper`, `HealthConnectManager`, `HealthConnectRationaleActivity`, `HealthConnectUiComponents`):**
+  - Added Android Health Connect (`androidx.health.connect:connect-client`) integration writing idempotent (`clientRecordId`) Alpine Skiing / Ski Touring `ExerciseSessionRecord`, `DistanceRecord`, `TotalCaloriesBurnedRecord`, `ElevationGainedRecord`, and decimated `HeartRateRecord` workouts.
+  - Added Settings Health Connect card (availability, runtime permissions, Play Store/settings fallback, and post-session **Auto-sync** toggle persisted in DataStore & Season Backup) plus a 1-tap **Sync to Health Connect** button in `SessionDetailScreen`.
+- **IzzyOnDroid / F-Droid Ecosystem Readiness (`app/build.gradle.kts`, `fastlane/metadata/android/`, `docs/IZZYONDROID_SUBMISSION.md`):**
+  - Disabled Google Play `dependenciesInfo` signing blocks in release APKs/bundles (`includeInApk = false`, `includeInBundle = false`), added complete Fastlane `en-US` and `sk-SK` metadata + screenshots + changelog `30.txt`, and documented IzzyOnDroid submission & Anti-Features audit.
+- **Full 10-Language Localization (`res/values*/strings.xml`):**
+  - Localized all 8 new features across all 10 supported languages (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`).
+
 ## [0.11.0] - 2026-12-13
 
 ### Added
