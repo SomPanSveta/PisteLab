@@ -880,4 +880,14 @@
     <string name="health_connect_sync_unavailable">Health Connect non è installato o richiede un aggiornamento.</string>
     <string name="health_connect_permissions_denied">Servono i permessi di scrittura di Health Connect per sincronizzare questa giornata.</string>
     <string name="health_connect_sync_failed">Impossibile sincronizzare con Health Connect. Riprova.</string>
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Companion Wear OS</string>
+    <string name="wear_settings_card_title">Orologio Wear OS</string>
+    <string name="wear_settings_status_connected_named">Connesso • %1$s</string>
+    <string name="wear_settings_status_connected">Orologio connesso</string>
+    <string name="wear_settings_status_not_connected">Nessun orologio Wear OS connesso</string>
+    <string name="wear_settings_status_unavailable">Sincronizzazione Wear OS non disponibile su questo dispositivo</string>
+    <string name="wear_settings_refresh_desc">Aggiorna connessione orologio</string>
+    <string name="wear_settings_hr_streaming_format">Frequenza cardiaca orologio: %1$d BPM</string>
+    <string name="wear_settings_setup_hint">Installa l\'app PisteLab per Wear OS sull\'orologio per velocità live, dislivello, controlli Avvia/Pausa/Stop e frequenza cardiaca al polso quando non è collegata una fascia BLE.</string>
 </resources>

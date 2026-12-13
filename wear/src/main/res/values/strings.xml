@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_app_name" translatable="false">PisteLab</string>
+
+    <string name="wear_state_skiing">SKIING</string>
+    <string name="wear_state_lift">LIFT</string>
+    <string name="wear_state_queue">QUEUE</string>
+    <string name="wear_state_idle">IDLE</string>
+    <string name="wear_state_skinning">SKINNING</string>
+    <string name="wear_state_paused">PAUSED</string>
+    <string name="wear_state_ready">READY</string>
+
+    <string name="wear_metric_vertical">Vertical</string>
+    <string name="wear_metric_runs">Runs</string>
+    <string name="wear_metric_max_speed">Max</string>
+    <string name="wear_metric_heart_rate">HR</string>
+    <string name="wear_metric_placeholder">--</string>
+
+    <string name="wear_unit_kmh">km/h</string>
+    <string name="wear_unit_mph">mph</string>
+    <string name="wear_unit_m">m</string>
+    <string name="wear_unit_ft">ft</string>
+    <string name="wear_unit_bpm">BPM</string>
+
+    <string name="wear_action_start">Start</string>
+    <string name="wear_action_pause">Pause</string>
+    <string name="wear_action_resume">Resume</string>
+    <string name="wear_action_stop">Stop</string>
+    <string name="wear_action_stop_confirm">Tap again to stop</string>
+    <string name="wear_action_sync">Sync</string>
+
+    <string name="wear_hr_toggle_on">Watch HR On</string>
+    <string name="wear_hr_toggle_off">Stream Watch HR</string>
+    <string name="wear_hr_streaming_bpm_format">♥ %1$d BPM</string>
+    <string name="wear_hr_sensor_unavailable">No HR sensor</string>
+
+    <string name="wear_waiting_title">Open PisteLab on phone</string>
+    <string name="wear_waiting_subtitle">Tap Sync or start a ski session on your phone to stream live telemetry.</string>
+    <string name="wear_phone_connected">Phone connected</string>
+    <string name="wear_phone_disconnected">Waiting for phone</string>
+
+    <string name="wear_tile_label">PisteLab Live</string>
+    <string name="wear_tile_description">Glanceable ski day summary with vertical drop, runs, and max speed</string>
+    <string name="wear_tile_header_recording">LIVE</string>
+    <string name="wear_tile_header_paused">PAUSED</string>
+    <string name="wear_tile_header_ready">SKI DAY</string>
+    <string name="wear_tile_empty_hint">Open PisteLab</string>
+    <string name="wear_tile_open_action">Open</string>
+</resources>

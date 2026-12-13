@@ -880,4 +880,14 @@
     <string name="health_connect_sync_unavailable">Health Connect n\'est pas installé ou nécessite une mise à jour.</string>
     <string name="health_connect_permissions_denied">Les autorisations d\'écriture Health Connect sont requises pour synchroniser cette séance.</string>
     <string name="health_connect_sync_failed">Échec de la synchronisation avec Health Connect. Veuillez réessayer.</string>
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Compagnon Wear OS</string>
+    <string name="wear_settings_card_title">Montre Wear OS</string>
+    <string name="wear_settings_status_connected_named">Connectée • %1$s</string>
+    <string name="wear_settings_status_connected">Montre connectée</string>
+    <string name="wear_settings_status_not_connected">Aucune montre Wear OS connectée</string>
+    <string name="wear_settings_status_unavailable">Synchronisation Wear OS indisponible sur cet appareil</string>
+    <string name="wear_settings_refresh_desc">Actualiser la connexion de la montre</string>
+    <string name="wear_settings_hr_streaming_format">Fréquence cardiaque montre : %1$d BPM</string>
+    <string name="wear_settings_setup_hint">Installez l\'application compagnon PisteLab Wear OS sur votre montre pour la vitesse en direct, le dénivelé, le contrôle Démarrer/Pause/Arrêter et la fréquence cardiaque au poignet sans ceinture BLE.</string>
 </resources>

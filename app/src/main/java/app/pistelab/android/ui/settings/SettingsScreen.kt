@@ -708,6 +708,8 @@ fun SettingsScreen(
             onForgetPairedHrClick = viewModel::onDisconnectAndForgetHrDevice
         )
 
+        SettingsWearOsSection()
+
         SettingsSeasonBackupSection(
             state = state,
             onExportBackupClick = {

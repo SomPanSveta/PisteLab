@@ -14,6 +14,9 @@ import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
 import app.pistelab.android.data.remote.group.HttpGroupLocationRepository
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.weather.OpenMeteoWeatherService
+import app.pistelab.android.data.wear.WearDataLayerBridge
+import app.pistelab.android.domain.wear.WearHeartRateSample
+import app.pistelab.android.domain.wear.WearSyncCodec
 import app.pistelab.android.widget.PisteLabWidgetProvider
 import app.pistelab.android.widget.TrackingQuickSettingsTileService
 import app.pistelab.android.domain.engine.ElevationFilter
@@ -139,7 +142,8 @@ class TrackingSessionController @Inject constructor(
     private val enduranceMonitor: EnduranceMonitor,
     private val voiceAnnouncer: VoiceAnnouncer,
     private val groupLocationRepository: HttpGroupLocationRepository,
-    private val healthConnectManager: HealthConnectManager
+    private val healthConnectManager: HealthConnectManager,
+    private val wearDataLayerBridge: WearDataLayerBridge
 ) {
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -221,6 +225,15 @@ class TrackingSessionController @Inject constructor(
 
     @Volatile
     private var lastGroupPublishMonotonicMs: Long = 0L
+
+    @Volatile
+    private var latestBleHeartRateBpm: Int? = null
+
+    @Volatile
+    private var latestWatchHeartRateBpm: Int? = null
+
+    @Volatile
+    private var latestWatchHeartRateEpochMs: Long = 0L
 
     private var activeSession: SkiSession? = null
     private var previousAcceptedPoint: TrackPoint? = null
@@ -773,7 +786,33 @@ class TrackingSessionController @Inject constructor(
     }
 
     internal fun onHeartRateUpdate(bpm: Int?) {
-        _snapshot.update { it.copy(currentHeartRateBpm = bpm) }
+        latestBleHeartRateBpm = bpm
+        _snapshot.update { it.copy(currentHeartRateBpm = resolveEffectiveHeartRateBpm(bpm)) }
+    }
+
+    fun onWatchHeartRateSample(sample: WearHeartRateSample) {
+        if (!WearSyncCodec.isValidHeartRateBpm(sample.bpm)) return
+        latestWatchHeartRateBpm = sample.bpm
+        latestWatchHeartRateEpochMs = System.currentTimeMillis()
+        _snapshot.update { it.copy(currentHeartRateBpm = resolveEffectiveHeartRateBpm()) }
+        wearDataLayerBridge.publishTelemetryIfNeeded(_snapshot.value)
+    }
+
+    fun requestWearSync() {
+        wearDataLayerBridge.publishTelemetryIfNeeded(_snapshot.value, force = true)
+    }
+
+    private fun resolveEffectiveHeartRateBpm(
+        explicitBleBpm: Int? = latestBleHeartRateBpm,
+        nowMs: Long = System.currentTimeMillis()
+    ): Int? {
+        if (explicitBleBpm != null) return explicitBleBpm
+        val watchBpm = latestWatchHeartRateBpm ?: return null
+        return if (nowMs - latestWatchHeartRateEpochMs <= WATCH_HR_STALENESS_MS) {
+            watchBpm
+        } else {
+            null
+        }
     }
 
     internal fun onEnduranceStatusUpdate(status: EnduranceStatus) {
@@ -803,6 +842,7 @@ class TrackingSessionController @Inject constructor(
         if (_snapshot.value.status != RecordingLifecycleStatus.RECORDING) return
         lastRawSampleWallClockMs = System.currentTimeMillis()
 
+        val effectiveHeartRateBpm = resolveEffectiveHeartRateBpm(heartRateBpm ?: latestBleHeartRateBpm)
         val rawPoint = TrackPoint(
             sessionId = currentSession.id,
             timestampEpochMs = timestampEpochMs,
@@ -816,7 +856,7 @@ class TrackingSessionController @Inject constructor(
             pressureHpa = pressureHpa,
             verticalSpeedMps = 0f,
             slopeDeg = 0f,
-            heartRateBpm = heartRateBpm,
+            heartRateBpm = effectiveHeartRateBpm,
             speedAccuracyMps = speedAccuracyMps,
             verticalAccuracyMeters = verticalAccuracyMeters,
             hasDopplerSpeed = hasDopplerSpeed,
@@ -1034,10 +1074,12 @@ class TrackingSessionController @Inject constructor(
                 latestLatitude = persistedPoint.latitude,
                 latestLongitude = persistedPoint.longitude,
                 latestBearingDeg = persistedPoint.bearingDeg,
-                currentHeartRateBpm = heartRateBpm ?: it.currentHeartRateBpm,
+                currentHeartRateBpm = effectiveHeartRateBpm,
                 carDriveAlertStartTimestampMs = detectedCarDriveStartMs ?: it.carDriveAlertStartTimestampMs
             )
         }
+
+        wearDataLayerBridge.publishTelemetryIfNeeded(_snapshot.value)
 
         if (newlyCompletedRun != null) {
             voiceAnnouncer.announceCompletedRun(
@@ -1257,6 +1299,7 @@ class TrackingSessionController @Inject constructor(
     private fun notifyExternalSurfaces() {
         PisteLabWidgetProvider.requestUpdate(appContext)
         TrackingQuickSettingsTileService.requestListeningUpdate(appContext)
+        wearDataLayerBridge.publishTelemetryIfNeeded(_snapshot.value, force = true)
     }
 
     private fun evaluateCandidateRunLifecycle(
@@ -1458,6 +1501,9 @@ class TrackingSessionController @Inject constructor(
             liveCarDriveDetector.reset()
         }
         lastRawSampleWallClockMs = 0L
+        latestWatchHeartRateBpm = null
+        latestWatchHeartRateEpochMs = 0L
+        wearDataLayerBridge.clearWatchHeartRate()
         previousAcceptedPoint = null
         idleEnteredAtSampleEpochMs = null
         lastDisplayState = ActivityState.UNKNOWN
@@ -1500,5 +1546,6 @@ class TrackingSessionController @Inject constructor(
         private const val LONG_IDLE_DELAY_NORMAL_MS = 120_000L
         private const val LONG_IDLE_DELAY_ENDURANCE_MS = 30_000L
         private const val GROUP_PUBLISH_CHECK_INTERVAL_MS = 5_000L
+        private const val WATCH_HR_STALENESS_MS = 15_000L
     }
 }

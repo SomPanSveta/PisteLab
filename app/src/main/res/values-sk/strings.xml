@@ -887,4 +887,14 @@
     <string name="health_connect_sync_unavailable">Health Connect nie je nainštalované alebo vyžaduje aktualizáciu.</string>
     <string name="health_connect_permissions_denied">Na synchronizáciu tohto dňa sú potrebné povolenia zápisu Health Connect.</string>
     <string name="health_connect_sync_failed">Synchronizácia do Health Connect zlyhala. Skúste to znova.</string>
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Wear OS aplikácia</string>
+    <string name="wear_settings_card_title">Hodinky Wear OS</string>
+    <string name="wear_settings_status_connected_named">Pripojené • %1$s</string>
+    <string name="wear_settings_status_connected">Hodinky pripojené</string>
+    <string name="wear_settings_status_not_connected">Žiadne pripojené hodinky Wear OS</string>
+    <string name="wear_settings_status_unavailable">Synchronizácia Wear OS nie je na tomto zariadení dostupná</string>
+    <string name="wear_settings_refresh_desc">Obnoviť pripojenie hodiniek</string>
+    <string name="wear_settings_hr_streaming_format">Tep z hodiniek: %1$d BPM</string>
+    <string name="wear_settings_setup_hint">Nainštaluj PisteLab pre Wear OS na hodinky pre živú rýchlosť, prevýšenie, diaľkové ovládanie Štart/Pauza/Stop a záložný tep zo zápästia, keď nie je pripojený BLE hrudný pás.</string>
 </resources>

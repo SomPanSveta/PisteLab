@@ -866,4 +866,14 @@
     <string name="health_connect_sync_unavailable">Health Connect が未インストールか更新が必要です。</string>
     <string name="health_connect_permissions_denied">同期するには Health Connect の書き込み権限が必要です。</string>
     <string name="health_connect_sync_failed">Health Connect への同期に失敗しました。再試行してください。</string>
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Wear OS コンパニオン</string>
+    <string name="wear_settings_card_title">Wear OS ウォッチ</string>
+    <string name="wear_settings_status_connected_named">接続済み • %1$s</string>
+    <string name="wear_settings_status_connected">ウォッチ接続済み</string>
+    <string name="wear_settings_status_not_connected">Wear OS ウォッチ未接続</string>
+    <string name="wear_settings_status_unavailable">この端末では Wear OS 同期を利用できません</string>
+    <string name="wear_settings_refresh_desc">ウォッチ接続を更新</string>
+    <string name="wear_settings_hr_streaming_format">ウォッチ心拍数: %1$d BPM</string>
+    <string name="wear_settings_setup_hint">ウォッチに PisteLab Wear OS アプリをインストールすると、ライブ速度・滑走標高差・開始/一時停止/停止のリモート操作、および BLE 胸バンド未接続時の手首心拍数送信が使えます。</string>
 </resources>

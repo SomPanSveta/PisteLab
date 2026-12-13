@@ -873,4 +873,14 @@
     <string name="health_connect_sync_unavailable">Health Connect ist nicht installiert oder benötigt ein Update.</string>
     <string name="health_connect_permissions_denied">Zum Synchronisieren sind Schreibberechtigungen für Health Connect erforderlich.</string>
     <string name="health_connect_sync_failed">Synchronisierung mit Health Connect fehlgeschlagen. Bitte erneut versuchen.</string>
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Wear OS Begleit-App</string>
+    <string name="wear_settings_card_title">Wear OS Uhr</string>
+    <string name="wear_settings_status_connected_named">Verbunden • %1$s</string>
+    <string name="wear_settings_status_connected">Uhr verbunden</string>
+    <string name="wear_settings_status_not_connected">Keine Wear OS Uhr verbunden</string>
+    <string name="wear_settings_status_unavailable">Wear OS Synchronisierung auf diesem Gerät nicht verfügbar</string>
+    <string name="wear_settings_refresh_desc">Uhrverbindung aktualisieren</string>
+    <string name="wear_settings_hr_streaming_format">Herzfrequenz von Uhr: %1$d BPM</string>
+    <string name="wear_settings_setup_hint">Installiere die PisteLab Wear OS App auf deiner Uhr für Live-Geschwindigkeit, Höhenmeter, Start/Pause/Stop-Steuerung und Handgelenk-Herzfrequenz als Fallback ohne BLE-Brustgurt.</string>
 </resources>

@@ -866,4 +866,14 @@
     <string name="health_connect_sync_unavailable">Health Connect 未安装或需要更新。</string>
     <string name="health_connect_permissions_denied">需要 Health Connect 写入权限才能同步此记录。</string>
     <string name="health_connect_sync_failed">同步至 Health Connect 失败，请重试。</string>
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Wear OS 伴侣应用</string>
+    <string name="wear_settings_card_title">Wear OS 手表</string>
+    <string name="wear_settings_status_connected_named">已连接 • %1$s</string>
+    <string name="wear_settings_status_connected">手表已连接</string>
+    <string name="wear_settings_status_not_connected">未连接 Wear OS 手表</string>
+    <string name="wear_settings_status_unavailable">此设备不支持 Wear OS 同步</string>
+    <string name="wear_settings_refresh_desc">刷新手表连接</string>
+    <string name="wear_settings_hr_streaming_format">手表心率：%1$d BPM</string>
+    <string name="wear_settings_setup_hint">在手表上安装 PisteLab Wear OS 应用，即可查看实时速度与落差、远程控制开始/暂停/停止，并在未连接 BLE 心率带时自动使用腕式心率。</string>
 </resources>
