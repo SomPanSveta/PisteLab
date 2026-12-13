@@ -39,5 +39,7 @@ interface UserPreferencesRepository {
 
     suspend fun setHealthConnectAutoSync(enabled: Boolean) = Unit
 
+    suspend fun setOnboardingCompleted(completed: Boolean) = Unit
+
     suspend fun restorePreferences(preferences: UserPreferences) = Unit
 }

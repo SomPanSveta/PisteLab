@@ -58,6 +58,12 @@ data class GroupRoute(
 @Serializable
 data object SeasonPassportRoute
 
+@Serializable
+data class OnboardingRoute(
+    val initialStep: Int = 0,
+    val isRevisit: Boolean = false
+)
+
 enum class TopLevelDestination(
     val route: Any,
     @param:StringRes val labelResId: Int,

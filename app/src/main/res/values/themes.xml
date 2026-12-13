@@ -1,5 +1,12 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Android 12+ Splash Screen starting theme (Light #F8FAFC background) -->
+    <style name="Theme.PisteLab.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#FFF8FAFC</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.PisteLab</item>
+    </style>
+
     <!-- Default (system light) launch window; values-night keeps the OLED black one. The real
          colour is applied from the user's Appearance setting once Compose is running. -->
     <style name="Theme.PisteLab" parent="Theme.AppCompat.NoActionBar">

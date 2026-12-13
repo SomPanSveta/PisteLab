@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -26,6 +27,7 @@ import app.pistelab.android.data.sensor.TrackingNotificationHelper
 import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.domain.engine.GroupRoomCrypto
 import app.pistelab.android.domain.model.UserPreferences
+import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.ui.navigation.PisteLabAppScaffold
 import app.pistelab.android.ui.theme.DarkPalette
@@ -36,8 +38,11 @@ import app.pistelab.android.ui.tracking.GloveHapticsHelper
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
@@ -47,6 +52,9 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var userPreferencesRepository: UserPreferencesRepository
+
+    @Inject
+    lateinit var skiSessionRepository: SkiSessionRepository
 
     @Inject
     lateinit var trackingSessionController: TrackingSessionController
@@ -67,17 +75,58 @@ class MainActivity : AppCompatActivity() {
     private val openGroupRoomEvents = openGroupRoomChannel.receiveAsFlow()
 
     @Volatile
+    private var isInitialStateReady: Boolean = false
+    private val startupState = MutableStateFlow(StartupUiState())
+
+    @Volatile
     private var volumeKeysPauseResumeEnabled: Boolean = false
     private var lastVolumeKeyCode: Int = 0
     private var lastVolumeKeyDownElapsedMs: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        splashScreen.setKeepOnScreenCondition { !isInitialStateReady }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.BLACK),
             navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
         )
         super.onCreate(savedInstanceState)
         handleIncomingIntent(intent)
+
+        lifecycleScope.launch {
+            try {
+                val resolved = withTimeoutOrNull(INITIAL_LOAD_TIMEOUT_MS) {
+                    val initialPrefs = userPreferencesRepository.userPreferences.first()
+                    val showOnboarding = if (initialPrefs.onboardingCompleted) {
+                        false
+                    } else {
+                        val hasExistingSessions = runCatching {
+                            skiSessionRepository.observeAllSessions().first().isNotEmpty()
+                        }.getOrDefault(false)
+                        if (hasExistingSessions) {
+                            userPreferencesRepository.setOnboardingCompleted(true)
+                            false
+                        } else {
+                            // Explicitly persist false so editing units on Step 1 never skips onboarding.
+                            userPreferencesRepository.setOnboardingCompleted(false)
+                            true
+                        }
+                    }
+                    StartupUiState(
+                        isLoaded = true,
+                        initialPrefs = initialPrefs,
+                        showOnboardingInitially = showOnboarding
+                    )
+                }
+                startupState.value = resolved ?: StartupUiState(
+                    isLoaded = true,
+                    initialPrefs = UserPreferences(),
+                    showOnboardingInitially = false
+                )
+            } finally {
+                isInitialStateReady = true
+            }
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
@@ -88,8 +137,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContent {
+            val startup by startupState.collectAsStateWithLifecycle()
             val prefs by userPreferencesRepository.userPreferences.collectAsStateWithLifecycle(
-                initialValue = UserPreferences()
+                initialValue = startup.initialPrefs
             )
             val appUpdateState by appUpdateChecker.state.collectAsStateWithLifecycle()
             val appUpdateDownloadState by appUpdateDownloader.state.collectAsStateWithLifecycle()
@@ -105,20 +155,23 @@ class MainActivity : AppCompatActivity() {
                 window.setBackgroundDrawable(palette.background.toArgb().toDrawable())
                 onDispose { }
             }
-            PisteLabTheme(
-                displayFontScale = prefs.displayFontScale,
-                themeMode = prefs.themeMode
-            ) {
-                PisteLabAppScaffold(
-                    openSosEvents = openSosEvents,
-                    openGroupRoomEvents = openGroupRoomEvents,
-                    appUpdateState = appUpdateState,
-                    appUpdateDownloadState = appUpdateDownloadState,
-                    appUpdateInstaller = appUpdateInstaller,
-                    onStartUpdateDownload = appUpdateDownloader::startDownload,
-                    onCancelUpdateDownload = appUpdateDownloader::cancelDownload,
-                    onDismissUpdateBanner = appUpdateChecker::dismissBannerForVersion
-                )
+            if (startup.isLoaded) {
+                PisteLabTheme(
+                    displayFontScale = prefs.displayFontScale,
+                    themeMode = prefs.themeMode
+                ) {
+                    PisteLabAppScaffold(
+                        showOnboardingInitially = startup.showOnboardingInitially,
+                        openSosEvents = openSosEvents,
+                        openGroupRoomEvents = openGroupRoomEvents,
+                        appUpdateState = appUpdateState,
+                        appUpdateDownloadState = appUpdateDownloadState,
+                        appUpdateInstaller = appUpdateInstaller,
+                        onStartUpdateDownload = appUpdateDownloader::startDownload,
+                        onCancelUpdateDownload = appUpdateDownloader::cancelDownload,
+                        onDismissUpdateBanner = appUpdateChecker::dismissBannerForVersion
+                    )
+                }
             }
         }
     }
@@ -187,7 +240,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private data class StartupUiState(
+        val isLoaded: Boolean = false,
+        val initialPrefs: UserPreferences = UserPreferences(),
+        val showOnboardingInitially: Boolean = false
+    )
+
     companion object {
         private const val DOUBLE_VOLUME_PRESS_WINDOW_MS = 450L
+        private const val INITIAL_LOAD_TIMEOUT_MS = 1_500L
     }
 }
