@@ -192,7 +192,11 @@ class GroupViewModel @Inject constructor(
             null
         }
 
-        val deepLink = if (!activeCode.isNullOrBlank()) "pistelab://group/$activeCode" else ""
+        val deepLink = if (!activeCode.isNullOrBlank()) {
+            GroupRoomCrypto.buildInviteUrl(activeCode)
+        } else {
+            ""
+        }
         val qrMatrix = if (deepLink.isNotEmpty()) QrMatrixGenerator.encode(deepLink) else null
 
         val rows = rawMembers.map { pin ->

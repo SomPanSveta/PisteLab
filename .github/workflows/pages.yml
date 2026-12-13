@@ -1,0 +1,58 @@
+name: Deploy Group Invite Pages
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "docs/group/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Stage Pages site
+        run: |
+          mkdir -p _site/group
+          cp docs/group/index.html _site/group/index.html
+          cat <<'EOF' > _site/index.html
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta http-equiv="refresh" content="0; url=https://github.com/SomPanSveta/PisteLab" />
+            <title>PisteLab</title>
+          </head>
+          <body>
+            <a href="https://github.com/SomPanSveta/PisteLab">PisteLab on GitHub</a>
+          </body>
+          </html>
+          EOF
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

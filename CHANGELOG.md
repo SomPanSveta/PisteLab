@@ -3,6 +3,18 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.10.1] - 2026-12-13
+
+### Improved
+- **Clickable Group Invite Links & QR Code PNG Sharing (`GroupRoomCrypto`, `GroupQrShareHelper`, `GroupViewModel`, `GroupScreen`, `MainActivity`, `AndroidManifest.xml`, `docs/group/index.html`):**
+  - Upgraded Group Share invites to use a clickable HTTPS link (`https://sompansveta.github.io/PisteLab/group/?code=<CODE>`) that auto-links in WhatsApp, Messenger, Telegram, and SMS and opens PisteLab directly via Android intent filters or the GitHub Pages redirect fallback (`docs/group/index.html` + `.github/workflows/pages.yml`), while maintaining full backward compatibility with `pistelab://group/<CODE>` and `https://pistelab.app/group/<CODE>`.
+  - Updated the Group **Share** action to generate and attach a high-contrast, camera-scannable **QR code PNG card** (`768×960`, `FileProvider` `image/png`) alongside the clickable invite text (`Intent.EXTRA_STREAM` + `Intent.EXTRA_TEXT`).
+  - Improved `PisteLabNavHost` group deep-link navigation so opening a new invite link while already on `GroupScreen` cleanly pre-fills the incoming room code.
+
+### Fixed
+- **ISO/IEC 18004 QR Second Format Strip (`QrMatrixGenerator`):**
+  - Fixed a 1-bit offset in the redundant second format information strip (bottom-left/top-right copy) so generated QR codes are 100% spec-compliant across all camera scanners.
+
 ## [0.10.0] - 2026-12-13
 
 ### Documentation

@@ -2,7 +2,7 @@ package app.pistelab.android.domain.engine
 
 /**
  * Pure-Kotlin ISO/IEC 18004 QR Code matrix generator (Byte mode, Error Correction Level L,
- * Versions 1–4 supporting up to 78 UTF-8 bytes — ideal for `pistelab://group/XXXXXX` deep links).
+ * Versions 1–4 supporting up to 78 UTF-8 bytes — ideal for clickable PisteLab group invite URLs).
  * Zero Android or external library dependencies.
  */
 object QrMatrixGenerator {
@@ -274,8 +274,8 @@ object QrMatrixGenerator {
         modules[7 * size + 8] = bit(6)
         for (i in 9..14) modules[(14 - i) * size + 8] = bit(14 - i)
 
-        for (i in 0..7) modules[(size - 1 - i) * size + 8] = bit(14 - i)
-        for (i in 8..14) modules[8 * size + (size - 15 + i)] = bit(14 - i)
+        for (i in 0..6) modules[(size - 1 - i) * size + 8] = bit(14 - i)
+        for (i in 7..14) modules[8 * size + (size - 15 + i)] = bit(14 - i)
         modules[(size - 8) * size + 8] = true
     }
 }

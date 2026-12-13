@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#000000" />
+  <title>PisteLab – Join Ski Group</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #000000;
+      --card: #0e141b;
+      --elevated: #161f2a;
+      --border: #243244;
+      --cyan: #00e5ff;
+      --on-cyan: #00181d;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #2bd97a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, #0c2233 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+    }
+    .brand {
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      line-height: 1.25;
+    }
+    p {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.45;
+    }
+    .code-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+    }
+    .code-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 0.18em;
+      color: var(--cyan);
+    }
+    .copy-btn {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn.copied {
+      border-color: var(--green);
+      color: var(--green);
+    }
+    .btn-primary,
+    .btn-secondary {
+      display: block;
+      width: 100%;
+      text-decoration: none;
+      border-radius: 14px;
+      padding: 15px 18px;
+      font-size: 16px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .btn-primary {
+      background: var(--cyan);
+      color: var(--on-cyan);
+      margin-bottom: 10px;
+    }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .e2ee {
+      margin-top: 16px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">PisteLab</div>
+    <h1>Join Ski Group</h1>
+    <p id="subtitle">Tap below to open this end-to-end encrypted 24h ski group directly in PisteLab.</p>
+
+    <div id="codeBox" class="code-box hidden">
+      <span id="codeValue" class="code-value"></span>
+      <button id="copyBtn" class="copy-btn" type="button">Copy</button>
+    </div>
+
+    <a id="openAppBtn" class="btn-primary" href="pistelab://group">Open in PisteLab</a>
+    <a class="btn-secondary" href="https://github.com/SomPanSveta/PisteLab/releases/latest">Download PisteLab APK</a>
+
+    <div class="e2ee">End-to-end encrypted (AES-256-GCM) • Auto-expires in 24h</div>
+  </main>
+
+  <script>
+    (function () {
+      var ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+      function normalize(raw) {
+        if (!raw) return "";
+        var upper = String(raw).toUpperCase();
+        var out = "";
+        for (var i = 0; i < upper.length && out.length < 6; i++) {
+          if (ALPHABET.indexOf(upper[i]) !== -1) out += upper[i];
+        }
+        return out;
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var rawCode = params.get("code") || params.get("c") || "";
+      if (!rawCode && window.location.hash) {
+        rawCode = window.location.hash.replace(/^#/, "");
+      }
+      if (!rawCode) {
+        var parts = window.location.pathname.split("/").filter(Boolean);
+        var idx = parts.findIndex(function (p) { return p.toLowerCase() === "group"; });
+        if (idx !== -1 && idx + 1 < parts.length) {
+          rawCode = parts[idx + 1];
+        }
+      }
+
+      var code = normalize(rawCode);
+      var deepLink = code ? ("pistelab://group/" + code) : "pistelab://group";
+      var openBtn = document.getElementById("openAppBtn");
+      openBtn.href = deepLink;
+
+      if (code) {
+        document.getElementById("codeValue").textContent = code;
+        document.getElementById("codeBox").classList.remove("hidden");
+        var copyBtn = document.getElementById("copyBtn");
+        copyBtn.addEventListener("click", function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(function () {
+              copyBtn.textContent = "Copied";
+              copyBtn.classList.add("copied");
+            });
+          }
+        });
+      }
+
+      // Automatically attempt to open PisteLab on Android browsers
+      if (/Android/i.test(navigator.userAgent)) {
+        window.setTimeout(function () {
+          window.location.href = deepLink;
+        }, 120);
+      }
+    })();
+  </script>
+</body>
+</html>

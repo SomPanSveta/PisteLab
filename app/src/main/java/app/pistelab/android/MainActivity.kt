@@ -21,6 +21,7 @@ import app.pistelab.android.data.remote.strava.StravaAuthManager
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.data.sensor.TrackingNotificationHelper
 import app.pistelab.android.data.sensor.TrackingSessionController
+import app.pistelab.android.domain.engine.GroupRoomCrypto
 import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.ui.navigation.PisteLabAppScaffold
@@ -158,8 +159,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (uri != null && uri.scheme == "pistelab" && uri.host == "group") {
-            val code = uri.lastPathSegment?.trim()?.uppercase().orEmpty()
+        val uriString = uri?.toString()
+        if (GroupRoomCrypto.isGroupInviteUri(uriString)) {
+            val code = GroupRoomCrypto.extractRoomCodeFromInviteUri(uriString).orEmpty()
             intent.data = null
             openGroupRoomChannel.trySend(code)
         }

@@ -65,6 +65,9 @@ fun PisteLabAppScaffold(
     if (openGroupRoomEvents != null) {
         LaunchedEffect(openGroupRoomEvents) {
             openGroupRoomEvents.collect { roomCode ->
+                if (navController.currentDestination?.hasRoute(GroupRoute::class) == true) {
+                    navController.popBackStack()
+                }
                 navController.navigate(GroupRoute(initialRoomCode = roomCode)) {
                     launchSingleTop = true
                 }

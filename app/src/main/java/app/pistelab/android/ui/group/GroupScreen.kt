@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -127,6 +126,7 @@ fun GroupScreen(
     var focusTrigger by remember { mutableIntStateOf(0) }
     var isFullscreenMapOpen by rememberSaveable { mutableStateOf(false) }
     var showQrExpanded by rememberSaveable { mutableStateOf(true) }
+    var isSharingInvite by remember { mutableStateOf(false) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -613,16 +613,37 @@ fun GroupScreen(
                                     roomCode,
                                     state.inviteDeepLink
                                 )
+                                val shareCardSubtitle = stringResource(R.string.group_screen_title)
                                 Button(
                                     onClick = {
-                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, shareText)
-                                        }
-                                        runCatching {
-                                            context.startActivity(Intent.createChooser(sendIntent, null))
+                                        if (isSharingInvite) return@Button
+                                        scope.launch {
+                                            isSharingInvite = true
+                                            try {
+                                                val chooserIntent = if (matrix != null) {
+                                                    runCatching {
+                                                        GroupQrShareHelper.buildQrAndLinkShareIntent(
+                                                            context = context,
+                                                            roomCode = roomCode,
+                                                            qrMatrix = matrix,
+                                                            subtitle = shareCardSubtitle,
+                                                            shareText = shareText
+                                                        )
+                                                    }.getOrElse {
+                                                        GroupQrShareHelper.buildFallbackTextShareIntent(shareText)
+                                                    }
+                                                } else {
+                                                    GroupQrShareHelper.buildFallbackTextShareIntent(shareText)
+                                                }
+                                                runCatching {
+                                                    context.startActivity(chooserIntent)
+                                                }
+                                            } finally {
+                                                isSharingInvite = false
+                                            }
                                         }
                                     },
+                                    enabled = !isSharingInvite,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = GlacierCyan,
                                         contentColor = OnGlacierCyan
