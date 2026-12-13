@@ -113,6 +113,7 @@ data class SettingsUiState(
     val ttsFallbackToEnglish: Boolean = false,
     val isTtsVoiceDataMissing: Boolean = false,
     val volumeKeysPauseResume: Boolean = false,
+    val liveCarDriveProtectionEnabled: Boolean = true,
     val gearItemsUi: List<GearLockerItemUi> = emptyList(),
     val editingGearDraft: GearEditorDraft? = null,
     val offlinePacksUi: List<OfflinePackItemUi> = emptyList(),
@@ -421,6 +422,7 @@ class SettingsViewModel @Inject constructor(
             ttsFallbackToEnglish = prefs.ttsFallbackToEnglish,
             isTtsVoiceDataMissing = ttsAvailability is TtsAvailability.MissingVoiceData,
             volumeKeysPauseResume = prefs.volumeKeysPauseResume,
+            liveCarDriveProtectionEnabled = prefs.liveCarDriveProtectionEnabled,
             gearItemsUi = gearItemsUi,
             editingGearDraft = gearOffline.editingDraft,
             offlinePacksUi = offlineItemsUi,
@@ -527,6 +529,12 @@ class SettingsViewModel @Inject constructor(
     fun onToggleVolumeKeysPauseResume(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setVolumeKeysPauseResume(enabled)
+        }
+    }
+
+    fun onToggleLiveCarDriveProtection(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setLiveCarDriveProtectionEnabled(enabled)
         }
     }
 

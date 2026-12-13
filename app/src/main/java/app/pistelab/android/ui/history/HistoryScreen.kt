@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallMerge
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -86,6 +87,7 @@ import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.components.DeleteSessionConfirmDialog
+import app.pistelab.android.ui.components.EditSessionMetadataDialog
 import app.pistelab.android.ui.components.RenameSessionDialog
 import app.pistelab.android.ui.detail.StravaWebUploadGuideDialog
 import app.pistelab.android.ui.i18n.asString
@@ -330,10 +332,13 @@ fun HistoryScreen(
                 items(items = state.sessions, key = { it.id }) { item ->
                     HistorySessionBentoCard(
                         item = item,
+                        canMergeSessions = state.canMergeSessions,
                         onClick = { onOpenSessionDetail(item.id) },
                         onOpenStravaClick = { url -> launchStravaCustomTab(context, url) },
                         onUploadToStravaClick = { viewModel.onAssistedStravaWebUploadClick(item.id) },
                         onRenameClick = { viewModel.onRequestRenameSession(item.id) },
+                        onEditMetadataClick = { viewModel.onRequestEditMetadata(item.id) },
+                        onMergeClick = { viewModel.onRequestMergeFromSession(item.id) },
                         onDeleteClick = { viewModel.onRequestDeleteSession(item.id) },
                         getCachedMapThumbnail = viewModel::getCachedMapThumbnail,
                         loadMapThumbnail = viewModel::loadMapThumbnail
@@ -363,6 +368,28 @@ fun HistoryScreen(
             initialTitle = pendingRename.rawTitle,
             onConfirm = viewModel::onConfirmRenameSession,
             onDismiss = viewModel::onDismissRenameDialog
+        )
+    }
+
+    val pendingMetadata = state.pendingEditMetadata
+    if (pendingMetadata != null) {
+        EditSessionMetadataDialog(
+            initialResortName = pendingMetadata.resortName,
+            knownResorts = state.allKnownResorts,
+            availableGears = state.availableGears,
+            initialGearId = pendingMetadata.gearId,
+            onSave = viewModel::onConfirmEditMetadata,
+            onDismiss = viewModel::onDismissEditMetadataDialog
+        )
+    }
+
+    val mergeDialog = state.mergeDialog
+    if (mergeDialog != null) {
+        MergeSessionsDialog(
+            dialog = mergeDialog,
+            onToggleCandidate = viewModel::onToggleMergeCandidate,
+            onConfirmMerge = viewModel::onConfirmMergeSessions,
+            onDismiss = viewModel::onDismissMergeDialog
         )
     }
 
@@ -700,10 +727,13 @@ private fun CompactSeasonStatItem(
 @Composable
 private fun HistorySessionBentoCard(
     item: HistorySessionItemUi,
+    canMergeSessions: Boolean,
     onClick: () -> Unit,
     onOpenStravaClick: (String) -> Unit,
     onUploadToStravaClick: () -> Unit,
     onRenameClick: () -> Unit,
+    onEditMetadataClick: () -> Unit,
+    onMergeClick: () -> Unit,
     onDeleteClick: () -> Unit,
     getCachedMapThumbnail: (HistoryMapViewportSpec, Boolean) -> Bitmap?,
     loadMapThumbnail: suspend (HistoryMapViewportSpec, Boolean) -> Bitmap?
@@ -918,6 +948,46 @@ private fun HistorySessionBentoCard(
                                 onRenameClick()
                             }
                         )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.session_action_edit_metadata),
+                                    color = TextPrimary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Place,
+                                    contentDescription = null,
+                                    tint = AlpineGreen
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onEditMetadataClick()
+                            }
+                        )
+                        if (canMergeSessions) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.session_action_merge_sessions),
+                                        color = TextPrimary
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.CallMerge,
+                                        contentDescription = null,
+                                        tint = GlacierCyan
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMergeClick()
+                                }
+                            )
+                        }
                         DropdownMenuItem(
                             text = {
                                 Text(

@@ -312,6 +312,14 @@ fun LiveTrackingScreen(
                 GloveHapticsHelper.confirmStrongDoublePulse(context)
                 viewModel.onLongPressStopConfirmed()
             },
+            onStopAndTrimCarDrive = {
+                GloveHapticsHelper.confirmStrongDoublePulse(context)
+                viewModel.onStopAndTrimCarDrive()
+            },
+            onDismissCarDriveAlertKeepRecording = {
+                GloveHapticsHelper.tickAction(context)
+                viewModel.onDismissCarDriveAlertKeepRecording()
+            },
             onSosClick = onOpenSos,
             onOpenGroupClick = onOpenGroup,
             onOpenSavedSessionDetail = { sessionId ->
@@ -423,6 +431,8 @@ internal fun LiveTrackingContent(
     onPauseClick: () -> Unit,
     onResumeClick: () -> Unit,
     onLongPressStopConfirmed: () -> Unit,
+    onStopAndTrimCarDrive: () -> Unit = {},
+    onDismissCarDriveAlertKeepRecording: () -> Unit = {},
     onSosClick: () -> Unit,
     onOpenGroupClick: () -> Unit,
     onOpenSavedSessionDetail: (String) -> Unit,
@@ -455,6 +465,15 @@ internal fun LiveTrackingContent(
             onLockPocketClick = onLockPocketClick,
             onOpenGroupClick = onOpenGroupClick
         )
+
+        val carDriveAlertStartMs = state.carDriveAlertStartTimestampMs
+        if (isActiveOrPaused && carDriveAlertStartMs != null) {
+            LiveCarDriveAlertBanner(
+                carDriveStartTimestampMs = carDriveAlertStartMs,
+                onStopAndTrimClick = onStopAndTrimCarDrive,
+                onKeepRecordingClick = onDismissCarDriveAlertKeepRecording
+            )
+        }
 
         if (state.recentlySavedSessionId != null && !state.showSnowConditionSheet && isIdle) {
             SavedSessionTransitionCard(

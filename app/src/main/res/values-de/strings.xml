@@ -721,4 +721,35 @@
     <string name="update_error_invalid_apk">Die heruntergeladene Datei ist keine gültige APK. Erneut versuchen oder im Browser öffnen.</string>
     <string name="update_error_checksum_mismatch">SHA-256-Prüfung fehlgeschlagen. Download aus Sicherheitsgründen abgebrochen.</string>
     <string name="update_error_install_failed">Android-Installer konnte nicht gestartet werden. Stattdessen im Browser öffnen.</string>
+
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">Autofahrt-Schutz</string>
+    <string name="notif_channel_car_drive_desc">Prioritätswarnung, wenn PisteLab während einer aktiven Aufzeichnung anhaltendes Autofahren erkennt</string>
+    <string name="car_drive_alert_title">Noch im Auto am Aufzeichnen?</string>
+    <string name="car_drive_alert_body_format">Autofahrt seit %1$s erkannt. Jetzt stoppen, um die Autofahrt automatisch abzuschneiden.</string>
+    <string name="car_drive_action_stop_and_trim">Stoppen &amp; kürzen</string>
+    <string name="car_drive_action_keep_recording">Weiter aufzeichnen</string>
+    <string name="settings_car_drive_protection_title">Live-Autofahrt-Schutz</string>
+    <string name="settings_car_drive_protection_hint">Warnt dich, wenn du beim Wegfahren vom Skigebiet das Stoppen vergisst, und schneidet die Autofahrt ab.</string>
+    <string name="session_action_edit_metadata">Skigebiet &amp; Ausrüstung bearbeiten</string>
+    <string name="session_metadata_dialog_title">Skigebiet &amp; Ausrüstung</string>
+    <string name="session_metadata_resort_section">Skigebiet</string>
+    <string name="session_metadata_resort_label">Name des Skigebiets</string>
+    <string name="session_metadata_resort_placeholder">z. B. Ischgl, Zermatt…</string>
+    <string name="session_metadata_known_resorts_label">Deine Skigebiete</string>
+    <string name="session_metadata_gear_section">Zugewiesene Ausrüstung</string>
+    <string name="session_metadata_gear_empty_hint">Noch keine Ski im Ausrüstungsfach. Füge deine Ski in den Einstellungen hinzu.</string>
+    <string name="session_metadata_gear_none">Keine</string>
+    <string name="session_metadata_add_resort_pill">Skigebiet hinzufügen</string>
+    <string name="session_metadata_saved_snackbar">Sitzungsdetails aktualisiert</string>
+    <string name="session_action_merge_sessions">Sitzungen zusammenführen</string>
+    <string name="merge_sessions_dialog_title">Geteilte Sitzungen zusammenführen</string>
+    <string name="merge_sessions_dialog_subtitle">Wähle 2 oder mehr Aufzeichnungen, um sie chronologisch zu einem Skitag zu verbinden.</string>
+    <string name="merge_sessions_same_day_badge">Gleicher Tag</string>
+    <string name="merge_sessions_preview_title">Kombinierte Vorschau</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">%1$d Sitzungen zusammenführen</string>
+    <string name="merge_sessions_in_progress">Wird zusammengeführt…</string>
+    <string name="merge_sessions_success_snackbar">%1$d Sitzungen zu einem Skitag zusammengeführt</string>
+    <string name="merge_sessions_error_snackbar">Ausgewählte Sitzungen konnten nicht zusammengeführt werden</string>
 </resources>

@@ -118,4 +118,7 @@ interface TrackPointDao {
 
     @Query("DELETE FROM track_points WHERE sessionId = :sessionId")
     suspend fun deleteTrackPointsForSession(sessionId: String)
+
+    @Query("DELETE FROM track_points WHERE sessionId = :sessionId AND timestampEpochMs >= :fromEpochMs")
+    suspend fun deleteTrackPointsFrom(sessionId: String, fromEpochMs: Long)
 }

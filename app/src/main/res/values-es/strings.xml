@@ -727,4 +727,35 @@
     <string name="update_error_invalid_apk">El archivo descargado no es un APK válido. Inténtalo de nuevo o abre en el navegador.</string>
     <string name="update_error_checksum_mismatch">Error en la verificación SHA-256. Descarga cancelada por seguridad.</string>
     <string name="update_error_install_failed">No se pudo iniciar el instalador de Android. Ábrelo en el navegador.</string>
+
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">Protección al conducir</string>
+    <string name="notif_channel_car_drive_desc">Alerta prioritaria cuando PisteLab detecta conducción continua durante una grabación activa</string>
+    <string name="car_drive_alert_title">¿Sigues grabando en coche?</string>
+    <string name="car_drive_alert_body_format">Conducción detectada desde las %1$s. Detén ahora para recortar el trayecto automáticamente.</string>
+    <string name="car_drive_action_stop_and_trim">Detener y recortar</string>
+    <string name="car_drive_action_keep_recording">Seguir grabando</string>
+    <string name="settings_car_drive_protection_title">Protección en vivo al conducir</string>
+    <string name="settings_car_drive_protection_hint">Te avisa si olvidas detener la grabación al salir de la estación en coche y recorta el tramo final.</string>
+    <string name="session_action_edit_metadata">Editar estación y equipo</string>
+    <string name="session_metadata_dialog_title">Editar estación y equipo</string>
+    <string name="session_metadata_resort_section">Estación de esquí</string>
+    <string name="session_metadata_resort_label">Nombre de la estación</string>
+    <string name="session_metadata_resort_placeholder">p. ej. Baqueira, Sierra Nevada…</string>
+    <string name="session_metadata_known_resorts_label">Tus estaciones</string>
+    <string name="session_metadata_gear_section">Equipo asignado</string>
+    <string name="session_metadata_gear_empty_hint">Aún no hay esquís en tu equipo. Añádelos en Ajustes.</string>
+    <string name="session_metadata_gear_none">Ninguno</string>
+    <string name="session_metadata_add_resort_pill">Añadir estación</string>
+    <string name="session_metadata_saved_snackbar">Detalles de la sesión actualizados</string>
+    <string name="session_action_merge_sessions">Combinar sesiones</string>
+    <string name="merge_sessions_dialog_title">Combinar sesiones divididas</string>
+    <string name="merge_sessions_dialog_subtitle">Selecciona 2 o más grabaciones para unirlas cronológicamente en una sola jornada de esquí.</string>
+    <string name="merge_sessions_same_day_badge">Mismo día</string>
+    <string name="merge_sessions_preview_title">Vista previa combinada</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">Combinar %1$d sesiones</string>
+    <string name="merge_sessions_in_progress">Combinando…</string>
+    <string name="merge_sessions_success_snackbar">%1$d sesiones combinadas en una jornada</string>
+    <string name="merge_sessions_error_snackbar">No se pudieron combinar las sesiones seleccionadas</string>
 </resources>

@@ -147,6 +147,32 @@ class SessionPhotoRepository @Inject constructor(
         updated
     }
 
+    /**
+     * Migrates and combines photo pins from [sourceSessionIds] into [targetSessionId],
+     * deduplicating by `contentUri` and cleaning up replaced sidecar files.
+     */
+    suspend fun mergeSessionPhotos(
+        sourceSessionIds: List<String>,
+        targetSessionId: String
+    ): List<SessionPhotoPin> = withContext(ioDispatcher) {
+        val combined = ArrayList<SessionPhotoPin>()
+        for (sourceId in sourceSessionIds) {
+            combined.addAll(getPinsForSession(sourceId))
+        }
+        val deduplicated = combined
+            .distinctBy { it.contentUri }
+            .sortedBy { it.takenAtEpochMs }
+        if (deduplicated.isNotEmpty()) {
+            savePins(targetSessionId, deduplicated)
+        }
+        for (sourceId in sourceSessionIds) {
+            if (sourceId != targetSessionId) {
+                runCatching { sidecarFile(sourceId).delete() }
+            }
+        }
+        deduplicated
+    }
+
     suspend fun decodeThumbnail(contentUri: String, maxDimPx: Int = 240): Bitmap? = withContext(ioDispatcher) {
         runCatching {
             val uri = contentUri.toUri()

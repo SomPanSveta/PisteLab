@@ -93,6 +93,12 @@ interface SkiSessionDao {
         gearId: String?
     )
 
+    @Query("UPDATE ski_sessions SET resortName = :resortName WHERE id = :sessionId")
+    suspend fun updateSessionResortName(
+        sessionId: String,
+        resortName: String?
+    )
+
     @Query(
         """
         UPDATE ski_sessions

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.text.format.DateFormat
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
@@ -41,6 +42,16 @@ class TrackingNotificationHelper @Inject constructor(
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
+
+        val carDriveChannel = NotificationChannel(
+            CAR_DRIVE_CHANNEL_ID,
+            localized.getString(R.string.notif_channel_car_drive_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = localized.getString(R.string.notif_channel_car_drive_desc)
+            setShowBadge(true)
+        }
+        manager.createNotificationChannel(carDriveChannel)
     }
 
     fun buildNotification(
@@ -189,6 +200,91 @@ class TrackingNotificationHelper @Inject constructor(
         }
     }
 
+    fun showCarDriveAlertNotification(carDriveStartTimestampMs: Long) {
+        val manager = notificationManager ?: return
+        ensureChannelExists()
+        val locale = resolveActiveLocale()
+        val ctx = createLocalizedContext(locale)
+        val is24Hour = DateFormat.is24HourFormat(appContext)
+        val startedAtText = UnitFormatter.formatTime(
+            epochMs = carDriveStartTimestampMs,
+            is24Hour = is24Hour,
+            locale = locale
+        )
+
+        val openTrackingIntent = Intent(
+            Intent.ACTION_VIEW,
+            "pistelab://tracking".toUri(),
+            appContext,
+            MainActivity::class.java
+        ).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            appContext,
+            REQUEST_CODE_CAR_OPEN_TRACKING,
+            openTrackingIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopAndTrimIntent = Intent(appContext, TrackingForegroundService::class.java).apply {
+            action = TrackingForegroundService.ACTION_STOP_AND_TRIM_CAR_DRIVE
+            putExtra(TrackingForegroundService.EXTRA_CAR_DRIVE_START_MS, carDriveStartTimestampMs)
+        }
+        val stopAndTrimPendingIntent = PendingIntent.getService(
+            appContext,
+            REQUEST_CODE_CAR_STOP_AND_TRIM,
+            stopAndTrimIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val keepRecordingIntent = Intent(appContext, TrackingForegroundService::class.java).apply {
+            action = TrackingForegroundService.ACTION_KEEP_RECORDING_CAR_DRIVE
+        }
+        val keepRecordingPendingIntent = PendingIntent.getService(
+            appContext,
+            REQUEST_CODE_CAR_KEEP_RECORDING,
+            keepRecordingIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = ctx.getString(R.string.car_drive_alert_title)
+        val body = ctx.getString(R.string.car_drive_alert_body_format, startedAtText)
+
+        val notification = NotificationCompat.Builder(appContext, CAR_DRIVE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_pistelab)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(contentPendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(false)
+            .addAction(
+                0,
+                ctx.getString(R.string.car_drive_action_stop_and_trim),
+                stopAndTrimPendingIntent
+            )
+            .addAction(
+                0,
+                ctx.getString(R.string.car_drive_action_keep_recording),
+                keepRecordingPendingIntent
+            )
+            .build()
+
+        runCatching {
+            manager.notify(CAR_DRIVE_NOTIFICATION_ID, notification)
+        }
+    }
+
+    fun cancelCarDriveAlertNotification() {
+        val manager = notificationManager ?: return
+        runCatching {
+            manager.cancel(CAR_DRIVE_NOTIFICATION_ID)
+        }
+    }
+
     private fun resolveActiveLocale(): Locale {
         val appLocales = AppCompatDelegate.getApplicationLocales()
         return if (!appLocales.isEmpty) {
@@ -206,11 +302,16 @@ class TrackingNotificationHelper @Inject constructor(
 
     companion object {
         const val CHANNEL_ID = "pistelab_live_tracking"
+        const val CAR_DRIVE_CHANNEL_ID = "pistelab_car_drive_alert"
         const val NOTIFICATION_ID = 1001
+        const val CAR_DRIVE_NOTIFICATION_ID = 1002
         const val EXTRA_OPEN_SOS = "extra_open_sos"
 
         private const val REQUEST_CODE_OPEN_TRACKING = 201
         private const val REQUEST_CODE_OPEN_SOS = 202
         private const val REQUEST_CODE_TOGGLE_PAUSE = 203
+        private const val REQUEST_CODE_CAR_OPEN_TRACKING = 204
+        private const val REQUEST_CODE_CAR_STOP_AND_TRIM = 205
+        private const val REQUEST_CODE_CAR_KEEP_RECORDING = 206
     }
 }

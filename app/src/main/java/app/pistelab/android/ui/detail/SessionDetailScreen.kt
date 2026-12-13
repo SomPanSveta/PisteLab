@@ -61,6 +61,7 @@ import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.DeleteSessionConfirmDialog
+import app.pistelab.android.ui.components.EditSessionMetadataDialog
 import app.pistelab.android.ui.components.RenameSessionDialog
 import app.pistelab.android.ui.components.StravaCredentialsSetupDialog
 import app.pistelab.android.ui.i18n.UnitFormatter
@@ -200,6 +201,7 @@ fun SessionDetailScreen(
                         onNavigateBack = onNavigateBack,
                         onRecalculateMetrics = viewModel::onRecalculateMetricsClick,
                         onOpenRename = viewModel::onOpenRenameDialog,
+                        onOpenEditMetadata = viewModel::onOpenEditMetadataDialog,
                         onOpenDelete = viewModel::onOpenDeleteDialog,
                         onToggleHideLifts = viewModel::onToggleHideLifts,
                         onCenterRoute = {
@@ -255,7 +257,8 @@ fun SessionDetailScreen(
                                         ThinWeatherAndSnowPillBar(
                                             state = state,
                                             onEditSnowClick = viewModel::onOpenSnowPicker,
-                                            onEditGearClick = viewModel::onOpenGearPicker
+                                            onEditGearClick = viewModel::onOpenGearPicker,
+                                            onEditResortClick = viewModel::onOpenEditMetadataDialog
                                         )
                                     }
                                 }
@@ -516,6 +519,17 @@ fun SessionDetailScreen(
             initialTitle = state.rawTitle,
             onConfirm = viewModel::onConfirmRename,
             onDismiss = viewModel::onDismissRenameDialog
+        )
+    }
+
+    if (state.showEditMetadataDialog) {
+        EditSessionMetadataDialog(
+            initialResortName = state.rawResortName,
+            knownResorts = state.knownResorts,
+            availableGears = state.availableGears,
+            initialGearId = state.assignedGearId,
+            onSave = viewModel::onSaveSessionMetadata,
+            onDismiss = viewModel::onDismissEditMetadataDialog
         )
     }
 

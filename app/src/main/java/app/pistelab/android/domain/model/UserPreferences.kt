@@ -54,6 +54,7 @@ data class UserPreferences(
     val stravaWebSkipGuide: Boolean = false,
     val volumeKeysPauseResume: Boolean = false,
     val enduranceModeEnabled: Boolean = false,
+    val liveCarDriveProtectionEnabled: Boolean = true,
     val pairedHrDeviceAddress: String? = null,
     val pairedHrDeviceName: String? = null
 ) {

@@ -744,4 +744,35 @@
     <string name="update_error_invalid_apk">Downloaded file is not a valid APK. Try again or open in browser.</string>
     <string name="update_error_checksum_mismatch">SHA-256 verification failed. Download aborted for safety.</string>
     <string name="update_error_install_failed">Could not start the Android installer. Open in browser instead.</string>
+
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">Car-drive protection</string>
+    <string name="notif_channel_car_drive_desc">High-priority alert when PisteLab detects sustained road driving during an active recording</string>
+    <string name="car_drive_alert_title">Still recording in a car?</string>
+    <string name="car_drive_alert_body_format">Road driving detected since %1$s. Stop now to trim the drive automatically.</string>
+    <string name="car_drive_action_stop_and_trim">Stop &amp; Trim Car Drive</string>
+    <string name="car_drive_action_keep_recording">Keep Recording</string>
+    <string name="settings_car_drive_protection_title">Live car-drive protection</string>
+    <string name="settings_car_drive_protection_hint">Alerts you if you forget to stop recording when driving away from the resort, and trims the car-drive tail.</string>
+    <string name="session_action_edit_metadata">Edit resort &amp; gear</string>
+    <string name="session_metadata_dialog_title">Edit resort &amp; gear</string>
+    <string name="session_metadata_resort_section">Ski resort</string>
+    <string name="session_metadata_resort_label">Resort name</string>
+    <string name="session_metadata_resort_placeholder">e.g. Jasná, Zermatt…</string>
+    <string name="session_metadata_known_resorts_label">Your resorts</string>
+    <string name="session_metadata_gear_section">Assigned ski gear</string>
+    <string name="session_metadata_gear_empty_hint">No skis in Gear Locker yet. Add your equipment in Settings.</string>
+    <string name="session_metadata_gear_none">None</string>
+    <string name="session_metadata_add_resort_pill">Add resort</string>
+    <string name="session_metadata_saved_snackbar">Session details updated</string>
+    <string name="session_action_merge_sessions">Merge sessions</string>
+    <string name="merge_sessions_dialog_title">Merge split sessions</string>
+    <string name="merge_sessions_dialog_subtitle">Select 2 or more recordings to combine chronologically into one unified ski day.</string>
+    <string name="merge_sessions_same_day_badge">Same day</string>
+    <string name="merge_sessions_preview_title">Combined preview</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">Merge %1$d sessions</string>
+    <string name="merge_sessions_in_progress">Merging…</string>
+    <string name="merge_sessions_success_snackbar">Merged %1$d sessions into one ski day</string>
+    <string name="merge_sessions_error_snackbar">Could not merge selected sessions</string>
 </resources>

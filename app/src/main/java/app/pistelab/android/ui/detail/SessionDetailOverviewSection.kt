@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
@@ -216,7 +217,8 @@ internal fun SessionTitleBlock(
 internal fun ThinWeatherAndSnowPillBar(
     state: SessionDetailUiState,
     onEditSnowClick: () -> Unit,
-    onEditGearClick: () -> Unit
+    onEditGearClick: () -> Unit,
+    onEditResortClick: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -318,44 +320,85 @@ internal fun ThinWeatherAndSnowPillBar(
             }
         }
 
-        // Clickable Ski Gear Pill (shown when user has skis in Gear Locker or assigned gear)
-        if (state.availableGears.isNotEmpty() || state.assignedGearName != null) {
-            val hasGear = state.assignedGearName != null
-            Surface(
-                onClick = { if (state.availableGears.isNotEmpty()) onEditGearClick() },
-                shape = RoundedCornerShape(20.dp),
-                color = if (hasGear) AlpineGreen.copy(alpha = 0.14f) else SurfaceCard,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (hasGear) AlpineGreen.copy(alpha = 0.7f) else BorderSubtle
-                )
+        // Clickable Resort Pill (edit resort name / pick known resort)
+        val hasResort = !state.rawResortName.isNullOrBlank()
+        Surface(
+            onClick = onEditResortClick,
+            shape = RoundedCornerShape(20.dp),
+            color = if (hasResort) GlacierCyan.copy(alpha = 0.14f) else SurfaceCard,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (hasResort) GlacierCyan.copy(alpha = 0.7f) else BorderSubtle
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DownhillSkiing,
-                        contentDescription = null,
-                        tint = if (hasGear) AlpineGreen else TextSecondary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = state.assignedGearName ?: stringResource(R.string.gear_assign_action),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (hasGear) AlpineGreen else TextSecondary,
-                        maxLines = 1
-                    )
-                    if (state.availableGears.isNotEmpty()) {
-                        Icon(
-                            imageVector = Icons.Outlined.ExpandMore,
-                            contentDescription = null,
-                            tint = if (hasGear) AlpineGreen else TextSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
+                Icon(
+                    imageVector = Icons.Outlined.Place,
+                    contentDescription = null,
+                    tint = if (hasResort) GlacierCyan else TextSecondary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = state.rawResortName ?: stringResource(R.string.session_metadata_add_resort_pill),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (hasResort) GlacierCyan else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Icon(
+                    imageVector = Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = if (hasResort) GlacierCyan else TextSecondary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
+
+        // Clickable Ski Gear Pill (always available to assign or edit gear)
+        val hasGear = state.assignedGearName != null
+        Surface(
+            onClick = {
+                if (state.availableGears.isNotEmpty()) {
+                    onEditGearClick()
+                } else {
+                    onEditResortClick()
                 }
+            },
+            shape = RoundedCornerShape(20.dp),
+            color = if (hasGear) AlpineGreen.copy(alpha = 0.14f) else SurfaceCard,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (hasGear) AlpineGreen.copy(alpha = 0.7f) else BorderSubtle
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DownhillSkiing,
+                    contentDescription = null,
+                    tint = if (hasGear) AlpineGreen else TextSecondary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = state.assignedGearName ?: stringResource(R.string.gear_assign_action),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (hasGear) AlpineGreen else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Icon(
+                    imageVector = Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = if (hasGear) AlpineGreen else TextSecondary,
+                    modifier = Modifier.size(15.dp)
+                )
             }
         }
     }

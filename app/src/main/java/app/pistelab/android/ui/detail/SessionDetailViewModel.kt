@@ -48,6 +48,7 @@ import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.ui.history.HistoryFilterEngine
 import app.pistelab.android.ui.history.TrackSilhouetteBuilder
 import app.pistelab.android.ui.history.TrackSilhouetteUi
 import app.pistelab.android.ui.i18n.FormattedQuantity
@@ -223,6 +224,8 @@ data class SessionDetailUiState(
     val isNotFound: Boolean = false,
     val sessionId: String = "",
     val rawTitle: String = "",
+    val rawResortName: String? = null,
+    val knownResorts: List<String> = emptyList(),
     val title: UiText = UiText.StringResource(R.string.detail_screen_fallback_title),
     val resortSubtitle: String? = null,
     val dateText: String = "",
@@ -234,6 +237,7 @@ data class SessionDetailUiState(
     val showCarTrimWarning: Boolean = false,
     val selectedTab: DetailSectionTab = DetailSectionTab.OVERVIEW,
     val showRenameDialog: Boolean = false,
+    val showEditMetadataDialog: Boolean = false,
     val showDeleteDialog: Boolean = false,
     val isRecalculatingMetrics: Boolean = false,
     val measurementSystem: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
@@ -355,6 +359,7 @@ internal data class LocalDetailControls(
     val selectedTab: DetailSectionTab = DetailSectionTab.OVERVIEW,
     val runGroupingMode: RunGroupingMode = RunGroupingMode.FULL_DESCENTS,
     val showRenameDialog: Boolean = false,
+    val showEditMetadataDialog: Boolean = false,
     val showDeleteDialog: Boolean = false,
     val isRecalculatingMetrics: Boolean = false,
     val hideLifts: Boolean = false,
@@ -430,14 +435,17 @@ class SessionDetailViewModel @Inject constructor(
     private val eventChannel = Channel<SessionDetailEvent>(capacity = Channel.BUFFERED)
     val events: Flow<SessionDetailEvent> = eventChannel.receiveAsFlow()
 
-    private val historicalRunsByOsmFlow: Flow<Map<String, List<SessionSegment>>> = combine(
+    private val historicalRunsByOsmFlow: Flow<Pair<Map<String, List<SessionSegment>>, List<String>>> = combine(
         skiSessionRepository.observeAllSessions(),
         skiSessionRepository.observeSegmentsForSession(sessionId)
-    ) { _, _ -> Unit }
-        .mapLatest {
-            skiSessionRepository.getAllValidSkiRuns()
+    ) { allSessions, _ ->
+        HistoryFilterEngine.extractResorts(allSessions)
+    }
+        .mapLatest { knownResorts ->
+            val runsByOsm = skiSessionRepository.getAllValidSkiRuns()
                 .filter { !it.osmFeatureId.isNullOrBlank() }
                 .groupBy { it.osmFeatureId.orEmpty() }
+            runsByOsm to knownResorts
         }
 
     private val baseUiStateFlow: Flow<SessionDetailUiState> = combine(
@@ -459,11 +467,12 @@ class SessionDetailViewModel @Inject constructor(
             gearRepository.gearItems,
             historicalRunsByOsmFlow,
             osmPisteMatchingService.matchingSessionIds
-        ) { gears, runsByOsm, matchingOsmIds ->
-            Triple(gears, runsByOsm, matchingOsmIds)
+        ) { gears, (runsByOsm, knownResorts), matchingOsmIds ->
+            Triple(gears, runsByOsm to knownResorts, matchingOsmIds)
         },
         localControls
-    ) { (session, segments, allPoints), (prefs, stravaConnection, credsStatus), (gears, runsByOsm, matchingOsmIds), controls ->
+    ) { (session, segments, allPoints), (prefs, stravaConnection, credsStatus), (gears, runsAndResorts, matchingOsmIds), controls ->
+        val (runsByOsm, knownResorts) = runsAndResorts
         if (session == null) {
             return@combine SessionDetailUiState(
                 isLoading = false,
@@ -995,6 +1004,8 @@ class SessionDetailViewModel @Inject constructor(
             isNotFound = false,
             sessionId = session.id,
             rawTitle = displayTitle,
+            rawResortName = session.resortName?.trim()?.takeIf { it.isNotEmpty() },
+            knownResorts = knownResorts,
             title = UiText.DynamicString(displayTitle),
             resortSubtitle = resortSub,
             dateText = UnitFormatter.formatDate(effectiveStartMs),
@@ -1006,6 +1017,7 @@ class SessionDetailViewModel @Inject constructor(
             showCarTrimWarning = showCarTrimWarning,
             selectedTab = controls.selectedTab,
             showRenameDialog = controls.showRenameDialog,
+            showEditMetadataDialog = controls.showEditMetadataDialog,
             showDeleteDialog = controls.showDeleteDialog,
             isRecalculatingMetrics = controls.isRecalculatingMetrics,
             measurementSystem = measurement,
@@ -1248,6 +1260,28 @@ class SessionDetailViewModel @Inject constructor(
             eventChannel.trySend(
                 SessionDetailEvent.ShowSnackbar(
                     UiText.StringResource(R.string.session_rename_saved_snackbar)
+                )
+            )
+        }
+    }
+
+    fun onOpenEditMetadataDialog() {
+        localControls.update { it.copy(showEditMetadataDialog = true) }
+    }
+
+    fun onDismissEditMetadataDialog() {
+        localControls.update { it.copy(showEditMetadataDialog = false) }
+    }
+
+    fun onSaveSessionMetadata(resortName: String?, gearId: String?) {
+        localControls.update { it.copy(showEditMetadataDialog = false) }
+        if (sessionId.isBlank()) return
+        viewModelScope.launch {
+            skiSessionRepository.updateSessionResortName(sessionId, resortName)
+            skiSessionRepository.updateSessionGear(sessionId, gearId)
+            eventChannel.trySend(
+                SessionDetailEvent.ShowSnackbar(
+                    UiText.StringResource(R.string.session_metadata_saved_snackbar)
                 )
             )
         }

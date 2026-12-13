@@ -733,4 +733,35 @@
     <string name="update_error_invalid_apk">Stažený soubor není platné APK. Zkuste to znovu nebo otevřete v prohlížeči.</string>
     <string name="update_error_checksum_mismatch">Ověření SHA-256 selhalo. Stažení bylo z bezpečnostních důvodů zrušeno.</string>
     <string name="update_error_install_failed">Nepodařilo se spustit instalátor Androidu. Otevřete odkaz v prohlížeči.</string>
+
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">Ochrana při jízdě autem</string>
+    <string name="notif_channel_car_drive_desc">Prioritní upozornění, když PisteLab rozpozná souvislou jízdu autem během aktivního záznamu</string>
+    <string name="car_drive_alert_title">Stále nahráváš v autě?</string>
+    <string name="car_drive_alert_body_format">Jízda autem rozpoznána od %1$s. Zastav záznam a jízda autem se automaticky ořízne.</string>
+    <string name="car_drive_action_stop_and_trim">Zastavit a oříznout jízdu</string>
+    <string name="car_drive_action_keep_recording">Pokračovat</string>
+    <string name="settings_car_drive_protection_title">Živá ochrana při jízdě autem</string>
+    <string name="settings_car_drive_protection_hint">Upozorní tě, když zapomeneš vypnout záznam při odjezdu autem ze střediska, a ořízne jízdu autem.</string>
+    <string name="session_action_edit_metadata">Upravit středisko a výbavu</string>
+    <string name="session_metadata_dialog_title">Upravit středisko a výbavu</string>
+    <string name="session_metadata_resort_section">Lyžařské středisko</string>
+    <string name="session_metadata_resort_label">Název střediska</string>
+    <string name="session_metadata_resort_placeholder">např. Špindl, Jasná…</string>
+    <string name="session_metadata_known_resorts_label">Tvá střediska</string>
+    <string name="session_metadata_gear_section">Přiřazená výbava</string>
+    <string name="session_metadata_gear_empty_hint">Ve skříňce výbavy zatím nemáš lyže. Přidej si je v Nastavení.</string>
+    <string name="session_metadata_gear_none">Žádná</string>
+    <string name="session_metadata_add_resort_pill">Přidat středisko</string>
+    <string name="session_metadata_saved_snackbar">Údaje dne byly aktualizovány</string>
+    <string name="session_action_merge_sessions">Sloučit záznamy</string>
+    <string name="merge_sessions_dialog_title">Sloučit rozdělené záznamy</string>
+    <string name="merge_sessions_dialog_subtitle">Vyber 2 nebo více záznamů k chronologickému spojení do jednoho lyžařského dne.</string>
+    <string name="merge_sessions_same_day_badge">Stejný den</string>
+    <string name="merge_sessions_preview_title">Náhled sloučení</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">Sloučit %1$d záznamy</string>
+    <string name="merge_sessions_in_progress">Slučuji…</string>
+    <string name="merge_sessions_success_snackbar">Sloučeny %1$d záznamy do jednoho dne</string>
+    <string name="merge_sessions_error_snackbar">Nepodařilo se sloučit vybrané záznamy</string>
 </resources>

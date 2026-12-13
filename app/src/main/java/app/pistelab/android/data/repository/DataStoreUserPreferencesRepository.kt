@@ -61,6 +61,7 @@ class DataStoreUserPreferencesRepository @Inject constructor(
                 stravaWebSkipGuide = prefs[Keys.STRAVA_WEB_SKIP_GUIDE] ?: false,
                 volumeKeysPauseResume = prefs[Keys.VOLUME_KEYS_PAUSE_RESUME] ?: false,
                 enduranceModeEnabled = prefs[Keys.ENDURANCE_MODE_ENABLED] ?: false,
+                liveCarDriveProtectionEnabled = prefs[Keys.LIVE_CAR_DRIVE_PROTECTION_ENABLED] ?: true,
                 pairedHrDeviceAddress = prefs[Keys.PAIRED_HR_DEVICE_ADDRESS]?.takeIf { it.isNotBlank() },
                 pairedHrDeviceName = prefs[Keys.PAIRED_HR_DEVICE_NAME]?.takeIf { it.isNotBlank() }
             )
@@ -132,6 +133,12 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         }
     }
 
+    override suspend fun setLiveCarDriveProtectionEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LIVE_CAR_DRIVE_PROTECTION_ENABLED] = enabled
+        }
+    }
+
     override suspend fun setPairedHrDevice(address: String?, name: String?) {
         dataStore.edit { prefs ->
             val cleanAddress = address?.trim()?.takeIf { it.isNotEmpty() }
@@ -163,6 +170,7 @@ class DataStoreUserPreferencesRepository @Inject constructor(
             prefs[Keys.STRAVA_WEB_SKIP_GUIDE] = preferences.stravaWebSkipGuide
             prefs[Keys.VOLUME_KEYS_PAUSE_RESUME] = preferences.volumeKeysPauseResume
             prefs[Keys.ENDURANCE_MODE_ENABLED] = preferences.enduranceModeEnabled
+            prefs[Keys.LIVE_CAR_DRIVE_PROTECTION_ENABLED] = preferences.liveCarDriveProtectionEnabled
             val cleanAddr = preferences.pairedHrDeviceAddress?.trim()?.takeIf { it.isNotEmpty() }
             val cleanName = preferences.pairedHrDeviceName?.trim()?.takeIf { it.isNotEmpty() }
             if (cleanAddr == null) {
@@ -196,6 +204,7 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         val STRAVA_WEB_SKIP_GUIDE = booleanPreferencesKey("strava_web_skip_guide")
         val VOLUME_KEYS_PAUSE_RESUME = booleanPreferencesKey("volume_keys_pause_resume")
         val ENDURANCE_MODE_ENABLED = booleanPreferencesKey("endurance_mode_enabled")
+        val LIVE_CAR_DRIVE_PROTECTION_ENABLED = booleanPreferencesKey("live_car_drive_protection_enabled")
         val PAIRED_HR_DEVICE_ADDRESS = stringPreferencesKey("paired_hr_device_address")
         val PAIRED_HR_DEVICE_NAME = stringPreferencesKey("paired_hr_device_name")
     }

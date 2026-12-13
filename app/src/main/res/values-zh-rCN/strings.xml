@@ -715,4 +715,35 @@
     <string name="update_error_invalid_apk">下载的文件不是有效的 APK。请重试或在浏览器中打开。</string>
     <string name="update_error_checksum_mismatch">SHA-256 校验失败，为安全起见已中止下载。</string>
     <string name="update_error_install_failed">无法启动 Android 安装程序，请改用浏览器打开。</string>
+
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">行车自动保护</string>
+    <string name="notif_channel_car_drive_desc">在记录过程中检测到持续驾车行驶时发送高优先级提醒</string>
+    <string name="car_drive_alert_title">仍在车内继续记录？</string>
+    <string name="car_drive_alert_body_format">自 %1$s 起检测到驾车行驶。立即停止将自动裁剪行车路段。</string>
+    <string name="car_drive_action_stop_and_trim">停止并裁剪行车</string>
+    <string name="car_drive_action_keep_recording">继续记录</string>
+    <string name="settings_car_drive_protection_title">实时行车保护</string>
+    <string name="settings_car_drive_protection_hint">在驾车离开雪场忘记停止记录时发出提醒，并自动裁剪行车尾部轨迹。</string>
+    <string name="session_action_edit_metadata">编辑雪场和装备</string>
+    <string name="session_metadata_dialog_title">编辑雪场和装备</string>
+    <string name="session_metadata_resort_section">滑雪场</string>
+    <string name="session_metadata_resort_label">雪场名称</string>
+    <string name="session_metadata_resort_placeholder">例如：崇礼、北大湖…</string>
+    <string name="session_metadata_known_resorts_label">常用雪场</string>
+    <string name="session_metadata_gear_section">关联雪具</string>
+    <string name="session_metadata_gear_empty_hint">装备库中暂无雪具，请在设置中添加您的装备。</string>
+    <string name="session_metadata_gear_none">无</string>
+    <string name="session_metadata_add_resort_pill">添加雪场</string>
+    <string name="session_metadata_saved_snackbar">已更新滑雪日信息</string>
+    <string name="session_action_merge_sessions">合并记录</string>
+    <string name="merge_sessions_dialog_title">合并拆分记录</string>
+    <string name="merge_sessions_dialog_subtitle">选择 2 条或更多记录，按时间顺序合并为一个完整的滑雪日。</string>
+    <string name="merge_sessions_same_day_badge">同一天</string>
+    <string name="merge_sessions_preview_title">合并预览</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">合并 %1$d 条记录</string>
+    <string name="merge_sessions_in_progress">正在合并…</string>
+    <string name="merge_sessions_success_snackbar">已将 %1$d 条记录合并为一个滑雪日</string>
+    <string name="merge_sessions_error_snackbar">无法合并所选记录</string>
 </resources>

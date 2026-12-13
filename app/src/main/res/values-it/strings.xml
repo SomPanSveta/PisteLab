@@ -727,4 +727,35 @@
     <string name="update_error_invalid_apk">Il file scaricato non è un APK valido. Riprova o apri nel browser.</string>
     <string name="update_error_checksum_mismatch">Verifica SHA-256 non riuscita. Download interrotto per sicurezza.</string>
     <string name="update_error_install_failed">Impossibile avviare il programma di installazione Android. Apri nel browser.</string>
+
+    <!-- === MERGE & LIVE CAR DRIVE === -->
+    <string name="notif_channel_car_drive_name">Protezione guida in auto</string>
+    <string name="notif_channel_car_drive_desc">Avviso prioritario quando PisteLab rileva guida su strada durante una registrazione attiva</string>
+    <string name="car_drive_alert_title">Stai ancora registrando in auto?</string>
+    <string name="car_drive_alert_body_format">Guida in auto rilevata dalle %1$s. Ferma ora per tagliare automaticamente il tratto in auto.</string>
+    <string name="car_drive_action_stop_and_trim">Ferma e taglia</string>
+    <string name="car_drive_action_keep_recording">Continua</string>
+    <string name="settings_car_drive_protection_title">Protezione guida in auto live</string>
+    <string name="settings_car_drive_protection_hint">Ti avvisa se dimentichi di fermare la registrazione lasciando la località e taglia il tratto in auto.</string>
+    <string name="session_action_edit_metadata">Modifica località e attrezzatura</string>
+    <string name="session_metadata_dialog_title">Località e attrezzatura</string>
+    <string name="session_metadata_resort_section">Località sciistica</string>
+    <string name="session_metadata_resort_label">Nome località</string>
+    <string name="session_metadata_resort_placeholder">es. Cortina, Madonna di Campiglio…</string>
+    <string name="session_metadata_known_resorts_label">Le tue località</string>
+    <string name="session_metadata_gear_section">Attrezzatura assegnata</string>
+    <string name="session_metadata_gear_empty_hint">Nessuno sci nel deposito attrezzatura. Aggiungi i tuoi sci nelle Impostazioni.</string>
+    <string name="session_metadata_gear_none">Nessuna</string>
+    <string name="session_metadata_add_resort_pill">Aggiungi località</string>
+    <string name="session_metadata_saved_snackbar">Dettagli sessione aggiornati</string>
+    <string name="session_action_merge_sessions">Unisci sessioni</string>
+    <string name="merge_sessions_dialog_title">Unisci sessioni separate</string>
+    <string name="merge_sessions_dialog_subtitle">Seleziona 2 o più registrazioni da unire cronologicamente in un\'unica giornata sugli sci.</string>
+    <string name="merge_sessions_same_day_badge">Stesso giorno</string>
+    <string name="merge_sessions_preview_title">Anteprima combinata</string>
+    <string name="merge_sessions_preview_stats_format">%1$s • %2$s • %3$s</string>
+    <string name="merge_sessions_confirm_format">Unisci %1$d sessioni</string>
+    <string name="merge_sessions_in_progress">Unione in corso…</string>
+    <string name="merge_sessions_success_snackbar">%1$d sessioni unite in un\'unica giornata</string>
+    <string name="merge_sessions_error_snackbar">Impossibile unire le sessioni selezionate</string>
 </resources>
