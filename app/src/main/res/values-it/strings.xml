@@ -955,4 +955,15 @@
     <string name="settings_battery_protection_warning_desc">Il risparmio energetico può sospendere il GPS in tasca. Tocca per configurare %1$s.</string>
     <string name="settings_battery_protection_check_action">Controlla batteria</string>
     <string name="settings_battery_protection_rerun_onboarding">Guida</string>
+
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Companion Wear OS</string>
+    <string name="wear_settings_card_title">Orologio Wear OS</string>
+    <string name="wear_settings_status_connected_named">Connesso • %1$s</string>
+    <string name="wear_settings_status_connected">Orologio connesso</string>
+    <string name="wear_settings_status_not_connected">Nessun orologio Wear OS connesso</string>
+    <string name="wear_settings_status_unavailable">Sincronizzazione Wear OS non disponibile su questo dispositivo</string>
+    <string name="wear_settings_refresh_desc">Aggiorna connessione orologio</string>
+    <string name="wear_settings_hr_streaming_format">Frequenza cardiaca orologio: %1$d BPM</string>
+    <string name="wear_settings_setup_hint">Installa l\'app PisteLab per Wear OS sull\'orologio per velocità live, dislivello, controlli Avvia/Pausa/Stop e frequenza cardiaca al polso quando non è collegata una fascia BLE.</string>
 </resources>

@@ -955,4 +955,15 @@
     <string name="settings_battery_protection_warning_desc">El ahorro de batería puede pausar el GPS. Toca para configurar %1$s.</string>
     <string name="settings_battery_protection_check_action">Comprobar batería</string>
     <string name="settings_battery_protection_rerun_onboarding">Guía</string>
+
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Complemento Wear OS</string>
+    <string name="wear_settings_card_title">Reloj Wear OS</string>
+    <string name="wear_settings_status_connected_named">Conectado • %1$s</string>
+    <string name="wear_settings_status_connected">Reloj conectado</string>
+    <string name="wear_settings_status_not_connected">Ningún reloj Wear OS conectado</string>
+    <string name="wear_settings_status_unavailable">Sincronización Wear OS no disponible en este dispositivo</string>
+    <string name="wear_settings_refresh_desc">Actualizar conexión del reloj</string>
+    <string name="wear_settings_hr_streaming_format">Frecuencia cardíaca del reloj: %1$d BPM</string>
+    <string name="wear_settings_setup_hint">Instala la app PisteLab para Wear OS en tu reloj para ver velocidad y desnivel en vivo, controlar Inicio/Pausa/Parar y enviar pulso de muñeca si no hay banda BLE conectada.</string>
 </resources>

@@ -962,4 +962,15 @@
     <string name="settings_battery_protection_warning_desc">Oszczędzanie baterii może wstrzymać GPS w kieszeni. Dotknij, aby skonfigurować %1$s.</string>
     <string name="settings_battery_protection_check_action">Sprawdź baterię</string>
     <string name="settings_battery_protection_rerun_onboarding">Kreator</string>
+
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Aplikacja Wear OS</string>
+    <string name="wear_settings_card_title">Zegarek Wear OS</string>
+    <string name="wear_settings_status_connected_named">Połączono • %1$s</string>
+    <string name="wear_settings_status_connected">Zegarek połączony</string>
+    <string name="wear_settings_status_not_connected">Brak połączonego zegarka Wear OS</string>
+    <string name="wear_settings_status_unavailable">Synchronizacja Wear OS jest niedostępna na tym urządzeniu</string>
+    <string name="wear_settings_refresh_desc">Odśwież połączenie z zegarkiem</string>
+    <string name="wear_settings_hr_streaming_format">Tętno z zegarka: %1$d BPM</string>
+    <string name="wear_settings_setup_hint">Zainstaluj aplikację PisteLab Wear OS na zegarku, aby wyświetlać prędkość i przewyższenie na żywo, zdalnie sterować Start/Pauza/Stop oraz przesyłać tętno z nadgarstka, gdy nie ma pasa BLE.</string>
 </resources>

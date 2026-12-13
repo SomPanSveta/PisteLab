@@ -715,6 +715,8 @@ fun SettingsScreen(
             onOpenSetupGuide = onOpenSetupGuide
         )
 
+        SettingsWearOsSection()
+
         SettingsSeasonBackupSection(
             state = state,
             onExportBackupClick = {

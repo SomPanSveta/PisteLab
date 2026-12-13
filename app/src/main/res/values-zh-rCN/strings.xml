@@ -941,4 +941,15 @@
     <string name="settings_battery_protection_warning_desc">省电策略可能暂停后台 GPS。点击查看 %1$s 设置指南。</string>
     <string name="settings_battery_protection_check_action">打开电池检查</string>
     <string name="settings_battery_protection_rerun_onboarding">新手引导</string>
+
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Wear OS 伴侣应用</string>
+    <string name="wear_settings_card_title">Wear OS 手表</string>
+    <string name="wear_settings_status_connected_named">已连接 • %1$s</string>
+    <string name="wear_settings_status_connected">手表已连接</string>
+    <string name="wear_settings_status_not_connected">未连接 Wear OS 手表</string>
+    <string name="wear_settings_status_unavailable">此设备不支持 Wear OS 同步</string>
+    <string name="wear_settings_refresh_desc">刷新手表连接</string>
+    <string name="wear_settings_hr_streaming_format">手表心率：%1$d BPM</string>
+    <string name="wear_settings_setup_hint">在手表上安装 PisteLab Wear OS 应用，即可查看实时速度与落差、远程控制开始/暂停/停止，并在未连接 BLE 心率带时自动使用腕式心率。</string>
 </resources>

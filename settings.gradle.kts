@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "PisteLab"
 include(":app")
+include(":wear")

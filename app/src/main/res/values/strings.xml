@@ -971,4 +971,15 @@
     <string name="settings_battery_protection_warning_desc">Battery saver may pause GPS in your pocket. Tap to configure %1$s settings.</string>
     <string name="settings_battery_protection_check_action">Open Battery Check</string>
     <string name="settings_battery_protection_rerun_onboarding">Setup Guide</string>
+
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Wear OS Companion</string>
+    <string name="wear_settings_card_title">Wear OS Watch</string>
+    <string name="wear_settings_status_connected_named">Connected • %1$s</string>
+    <string name="wear_settings_status_connected">Watch connected</string>
+    <string name="wear_settings_status_not_connected">No Wear OS watch connected</string>
+    <string name="wear_settings_status_unavailable">Wearable sync unavailable on this device</string>
+    <string name="wear_settings_refresh_desc">Refresh watch connection</string>
+    <string name="wear_settings_hr_streaming_format">Watch heart rate: %1$d BPM</string>
+    <string name="wear_settings_setup_hint">Install the PisteLab Wear OS companion on your watch for live speed, vertical drop, remote Start/Pause/Stop controls, and fallback wrist heart rate when no BLE chest strap is connected.</string>
 </resources>

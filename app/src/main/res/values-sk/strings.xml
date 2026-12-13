@@ -962,4 +962,15 @@
     <string name="settings_battery_protection_warning_desc">Šetrič batérie môže pozastaviť GPS vo vrecku. Ťuknutím upravte nastavenia pre %1$s.</string>
     <string name="settings_battery_protection_check_action">Otvoriť kontrolu batérie</string>
     <string name="settings_battery_protection_rerun_onboarding">Sprievodca</string>
+
+    <!-- === WEAR OS === -->
+    <string name="wear_settings_section_title">Wear OS aplikácia</string>
+    <string name="wear_settings_card_title">Hodinky Wear OS</string>
+    <string name="wear_settings_status_connected_named">Pripojené • %1$s</string>
+    <string name="wear_settings_status_connected">Hodinky pripojené</string>
+    <string name="wear_settings_status_not_connected">Žiadne pripojené hodinky Wear OS</string>
+    <string name="wear_settings_status_unavailable">Synchronizácia Wear OS nie je na tomto zariadení dostupná</string>
+    <string name="wear_settings_refresh_desc">Obnoviť pripojenie hodiniek</string>
+    <string name="wear_settings_hr_streaming_format">Tep z hodiniek: %1$d BPM</string>
+    <string name="wear_settings_setup_hint">Nainštaluj PisteLab pre Wear OS na hodinky pre živú rýchlosť, prevýšenie, diaľkové ovládanie Štart/Pauza/Stop a záložný tep zo zápästia, keď nie je pripojený BLE hrudný pás.</string>
 </resources>

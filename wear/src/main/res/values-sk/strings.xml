@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_state_skiing">LYŽOVANIE</string>
+    <string name="wear_state_lift">LANOVKA</string>
+    <string name="wear_state_queue">RAD</string>
+    <string name="wear_state_idle">PRESTÁVKA</string>
+    <string name="wear_state_skinning">VÝŠĽAP</string>
+    <string name="wear_state_paused">PAUZA</string>
+    <string name="wear_state_ready">PRIPRAVENÉ</string>
+
+    <string name="wear_metric_vertical">Klesanie</string>
+    <string name="wear_metric_runs">Zjazdy</string>
+    <string name="wear_metric_max_speed">Max</string>
+    <string name="wear_metric_heart_rate">Tep</string>
+    <string name="wear_metric_placeholder">--</string>
+
+    <string name="wear_unit_kmh">km/h</string>
+    <string name="wear_unit_mph">mph</string>
+    <string name="wear_unit_m">m</string>
+    <string name="wear_unit_ft">ft</string>
+    <string name="wear_unit_bpm">BPM</string>
+
+    <string name="wear_action_start">Štart</string>
+    <string name="wear_action_pause">Pauza</string>
+    <string name="wear_action_resume">Pokračovať</string>
+    <string name="wear_action_stop">Stop</string>
+    <string name="wear_action_stop_confirm">Ťukni znova pre Stop</string>
+    <string name="wear_action_sync">Synchronizovať</string>
+
+    <string name="wear_hr_toggle_on">Tep z hodiniek zap.</string>
+    <string name="wear_hr_toggle_off">Posielať tep hodiniek</string>
+    <string name="wear_hr_streaming_bpm_format">♥ %1$d BPM</string>
+    <string name="wear_hr_sensor_unavailable">Senzor tepu chýba</string>
+
+    <string name="wear_waiting_title">Otvor PisteLab v telefóne</string>
+    <string name="wear_waiting_subtitle">Ťukni na Synchronizovať alebo spusti záznam v telefóne pre živú telemetriu.</string>
+    <string name="wear_phone_connected">Telefón pripojený</string>
+    <string name="wear_phone_disconnected">Čakám na telefón</string>
+
+    <string name="wear_tile_label">PisteLab Živo</string>
+    <string name="wear_tile_description">Rýchly prehľad lyžiarskeho dňa s klesaním, počtom zjazdov a max. rýchlosťou</string>
+    <string name="wear_tile_header_recording">ŽIVO</string>
+    <string name="wear_tile_header_paused">PAUZA</string>
+    <string name="wear_tile_header_ready">LYŽIARSKY DEŇ</string>
+    <string name="wear_tile_empty_hint">Otvoriť PisteLab</string>
+    <string name="wear_tile_open_action">Otvoriť</string>
+</resources>
