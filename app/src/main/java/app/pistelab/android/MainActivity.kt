@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.pistelab.android.data.remote.group.HttpGroupLocationRepository
 import app.pistelab.android.data.remote.strava.StravaAuthManager
 import app.pistelab.android.data.remote.update.AppUpdateChecker
 import app.pistelab.android.data.remote.update.AppUpdateDownloader
@@ -67,6 +68,9 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var appUpdateInstaller: AppUpdateInstaller
+
+    @Inject
+    lateinit var groupLocationRepository: HttpGroupLocationRepository
 
     private val openSosChannel = Channel<Unit>(capacity = Channel.BUFFERED)
     private val openSosEvents = openSosChannel.receiveAsFlow()
@@ -143,6 +147,7 @@ class MainActivity : AppCompatActivity() {
             )
             val appUpdateState by appUpdateChecker.state.collectAsStateWithLifecycle()
             val appUpdateDownloadState by appUpdateDownloader.state.collectAsStateWithLifecycle()
+            val activeGroupRoomCode by groupLocationRepository.activeRoomCode.collectAsStateWithLifecycle()
             val darkTheme = rememberIsDarkTheme(prefs.themeMode)
             DisposableEffect(darkTheme) {
                 val palette = if (darkTheme) DarkPalette else LightPalette
@@ -162,6 +167,7 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     PisteLabAppScaffold(
                         showOnboardingInitially = startup.showOnboardingInitially,
+                        isInActiveGroup = activeGroupRoomCode != null,
                         openSosEvents = openSosEvents,
                         openGroupRoomEvents = openGroupRoomEvents,
                         appUpdateState = appUpdateState,

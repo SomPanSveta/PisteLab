@@ -1,0 +1,1 @@
+- Added a dedicated Group tab to the bottom navigation bar (Track · Group · History · Settings) with a live active-room badge for 1-tap glove access to the group map, Meet-up pin, quick statuses, and daily leaderboard.

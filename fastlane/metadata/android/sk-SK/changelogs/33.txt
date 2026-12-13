@@ -1,0 +1,1 @@
+- Pridaná samostatná záložka Skupina do spodnej lišty (Záznam · Skupina · História · Nastavenia) so živým indikátorom aktívnej miestnosti pre 1-klik prístup v rukaviciach.

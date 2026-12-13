@@ -2,6 +2,7 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Grabar</string>
+    <string name="nav_group">Grupo</string>
     <string name="nav_history">Historial</string>
     <string name="nav_settings">Ajustes</string>
     <!-- Live Tracking screen & state badges -->

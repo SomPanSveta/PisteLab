@@ -2,6 +2,7 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Aufnahme</string>
+    <string name="nav_group">Gruppe</string>
     <string name="nav_history">Verlauf</string>
     <string name="nav_settings">Optionen</string>
     <!-- Live Tracking screen & state badges -->

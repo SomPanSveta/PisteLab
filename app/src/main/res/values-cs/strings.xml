@@ -2,6 +2,7 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Záznam</string>
+    <string name="nav_group">Skupina</string>
     <string name="nav_history">Historie</string>
     <string name="nav_settings">Nastavení</string>
     <!-- Live Tracking screen & state badges -->

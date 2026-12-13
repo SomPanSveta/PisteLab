@@ -2,6 +2,7 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Zapis</string>
+    <string name="nav_group">Grupa</string>
     <string name="nav_history">Historia</string>
     <string name="nav_settings">Ustawienia</string>
     <!-- Live Tracking screen & state badges -->

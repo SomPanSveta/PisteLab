@@ -3,6 +3,13 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.13.2] - 2026-12-13
+
+### Added
+- **Bottom Navigation — Dedicated Group Tab (`TopLevelDestination.GROUP`, `PisteLabNavHost`, `GroupScreen`, `MainActivity`):**
+  - Promoted live E2EE ski groups ("Where are you?") to a 4th top-level bottom navigation tab (**Track · Group · History · Settings**) for 1-tap glove-friendly access to the group map, Meet-up pin, quick statuses, and daily leaderboard.
+  - Added a live green active-room indicator badge on the **Group** tab icon whenever the skier is in an active 24h room, localized across all 10 languages (`nav_group`).
+
 ## [0.13.1] - 2026-12-13
 
 ### Changed

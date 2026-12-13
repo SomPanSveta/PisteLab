@@ -3,6 +3,7 @@ package app.pistelab.android.ui.navigation
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DownhillSkiing
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +76,12 @@ enum class TopLevelDestination(
         labelResId = R.string.nav_live_tracking,
         icon = Icons.Outlined.DownhillSkiing,
         deepLinkUriPattern = "pistelab://tracking"
+    ),
+    GROUP(
+        route = GroupRoute(),
+        labelResId = R.string.nav_group,
+        icon = Icons.Outlined.Groups,
+        deepLinkUriPattern = GroupRoute.DEEP_LINK_PREFIX
     ),
     HISTORY(
         route = HistoryRoute,

@@ -20,7 +20,11 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +97,7 @@ import kotlinx.coroutines.flow.Flow
 fun PisteLabAppScaffold(
     modifier: Modifier = Modifier,
     showOnboardingInitially: Boolean = false,
+    isInActiveGroup: Boolean = false,
     openSosEvents: Flow<Unit>? = null,
     openGroupRoomEvents: Flow<String>? = null,
     appUpdateState: AppUpdateState = AppUpdateState(),
@@ -118,7 +123,6 @@ fun PisteLabAppScaffold(
         currentDestination?.hasRoute(TrimSessionRoute::class) == true ||
         currentDestination?.hasRoute(RunCompareRoute::class) == true ||
         currentDestination?.hasRoute(RunReplayRoute::class) == true ||
-        currentDestination?.hasRoute(GroupRoute::class) == true ||
         currentDestination?.hasRoute(SeasonPassportRoute::class) == true ||
         currentDestination?.hasRoute(OnboardingRoute::class) == true
     val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
@@ -174,10 +178,23 @@ fun PisteLabAppScaffold(
                                 }
                             },
                             icon = {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = label
-                                )
+                                if (destination == TopLevelDestination.GROUP && isInActiveGroup) {
+                                    BadgedBox(
+                                        badge = {
+                                            Badge(containerColor = AlpineGreen)
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = destination.icon,
+                                            contentDescription = label
+                                        )
+                                    }
+                                } else {
+                                    Icon(
+                                        imageVector = destination.icon,
+                                        contentDescription = label
+                                    )
+                                }
                             },
                             label = {
                                 Text(
@@ -274,7 +291,11 @@ fun PisteLabAppScaffold(
                     },
                     onOpenGroup = {
                         navController.navigate(GroupRoute()) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
                             launchSingleTop = true
+                            restoreState = true
                         }
                     },
                     onOpenSessionDetail = { sessionId, openSkiCard ->
@@ -452,7 +473,8 @@ fun PisteLabAppScaffold(
                 GroupScreen(
                     onNavigateBack = {
                         navController.popBackStack()
-                    }
+                    },
+                    showBackButton = false
                 )
             }
         }
