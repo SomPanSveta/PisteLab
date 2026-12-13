@@ -1,11 +1,15 @@
 package app.pistelab.android.domain.repository
 
+import app.pistelab.android.domain.group.GroupDailyStats
+import app.pistelab.android.domain.group.GroupMeetupPin
+import app.pistelab.android.domain.group.GroupQuickStatus
 import app.pistelab.android.domain.model.ActivityState
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
- * Phase 2 interface: Temporary 24-hour group location sharing ("Where are you?") per
- * `docs/PRD.md` Section 3.2 and `docs/ARCHITECTURE.md`.
+ * Temporary 24-hour E2EE group location sharing ("Where are you?") per
+ * `docs/PRD.md` and `docs/ARCHITECTURE.md` (v1 + v2 meet-up pin, quick statuses, daily leaderboard).
  */
 interface GroupLocationRepository {
 
@@ -16,7 +20,10 @@ interface GroupLocationRepository {
         val longitude: Double,
         val altitudeMeters: Double,
         val state: ActivityState,
-        val updatedAtEpochMs: Long
+        val updatedAtEpochMs: Long,
+        val quickStatus: GroupQuickStatus = GroupQuickStatus.NONE,
+        val statusUpdatedAtEpochMs: Long? = null,
+        val dailyStats: GroupDailyStats? = null
     )
 
     suspend fun createTemporaryRoom(displayName: String): String
@@ -33,6 +40,31 @@ interface GroupLocationRepository {
     )
 
     fun observeRoomMembers(roomCode: String): Flow<List<GroupMemberPin>>
+
+    fun observeMeetupPin(roomCode: String): Flow<GroupMeetupPin?> = flowOf(null)
+
+    suspend fun setMeetupPin(
+        roomCode: String,
+        latitude: Double,
+        longitude: Double,
+        label: String,
+        timestampEpochMs: Long
+    ) = Unit
+
+    suspend fun clearMeetupPin(
+        roomCode: String,
+        timestampEpochMs: Long
+    ) = Unit
+
+    suspend fun publishQuickStatus(
+        roomCode: String,
+        status: GroupQuickStatus,
+        latitude: Double?,
+        longitude: Double?,
+        altitudeMeters: Double?,
+        activityState: ActivityState,
+        timestampEpochMs: Long
+    ) = Unit
 
     suspend fun leaveRoom(roomCode: String)
 }

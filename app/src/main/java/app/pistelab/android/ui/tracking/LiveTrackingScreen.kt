@@ -535,7 +535,8 @@ internal fun LiveTrackingContent(
                         onDownloadOfflineClick = onDownloadOfflineClick,
                         onMapCameraCenterChanged = onMapCameraCenterChanged,
                         onRequestLocationForMap = onRequestLocationForMap,
-                        onOpenAppSettings = onOpenAppSettings
+                        onOpenAppSettings = onOpenAppSettings,
+                        onOpenGroupClick = onOpenGroupClick
                     )
                 }
 
@@ -549,7 +550,8 @@ internal fun LiveTrackingContent(
                             recenterTrigger += 1
                         },
                         onUserMapGesture = { isFollowingUser = false },
-                        onOpenFullscreenMap = { isFullscreenMapOpen = true }
+                        onOpenFullscreenMap = { isFullscreenMapOpen = true },
+                        onOpenGroupClick = onOpenGroupClick
                     )
                 }
 

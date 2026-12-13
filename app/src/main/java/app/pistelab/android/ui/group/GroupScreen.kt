@@ -82,13 +82,13 @@ import app.pistelab.android.R
 import app.pistelab.android.data.remote.group.GroupSyncConnectionState
 import app.pistelab.android.data.remote.group.HttpGroupLocationRepository
 import app.pistelab.android.domain.engine.QrMatrixGenerator
+import app.pistelab.android.domain.group.GroupQuickStatus
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.FloatingMapCircleButton
 import app.pistelab.android.ui.map.MapAttributionButton
 import app.pistelab.android.ui.map.MapBasemapPickerButton
-import app.pistelab.android.ui.map.SkiMapFullscreenDialog
 import app.pistelab.android.ui.map.SkiMapView
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
@@ -125,6 +125,7 @@ fun GroupScreen(
     var focusedCoordinate by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var focusTrigger by remember { mutableIntStateOf(0) }
     var isFullscreenMapOpen by rememberSaveable { mutableStateOf(false) }
+    var showDropMeetupDialog by rememberSaveable { mutableStateOf(false) }
     var showQrExpanded by rememberSaveable { mutableStateOf(true) }
     var isSharingInvite by remember { mutableStateOf(false) }
 
@@ -394,6 +395,11 @@ fun GroupScreen(
                             focusTrigger = focusTrigger,
                             includeFinishMarker = false,
                             followUserLocation = false,
+                            onMapTapCoordinate = if (state.isPickingMeetupOnMap) {
+                                viewModel::onMapCoordinateTappedForMeetup
+                            } else {
+                                null
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
 
@@ -440,76 +446,149 @@ fun GroupScreen(
                     }
                 }
 
-                // 2. Live Group Members List (tap any friend to center map on them!)
-                item(key = "members_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.group_members_section_title, state.members.size),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Surface(
-                            onClick = viewModel::onRefreshAndPublishNowClicked,
-                            shape = RoundedCornerShape(10.dp),
-                            color = SurfaceElevated,
-                            border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.6f))
+                // 1b. Meet-up Pin live banner & Drop/Move/Clear controls
+                item(key = "group_meetup_pin") {
+                    GroupMeetupPinSection(
+                        meetupBanner = state.meetupBanner,
+                        isPickingOnMap = state.isPickingMeetupOnMap,
+                        onFocusMeetupPin = {
+                            state.meetupBanner?.let { meetup ->
+                                focusedCoordinate = meetup.latitude to meetup.longitude
+                                focusTrigger += 1
+                            }
+                        },
+                        onOpenDropDialog = { showDropMeetupDialog = true },
+                        onClearMeetupPin = viewModel::onClearMeetupPinClicked,
+                        onCancelPickOnMap = viewModel::onCancelPickingMeetupOnMap
+                    )
+                }
+
+                // 1c. 1-Tap Glove-Friendly Quick Status Strip
+                item(key = "group_quick_status_strip") {
+                    GroupQuickStatusStrip(
+                        activeStatus = state.activeQuickStatus,
+                        onStatusClick = viewModel::onQuickStatusTapped
+                    )
+                }
+
+                // 2. Segmented Toggle: Members | Leaderboard
+                item(key = "group_panel_tabs") {
+                    GroupPanelSegmentedToggle(
+                        selectedTab = state.selectedTab,
+                        memberCount = state.members.size,
+                        onSelectTab = viewModel::onSelectTab
+                    )
+                }
+
+                if (state.selectedTab == GroupPanelTab.MEMBERS) {
+                    item(key = "members_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            Text(
+                                text = stringResource(R.string.group_members_section_title, state.members.size),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                onClick = viewModel::onRefreshAndPublishNowClicked,
+                                shape = RoundedCornerShape(10.dp),
+                                color = SurfaceElevated,
+                                border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.6f))
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.MyLocation,
-                                    contentDescription = null,
-                                    tint = GlacierCyan,
-                                    modifier = Modifier.size(14.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MyLocation,
+                                        contentDescription = null,
+                                        tint = GlacierCyan,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.group_update_my_location_action),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GlacierCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.members.size <= 1) {
+                        item(key = "waiting_for_peers_hint") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = SurfaceCard,
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text(
-                                    text = stringResource(R.string.group_update_my_location_action),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = GlacierCyan,
-                                    maxLines = 1
+                                    text = stringResource(R.string.group_waiting_for_buddies_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(12.dp)
                                 )
                             }
                         }
                     }
-                }
 
-                if (state.members.size <= 1) {
-                    item(key = "waiting_for_peers_hint") {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = SurfaceCard,
-                            border = BorderStroke(1.dp, BorderSubtle),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = stringResource(R.string.group_waiting_for_buddies_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(12.dp)
-                            )
+                    items(state.members, key = { it.memberId }) { member ->
+                        GroupMemberCard(
+                            member = member,
+                            onClick = {
+                                focusedCoordinate = member.latitude to member.longitude
+                                focusTrigger += 1
+                            }
+                        )
+                    }
+                } else {
+                    // Opt-In Daily Group Leaderboard tab
+                    item(key = "leaderboard_opt_in") {
+                        GroupLeaderboardOptInCard(
+                            isSharingEnabled = state.shareDailyStatsWithGroup,
+                            onToggleSharing = viewModel::onToggleShareDailyStats
+                        )
+                    }
+
+                    item(key = "leaderboard_metric_bar") {
+                        GroupLeaderboardMetricBar(
+                            selectedMetric = state.leaderboardMetric,
+                            onSelectMetric = viewModel::onSelectLeaderboardMetric
+                        )
+                    }
+
+                    if (state.leaderboardEntries.isEmpty()) {
+                        item(key = "leaderboard_empty") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = SurfaceCard,
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.group_leaderboard_empty_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(state.leaderboardEntries, key = { "lb_${it.memberId}" }) { entry ->
+                            GroupLeaderboardRowCard(entry = entry)
                         }
                     }
-                }
-
-                items(state.members, key = { it.memberId }) { member ->
-                    GroupMemberCard(
-                        member = member,
-                        onClick = {
-                            focusedCoordinate = member.latitude to member.longitude
-                            focusTrigger += 1
-                        }
-                    )
                 }
 
                 // 3. Active Room Invite Code, QR & Leave Controls
@@ -693,17 +772,32 @@ fun GroupScreen(
     }
 
     if (isFullscreenMapOpen && state.activeRoomCode != null) {
-        SkiMapFullscreenDialog(
-            allPoints = emptyList(),
-            segments = emptyList(),
-            referenceMaxSpeedMps = 12f,
-            hideLifts = false,
-            onToggleHideLifts = null,
+        GroupFullscreenMapDialog(
             liveUserLocation = state.liveUserLocation,
-            annotationPins = state.mapPins,
-            includeFinishMarker = false,
-            initialFollowUser = false,
+            mapPins = state.mapPins,
+            meetupBanner = state.meetupBanner,
+            isPickingMeetupOnMap = state.isPickingMeetupOnMap,
+            onMapTapForMeetup = viewModel::onMapCoordinateTappedForMeetup,
+            onOpenDropMeetupDialog = { showDropMeetupDialog = true },
+            onClearMeetupPin = viewModel::onClearMeetupPinClicked,
+            onCancelPickOnMap = viewModel::onCancelPickingMeetupOnMap,
             onDismiss = { isFullscreenMapOpen = false }
+        )
+    }
+
+    if (showDropMeetupDialog && state.activeRoomCode != null) {
+        DropMeetupPinDialog(
+            initialLabel = state.meetupBanner?.label.orEmpty(),
+            hasGpsLocation = state.liveUserLocation != null || state.hasLocationPermission,
+            onDropAtCurrentGps = { label ->
+                showDropMeetupDialog = false
+                viewModel.onDropMeetupPinAtCurrentLocation(label)
+            },
+            onPickOnMap = { label ->
+                showDropMeetupDialog = false
+                viewModel.onStartPickingMeetupOnMap(label)
+            },
+            onDismiss = { showDropMeetupDialog = false }
         )
     }
 }
@@ -786,7 +880,10 @@ private fun GroupMemberCard(
                     .clip(CircleShape)
                     .background(dotColor)
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = if (member.isSelf) {
                         stringResource(R.string.group_member_self_format, member.displayName)
@@ -800,12 +897,47 @@ private fun GroupMemberCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${member.stateLabel.asString()} • ${member.altitude.toUiText().asString()} • ${member.updatedTimeText}",
+                    text = "${member.stateLabel.asString()} • ${member.altitude.toUiText().asString()} • ${member.freshnessText.asString()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (member.quickStatus != GroupQuickStatus.NONE && member.quickStatusLabel != null) {
+                    val statusAccent = member.quickStatus.toAccentColor()
+                    val freshnessSuffix = member.quickStatusFreshness?.asString()
+                    val pillText = if (freshnessSuffix != null) {
+                        "${member.quickStatusLabel.asString()} • $freshnessSuffix"
+                    } else {
+                        member.quickStatusLabel.asString()
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = statusAccent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, statusAccent.copy(alpha = 0.65f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = member.quickStatus.toIcon(),
+                                contentDescription = null,
+                                tint = statusAccent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = pillText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = statusAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
             if (member.distanceFromMe != null) {
                 Surface(

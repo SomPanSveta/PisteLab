@@ -129,6 +129,7 @@ import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
+import app.pistelab.android.ui.group.GroupMeetupNavigationBanner
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.FloatingMapCircleButton
 import app.pistelab.android.ui.map.MapAttributionButton
@@ -368,7 +369,7 @@ internal fun LiveCompactTopBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val isInGroup = !state.activeGroupRoomCode.isNullOrBlank()
-            val peerCount = state.groupPins.size
+            val peerCount = state.groupPeerCount
             Surface(
                 onClick = onOpenGroupClick,
                 modifier = if (isInGroup && peerCount > 0) Modifier.height(34.dp) else Modifier.size(34.dp),
@@ -481,7 +482,8 @@ internal fun PreStartMapAndSensorBody(
     onDownloadOfflineClick: () -> Unit,
     onMapCameraCenterChanged: (Double, Double) -> Unit,
     onRequestLocationForMap: () -> Unit,
-    onOpenAppSettings: () -> Unit
+    onOpenAppSettings: () -> Unit,
+    onOpenGroupClick: () -> Unit = {}
 ) {
     val dash = stringResource(R.string.value_placeholder_dash)
     val telemetryType = LocalTelemetryTypography.current
@@ -585,6 +587,21 @@ internal fun PreStartMapAndSensorBody(
                         .align(Alignment.BottomStart)
                         .padding(10.dp)
                 )
+
+                // Compact live Meet-up Pin navigation banner when active in group room
+                state.groupMeetupBanner?.let { meetup ->
+                    ForceDarkPalette {
+                        GroupMeetupNavigationBanner(
+                            meetup = meetup,
+                            onClick = onOpenGroupClick,
+                            compactOverlay = true,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(start = 50.dp, end = 60.dp, bottom = 10.dp)
+                        )
+                    }
+                }
 
                 // Floating circular controls on right edge
                 Column(
