@@ -14,7 +14,13 @@ import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.GroupRoomCrypto
 import app.pistelab.android.domain.engine.QrMatrixGenerator
+import app.pistelab.android.domain.group.GroupLeaderboardCalculator
+import app.pistelab.android.domain.group.GroupLeaderboardMetric
+import app.pistelab.android.domain.group.GroupMeetupPin
+import app.pistelab.android.domain.group.GroupQuickStatus
 import app.pistelab.android.domain.model.ActivityState
+import app.pistelab.android.domain.repository.GroupLocationRepository
+import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.UiText
@@ -22,8 +28,11 @@ import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.map.LiveUserLocationMarker
 import app.pistelab.android.ui.map.MapAnnotationPin
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,9 +40,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+enum class GroupPanelTab {
+    MEMBERS,
+    LEADERBOARD
+}
 
 @Immutable
 data class GroupMemberRowUi(
@@ -46,7 +61,26 @@ data class GroupMemberRowUi(
     val stateLabel: UiText,
     val altitude: FormattedQuantity,
     val distanceFromMe: FormattedQuantity?,
-    val updatedTimeText: String
+    val updatedTimeText: String,
+    val freshnessText: UiText,
+    val quickStatus: GroupQuickStatus = GroupQuickStatus.NONE,
+    val quickStatusLabel: UiText? = null,
+    val quickStatusFreshness: UiText? = null
+)
+
+@Immutable
+data class GroupLeaderboardRowUi(
+    val rank: Int,
+    val memberId: String,
+    val displayName: String,
+    val isSelf: Boolean,
+    val runsCount: Int,
+    val runsText: UiText,
+    val verticalDrop: FormattedQuantity,
+    val maxSpeed: FormattedQuantity,
+    val skiDistance: FormattedQuantity,
+    val primaryMetricText: UiText,
+    val freshnessText: UiText
 )
 
 @Immutable
@@ -62,6 +96,13 @@ data class GroupUiState(
     val liveUserLocation: LiveUserLocationMarker? = null,
     val mapPins: List<MapAnnotationPin> = emptyList(),
     val members: List<GroupMemberRowUi> = emptyList(),
+    val selectedTab: GroupPanelTab = GroupPanelTab.MEMBERS,
+    val activeQuickStatus: GroupQuickStatus = GroupQuickStatus.NONE,
+    val meetupBanner: GroupMeetupBannerUi? = null,
+    val isPickingMeetupOnMap: Boolean = false,
+    val shareDailyStatsWithGroup: Boolean = false,
+    val leaderboardMetric: GroupLeaderboardMetric = GroupLeaderboardMetric.VERTICAL_DROP,
+    val leaderboardEntries: List<GroupLeaderboardRowUi> = emptyList(),
     val isBusy: Boolean = false,
     val isRefreshing: Boolean = false
 )
@@ -73,6 +114,7 @@ class GroupViewModel @Inject constructor(
     private val groupRepository: HttpGroupLocationRepository,
     private val trackingSessionController: TrackingSessionController,
     private val locationDataSource: LocationDataSource,
+    private val skiSessionRepository: SkiSessionRepository,
     userPreferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
@@ -87,13 +129,66 @@ class GroupViewModel @Inject constructor(
     private val isScreenResumedFlow = MutableStateFlow(false)
     private val hasLocationPermissionFlow = MutableStateFlow(locationDataSource.hasLocationPermission())
     private val previewFixFlow = MutableStateFlow<RawLocationFix?>(null)
+    private val selectedTabFlow = MutableStateFlow(GroupPanelTab.MEMBERS)
+    private val leaderboardMetricFlow = MutableStateFlow(GroupLeaderboardMetric.VERTICAL_DROP)
+    private val isPickingMeetupOnMapFlow = MutableStateFlow(false)
+    private var pendingMeetupLabel: String = ""
+
+    private val nowTickerFlow = isScreenResumedFlow.flatMapLatest { resumed ->
+        flow {
+            emit(System.currentTimeMillis())
+            while (resumed) {
+                delay(30_000L)
+                emit(System.currentTimeMillis())
+            }
+        }
+    }
 
     private val activeMembersFlow = groupRepository.activeRoomCode.flatMapLatest { code ->
         if (code.isNullOrBlank()) flowOf(emptyList()) else groupRepository.observeRoomMembers(code)
     }
 
+    private val activeMeetupPinFlow = groupRepository.activeRoomCode.flatMapLatest { code ->
+        if (code.isNullOrBlank()) flowOf(null) else groupRepository.observeMeetupPin(code)
+    }
+
     init {
         observeForegroundLocationWhenNotRecording()
+        observeTodayDailyStatsForGroup()
+    }
+
+    private fun observeTodayDailyStatsForGroup() {
+        viewModelScope.launch {
+            combine(
+                groupRepository.shareDailyStatsWithGroup,
+                skiSessionRepository.observeAllSessions(),
+                trackingSessionController.snapshot
+            ) { shareEnabled, sessions, snap ->
+                if (!shareEnabled) {
+                    null
+                } else {
+                    val zone = ZoneId.systemDefault()
+                    val today = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(zone).toLocalDate()
+                    val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
+                    val endOfDayMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                    val isActive = snap.status == RecordingLifecycleStatus.RECORDING ||
+                        snap.status == RecordingLifecycleStatus.PAUSED
+                    GroupLeaderboardCalculator.computeTodayDailyStats(
+                        sessions = sessions,
+                        startOfDayEpochMs = startOfDayMs,
+                        endOfDayEpochMs = endOfDayMs,
+                        activeSessionId = snap.activeSessionId,
+                        isRecordingOrPaused = isActive,
+                        activeRunsCount = snap.runCount,
+                        activeVerticalDropMeters = snap.totalDescentMeters,
+                        activeMaxSpeedMps = snap.maxSpeedMps,
+                        activeSkiDistanceMeters = snap.skiDistanceMeters
+                    )
+                }
+            }.distinctUntilChanged().collect { stats ->
+                groupRepository.updateLocalDailyStats(stats)
+            }
+        }
     }
 
     private fun observeForegroundLocationWhenNotRecording() {
@@ -138,7 +233,22 @@ class GroupViewModel @Inject constructor(
         val activeRoomCode: String?,
         val connectionState: GroupSyncConnectionState,
         val lastSyncEpochMs: Long?,
-        val previewFix: RawLocationFix?
+        val previewFix: RawLocationFix?,
+        val nowEpochMs: Long
+    )
+
+    private data class V2ControlsSlice(
+        val selectedTab: GroupPanelTab,
+        val leaderboardMetric: GroupLeaderboardMetric,
+        val isPickingMeetupOnMap: Boolean,
+        val activeQuickStatus: GroupQuickStatus,
+        val shareDailyStats: Boolean
+    )
+
+    private data class RoomLiveSlice(
+        val members: List<GroupLocationRepository.GroupMemberPin>,
+        val meetupPin: GroupMeetupPin?,
+        val controls: V2ControlsSlice
     )
 
     private val inputSliceFlow = combine(
@@ -155,20 +265,43 @@ class GroupViewModel @Inject constructor(
         groupRepository.activeRoomCode,
         groupRepository.connectionState,
         groupRepository.lastSyncEpochMs,
-        previewFixFlow
-    ) { roomCode, connState, lastSyncMs, previewFix ->
-        SyncSlice(roomCode, connState, lastSyncMs, previewFix)
+        previewFixFlow,
+        nowTickerFlow
+    ) { roomCode, connState, lastSyncMs, previewFix, nowMs ->
+        SyncSlice(roomCode, connState, lastSyncMs, previewFix, nowMs)
+    }
+
+    private val v2ControlsFlow = combine(
+        selectedTabFlow,
+        leaderboardMetricFlow,
+        isPickingMeetupOnMapFlow,
+        groupRepository.localQuickStatus,
+        groupRepository.shareDailyStatsWithGroup
+    ) { tab, metric, picking, quickStatus, shareStats ->
+        V2ControlsSlice(tab, metric, picking, quickStatus, shareStats)
+    }
+
+    private val roomLiveFlow = combine(
+        activeMembersFlow,
+        activeMeetupPinFlow,
+        v2ControlsFlow
+    ) { members, meetupPin, controls ->
+        RoomLiveSlice(members, meetupPin, controls)
     }
 
     val uiState: StateFlow<GroupUiState> = combine(
         inputSliceFlow,
         syncSliceFlow,
-        activeMembersFlow,
+        roomLiveFlow,
         trackingSessionController.snapshot,
         userPreferencesRepository.userPreferences
-    ) { input, sync, rawMembers, snap, prefs ->
+    ) { input, sync, roomLive, snap, prefs ->
         val system = prefs.measurementSystem
         val activeCode = sync.activeRoomCode
+        val rawMembers = roomLive.members
+        val meetupPin = roomLive.meetupPin
+        val controls = roomLive.controls
+        val nowMs = sync.nowEpochMs
 
         val effectiveLat = snap.latestLatitude ?: sync.previewFix?.latitude
         val effectiveLon = snap.latestLongitude ?: sync.previewFix?.longitude
@@ -203,9 +336,12 @@ class GroupViewModel @Inject constructor(
             val isSelf = groupRepository.isSelfMember(pin.memberId)
             val dist = if (!isSelf && effectiveLat != null && effectiveLon != null) {
                 val meters = GeoMath.haversineDistanceMeters(effectiveLat, effectiveLon, pin.latitude, pin.longitude)
-                UnitFormatter.formatDistance(meters, system)
+                UnitFormatter.formatDistance(meters, system, allowSubKilometerMeters = true)
             } else {
                 null
+            }
+            val statusFreshness = pin.statusUpdatedAtEpochMs?.let { ts ->
+                if (pin.quickStatus != GroupQuickStatus.NONE) formatFreshnessUiText(ts, nowMs) else null
             }
             GroupMemberRowUi(
                 memberId = pin.memberId,
@@ -217,11 +353,15 @@ class GroupViewModel @Inject constructor(
                 stateLabel = activityStateUiText(pin.state),
                 altitude = UnitFormatter.formatAltitude(pin.altitudeMeters, system),
                 distanceFromMe = dist,
-                updatedTimeText = UnitFormatter.formatTime(pin.updatedAtEpochMs, is24Hour = true)
+                updatedTimeText = UnitFormatter.formatTime(pin.updatedAtEpochMs, is24Hour = true),
+                freshnessText = formatFreshnessUiText(pin.updatedAtEpochMs, nowMs),
+                quickStatus = pin.quickStatus,
+                quickStatusLabel = pin.quickStatus.toUiText(),
+                quickStatusFreshness = statusFreshness
             )
         }
 
-        val pins = rawMembers
+        val peerPins = rawMembers
             .filterNot { groupRepository.isSelfMember(it.memberId) }
             .map { member ->
                 val accent = when (member.state) {
@@ -237,9 +377,52 @@ class GroupViewModel @Inject constructor(
                     latitude = member.latitude,
                     longitude = member.longitude,
                     label = member.displayName.take(12),
-                    accentHex = accent
+                    accentHex = accent,
+                    secondaryLabel = member.quickStatus.toMapSymbolTag()
                 )
             }
+        val pins = if (meetupPin != null) {
+            peerPins + buildMeetupMapPin(meetupPin)
+        } else {
+            peerPins
+        }
+
+        val meetupBanner = buildMeetupBannerUi(
+            pin = meetupPin,
+            userLat = effectiveLat,
+            userLon = effectiveLon,
+            measurementSystem = system,
+            nowEpochMs = nowMs
+        )
+
+        val rankedEntries = GroupLeaderboardCalculator.rankMembers(
+            members = rawMembers,
+            localMemberId = groupRepository.getLocalMemberId(),
+            metric = controls.leaderboardMetric
+        ).map { entry ->
+            val verticalFormatted = UnitFormatter.formatAltitude(entry.verticalDropMeters, system)
+            val maxSpeedFormatted = UnitFormatter.formatDetailSpeed(entry.maxSpeedMps, system)
+            val distanceFormatted = UnitFormatter.formatDistance(entry.skiDistanceMeters, system)
+            val runsUiText = UiText.pluralResource(R.plurals.runs_count, entry.runsCount, entry.runsCount)
+            val primaryText = when (controls.leaderboardMetric) {
+                GroupLeaderboardMetric.VERTICAL_DROP -> verticalFormatted.toUiText()
+                GroupLeaderboardMetric.RUNS -> runsUiText
+                GroupLeaderboardMetric.MAX_SPEED -> maxSpeedFormatted.toUiText()
+            }
+            GroupLeaderboardRowUi(
+                rank = entry.rank,
+                memberId = entry.memberId,
+                displayName = entry.displayName,
+                isSelf = entry.isSelf,
+                runsCount = entry.runsCount,
+                runsText = runsUiText,
+                verticalDrop = verticalFormatted,
+                maxSpeed = maxSpeedFormatted,
+                skiDistance = distanceFormatted,
+                primaryMetricText = primaryText,
+                freshnessText = formatFreshnessUiText(entry.updatedAtEpochMs, nowMs)
+            )
+        }
 
         GroupUiState(
             displayNameInput = input.displayName,
@@ -253,6 +436,13 @@ class GroupViewModel @Inject constructor(
             liveUserLocation = liveUserMarker,
             mapPins = pins,
             members = rows,
+            selectedTab = controls.selectedTab,
+            activeQuickStatus = controls.activeQuickStatus,
+            meetupBanner = meetupBanner,
+            isPickingMeetupOnMap = controls.isPickingMeetupOnMap,
+            shareDailyStatsWithGroup = controls.shareDailyStats,
+            leaderboardMetric = controls.leaderboardMetric,
+            leaderboardEntries = rankedEntries,
             isBusy = input.isBusy,
             isRefreshing = input.isRefreshing
         )
@@ -264,7 +454,9 @@ class GroupViewModel @Inject constructor(
             joinCodeInput = initialCode,
             activeRoomCode = groupRepository.activeRoomCode.value,
             connectionState = groupRepository.connectionState.value,
-            hasLocationPermission = hasLocationPermissionFlow.value
+            hasLocationPermission = hasLocationPermissionFlow.value,
+            activeQuickStatus = groupRepository.localQuickStatus.value,
+            shareDailyStatsWithGroup = groupRepository.shareDailyStatsWithGroup.value
         )
     )
 
@@ -296,6 +488,123 @@ class GroupViewModel @Inject constructor(
 
     fun onJoinCodeChanged(value: String) {
         joinCodeFlow.value = GroupRoomCrypto.normalizeRoomCode(value)
+    }
+
+    fun onSelectTab(tab: GroupPanelTab) {
+        selectedTabFlow.value = tab
+    }
+
+    fun onSelectLeaderboardMetric(metric: GroupLeaderboardMetric) {
+        leaderboardMetricFlow.value = metric
+    }
+
+    fun onQuickStatusTapped(status: GroupQuickStatus) {
+        val activeCode = groupRepository.activeRoomCode.value ?: return
+        val nextStatus = if (groupRepository.localQuickStatus.value == status) {
+            GroupQuickStatus.NONE
+        } else {
+            status
+        }
+        viewModelScope.launch {
+            val snap = trackingSessionController.snapshot.value
+            val lat = snap.latestLatitude ?: previewFixFlow.value?.latitude
+            val lon = snap.latestLongitude ?: previewFixFlow.value?.longitude
+            val alt = snap.currentAltitudeMeters ?: previewFixFlow.value?.gpsAltitudeMeters
+            val resolvedFix = if (lat == null && lon == null && locationDataSource.hasLocationPermission()) {
+                runCatching { locationDataSource.getCurrentOrLastLocation() }.getOrNull()?.also {
+                    previewFixFlow.value = it
+                }
+            } else {
+                null
+            }
+            groupRepository.publishQuickStatus(
+                roomCode = activeCode,
+                status = nextStatus,
+                latitude = lat ?: resolvedFix?.latitude,
+                longitude = lon ?: resolvedFix?.longitude,
+                altitudeMeters = alt ?: resolvedFix?.gpsAltitudeMeters,
+                activityState = if (snap.status == RecordingLifecycleStatus.RECORDING) {
+                    snap.activityState
+                } else {
+                    ActivityState.IDLE
+                },
+                timestampEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun onDropMeetupPinAtCurrentLocation(label: String) {
+        val activeCode = groupRepository.activeRoomCode.value ?: return
+        isPickingMeetupOnMapFlow.value = false
+        viewModelScope.launch {
+            val snap = trackingSessionController.snapshot.value
+            var lat = snap.latestLatitude ?: previewFixFlow.value?.latitude
+            var lon = snap.latestLongitude ?: previewFixFlow.value?.longitude
+            if ((lat == null || lon == null) && locationDataSource.hasLocationPermission()) {
+                val fix = runCatching { locationDataSource.getCurrentOrLastLocation() }.getOrNull()
+                if (fix != null) {
+                    previewFixFlow.value = fix
+                    lat = fix.latitude
+                    lon = fix.longitude
+                }
+            }
+            if (lat != null && lon != null) {
+                groupRepository.setMeetupPin(
+                    roomCode = activeCode,
+                    latitude = lat,
+                    longitude = lon,
+                    label = label,
+                    timestampEpochMs = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+
+    fun onStartPickingMeetupOnMap(label: String) {
+        pendingMeetupLabel = label
+        isPickingMeetupOnMapFlow.value = true
+    }
+
+    fun onCancelPickingMeetupOnMap() {
+        isPickingMeetupOnMapFlow.value = false
+    }
+
+    fun onMapCoordinateTappedForMeetup(latitude: Double, longitude: Double) {
+        if (!isPickingMeetupOnMapFlow.value) return
+        val activeCode = groupRepository.activeRoomCode.value ?: return
+        isPickingMeetupOnMapFlow.value = false
+        val labelToUse = pendingMeetupLabel
+        viewModelScope.launch {
+            groupRepository.setMeetupPin(
+                roomCode = activeCode,
+                latitude = latitude,
+                longitude = longitude,
+                label = labelToUse,
+                timestampEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun onClearMeetupPinClicked() {
+        val activeCode = groupRepository.activeRoomCode.value ?: return
+        isPickingMeetupOnMapFlow.value = false
+        viewModelScope.launch {
+            groupRepository.clearMeetupPin(
+                roomCode = activeCode,
+                timestampEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    fun onToggleShareDailyStats(enabled: Boolean) {
+        groupRepository.setShareDailyStatsWithGroup(enabled)
+        if (!enabled) {
+            groupRepository.updateLocalDailyStats(null)
+        }
+        val activeCode = groupRepository.activeRoomCode.value ?: return
+        viewModelScope.launch {
+            publishImmediateFixIfAvailable(activeCode)
+        }
     }
 
     fun onCreateRoomClicked() {
@@ -341,6 +650,7 @@ class GroupViewModel @Inject constructor(
 
     fun onLeaveRoomClicked() {
         val active = groupRepository.activeRoomCode.value ?: return
+        isPickingMeetupOnMapFlow.value = false
         viewModelScope.launch {
             isBusyFlow.value = true
             try {

@@ -6,9 +6,21 @@ import androidx.core.content.edit
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.GroupRoomCrypto
+import app.pistelab.android.domain.group.DecodedGroupPayload
+import app.pistelab.android.domain.group.GroupBeaconCodec
+import app.pistelab.android.domain.group.GroupBeaconPayload
+import app.pistelab.android.domain.group.GroupDailyStats
+import app.pistelab.android.domain.group.GroupLeaderboardCalculator
+import app.pistelab.android.domain.group.GroupMeetupNavigator
+import app.pistelab.android.domain.group.GroupMeetupPin
+import app.pistelab.android.domain.group.GroupMeetupPinPayload
+import app.pistelab.android.domain.group.GroupQuickStatus
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.repository.GroupLocationRepository
+import app.pistelab.android.domain.repository.SkiSessionRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -24,6 +36,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -43,18 +58,6 @@ enum class GroupSyncConnectionState {
 }
 
 @Serializable
-internal data class GroupBeaconPayload(
-    val memberId: String,
-    val displayName: String,
-    val lat: Double,
-    val lon: Double,
-    val alt: Double,
-    val state: String,
-    val ts: Long,
-    val left: Boolean = false
-)
-
-@Serializable
 private data class NtfyWireMessage(
     val id: String = "",
     val event: String = "",
@@ -70,11 +73,20 @@ private data class CustomBackendMemberPayload(
     val longitude: Double,
     val altitudeMeters: Double,
     val state: String,
-    val updatedAtEpochMs: Long
+    val updatedAtEpochMs: Long,
+    val quickStatus: String? = null,
+    val statusUpdatedAtMs: Long? = null,
+    val dailyRunsCount: Int? = null,
+    val dailyVerticalDropM: Double? = null,
+    val dailyMaxSpeedMs: Float? = null,
+    val dailySkiDistanceM: Double? = null,
+    val meetupPin: GroupMeetupPinPayload? = null
 )
 
 /**
- * Real multi-device implementation of [GroupLocationRepository] ("Where are you?" 24-hour rooms).
+ * Real multi-device implementation of [GroupLocationRepository] ("Where are you?" 24-hour rooms),
+ * supporting E2EE Groups v2 (Meet-up Pin, 1-Tap Quick Statuses, and Opt-In Daily Leaderboard)
+ * with 100% backward compatibility with v1 beacons.
  *
  * Works 100% out-of-the-box with ZERO server setup:
  * - By default, uses an **End-to-End Encrypted (AES-256-GCM) HTTPS Relay** (`https://ntfy.sh`)
@@ -82,8 +94,9 @@ private data class CustomBackendMemberPayload(
  *   adaptive movement throttling (well within free daily quotas for an entire 8-hour ski day).
  * - When `GROUP_SYNC_URL` is configured in `local.properties` / Gradle props, switches seamlessly
  *   to the custom REST/Supabase JSON endpoint (`POST/GET /rooms/{code}/members`).
- * - Persists active room membership, display name, and stable member ID in `SharedPreferences`
- *   across app restarts until the 24-hour TTL expires or the user leaves the room.
+ * - Persists active room membership, display name, opt-in daily stats preference, and stable
+ *   member ID in `SharedPreferences` across app restarts until the 24-hour TTL expires or the user
+ *   leaves the room.
  */
 @Singleton
 class HttpGroupLocationRepository internal constructor(
@@ -93,14 +106,16 @@ class HttpGroupLocationRepository internal constructor(
     private val customBackendUrlProvider: () -> String,
     private val customBackendApiKeyProvider: () -> String,
     private val relayBaseUrlProvider: () -> String,
-    private val nowEpochMsProvider: () -> Long
+    private val nowEpochMsProvider: () -> Long,
+    private val skiSessionRepository: SkiSessionRepository? = null
 ) : GroupLocationRepository {
 
     @Inject
     constructor(
         @ApplicationContext context: Context,
         okHttpClient: OkHttpClient,
-        json: Json
+        json: Json,
+        skiSessionRepository: SkiSessionRepository
     ) : this(
         okHttpClient = okHttpClient.newBuilder()
             .connectTimeout(8, TimeUnit.SECONDS)
@@ -112,7 +127,8 @@ class HttpGroupLocationRepository internal constructor(
         customBackendUrlProvider = { BuildConfig.GROUP_SYNC_URL.trim() },
         customBackendApiKeyProvider = { BuildConfig.GROUP_SYNC_API_KEY.trim() },
         relayBaseUrlProvider = { DEFAULT_E2EE_RELAY_BASE_URL },
-        nowEpochMsProvider = { System.currentTimeMillis() }
+        nowEpochMsProvider = { System.currentTimeMillis() },
+        skiSessionRepository = skiSessionRepository
     )
 
     private val localMemberId: String = run {
@@ -144,14 +160,31 @@ class HttpGroupLocationRepository internal constructor(
     private val _lastSyncEpochMs = MutableStateFlow<Long?>(null)
     val lastSyncEpochMs: StateFlow<Long?> = _lastSyncEpochMs.asStateFlow()
 
+    private val _shareDailyStatsWithGroup = MutableStateFlow(
+        prefs?.getBoolean(KEY_SHARE_DAILY_STATS, false) ?: false
+    )
+    val shareDailyStatsWithGroup: StateFlow<Boolean> = _shareDailyStatsWithGroup.asStateFlow()
+
+    private val _localQuickStatus = MutableStateFlow(GroupQuickStatus.NONE)
+    val localQuickStatus: StateFlow<GroupQuickStatus> = _localQuickStatus.asStateFlow()
+
+    private val _localQuickStatusUpdatedAtMs = MutableStateFlow<Long?>(null)
+    val localQuickStatusUpdatedAtMs: StateFlow<Long?> = _localQuickStatusUpdatedAtMs.asStateFlow()
+
     // Per-room in-memory latest state per member (keyed by roomCode -> memberId -> beacon)
     private val roomBeacons = ConcurrentHashMap<String, ConcurrentHashMap<String, GroupBeaconPayload>>()
+    // Per-room latest merged meet-up pin record (including clear tombstones for LWW convergence)
+    private val roomMeetupRecords = ConcurrentHashMap<String, GroupMeetupPinPayload>()
     // Incremental ntfy cursor per room so each poll downloads only strictly new messages
     private val lastRelayMessageIds = ConcurrentHashMap<String, String>()
     private val roomsPinsFlow = MutableStateFlow<Map<String, List<GroupLocationRepository.GroupMemberPin>>>(
         emptyMap()
     )
+    private val roomsMeetupFlow = MutableStateFlow<Map<String, GroupMeetupPin?>>(emptyMap())
     private val manualRefreshSignals = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+
+    @Volatile
+    private var cachedLocalDailyStats: GroupDailyStats? = null
 
     // Adaptive auto-publish throttle state
     @Volatile
@@ -180,10 +213,30 @@ class HttpGroupLocationRepository internal constructor(
                 _activeRoomCode.value = normalized
                 _roomExpiresAtEpochMs.value = expiresAt
                 _connectionState.value = GroupSyncConnectionState.CONNECTING
+                val savedStatus = GroupQuickStatus.fromWire(prefs?.getString(KEY_QUICK_STATUS, null))
+                val savedStatusTs = prefs?.getLong(KEY_QUICK_STATUS_TS, 0L) ?: 0L
+                if (savedStatus != GroupQuickStatus.NONE &&
+                    savedStatusTs > 0L &&
+                    nowEpochMsProvider() - savedStatusTs <= MAX_QUICK_STATUS_AGE_MS
+                ) {
+                    _localQuickStatus.value = savedStatus
+                    _localQuickStatusUpdatedAtMs.value = savedStatusTs
+                }
             }
         } else if (!savedRoom.isNullOrBlank()) {
             clearPersistedRoom()
         }
+    }
+
+    fun getLocalMemberId(): String = localMemberId
+
+    fun setShareDailyStatsWithGroup(enabled: Boolean) {
+        _shareDailyStatsWithGroup.value = enabled
+        prefs?.edit { putBoolean(KEY_SHARE_DAILY_STATS, enabled) }
+    }
+
+    fun updateLocalDailyStats(stats: GroupDailyStats?) {
+        cachedLocalDailyStats = stats?.sanitized()
     }
 
     override suspend fun createTemporaryRoom(displayName: String): String {
@@ -197,6 +250,9 @@ class HttpGroupLocationRepository internal constructor(
         val cleanName = displayName.trim().ifBlank { DEFAULT_DISPLAY_NAME }
         val expiresAt = nowEpochMsProvider() + ROOM_TTL_MS
 
+        if (_activeRoomCode.value != normalized) {
+            clearLocalQuickStatus()
+        }
         resetPublishThrottle()
         _activeRoomCode.value = normalized
         _activeDisplayName.value = cleanName
@@ -209,7 +265,7 @@ class HttpGroupLocationRepository internal constructor(
             putLong(KEY_EXPIRES_AT, expiresAt)
         }
 
-        // Immediate initial fetch so joining a friend's room reveals everyone right away
+        // Immediate initial fetch so joining a friend's room reveals everyone & any meet-up pin right away
         pollRoomOnce(normalized)
     }
 
@@ -264,16 +320,13 @@ class HttpGroupLocationRepository internal constructor(
         timestampEpochMs: Long
     ) {
         val normalized = normalizeRoomCode(roomCode)
-        val displayName = _activeDisplayName.value.ifBlank { DEFAULT_DISPLAY_NAME }
-        val beacon = GroupBeaconPayload(
-            memberId = localMemberId,
-            displayName = displayName,
-            lat = latitude,
-            lon = longitude,
-            alt = altitudeMeters,
-            state = state.name,
-            ts = timestampEpochMs,
-            left = false
+        val beacon = buildLocalBeacon(
+            roomCode = normalized,
+            latitude = latitude,
+            longitude = longitude,
+            altitudeMeters = altitudeMeters,
+            state = state,
+            timestampEpochMs = timestampEpochMs
         )
 
         // Optimistically update local state immediately so the user sees their own live status
@@ -287,15 +340,121 @@ class HttpGroupLocationRepository internal constructor(
         val ok = if (isUsingCustomBackend) {
             postToCustomBackend(normalized, beacon)
         } else {
-            postToE2eeRelay(normalized, beacon)
+            postBeaconToE2eeRelay(normalized, beacon)
         }
 
-        if (ok) {
-            _connectionState.value = GroupSyncConnectionState.LIVE
-            _lastSyncEpochMs.value = nowEpochMsProvider()
-        } else {
-            _connectionState.value = GroupSyncConnectionState.OFFLINE
+        updateSyncResult(ok)
+    }
+
+    override suspend fun publishQuickStatus(
+        roomCode: String,
+        status: GroupQuickStatus,
+        latitude: Double?,
+        longitude: Double?,
+        altitudeMeters: Double?,
+        activityState: ActivityState,
+        timestampEpochMs: Long
+    ) {
+        val normalized = normalizeRoomCode(roomCode)
+        _localQuickStatus.value = status
+        _localQuickStatusUpdatedAtMs.value = if (status == GroupQuickStatus.NONE) null else timestampEpochMs
+        prefs?.edit {
+            if (status == GroupQuickStatus.NONE) {
+                remove(KEY_QUICK_STATUS)
+                remove(KEY_QUICK_STATUS_TS)
+            } else {
+                putString(KEY_QUICK_STATUS, status.name)
+                putLong(KEY_QUICK_STATUS_TS, timestampEpochMs)
+            }
         }
+
+        val existingSelf = roomBeacons[normalized]?.get(localMemberId)?.takeIf { !it.left }
+        val effectiveLat = latitude?.takeIf { it.isFinite() } ?: existingSelf?.lat
+        val effectiveLon = longitude?.takeIf { it.isFinite() } ?: existingSelf?.lon
+        val effectiveAlt = altitudeMeters?.takeIf { it.isFinite() } ?: existingSelf?.alt ?: 0.0
+
+        if (effectiveLat != null && effectiveLon != null) {
+            publishLocation(
+                roomCode = normalized,
+                latitude = effectiveLat,
+                longitude = effectiveLon,
+                altitudeMeters = effectiveAlt,
+                state = activityState,
+                timestampEpochMs = timestampEpochMs
+            )
+        }
+    }
+
+    override suspend fun setMeetupPin(
+        roomCode: String,
+        latitude: Double,
+        longitude: Double,
+        label: String,
+        timestampEpochMs: Long
+    ) {
+        if (!latitude.isFinite() || !longitude.isFinite()) return
+        val normalized = normalizeRoomCode(roomCode)
+        val displayName = _activeDisplayName.value.ifBlank { DEFAULT_DISPLAY_NAME }
+        val cleanLabel = label.trim().take(GroupMeetupPinPayload.MAX_MEETUP_LABEL_LENGTH)
+        val payload = GroupMeetupPinPayload(
+            lat = latitude,
+            lon = longitude,
+            label = cleanLabel,
+            setByMemberId = localMemberId,
+            setByName = displayName,
+            updatedAtMs = timestampEpochMs,
+            cleared = false
+        )
+        broadcastMeetupPinRecord(normalized, payload, timestampEpochMs)
+    }
+
+    override suspend fun clearMeetupPin(
+        roomCode: String,
+        timestampEpochMs: Long
+    ) {
+        val normalized = normalizeRoomCode(roomCode)
+        val displayName = _activeDisplayName.value.ifBlank { DEFAULT_DISPLAY_NAME }
+        val payload = GroupMeetupPinPayload(
+            setByMemberId = localMemberId,
+            setByName = displayName,
+            updatedAtMs = timestampEpochMs,
+            cleared = true
+        )
+        broadcastMeetupPinRecord(normalized, payload, timestampEpochMs)
+    }
+
+    private suspend fun broadcastMeetupPinRecord(
+        normalizedRoomCode: String,
+        payload: GroupMeetupPinPayload,
+        timestampEpochMs: Long
+    ) {
+        applyMeetupRecord(normalizedRoomCode, payload)
+
+        val existingSelf = roomBeacons[normalizedRoomCode]?.get(localMemberId)?.takeIf { !it.left }
+        val ok = if (existingSelf != null && existingSelf.lat.isFinite() && existingSelf.lon.isFinite()) {
+            val state = ActivityState.entries.firstOrNull { it.name == existingSelf.state }
+                ?: ActivityState.IDLE
+            val beacon = buildLocalBeacon(
+                roomCode = normalizedRoomCode,
+                latitude = existingSelf.lat,
+                longitude = existingSelf.lon,
+                altitudeMeters = existingSelf.alt,
+                state = state,
+                timestampEpochMs = maxOf(timestampEpochMs, existingSelf.ts + 1L)
+            )
+            applyBeaconToRoom(normalizedRoomCode, beacon)
+            if (isUsingCustomBackend) {
+                postToCustomBackend(normalizedRoomCode, beacon)
+            } else {
+                postBeaconToE2eeRelay(normalizedRoomCode, beacon)
+            }
+        } else if (!isUsingCustomBackend) {
+            postMeetupEventToE2eeRelay(normalizedRoomCode, payload)
+        } else {
+            true
+        }
+
+        updateSyncResult(ok)
     }
 
     fun triggerImmediateRefresh() {
@@ -346,6 +505,13 @@ class HttpGroupLocationRepository internal constructor(
         }
     }
 
+    override fun observeMeetupPin(roomCode: String): Flow<GroupMeetupPin?> {
+        val normalized = normalizeRoomCode(roomCode)
+        return roomsMeetupFlow
+            .map { it[normalized] }
+            .distinctUntilChanged()
+    }
+
     override suspend fun leaveRoom(roomCode: String) {
         val normalized = normalizeRoomCode(roomCode)
         val displayName = _activeDisplayName.value.ifBlank { DEFAULT_DISPLAY_NAME }
@@ -362,19 +528,22 @@ class HttpGroupLocationRepository internal constructor(
                 ts = nowEpochMsProvider(),
                 left = true
             )
-            runCatching { postToE2eeRelay(normalized, tombstone) }
+            runCatching { postBeaconToE2eeRelay(normalized, tombstone) }
         }
 
         if (_activeRoomCode.value == normalized) {
             _activeRoomCode.value = null
             _roomExpiresAtEpochMs.value = null
             _connectionState.value = GroupSyncConnectionState.IDLE
+            clearLocalQuickStatus()
             clearPersistedRoom()
         }
         resetPublishThrottle()
         roomBeacons.remove(normalized)
+        roomMeetupRecords.remove(normalized)
         lastRelayMessageIds.remove(normalized)
         roomsPinsFlow.update { it - normalized }
+        roomsMeetupFlow.update { it - normalized }
     }
 
     internal suspend fun pollRoomOnce(roomCode: String): Boolean {
@@ -398,27 +567,110 @@ class HttpGroupLocationRepository internal constructor(
     fun normalizeRoomCode(raw: String): String =
         GroupRoomCrypto.normalizeRoomCode(raw).ifBlank { GroupRoomCrypto.generateRoomCode() }
 
-    private suspend fun postToE2eeRelay(roomCode: String, beacon: GroupBeaconPayload): Boolean =
+    private suspend fun buildLocalBeacon(
+        roomCode: String,
+        latitude: Double,
+        longitude: Double,
+        altitudeMeters: Double,
+        state: ActivityState,
+        timestampEpochMs: Long
+    ): GroupBeaconPayload {
+        val displayName = _activeDisplayName.value.ifBlank { DEFAULT_DISPLAY_NAME }
+        val status = _localQuickStatus.value
+        val statusTs = _localQuickStatusUpdatedAtMs.value
+        val isStatusFresh = status != GroupQuickStatus.NONE &&
+            statusTs != null &&
+            (timestampEpochMs - statusTs) <= MAX_QUICK_STATUS_AGE_MS
+
+        val dailyStats = if (_shareDailyStatsWithGroup.value) {
+            resolveDailyStatsForPublish(timestampEpochMs)
+        } else {
+            null
+        }
+
+        val currentMeetup = roomMeetupRecords[roomCode]
+
+        return GroupBeaconPayload(
+            memberId = localMemberId,
+            displayName = displayName,
+            lat = latitude,
+            lon = longitude,
+            alt = altitudeMeters,
+            state = state.name,
+            ts = timestampEpochMs,
+            left = false,
+            quickStatus = if (isStatusFresh) status.name else null,
+            statusUpdatedAtMs = if (isStatusFresh) statusTs else null,
+            dailyRunsCount = dailyStats?.runsCount,
+            dailyVerticalDropM = dailyStats?.verticalDropMeters,
+            dailyMaxSpeedMs = dailyStats?.maxSpeedMps,
+            dailySkiDistanceM = dailyStats?.skiDistanceMeters,
+            meetupPin = currentMeetup
+        )
+    }
+
+    private suspend fun resolveDailyStatsForPublish(nowEpochMs: Long): GroupDailyStats? {
+        cachedLocalDailyStats?.let { return it }
+        val repo = skiSessionRepository ?: return null
+        val sessions = runCatching { repo.observeAllSessions().firstOrNull() }.getOrNull() ?: return null
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowEpochMs).atZone(zone).toLocalDate()
+        val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val endOfDayMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return GroupLeaderboardCalculator.computeTodayDailyStats(
+            sessions = sessions,
+            startOfDayEpochMs = startOfDayMs,
+            endOfDayEpochMs = endOfDayMs
+        )
+    }
+
+    private fun updateSyncResult(ok: Boolean) {
+        if (ok) {
+            _connectionState.value = GroupSyncConnectionState.LIVE
+            _lastSyncEpochMs.value = nowEpochMsProvider()
+        } else {
+            _connectionState.value = GroupSyncConnectionState.OFFLINE
+        }
+    }
+
+    private suspend fun postBeaconToE2eeRelay(roomCode: String, beacon: GroupBeaconPayload): Boolean =
         withContext(Dispatchers.IO) {
             try {
-                val baseUrl = relayBaseUrlProvider().trimEnd('/')
-                val topic = GroupRoomCrypto.deriveRelayTopic(roomCode)
-                val plaintext = json.encodeToString(GroupBeaconPayload.serializer(), beacon)
-                val ciphertext = GroupRoomCrypto.encrypt(roomCode, plaintext)
-                val req = Request.Builder()
-                    .url("$baseUrl/$topic")
-                    .post(ciphertext.toRequestBody(PLAIN_TEXT_MEDIA_TYPE))
-                    .header("User-Agent", USER_AGENT)
-                    .build()
-                okHttpClient.newCall(req).execute().use { resp ->
-                    resp.isSuccessful
-                }
+                val ciphertext = GroupBeaconCodec.encryptBeacon(roomCode, beacon)
+                postCiphertextToE2eeRelay(roomCode, ciphertext)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Exception) {
                 false
             }
         }
+
+    private suspend fun postMeetupEventToE2eeRelay(
+        roomCode: String,
+        meetupPin: GroupMeetupPinPayload
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val ciphertext = GroupBeaconCodec.encryptMeetupEvent(roomCode, meetupPin)
+            postCiphertextToE2eeRelay(roomCode, ciphertext)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun postCiphertextToE2eeRelay(roomCode: String, ciphertext: String): Boolean {
+        val baseUrl = relayBaseUrlProvider().trimEnd('/')
+        val topic = GroupRoomCrypto.deriveRelayTopic(roomCode)
+        val req = Request.Builder()
+            .url("$baseUrl/$topic")
+            .post(ciphertext.toRequestBody(PLAIN_TEXT_MEDIA_TYPE))
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return okHttpClient.newCall(req).execute().use { resp ->
+            resp.isSuccessful
+        }
+    }
 
     private suspend fun pollE2eeRelay(roomCode: String): Boolean =
         withContext(Dispatchers.IO) {
@@ -465,12 +717,15 @@ class HttpGroupLocationRepository internal constructor(
                 }
                 if (wire.event != "message" || wire.message.isBlank()) return@forEach
 
-                val decrypted = GroupRoomCrypto.decrypt(roomCode, wire.message) ?: return@forEach
-                val beacon = runCatching {
-                    json.decodeFromString(GroupBeaconPayload.serializer(), decrypted)
-                }.getOrNull() ?: return@forEach
-
-                applyBeaconToRoom(roomCode, beacon, emitNow = false)
+                when (val decoded = GroupBeaconCodec.decryptPayload(roomCode, wire.message)) {
+                    is DecodedGroupPayload.MemberBeacon -> {
+                        applyBeaconToRoom(roomCode, decoded.beacon, emitNow = false)
+                    }
+                    is DecodedGroupPayload.MeetupEvent -> {
+                        applyMeetupRecord(roomCode, decoded.meetupPin)
+                    }
+                    null -> Unit
+                }
             }
 
         if (!latestMsgId.isNullOrBlank()) {
@@ -490,7 +745,14 @@ class HttpGroupLocationRepository internal constructor(
                     longitude = beacon.lon,
                     altitudeMeters = beacon.alt,
                     state = beacon.state,
-                    updatedAtEpochMs = beacon.ts
+                    updatedAtEpochMs = beacon.ts,
+                    quickStatus = beacon.quickStatus,
+                    statusUpdatedAtMs = beacon.statusUpdatedAtMs,
+                    dailyRunsCount = beacon.dailyRunsCount,
+                    dailyVerticalDropM = beacon.dailyVerticalDropM,
+                    dailyMaxSpeedMs = beacon.dailyMaxSpeedMs,
+                    dailySkiDistanceM = beacon.dailySkiDistanceM,
+                    meetupPin = beacon.meetupPin
                 )
                 val body = json.encodeToString(CustomBackendMemberPayload.serializer(), payload)
                     .toRequestBody(JSON_MEDIA_TYPE)
@@ -535,8 +797,16 @@ class HttpGroupLocationRepository internal constructor(
                             alt = p.altitudeMeters,
                             state = p.state,
                             ts = p.updatedAtEpochMs,
-                            left = false
+                            left = false,
+                            quickStatus = p.quickStatus,
+                            statusUpdatedAtMs = p.statusUpdatedAtMs,
+                            dailyRunsCount = p.dailyRunsCount,
+                            dailyVerticalDropM = p.dailyVerticalDropM,
+                            dailyMaxSpeedMs = p.dailyMaxSpeedMs,
+                            dailySkiDistanceM = p.dailySkiDistanceM,
+                            meetupPin = p.meetupPin
                         )
+                        p.meetupPin?.let { applyMeetupRecord(roomCode, it) }
                     }
                     pruneAndPublishPins(roomCode)
                     true
@@ -558,17 +828,31 @@ class HttpGroupLocationRepository internal constructor(
         if (existing == null || beacon.ts >= existing.ts) {
             roomMap[beacon.memberId] = beacon
         }
+        beacon.meetupPin?.let { applyMeetupRecord(roomCode, it) }
         if (emitNow) {
             pruneAndPublishPins(roomCode)
         }
     }
 
+    private fun applyMeetupRecord(roomCode: String, incoming: GroupMeetupPinPayload) {
+        val merged = roomMeetupRecords.compute(roomCode) { _, existing ->
+            GroupMeetupNavigator.mergeMeetupRecord(existing, incoming)
+        }
+        val activePin = merged?.toDomainOrNull()
+        roomsMeetupFlow.update { it + (roomCode to activePin) }
+    }
+
     private fun pruneAndPublishPins(roomCode: String) {
         val roomMap = roomBeacons[roomCode] ?: return
-        val cutoffMs = nowEpochMsProvider() - MAX_MEMBER_STALE_MS
+        val now = nowEpochMsProvider()
+        val cutoffMs = now - MAX_MEMBER_STALE_MS
+        val statusCutoffMs = now - MAX_QUICK_STATUS_AGE_MS
         val activePins = roomMap.values
             .filter { !it.left && it.ts >= cutoffMs && it.lat.isFinite() && it.lon.isFinite() }
             .map { b ->
+                val rawStatus = b.extractQuickStatus()
+                val effectiveStatusTs = b.statusUpdatedAtMs ?: b.ts
+                val isStatusFresh = rawStatus != GroupQuickStatus.NONE && effectiveStatusTs >= statusCutoffMs
                 GroupLocationRepository.GroupMemberPin(
                     memberId = b.memberId,
                     displayName = b.displayName,
@@ -577,7 +861,10 @@ class HttpGroupLocationRepository internal constructor(
                     altitudeMeters = b.alt,
                     state = ActivityState.entries.firstOrNull { it.name == b.state }
                         ?: ActivityState.IDLE,
-                    updatedAtEpochMs = b.ts
+                    updatedAtEpochMs = b.ts,
+                    quickStatus = if (isStatusFresh) rawStatus else GroupQuickStatus.NONE,
+                    statusUpdatedAtEpochMs = if (isStatusFresh) effectiveStatusTs else null,
+                    dailyStats = b.extractDailyStats()
                 )
             }
             .sortedWith(
@@ -592,6 +879,15 @@ class HttpGroupLocationRepository internal constructor(
         if (apiKey.isNotBlank()) {
             builder.header("apikey", apiKey)
             builder.header("Authorization", "Bearer $apiKey")
+        }
+    }
+
+    private fun clearLocalQuickStatus() {
+        _localQuickStatus.value = GroupQuickStatus.NONE
+        _localQuickStatusUpdatedAtMs.value = null
+        prefs?.edit {
+            remove(KEY_QUICK_STATUS)
+            remove(KEY_QUICK_STATUS_TS)
         }
     }
 
@@ -620,10 +916,14 @@ class HttpGroupLocationRepository internal constructor(
         private const val KEY_ACTIVE_ROOM = "active_room_code"
         private const val KEY_DISPLAY_NAME = "active_display_name"
         private const val KEY_EXPIRES_AT = "room_expires_at_ms"
+        private const val KEY_SHARE_DAILY_STATS = "share_daily_stats_with_group"
+        private const val KEY_QUICK_STATUS = "local_quick_status"
+        private const val KEY_QUICK_STATUS_TS = "local_quick_status_ts"
 
         private const val ROOM_TTL_MS = 24L * 60L * 60L * 1_000L
         private const val POLL_INTERVAL_MS = 15_000L
         private const val MAX_MEMBER_STALE_MS = 4L * 60L * 60L * 1_000L
+        private const val MAX_QUICK_STATUS_AGE_MS = 4L * 60L * 60L * 1_000L
 
         internal const val MIN_MOVEMENT_PUBLISH_METERS = 35.0
         internal const val MIN_MOVING_PUBLISH_INTERVAL_MS = 45_000L

@@ -128,6 +128,7 @@ import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
+import app.pistelab.android.ui.group.GroupMeetupNavigationBanner
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.FloatingMapCircleButton
 import app.pistelab.android.ui.map.MapAttributionButton
@@ -496,7 +497,8 @@ internal fun ActiveLiveMapBody(
     recenterTrigger: Int,
     onFollowMeClick: () -> Unit,
     onUserMapGesture: () -> Unit,
-    onOpenFullscreenMap: () -> Unit
+    onOpenFullscreenMap: () -> Unit,
+    onOpenGroupClick: () -> Unit = {}
 ) {
     val dash = stringResource(R.string.value_placeholder_dash)
     val telemetryType = LocalTelemetryTypography.current
@@ -588,6 +590,21 @@ internal fun ActiveLiveMapBody(
                 .align(Alignment.BottomStart)
                 .padding(10.dp)
         )
+
+        // Compact live Meet-up Pin navigation banner when active in group room
+        state.groupMeetupBanner?.let { meetup ->
+            ForceDarkPalette {
+                GroupMeetupNavigationBanner(
+                    meetup = meetup,
+                    onClick = onOpenGroupClick,
+                    compactOverlay = true,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 50.dp, end = 60.dp, bottom = 10.dp)
+                )
+            }
+        }
 
         // Right-edge floating circular controls
         Column(

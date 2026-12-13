@@ -21,6 +21,8 @@ import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.EnduranceReason
 import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GeoMath
+import app.pistelab.android.domain.group.GroupLeaderboardCalculator
+import app.pistelab.android.domain.group.GroupMeetupPin
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.SkiGear
@@ -31,12 +33,18 @@ import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.ui.group.GroupMeetupBannerUi
+import app.pistelab.android.ui.group.buildMeetupBannerUi
+import app.pistelab.android.ui.group.buildMeetupMapPin
+import app.pistelab.android.ui.group.toMapSymbolTag
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.map.LiveUserLocationMarker
 import app.pistelab.android.ui.map.MapAnnotationPin
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -152,7 +160,9 @@ data class LiveTrackingUiState(
     val liveTrackPoints: List<TrackPoint> = emptyList(),
     val liveReferenceMaxSpeedMps: Float = 12f,
     val activeGroupRoomCode: String? = null,
+    val groupPeerCount: Int = 0,
     val groupPins: List<MapAnnotationPin> = emptyList(),
+    val groupMeetupBanner: GroupMeetupBannerUi? = null,
     val showSnowConditionSheet: Boolean = false,
     val postSessionSummary: PostSessionSummaryUi? = null,
     val recentlySavedSessionId: String? = null,
@@ -224,6 +234,7 @@ class LiveTrackingViewModel @Inject constructor(
         loadHistoricalMaxRunSpeed()
         observePassivePreviewLocationWhileIdleAndResumed()
         observeThrottledLiveMapPointsWhileResumed()
+        observeDailyStatsForGroupLeaderboard()
         observeSessionStatusToResetPocketLock()
     }
 
@@ -265,7 +276,9 @@ class LiveTrackingViewModel @Inject constructor(
         val liveHrBpm: Int?,
         val enduranceStatus: EnduranceStatus,
         val activeGroupRoomCode: String?,
-        val groupPins: List<MapAnnotationPin>
+        val groupPeerCount: Int,
+        val groupPins: List<MapAnnotationPin>,
+        val activeMeetupPin: GroupMeetupPin?
     )
 
     private val localControlsFlow = combine(
@@ -330,41 +343,60 @@ class LiveTrackingViewModel @Inject constructor(
             }
         }
 
+    private data class GroupOverlayState(
+        val activeGroupRoomCode: String?,
+        val peerCount: Int,
+        val groupPins: List<MapAnnotationPin>,
+        val activeMeetupPin: GroupMeetupPin?
+    )
+
     private data class RecoveryAndHardwareTuple(
         val unfinished: UnfinishedSessionInfo?,
         val finalizing: Boolean,
         val liveHrBpm: Int?,
         val enduranceStatus: EnduranceStatus,
-        val activeGroupRoomCode: String?,
-        val groupPins: List<MapAnnotationPin>
+        val groupOverlay: GroupOverlayState
     )
 
-    private val groupOverlayFlow: Flow<Pair<String?, List<MapAnnotationPin>>> =
+    private val groupOverlayFlow: Flow<GroupOverlayState> =
         groupLocationRepository.activeRoomCode.flatMapLatest { code ->
             if (code.isNullOrBlank()) {
-                flowOf(null to emptyList())
+                flowOf(GroupOverlayState(null, 0, emptyList(), null))
             } else {
-                groupLocationRepository.observeRoomMembers(code).map { members ->
-                    val pins = members
-                        .filterNot { groupLocationRepository.isSelfMember(it.memberId) }
-                        .map { m ->
-                            val accent = when (m.state) {
-                                ActivityState.SKIING -> "#00E5FF"
-                                ActivityState.SKINNING -> "#2BD97A"
-                                ActivityState.LIFT -> "#FFB300"
-                                ActivityState.QUEUE -> "#A855F7"
-                                ActivityState.IDLE,
-                                ActivityState.UNKNOWN -> "#94A3B8"
-                            }
-                            MapAnnotationPin(
-                                id = m.memberId,
-                                latitude = m.latitude,
-                                longitude = m.longitude,
-                                label = m.displayName.take(8),
-                                accentHex = accent
-                            )
+                combine(
+                    groupLocationRepository.observeRoomMembers(code),
+                    groupLocationRepository.observeMeetupPin(code)
+                ) { members, meetupPin ->
+                    val peers = members.filterNot { groupLocationRepository.isSelfMember(it.memberId) }
+                    val peerPins = peers.map { m ->
+                        val accent = when (m.state) {
+                            ActivityState.SKIING -> "#00E5FF"
+                            ActivityState.SKINNING -> "#2BD97A"
+                            ActivityState.LIFT -> "#FFB300"
+                            ActivityState.QUEUE -> "#A855F7"
+                            ActivityState.IDLE,
+                            ActivityState.UNKNOWN -> "#94A3B8"
                         }
-                    code to pins
+                        MapAnnotationPin(
+                            id = m.memberId,
+                            latitude = m.latitude,
+                            longitude = m.longitude,
+                            label = m.displayName.take(8),
+                            accentHex = accent,
+                            secondaryLabel = m.quickStatus.toMapSymbolTag()
+                        )
+                    }
+                    val allPins = if (meetupPin != null) {
+                        peerPins + buildMeetupMapPin(meetupPin)
+                    } else {
+                        peerPins
+                    }
+                    GroupOverlayState(
+                        activeGroupRoomCode = code,
+                        peerCount = peers.size,
+                        groupPins = allPins,
+                        activeMeetupPin = meetupPin
+                    )
                 }
             }
         }
@@ -375,8 +407,8 @@ class LiveTrackingViewModel @Inject constructor(
         bleHeartRateDataSource.state.map { it.currentBpm }.distinctUntilChanged(),
         enduranceMonitor.status,
         groupOverlayFlow
-    ) { unfinished, finalizing, hrBpm, endurance, (groupCode, groupPins) ->
-        RecoveryAndHardwareTuple(unfinished, finalizing, hrBpm, endurance, groupCode, groupPins)
+    ) { unfinished, finalizing, hrBpm, endurance, groupOverlay ->
+        RecoveryAndHardwareTuple(unfinished, finalizing, hrBpm, endurance, groupOverlay)
     }
 
     private val externalMetaFlow: Flow<ExternalMetaSlice> = combine(
@@ -395,8 +427,10 @@ class LiveTrackingViewModel @Inject constructor(
             isFinalizingRecovery = hw.finalizing,
             liveHrBpm = hw.liveHrBpm,
             enduranceStatus = hw.enduranceStatus,
-            activeGroupRoomCode = hw.activeGroupRoomCode,
-            groupPins = hw.groupPins
+            activeGroupRoomCode = hw.groupOverlay.activeGroupRoomCode,
+            groupPeerCount = hw.groupOverlay.peerCount,
+            groupPins = hw.groupOverlay.groupPins,
+            activeMeetupPin = hw.groupOverlay.activeMeetupPin
         )
     }
 
@@ -814,7 +848,15 @@ class LiveTrackingViewModel @Inject constructor(
             liveTrackPoints = if (isIdle) emptyList() else local.mapPoints,
             liveReferenceMaxSpeedMps = snap.maxSpeedMps.coerceAtLeast(12f),
             activeGroupRoomCode = ext.activeGroupRoomCode,
+            groupPeerCount = ext.groupPeerCount,
             groupPins = ext.groupPins,
+            groupMeetupBanner = buildMeetupBannerUi(
+                pin = ext.activeMeetupPin,
+                userLat = liveUserMarker?.latitude,
+                userLon = liveUserMarker?.longitude,
+                measurementSystem = measurement,
+                nowEpochMs = local.nowEpochMs
+            ),
             showSnowConditionSheet = snap.pendingSnowTagSessionId != null,
             postSessionSummary = postSessionSummaryUi,
             recentlySavedSessionId = snap.recentlySavedSessionId,
@@ -1005,6 +1047,40 @@ class LiveTrackingViewModel @Inject constructor(
                 ) {
                     isPocketLockedFlow.value = false
                 }
+            }
+        }
+    }
+
+    private fun observeDailyStatsForGroupLeaderboard() {
+        viewModelScope.launch {
+            combine(
+                groupLocationRepository.shareDailyStatsWithGroup,
+                skiSessionRepository.observeAllSessions(),
+                trackingController.snapshot
+            ) { shareEnabled, sessions, snap ->
+                if (!shareEnabled) {
+                    null
+                } else {
+                    val zone = ZoneId.systemDefault()
+                    val today = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(zone).toLocalDate()
+                    val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
+                    val endOfDayMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                    val isActive = snap.status == RecordingLifecycleStatus.RECORDING ||
+                        snap.status == RecordingLifecycleStatus.PAUSED
+                    GroupLeaderboardCalculator.computeTodayDailyStats(
+                        sessions = sessions,
+                        startOfDayEpochMs = startOfDayMs,
+                        endOfDayEpochMs = endOfDayMs,
+                        activeSessionId = snap.activeSessionId,
+                        isRecordingOrPaused = isActive,
+                        activeRunsCount = snap.runCount,
+                        activeVerticalDropMeters = snap.totalDescentMeters,
+                        activeMaxSpeedMps = snap.maxSpeedMps,
+                        activeSkiDistanceMeters = snap.skiDistanceMeters
+                    )
+                }
+            }.distinctUntilChanged().collect { stats ->
+                groupLocationRepository.updateLocalDailyStats(stats)
             }
         }
     }

@@ -222,6 +222,10 @@ private const val PROP_REPLAY_ACCENT = "replayAccent"
 private const val SOURCE_CUSTOM_PINS = "pistelab-custom-pins-source"
 private const val LAYER_CUSTOM_PINS_CIRCLE = "pistelab-custom-pins-circle-layer"
 private const val LAYER_CUSTOM_PINS_LABEL = "pistelab-custom-pins-label-layer"
+private const val SOURCE_MEETUP_PINS = "pistelab-meetup-pins-source"
+private const val LAYER_MEETUP_PINS_HALO = "pistelab-meetup-pins-halo-layer"
+private const val LAYER_MEETUP_PINS_CORE = "pistelab-meetup-pins-core-layer"
+private const val LAYER_MEETUP_PINS_LABEL = "pistelab-meetup-pins-label-layer"
 private const val PROP_PIN_ACCENT = "pinAccent"
 private const val PROP_PIN_LABEL = "pinLabel"
 
@@ -231,7 +235,9 @@ data class MapAnnotationPin(
     val latitude: Double,
     val longitude: Double,
     val label: String,
-    val accentHex: String = "#FFB300"
+    val accentHex: String = "#FFB300",
+    val isMeetupPin: Boolean = false,
+    val secondaryLabel: String? = null
 )
 
 private const val IMAGE_USER_HEADING = "pistelab-user-heading-arrow"
@@ -432,7 +438,8 @@ fun SkiMapFullscreenDialog(
     focusCoordinate: Pair<Double, Double>? = null,
     focusTrigger: Int = 0,
     includeFinishMarker: Boolean = true,
-    initialFollowUser: Boolean = false
+    initialFollowUser: Boolean = false,
+    onMapTapCoordinate: ((Double, Double) -> Unit)? = null
 ) {
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var isFollowingUser by remember { mutableStateOf(initialFollowUser) }
@@ -461,6 +468,8 @@ fun SkiMapFullscreenDialog(
                 liveUserLocation = liveUserLocation,
                 replayCursor = replayCursor,
                 annotationPins = annotationPins,
+                focusCoordinate = focusCoordinate,
+                focusTrigger = focusTrigger,
                 includeFinishMarker = includeFinishMarker,
                 followUserLocation = isFollowingUser,
                 onUserMapGesture = {
@@ -468,6 +477,7 @@ fun SkiMapFullscreenDialog(
                         isFollowingUser = false
                     }
                 },
+                onMapTapCoordinate = onMapTapCoordinate,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -1293,7 +1303,8 @@ fun SkiMapView(
     includeFinishMarker: Boolean = true,
     followUserLocation: Boolean = false,
     onUserMapGesture: (() -> Unit)? = null,
-    onCameraCenterChanged: ((Double, Double) -> Unit)? = null
+    onCameraCenterChanged: ((Double, Double) -> Unit)? = null,
+    onMapTapCoordinate: ((Double, Double) -> Unit)? = null
 ) {
     if (LocalInspectionMode.current) {
         Box(
@@ -1368,6 +1379,8 @@ fun SkiMapView(
     currentGestureCallback.value = onUserMapGesture
     val currentCameraCenterCallback = remember { mutableStateOf(onCameraCenterChanged) }
     currentCameraCenterCallback.value = onCameraCenterChanged
+    val currentMapTapCallback = remember { mutableStateOf(onMapTapCoordinate) }
+    currentMapTapCallback.value = onMapTapCoordinate
     val currentSegmentsRef = remember { mutableStateOf(segments) }
     currentSegmentsRef.value = segments
     val currentPrefsRef = remember { mutableStateOf(userPreferences) }
@@ -1521,6 +1534,11 @@ fun SkiMapView(
                 }
             }
             map.addOnMapClickListener { latLng ->
+                val mapTapCallback = currentMapTapCallback.value
+                if (mapTapCallback != null) {
+                    mapTapCallback(latLng.latitude, latLng.longitude)
+                    return@addOnMapClickListener true
+                }
                 val activeStyle = map.style ?: return@addOnMapClickListener false
                 val screenPt = map.projection.toScreenLocation(latLng)
                 val queryBox = RectF(
@@ -1745,16 +1763,11 @@ fun SkiMapView(
                 hideLifts = hideLifts,
                 isDarkMap = effectiveBaseStyle.isDarkTheme
             )
-            val pinsCollection = FeatureCollection.fromFeatures(
-                annotationPins.map { pin ->
-                    Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
-                        addStringProperty(PROP_PIN_ACCENT, pin.accentHex)
-                        addStringProperty(PROP_PIN_LABEL, pin.label)
-                    }
-                }
-            )
+            val (meetupPins, standardPins) = annotationPins.partition { it.isMeetupPin }
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_CUSTOM_PINS)
-                ?.setGeoJson(pinsCollection)
+                ?.setGeoJson(buildAnnotationPinCollection(standardPins))
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_MEETUP_PINS)
+                ?.setGeoJson(buildAnnotationPinCollection(meetupPins))
         }
 
         // Fit group/photo pins into camera when no GPS track is displayed and user isn't locked on self
@@ -1851,16 +1864,11 @@ fun SkiMapView(
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_REPLAY_CURSOR)
                 ?.setGeoJson(replayCollection)
 
-            val pinsCollection = FeatureCollection.fromFeatures(
-                annotationPins.map { pin ->
-                    Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
-                        addStringProperty(PROP_PIN_ACCENT, pin.accentHex)
-                        addStringProperty(PROP_PIN_LABEL, pin.label)
-                    }
-                }
-            )
+            val (meetupPins, standardPins) = annotationPins.partition { it.isMeetupPin }
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_CUSTOM_PINS)
-                ?.setGeoJson(pinsCollection)
+                ?.setGeoJson(buildAnnotationPinCollection(standardPins))
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_MEETUP_PINS)
+                ?.setGeoJson(buildAnnotationPinCollection(meetupPins))
         }
 
         if (replayCursor != null) {
@@ -2436,6 +2444,7 @@ private fun ensureOverlayLayersInstalled(
     style.addSource(GeoJsonSource(SOURCE_USER_LOCATION, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_REPLAY_CURSOR, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_CUSTOM_PINS, emptyCollection))
+    style.addSource(GeoJsonSource(SOURCE_MEETUP_PINS, emptyCollection))
 
     if (style.getImage(IMAGE_USER_HEADING) == null) {
         style.addImage(IMAGE_USER_HEADING, createHeadingArrowBitmap())
@@ -2727,7 +2736,56 @@ private fun ensureOverlayLayersInstalled(
             PropertyFactory.textIgnorePlacement(true)
         )
     )
+
+    // 10. High-Contrast Group Meet-up Pin (rendered above member pins so it never gets hidden)
+    style.addLayer(
+        CircleLayer(LAYER_MEETUP_PINS_HALO, SOURCE_MEETUP_PINS).withProperties(
+            PropertyFactory.circleColor(Expression.toColor(Expression.get(PROP_PIN_ACCENT))),
+            PropertyFactory.circleOpacity(0.28f),
+            PropertyFactory.circleRadius(20.0f),
+            PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get(PROP_PIN_ACCENT))),
+            PropertyFactory.circleStrokeOpacity(0.75f),
+            PropertyFactory.circleStrokeWidth(1.5f)
+        )
+    )
+    style.addLayer(
+        CircleLayer(LAYER_MEETUP_PINS_CORE, SOURCE_MEETUP_PINS).withProperties(
+            PropertyFactory.circleColor(Expression.toColor(Expression.get(PROP_PIN_ACCENT))),
+            PropertyFactory.circleRadius(10.5f),
+            PropertyFactory.circleStrokeColor("#FFFFFF"),
+            PropertyFactory.circleStrokeWidth(3.2f)
+        )
+    )
+    style.addLayer(
+        SymbolLayer(LAYER_MEETUP_PINS_LABEL, SOURCE_MEETUP_PINS).withProperties(
+            PropertyFactory.textField(Expression.get(PROP_PIN_LABEL)),
+            PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+            PropertyFactory.textSize(13.5f),
+            PropertyFactory.textOffset(arrayOf(0f, 1.75f)),
+            PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+            PropertyFactory.textColor("#FFFFFF"),
+            PropertyFactory.textHaloColor("#070B12"),
+            PropertyFactory.textHaloWidth(2.4f),
+            PropertyFactory.textAllowOverlap(true),
+            PropertyFactory.textIgnorePlacement(true)
+        )
+    )
 }
+
+private fun buildAnnotationPinCollection(pins: List<MapAnnotationPin>): FeatureCollection =
+    FeatureCollection.fromFeatures(
+        pins.map { pin ->
+            val combinedLabel = if (!pin.secondaryLabel.isNullOrBlank()) {
+                "${pin.label}\n${pin.secondaryLabel}"
+            } else {
+                pin.label
+            }
+            Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
+                addStringProperty(PROP_PIN_ACCENT, pin.accentHex)
+                addStringProperty(PROP_PIN_LABEL, combinedLabel)
+            }
+        }
+    )
 
 private fun buildUserLocationCollection(marker: LiveUserLocationMarker?): FeatureCollection {
     if (marker == null) return FeatureCollection.fromFeatures(emptyList())
