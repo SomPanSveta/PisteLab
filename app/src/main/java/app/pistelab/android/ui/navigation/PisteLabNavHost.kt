@@ -127,6 +127,7 @@ fun PisteLabAppScaffold(
         currentDestination?.hasRoute(SnowForecastRoute::class) == true ||
         currentDestination?.hasRoute(ResortExplorerRoute::class) == true ||
         currentDestination?.hasRoute(OnboardingRoute::class) == true
+    val isFullScreenSelfScaffolded = currentDestination?.hasRoute(SnowForecastRoute::class) == true
     val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
         currentDestination?.hasRoute(RunReplayRoute::class) == true
 
@@ -225,10 +226,10 @@ fun PisteLabAppScaffold(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .then(
-                    if (isEdgeToEdgeTopScreen) {
-                        Modifier.padding(bottom = innerPadding.calculateBottomPadding())
-                    } else {
-                        Modifier.padding(innerPadding)
+                    when {
+                        isFullScreenSelfScaffolded -> Modifier
+                        isEdgeToEdgeTopScreen -> Modifier.padding(bottom = innerPadding.calculateBottomPadding())
+                        else -> Modifier.padding(innerPadding)
                     }
                 )
         ) {

@@ -487,7 +487,6 @@ internal fun LiveTrackingContent(
             showLockButton = isActiveOrPaused,
             onLockPocketClick = onLockPocketClick,
             onOpenGroupClick = onOpenGroupClick,
-            onOpenForecastClick = onOpenForecastClick,
             onSensorPillClick = onSensorPillClick
         )
 

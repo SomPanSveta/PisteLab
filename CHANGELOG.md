@@ -3,6 +3,13 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.22.5] - 2026-12-14
+
+### Fixed & Changed
+- **Snow Forecast — Full-Screen Edge-to-Edge Layout:** Removed double top/bottom system-bar padding caused by nesting `SnowForecastScreen`'s own `Scaffold` inside the root `PisteLabNavHost` `Scaffold` so Snow Forecast now fills the entire screen cleanly.
+- **Track Screen — Restored Compact Discipline Pill:** Restored the previous sleek pill design for the pre-start discipline selector and sized it compactly (not full-width) while keeping the instant-close 2-column bottom sheet picker.
+- **Track Screen — Removed Duplicate Snowflake Icon:** Removed the redundant top-right snowflake icon from `LiveCompactTopBar` (Snow Forecast is now opened directly by tapping the **Slope weather** card below the map).
+
 ## [0.22.4] - 2026-12-14
 
 ### Removed & Cleaned Up

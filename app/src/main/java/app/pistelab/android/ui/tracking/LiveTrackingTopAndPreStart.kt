@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
@@ -42,6 +41,7 @@ import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.GpsNotFixed
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Sensors
@@ -87,7 +87,6 @@ import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.components.DisciplinePickerBottomSheet
-import app.pistelab.android.ui.components.ModernDisciplineTriggerPill
 import app.pistelab.android.ui.group.GroupMeetupNavigationBanner
 import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.asString
@@ -131,12 +130,62 @@ internal fun PreStartModeAndGearBar(
     var showSetupSheet by rememberSaveable { mutableStateOf(false) }
     val activeColor = SkiModeUiMapper.accentColorFor(selectedMode)
 
-    ModernDisciplineTriggerPill(
-        selectedMode = selectedMode,
-        secondaryLabel = if (hasGears) selectedGearName else null,
-        fullWidth = true,
-        onClick = { showSetupSheet = true }
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            onClick = { showSetupSheet = true },
+            modifier = Modifier.heightIn(min = 42.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = SurfaceCard,
+            border = BorderStroke(1.dp, activeColor.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    imageVector = SkiModeUiMapper.iconFor(selectedMode),
+                    contentDescription = null,
+                    tint = activeColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(SkiModeUiMapper.labelResId(selectedMode)),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (hasGears && selectedGearName != null) {
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = selectedGearName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.prestart_setup_change_cd),
+                    tint = TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
 
     if (showSetupSheet) {
         DisciplinePickerBottomSheet(
@@ -217,7 +266,6 @@ internal fun LiveCompactTopBar(
     showLockButton: Boolean,
     onLockPocketClick: () -> Unit,
     onOpenGroupClick: () -> Unit,
-    onOpenForecastClick: () -> Unit = {},
     onSensorPillClick: () -> Unit
 ) {
     val isIdle = state.lifecycleStatus == RecordingLifecycleStatus.IDLE_READY
@@ -325,25 +373,6 @@ internal fun LiveCompactTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (isIdle) {
-                Surface(
-                    onClick = onOpenForecastClick,
-                    modifier = Modifier.size(34.dp),
-                    shape = CircleShape,
-                    color = SurfaceCard,
-                    border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.55f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.AcUnit,
-                            contentDescription = stringResource(R.string.snow_forecast_title),
-                            tint = GlacierCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
             val isInGroup = !state.activeGroupRoomCode.isNullOrBlank()
             val peerCount = state.groupPeerCount
             Surface(
