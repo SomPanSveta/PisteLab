@@ -839,14 +839,6 @@ fun SettingsScreen(
                 }
             )
 
-            SettingsSupportDevelopmentSection(
-                onOpenSupportUrl = { url ->
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                    }
-                }
-            )
-
             if (BuildConfig.DEBUG && state.isDebugSimulatorSupported) {
                 Text(
                     text = stringResource(R.string.settings_section_developer_debug),
@@ -886,6 +878,15 @@ fun SettingsScreen(
                 }
             }
         }
+
+        // Always-visible Support Development card at the bottom of Settings
+        SettingsSupportDevelopmentSection(
+            onOpenSupportUrl = { url ->
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                }
+            }
+        )
 
         if (state.showStravaCredentialsDialog) {
             StravaCredentialsSetupDialog(

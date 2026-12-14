@@ -647,7 +647,8 @@ internal fun LiveTrackingContent(
                         onOpenAppSettings = onOpenAppSettings,
                         onOpenGroupClick = onOpenGroupClick,
                         onOpenForecastClick = onOpenForecastClick,
-                        onOpenLiveStatusClick = onOpenLiveStatusClick
+                        onOpenLiveStatusClick = onOpenLiveStatusClick,
+                        onSensorPillClick = onSensorPillClick
                     )
                 }
 

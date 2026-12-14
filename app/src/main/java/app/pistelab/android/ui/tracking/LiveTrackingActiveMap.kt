@@ -658,11 +658,6 @@ internal fun ActiveLiveMapBody(
                 onClick = onOpenLiveStatusClick
             )
             FloatingMapCircleButton(
-                icon = Icons.Outlined.AcUnit,
-                contentDescription = stringResource(R.string.snow_forecast_title),
-                onClick = onOpenForecastClick
-            )
-            FloatingMapCircleButton(
                 icon = Icons.Outlined.Fullscreen,
                 contentDescription = stringResource(R.string.map_action_fullscreen),
                 onClick = onOpenFullscreenMap

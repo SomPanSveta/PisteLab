@@ -3,6 +3,13 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.22.1] - 2026-12-14
+
+### Changed
+- **Settings — Always-Visible Support Card:** Moved the **Support Development** (Ko-fi / Revolut) card out of the collapsible *App & Updates* accordion so it is always immediately visible at the bottom of **Settings**.
+- **Track Screen — Text-Only GPS Status:** Replaced numeric GPS accuracy (`±m`) and satellite counts (`sat L5`) on the main Track screen and pre-start strip with a clear text-only GPS status label (*GPS Strong / Good / Weak / Searching*); tapping the status pill still opens the full **GPS Signal Detail** sheet with all coordinates, satellites, and sensor metrics.
+- **Map & History Cleanup:** Removed the **Forecast** badge from the pre-start/active ski map and from the **History** tab header, and moved **Live Status** to the top-start map row directly alongside **Save offline** (with **Live Status** placed first).
+
 ## [0.22.0] - 2026-12-14
 
 ### Changed

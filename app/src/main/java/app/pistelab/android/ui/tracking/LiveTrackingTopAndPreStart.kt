@@ -654,7 +654,8 @@ internal fun PreStartMapAndSensorBody(
     onOpenAppSettings: () -> Unit,
     onOpenGroupClick: () -> Unit = {},
     onOpenForecastClick: () -> Unit = {},
-    onOpenLiveStatusClick: () -> Unit = {}
+    onOpenLiveStatusClick: () -> Unit = {},
+    onSensorPillClick: () -> Unit = {}
 ) {
     val dash = stringResource(R.string.value_placeholder_dash)
     val telemetryType = LocalTelemetryTypography.current
@@ -743,76 +744,46 @@ internal fun PreStartMapAndSensorBody(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Top-start floating One-Tap Offline Resort download pill + Forecast & Live Status pills
-                Column(
+                // Top-start floating Live Status (first) & One-Tap Offline Resort download pill
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    ForceDarkPalette {
+                        Surface(
+                            onClick = onOpenLiveStatusClick,
+                            shape = RoundedCornerShape(20.dp),
+                            color = OledBlack.copy(alpha = 0.80f),
+                            border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.65f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Sensors,
+                                    contentDescription = null,
+                                    tint = AlpineGreen,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.resort_explorer_open_live_status),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                     OfflineResortDownloadPill(
                         ui = state.offlineResortUi,
                         onClick = onDownloadOfflineClick
                     )
-                    ForceDarkPalette {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                onClick = onOpenForecastClick,
-                                shape = RoundedCornerShape(20.dp),
-                                color = OledBlack.copy(alpha = 0.80f),
-                                border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.65f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AcUnit,
-                                        contentDescription = null,
-                                        tint = GlacierCyan,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.resort_explorer_open_forecast),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            Surface(
-                                onClick = onOpenLiveStatusClick,
-                                shape = RoundedCornerShape(20.dp),
-                                color = OledBlack.copy(alpha = 0.80f),
-                                border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.65f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Sensors,
-                                        contentDescription = null,
-                                        tint = AlpineGreen,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.resort_explorer_open_live_status),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
 
                 // Bottom-start discreet map attribution icon (ⓘ)
@@ -860,11 +831,11 @@ internal fun PreStartMapAndSensorBody(
             }
         }
 
-        // Thin pre-start live sensor readout strip (Elevation & GPS Accuracy)
+        // Thin pre-start live sensor readout strip (Elevation & clear text-only GPS status)
         BentoCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BentoKpiMetric(
@@ -880,35 +851,11 @@ internal fun PreStartMapAndSensorBody(
                     modifier = Modifier.weight(1f)
                 )
 
-                BentoKpiMetric(
-                    label = stringResource(R.string.tracking_prestart_gps_accuracy),
-                    valueText = state.gpsAccuracyText?.asString() ?: dash,
-                    unitText = null,
-                    accentColor = GlacierCyan,
-                    valueStyle = telemetryType.secondaryKpiValue,
-                    modifier = Modifier.weight(1f)
+                SensorStatusPill(
+                    quality = state.gpsQuality,
+                    label = state.sensorPillText.asString(),
+                    onClick = onSensorPillClick
                 )
-
-                if (state.satellitesUsed > 0) {
-                    BentoKpiMetric(
-                        label = stringResource(R.string.tracking_prestart_gnss_sats),
-                        valueText = if (state.isDualFrequencyL1L5) {
-                            stringResource(
-                                R.string.tracking_gnss_sat_l5_only_format,
-                                state.satellitesUsed
-                            )
-                        } else {
-                            stringResource(
-                                R.string.tracking_gnss_sat_only_format,
-                                state.satellitesUsed
-                            )
-                        },
-                        unitText = null,
-                        accentColor = AlpineGreen,
-                        valueStyle = telemetryType.secondaryKpiValue,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
             }
         }
     }

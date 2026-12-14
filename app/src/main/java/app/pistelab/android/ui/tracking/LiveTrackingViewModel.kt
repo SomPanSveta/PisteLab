@@ -700,22 +700,6 @@ class LiveTrackingViewModel @Inject constructor(
 
         val sensorPillUi = when {
             snap.isSimulation -> UiText.StringResource(R.string.gps_quality_simulated)
-            satUsed > 0 && roundedAcc != null && hasL5 -> UiText.StringResource(
-                resId = R.string.tracking_gnss_sat_l5_accuracy_format,
-                args = listOf(satUsed, roundedAcc)
-            )
-            satUsed > 0 && roundedAcc != null -> UiText.StringResource(
-                resId = R.string.tracking_gnss_sat_accuracy_format,
-                args = listOf(satUsed, roundedAcc)
-            )
-            satUsed > 0 && hasL5 -> UiText.StringResource(
-                resId = R.string.tracking_gnss_sat_l5_only_format,
-                args = listOf(satUsed)
-            )
-            satUsed > 0 -> UiText.StringResource(
-                resId = R.string.tracking_gnss_sat_only_format,
-                args = listOf(satUsed)
-            )
             else -> when (effectiveGpsQuality) {
                 GpsSignalQuality.EXCELLENT -> UiText.StringResource(R.string.gps_quality_excellent)
                 GpsSignalQuality.GOOD -> UiText.StringResource(R.string.gps_quality_good)

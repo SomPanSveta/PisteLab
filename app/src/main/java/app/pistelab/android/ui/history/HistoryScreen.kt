@@ -207,33 +207,6 @@ fun HistoryScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            onClick = { onOpenForecast(state.selectedResortFilter) },
-                            shape = RoundedCornerShape(18.dp),
-                            color = SurfaceElevated,
-                            border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.65f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AcUnit,
-                                    contentDescription = stringResource(R.string.snow_forecast_title),
-                                    tint = GlacierCyan,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.resort_explorer_open_forecast),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = GlacierCyan,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Surface(
                             onClick = launchGpxPicker,
                             shape = RoundedCornerShape(18.dp),
                             color = SurfaceElevated,
