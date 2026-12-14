@@ -582,6 +582,10 @@
         grid-template-columns: 1fr;
       }
       .nav-links .hide-sm { display: none; }
+      .spotlight-tag {
+        border-radius: 12px;
+        line-height: 1.35;
+      }
     }
 
     .shot-card {
@@ -1378,7 +1382,7 @@
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="16" rx="3"/><path d="M9 1h6"/><path d="M9 23h6"/></svg>
             </span>
             <h3 data-i18n="feat3_title">Standalone Wear OS &amp; BLE HR</h3>
-            <p data-i18n="feat3_desc">Leave your phone behind and record 1 Hz GPS, wrist HR, and barometer directly on Wear OS with automatic phone sync – plus Tile, remote controls, BLE chest straps, and Health Connect.</p>
+            <p data-i18n="feat3_desc">Leave your phone behind and record 1 Hz GPS, wrist HR, and barometer directly on Wear OS with automatic phone sync – plus Tile, remote controls, BLE chest straps, and Health Connect.</p>
           </article>
 
           <article class="feature-card">
@@ -1562,7 +1566,7 @@
 
           <details class="faq-item">
             <summary data-i18n="faq_sk_q">What is included in the Slovakia Live Pack (TMR, SHMÚ &amp; HZS)?</summary>
-            <p data-i18n="faq_sk_a">With zero API keys or setup, PisteLab includes live TMR lift, slope, snow depth, condition, and lift queue wait feeds for Jasná – Nízke Tatry, Tatranská Lomnica, Štrbské Pleso, and Starý Smokovec; real-time 1-minute SHMÚ Open Data high-mountain weather stations (Chopok, Lomnický štít, Skalnaté pleso, Štrbské Pleso, and 4 nearby alpine stations); official daily HZS avalanche bulletins from laviny.sk (EAWS CAAML XML across all 8 Slovak mountain regions with an 8-sector aspect rose); plus 9 built-in Slovak ski resort presets and 14 live webcam previews with offline caching.</p>
+            <p data-i18n="faq_sk_a">With zero API keys or setup, PisteLab includes live TMR lift, slope, snow depth, condition, and lift queue wait feeds for Jasná – Nízke Tatry, Tatranská Lomnica, Štrbské Pleso, and Starý Smokovec; real-time 1-minute SHMÚ Open Data high-mountain weather stations (Chopok, Lomnický štít, Skalnaté pleso, Štrbské Pleso, and 4 nearby alpine stations); official daily HZS avalanche bulletins from laviny.sk (EAWS CAAML XML across all 8 Slovak mountain regions with an 8-sector aspect rose); plus 9 built-in Slovak ski resort presets and 14 live webcam previews with offline caching.</p>
           </details>
 
           <details class="faq-item">
@@ -1622,12 +1626,12 @@
   <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true">
     <button id="lightboxClose" class="lightbox-close" type="button" aria-label="Close">&times;</button>
     <div class="lightbox-inner">
-      <img id="lightboxImg" src="" alt="" />
+      <img id="lightboxImg" alt="" />
       <div id="lightboxCaption" class="lightbox-caption"></div>
     </div>
   </div>
 
-  <script src="i18n.js?v=4"></script>
+  <script src="i18n.js?v=5"></script>
   <script>
     (function () {
       var LANGUAGES = window.PISTELAB_LANGUAGES || [];
@@ -1821,6 +1825,7 @@
       function closeLightbox() {
         lightbox.classList.remove("open");
         lightbox.setAttribute("aria-hidden", "true");
+        lightboxImg.removeAttribute("src");
       }
 
       document.querySelectorAll("[data-lightbox]").forEach(function (frame) {
