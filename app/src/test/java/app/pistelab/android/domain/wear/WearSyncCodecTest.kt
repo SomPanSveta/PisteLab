@@ -143,4 +143,29 @@ class WearSyncCodecTest {
         val encoded = WearSyncCodec.encodeHeartRateSample(sample)
         assertEquals(sample, WearSyncCodec.decodeHeartRateSample(encoded))
     }
+
+    @Test
+    fun `snapshot skiMode round-trips, defaults to ALPINE when omitted, and exposes standalone constants`() {
+        val snowboard = WearLiveTelemetrySnapshot(
+            isRecording = true,
+            skiMode = "SNOWBOARD"
+        )
+        val decoded = WearSyncCodec.decodeSnapshot(WearSyncCodec.encodeSnapshot(snowboard))
+        assertEquals("SNOWBOARD", decoded?.skiMode)
+
+        val legacyWithoutMode = """{"isRecording":true,"runsCount":2}"""
+        assertEquals(
+            WearLiveTelemetrySnapshot.DEFAULT_SKI_MODE,
+            WearSyncCodec.decodeSnapshot(legacyWithoutMode)?.skiMode
+        )
+
+        assertEquals("CROSS_COUNTRY", WearSyncCodec.sanitizeSkiMode(" cross_country "))
+        assertEquals(WearLiveTelemetrySnapshot.DEFAULT_SKI_MODE, WearSyncCodec.sanitizeSkiMode("bad;mode"))
+
+        assertEquals("/pistelab/standalone_session/", WearSyncCodec.PATH_STANDALONE_SESSION_PREFIX)
+        assertEquals("/pistelab/standalone_ack", WearSyncCodec.PATH_STANDALONE_ACK)
+        assertEquals("track_gzip", WearSyncCodec.DATA_KEY_TRACK_ASSET)
+        assertEquals("session_id", WearSyncCodec.DATA_KEY_SESSION_ID)
+        assertEquals("/pistelab/standalone_session/abc-1", WearSyncCodec.standaloneSessionPath("abc-1"))
+    }
 }

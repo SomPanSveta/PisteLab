@@ -8,6 +8,18 @@
     <string name="wear_state_paused">PAUZA</string>
     <string name="wear_state_ready">PRIPRAVENÉ</string>
 
+    <string name="wear_mode_alpine">Zjazd</string>
+    <string name="wear_mode_snowboard">Snowboard</string>
+    <string name="wear_mode_telemark">Telemark</string>
+    <string name="wear_mode_skitour">Skialp</string>
+    <string name="wear_mode_cross_country">Bežky</string>
+    <string name="wear_mode_snowshoe">Snežnice</string>
+    <string name="wear_mode_cycle_label">Režim: %1$s</string>
+
+    <string name="wear_gps_searching">HĽADÁM GPS</string>
+    <string name="wear_gps_good">GPS OK</string>
+    <string name="wear_gps_poor">SLABÉ GPS</string>
+
     <string name="wear_metric_vertical">Klesanie</string>
     <string name="wear_metric_runs">Zjazdy</string>
     <string name="wear_metric_max_speed">Max</string>
@@ -18,28 +30,46 @@
     <string name="wear_unit_mph">mph</string>
     <string name="wear_unit_m">m</string>
     <string name="wear_unit_ft">ft</string>
-    <string name="wear_unit_bpm">BPM</string>
 
-    <string name="wear_action_start">Štart</string>
+    <string name="wear_action_start_on_phone">Spustiť v telefóne</string>
+    <string name="wear_action_record_on_watch">Zaznamenať hodinkami</string>
     <string name="wear_action_pause">Pauza</string>
     <string name="wear_action_resume">Pokračovať</string>
     <string name="wear_action_stop">Stop</string>
     <string name="wear_action_stop_confirm">Ťukni znova pre Stop</string>
+    <string name="wear_action_stop_and_save">Stop a uložiť</string>
+    <string name="wear_action_stop_save_confirm">Ťukni znova pre uloženie</string>
     <string name="wear_action_sync">Synchronizovať</string>
+    <string name="wear_action_sync_now">Odoslať teraz</string>
+    <string name="wear_syncing_pending">Odosielam…</string>
 
     <string name="wear_hr_toggle_on">Tep z hodiniek zap.</string>
-    <string name="wear_hr_toggle_off">Posielať tep hodiniek</string>
+    <string name="wear_hr_toggle_off">Tep z hodiniek</string>
     <string name="wear_hr_streaming_bpm_format">♥ %1$d BPM</string>
     <string name="wear_hr_sensor_unavailable">Senzor tepu chýba</string>
 
-    <string name="wear_waiting_title">Otvor PisteLab v telefóne</string>
-    <string name="wear_waiting_subtitle">Ťukni na Synchronizovať alebo spusti záznam v telefóne pre živú telemetriu.</string>
     <string name="wear_phone_connected">Telefón pripojený</string>
-    <string name="wear_phone_disconnected">Čakám na telefón</string>
+    <string name="wear_phone_disconnected">GPS hodiniek pripravené</string>
+    <string name="wear_location_permission_needed">Povoľ polohu pre záznam hodinkami.</string>
+
+    <plurals name="wear_pending_sync_count">
+        <item quantity="one">%1$d jazda čaká na sync</item>
+        <item quantity="few">%1$d jazdy čakajú na sync</item>
+        <item quantity="many">%1$d jazdy čaká na sync</item>
+        <item quantity="other">%1$d jázd čaká na sync</item>
+    </plurals>
+
+    <string name="wear_notif_channel_recording_name">GPS záznam hodiniek</string>
+    <string name="wear_notif_channel_recording_desc">Udržuje samostatný GPS záznam hodiniek aktívny pri vypnutej obrazovke.</string>
+    <string name="wear_notif_recording_title">Záznam na hodinkách</string>
+    <string name="wear_notif_paused_title">Záznam na hodinkách pozastavený</string>
+    <string name="wear_notif_recording_body_format">%1$s • %2$s</string>
 
     <string name="wear_tile_label">PisteLab Živo</string>
     <string name="wear_tile_description">Rýchly prehľad lyžiarskeho dňa s klesaním, počtom zjazdov a max. rýchlosťou</string>
     <string name="wear_tile_header_recording">ŽIVO</string>
+    <string name="wear_tile_header_watch_recording">HODINKY</string>
+    <string name="wear_tile_header_watch_paused">PAUZA</string>
     <string name="wear_tile_header_paused">PAUZA</string>
     <string name="wear_tile_header_ready">LYŽIARSKY DEŇ</string>
     <string name="wear_tile_empty_hint">Otvoriť PisteLab</string>

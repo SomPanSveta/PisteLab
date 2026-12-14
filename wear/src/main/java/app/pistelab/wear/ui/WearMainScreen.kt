@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
@@ -46,7 +48,9 @@ import androidx.wear.compose.material.VignettePosition
 import app.pistelab.wear.R
 import app.pistelab.wear.data.WearCompanionState
 import app.pistelab.wear.data.WearControlCommand
+import app.pistelab.wear.data.WearGpsQuality
 import app.pistelab.wear.data.WearLiveTelemetrySnapshot
+import app.pistelab.wear.data.WearStandaloneLiveState
 import app.pistelab.wear.data.WearUnitFormatter
 import kotlinx.coroutines.delay
 
@@ -83,6 +87,13 @@ private val PisteLabWearColors = Colors(
 fun PisteLabWearApp(
     state: WearCompanionState,
     isHrSensorAvailable: Boolean,
+    locationPermissionDenied: Boolean,
+    onStartStandalone: () -> Unit,
+    onPauseStandalone: () -> Unit,
+    onResumeStandalone: () -> Unit,
+    onStopStandalone: () -> Unit,
+    onCycleSkiMode: () -> Unit,
+    onSyncPendingStandalone: () -> Unit,
     onSendCommand: (WearControlCommand) -> Unit,
     onToggleWatchHr: (Boolean) -> Unit,
     onRefreshSync: () -> Unit
@@ -97,33 +108,280 @@ fun PisteLabWearApp(
             vignette = { Vignette(vignettePosition = VignettePosition.TopAndBottom) },
             positionIndicator = { PositionIndicator(scalingLazyListState = listState) }
         ) {
-            val snapshot = state.snapshot
-            if (snapshot == null) {
-                WearWaitingView(
-                    listState = listState,
-                    isPhoneConnected = state.isPhoneConnected,
-                    onRefreshSync = onRefreshSync,
-                    onStartClick = { onSendCommand(WearControlCommand.START) }
-                )
-            } else {
-                WearLiveTelemetryView(
-                    listState = listState,
-                    snapshot = snapshot,
-                    localWatchHrBpm = state.localWatchHrBpm,
-                    isWatchHrEnabled = state.isWatchHrEnabled,
-                    isHrSensorAvailable = isHrSensorAvailable,
-                    onSendCommand = onSendCommand,
-                    onToggleWatchHr = onToggleWatchHr,
-                    onRefreshSync = onRefreshSync
-                )
+            val phoneSnapshot = state.snapshot
+            when {
+                state.standalone.isActive -> {
+                    WearStandaloneLiveHudView(
+                        listState = listState,
+                        standalone = state.standalone,
+                        unitSystem = state.unitSystem,
+                        isWatchHrEnabled = state.isWatchHrEnabled,
+                        isHrSensorAvailable = isHrSensorAvailable,
+                        onPauseClick = onPauseStandalone,
+                        onResumeClick = onResumeStandalone,
+                        onStopClick = onStopStandalone,
+                        onToggleWatchHr = onToggleWatchHr
+                    )
+                }
+                phoneSnapshot != null && phoneSnapshot.isRecording -> {
+                    WearCompanionLiveTelemetryView(
+                        listState = listState,
+                        snapshot = phoneSnapshot,
+                        localWatchHrBpm = state.localWatchHrBpm,
+                        isWatchHrEnabled = state.isWatchHrEnabled,
+                        isHrSensorAvailable = isHrSensorAvailable,
+                        onSendCommand = onSendCommand,
+                        onToggleWatchHr = onToggleWatchHr,
+                        onRefreshSync = onRefreshSync
+                    )
+                }
+                else -> {
+                    WearIdleLaunchView(
+                        listState = listState,
+                        state = state,
+                        isHrSensorAvailable = isHrSensorAvailable,
+                        locationPermissionDenied = locationPermissionDenied,
+                        onStartStandalone = onStartStandalone,
+                        onCycleSkiMode = onCycleSkiMode,
+                        onSyncPendingStandalone = onSyncPendingStandalone,
+                        onStartOnPhone = { onSendCommand(WearControlCommand.START) },
+                        onToggleWatchHr = onToggleWatchHr,
+                        onRefreshSync = onRefreshSync
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun WearLiveTelemetryView(
-    listState: androidx.wear.compose.foundation.lazy.ScalingLazyListState,
+private fun WearStandaloneLiveHudView(
+    listState: ScalingLazyListState,
+    standalone: WearStandaloneLiveState,
+    unitSystem: String,
+    isWatchHrEnabled: Boolean,
+    isHrSensorAvailable: Boolean,
+    onPauseClick: () -> Unit,
+    onResumeClick: () -> Unit,
+    onStopClick: () -> Unit,
+    onToggleWatchHr: (Boolean) -> Unit
+) {
+    var pendingStopConfirm by remember(standalone.isActive, standalone.isPaused) {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(pendingStopConfirm) {
+        if (pendingStopConfirm) {
+            delay(STOP_CONFIRM_WINDOW_MS)
+            pendingStopConfirm = false
+        }
+    }
+
+    val isImperial = WearUnitFormatter.isImperial(unitSystem)
+    val speedUnitLabel = stringResource(if (isImperial) R.string.wear_unit_mph else R.string.wear_unit_kmh)
+    val verticalUnitLabel = stringResource(if (isImperial) R.string.wear_unit_ft else R.string.wear_unit_m)
+
+    val liveSpeedValue = WearUnitFormatter.formatLiveSpeedValue(
+        speedMs = standalone.currentSpeedMs,
+        unitSystem = unitSystem
+    )
+    val maxSpeedValue = WearUnitFormatter.formatMaxSpeedValue(
+        speedMs = standalone.maxSpeedMs,
+        unitSystem = unitSystem
+    )
+    val verticalValue = WearUnitFormatter.formatVerticalValue(
+        meters = standalone.verticalDropM,
+        unitSystem = unitSystem
+    )
+    val elapsedText = WearUnitFormatter.formatElapsedDuration(standalone.elapsedActiveMs)
+    val hrBpm = standalone.heartRateBpm
+
+    val (gpsLabelRes, gpsBgColor, gpsTextColor) = resolveGpsBadgeStyle(
+        quality = standalone.gpsQuality,
+        isPaused = standalone.isPaused
+    )
+    val disciplineLabel = stringResource(resolveSkiModeLabelRes(standalone.skiMode))
+
+    ScalingLazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WearOledBlack),
+        state = listState,
+        contentPadding = PaddingValues(
+            top = 26.dp,
+            bottom = 36.dp,
+            start = 10.dp,
+            end = 10.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        autoCentering = AutoCenteringParams(itemIndex = 0)
+    ) {
+        // 1. GPS Lock Badge + Discipline Label + Giant Speed Hero + Elapsed Time
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusPill(
+                        text = stringResource(gpsLabelRes),
+                        backgroundColor = gpsBgColor,
+                        textColor = gpsTextColor
+                    )
+                    StatusPill(
+                        text = disciplineLabel,
+                        backgroundColor = WearCardSurface,
+                        textColor = WearGlacierCyan
+                    )
+                }
+
+                Text(
+                    text = liveSpeedValue,
+                    color = WearTextPrimary,
+                    fontSize = 48.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.display1.copy(
+                        fontFeatureSettings = "tnum"
+                    )
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = speedUnitLabel,
+                        color = WearGlacierCyan,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = elapsedText,
+                        color = WearTextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.caption1.copy(
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+                }
+            }
+        }
+
+        // 2. 2x2 Telemetry Grid: Vertical / Runs / Max / HR
+        item {
+            WearTelemetryGrid(
+                verticalText = "$verticalValue $verticalUnitLabel",
+                runsText = standalone.runsCount.toString(),
+                maxSpeedText = "$maxSpeedValue $speedUnitLabel",
+                heartRateBpm = hrBpm
+            )
+        }
+
+        // 3. Glove-friendly Pause / Resume control
+        item {
+            if (standalone.isPaused) {
+                Chip(
+                    onClick = onResumeClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ChipDefaults.chipColors(
+                        backgroundColor = WearAlpineGreen,
+                        contentColor = WearOnGreen
+                    ),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_action_resume),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                )
+            } else {
+                Chip(
+                    onClick = onPauseClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ChipDefaults.chipColors(
+                        backgroundColor = WearSignalAmber,
+                        contentColor = WearOnAmber
+                    ),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_action_pause),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                )
+            }
+        }
+
+        // 4. Tap-to-confirm Stop & Save
+        item {
+            Chip(
+                onClick = {
+                    if (pendingStopConfirm) {
+                        pendingStopConfirm = false
+                        onStopClick()
+                    } else {
+                        pendingStopConfirm = true
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ChipDefaults.chipColors(
+                    backgroundColor = if (pendingStopConfirm) WearRescueRed else WearCardSurface,
+                    contentColor = if (pendingStopConfirm) WearTextPrimary else WearRescueRed
+                ),
+                label = {
+                    Text(
+                        text = stringResource(
+                            if (pendingStopConfirm) {
+                                R.string.wear_action_stop_save_confirm
+                            } else {
+                                R.string.wear_action_stop_and_save
+                            }
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            )
+        }
+
+        // 5. Watch Heart-Rate sensor toggle
+        item {
+            WearHeartRateToggleChip(
+                isWatchHrEnabled = isWatchHrEnabled,
+                isHrSensorAvailable = isHrSensorAvailable,
+                currentBpm = hrBpm,
+                onToggleWatchHr = onToggleWatchHr
+            )
+        }
+    }
+}
+
+@Composable
+private fun WearCompanionLiveTelemetryView(
+    listState: ScalingLazyListState,
     snapshot: WearLiveTelemetrySnapshot,
     localWatchHrBpm: Int?,
     isWatchHrEnabled: Boolean,
@@ -160,8 +418,6 @@ private fun WearLiveTelemetryView(
         unitSystem = snapshot.unitSystem
     )
     val effectiveHr = snapshot.heartRateBpm ?: localWatchHrBpm
-    val hrValueText = effectiveHr?.toString() ?: stringResource(R.string.wear_metric_placeholder)
-
     val (badgeLabelRes, badgeBgColor, badgeTextColor) = resolveStateBadgeStyle(snapshot)
 
     ScalingLazyColumn(
@@ -179,26 +435,25 @@ private fun WearLiveTelemetryView(
         horizontalAlignment = Alignment.CenterHorizontally,
         autoCentering = AutoCenteringParams(itemIndex = 0)
     ) {
-        // 1. Activity State chip + Giant Speed Hero
         item {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(badgeBgColor)
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    StatusPill(
                         text = stringResource(badgeLabelRes),
-                        color = badgeTextColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        backgroundColor = badgeBgColor,
+                        textColor = badgeTextColor
+                    )
+                    StatusPill(
+                        text = stringResource(resolveSkiModeLabelRes(snapshot.skiMode)),
+                        backgroundColor = WearCardSurface,
+                        textColor = WearGlacierCyan
                     )
                 }
 
@@ -239,145 +494,46 @@ private fun WearLiveTelemetryView(
             }
         }
 
-        // 2. 2x2 Telemetry Grid: Vertical, Runs, Max Speed, HR BPM
         item {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    WearMetricTile(
-                        label = stringResource(R.string.wear_metric_vertical),
-                        value = "$verticalValue $verticalUnitLabel",
-                        accentColor = WearTextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    WearMetricTile(
-                        label = stringResource(R.string.wear_metric_runs),
-                        value = snapshot.runsCount.toString(),
-                        accentColor = WearGlacierCyan,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    WearMetricTile(
-                        label = stringResource(R.string.wear_metric_max_speed),
-                        value = "$maxSpeedValue $speedUnitLabel",
-                        accentColor = WearTextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    WearMetricTile(
-                        label = stringResource(R.string.wear_metric_heart_rate),
-                        value = if (effectiveHr != null) {
-                            stringResource(R.string.wear_hr_streaming_bpm_format, effectiveHr)
-                        } else {
-                            hrValueText
-                        },
-                        accentColor = if (effectiveHr != null) WearRescueRed else WearTextSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            WearTelemetryGrid(
+                verticalText = "$verticalValue $verticalUnitLabel",
+                runsText = snapshot.runsCount.toString(),
+                maxSpeedText = "$maxSpeedValue $speedUnitLabel",
+                heartRateBpm = effectiveHr
+            )
         }
 
-        // 3. Glove-friendly Primary Action (Start / Pause / Resume)
         item {
-            when {
-                !snapshot.isRecording -> {
-                    Chip(
-                        onClick = { onSendCommand(WearControlCommand.START) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ChipDefaults.chipColors(
-                            backgroundColor = WearAlpineGreen,
-                            contentColor = WearOnGreen
-                        ),
-                        label = {
-                            Text(
-                                text = stringResource(R.string.wear_action_start),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    )
-                }
-                snapshot.isPaused -> {
-                    Chip(
-                        onClick = { onSendCommand(WearControlCommand.RESUME) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ChipDefaults.chipColors(
-                            backgroundColor = WearAlpineGreen,
-                            contentColor = WearOnGreen
-                        ),
-                        label = {
-                            Text(
-                                text = stringResource(R.string.wear_action_resume),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    )
-                }
-                else -> {
-                    Chip(
-                        onClick = { onSendCommand(WearControlCommand.PAUSE) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ChipDefaults.chipColors(
-                            backgroundColor = WearSignalAmber,
-                            contentColor = WearOnAmber
-                        ),
-                        label = {
-                            Text(
-                                text = stringResource(R.string.wear_action_pause),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    )
-                }
-            }
-        }
-
-        // 4. Guarded Stop Control (tap-to-confirm) while recording/paused
-        if (snapshot.isRecording) {
-            item {
+            if (snapshot.isPaused) {
                 Chip(
-                    onClick = {
-                        if (pendingStopConfirm) {
-                            pendingStopConfirm = false
-                            onSendCommand(WearControlCommand.STOP)
-                        } else {
-                            pendingStopConfirm = true
-                        }
-                    },
+                    onClick = { onSendCommand(WearControlCommand.RESUME) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ChipDefaults.chipColors(
-                        backgroundColor = if (pendingStopConfirm) WearRescueRed else WearCardSurface,
-                        contentColor = if (pendingStopConfirm) WearTextPrimary else WearRescueRed
+                        backgroundColor = WearAlpineGreen,
+                        contentColor = WearOnGreen
                     ),
                     label = {
                         Text(
-                            text = stringResource(
-                                if (pendingStopConfirm) {
-                                    R.string.wear_action_stop_confirm
-                                } else {
-                                    R.string.wear_action_stop
-                                }
-                            ),
+                            text = stringResource(R.string.wear_action_resume),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                )
+            } else {
+                Chip(
+                    onClick = { onSendCommand(WearControlCommand.PAUSE) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ChipDefaults.chipColors(
+                        backgroundColor = WearSignalAmber,
+                        contentColor = WearOnAmber
+                    ),
+                    label = {
+                        Text(
+                            text = stringResource(R.string.wear_action_pause),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -389,55 +545,49 @@ private fun WearLiveTelemetryView(
             }
         }
 
-        // 5. Watch Heart Rate Sensor Streaming Toggle
         item {
-            ToggleChip(
-                checked = isWatchHrEnabled,
-                onCheckedChange = onToggleWatchHr,
-                enabled = isHrSensorAvailable,
+            Chip(
+                onClick = {
+                    if (pendingStopConfirm) {
+                        pendingStopConfirm = false
+                        onSendCommand(WearControlCommand.STOP)
+                    } else {
+                        pendingStopConfirm = true
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
-                colors = ToggleChipDefaults.toggleChipColors(
-                    checkedStartBackgroundColor = WearCardSurface,
-                    checkedEndBackgroundColor = WearCardSurface,
-                    uncheckedStartBackgroundColor = WearCardSurface,
-                    uncheckedEndBackgroundColor = WearCardSurface
+                colors = ChipDefaults.chipColors(
+                    backgroundColor = if (pendingStopConfirm) WearRescueRed else WearCardSurface,
+                    contentColor = if (pendingStopConfirm) WearTextPrimary else WearRescueRed
                 ),
                 label = {
                     Text(
                         text = stringResource(
-                            when {
-                                !isHrSensorAvailable -> R.string.wear_hr_sensor_unavailable
-                                isWatchHrEnabled -> R.string.wear_hr_toggle_on
-                                else -> R.string.wear_hr_toggle_off
+                            if (pendingStopConfirm) {
+                                R.string.wear_action_stop_confirm
+                            } else {
+                                R.string.wear_action_stop
                             }
                         ),
-                        color = WearTextPrimary,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                secondaryLabel = if (isWatchHrEnabled && localWatchHrBpm != null) {
-                    {
-                        Text(
-                            text = stringResource(R.string.wear_hr_streaming_bpm_format, localWatchHrBpm),
-                            color = WearRescueRed,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else {
-                    null
-                },
-                toggleControl = {
-                    Switch(
-                        checked = isWatchHrEnabled,
-                        enabled = isHrSensorAvailable
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             )
         }
 
-        // 6. Manual Sync button
+        item {
+            WearHeartRateToggleChip(
+                isWatchHrEnabled = isWatchHrEnabled,
+                isHrSensorAvailable = isHrSensorAvailable,
+                currentBpm = localWatchHrBpm,
+                onToggleWatchHr = onToggleWatchHr
+            )
+        }
+
         item {
             CompactChip(
                 onClick = onRefreshSync,
@@ -458,85 +608,144 @@ private fun WearLiveTelemetryView(
 }
 
 @Composable
-private fun WearWaitingView(
-    listState: androidx.wear.compose.foundation.lazy.ScalingLazyListState,
-    isPhoneConnected: Boolean,
-    onRefreshSync: () -> Unit,
-    onStartClick: () -> Unit
+private fun WearIdleLaunchView(
+    listState: ScalingLazyListState,
+    state: WearCompanionState,
+    isHrSensorAvailable: Boolean,
+    locationPermissionDenied: Boolean,
+    onStartStandalone: () -> Unit,
+    onCycleSkiMode: () -> Unit,
+    onSyncPendingStandalone: () -> Unit,
+    onStartOnPhone: () -> Unit,
+    onToggleWatchHr: (Boolean) -> Unit,
+    onRefreshSync: () -> Unit
 ) {
+    val disciplineLabel = stringResource(resolveSkiModeLabelRes(state.selectedSkiMode))
+
     ScalingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(WearOledBlack),
         state = listState,
         contentPadding = PaddingValues(
-            top = 32.dp,
+            top = 28.dp,
             bottom = 36.dp,
-            start = 14.dp,
-            end = 14.dp
+            start = 10.dp,
+            end = 10.dp
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         autoCentering = AutoCenteringParams(itemIndex = 0)
     ) {
+        // 1. Header & Connection Status
         item {
-            Text(
-                text = stringResource(R.string.wear_app_name),
-                color = WearGlacierCyan,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        item {
-            Text(
-                text = stringResource(R.string.wear_waiting_title),
-                color = WearTextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        item {
-            Text(
-                text = stringResource(
-                    if (isPhoneConnected) {
-                        R.string.wear_phone_connected
-                    } else {
-                        R.string.wear_phone_disconnected
-                    }
-                ),
-                color = if (isPhoneConnected) WearAlpineGreen else WearSignalAmber,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        item {
-            Text(
-                text = stringResource(R.string.wear_waiting_subtitle),
-                color = WearTextSecondary,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        item {
-            Chip(
-                onClick = onRefreshSync,
+            Column(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.wear_app_name),
+                    color = WearGlacierCyan,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(
+                        if (state.isPhoneConnected) {
+                            R.string.wear_phone_connected
+                        } else {
+                            R.string.wear_phone_disconnected
+                        }
+                    ),
+                    color = if (state.isPhoneConnected) WearAlpineGreen else WearGlacierCyan,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // 2. Pending offline standalone sessions sync banner + manual Sync Now action
+        if (state.pendingSyncCount > 0) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StatusPill(
+                        text = pluralStringResource(
+                            R.plurals.wear_pending_sync_count,
+                            state.pendingSyncCount,
+                            state.pendingSyncCount
+                        ),
+                        backgroundColor = WearSignalAmber,
+                        textColor = WearOnAmber
+                    )
+                    Chip(
+                        onClick = onSyncPendingStandalone,
+                        enabled = !state.isSyncingPending,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ChipDefaults.chipColors(
+                            backgroundColor = WearCardSurface,
+                            contentColor = WearSignalAmber
+                        ),
+                        label = {
+                            Text(
+                                text = stringResource(
+                                    if (state.isSyncingPending) {
+                                        R.string.wear_syncing_pending
+                                    } else {
+                                        R.string.wear_action_sync_now
+                                    }
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        // 3. Compact discipline cycle chip
+        item {
+            CompactChip(
+                onClick = onCycleSkiMode,
                 colors = ChipDefaults.chipColors(
-                    backgroundColor = WearGlacierCyan,
-                    contentColor = WearOnCyan
+                    backgroundColor = WearCardSurface,
+                    contentColor = WearGlacierCyan
                 ),
                 label = {
                     Text(
-                        text = stringResource(R.string.wear_action_sync),
+                        text = stringResource(R.string.wear_mode_cycle_label, disciplineLabel),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            )
+        }
+
+        // 4. Primary Action: Record on Watch (works 100% phone-free)
+        item {
+            Chip(
+                onClick = onStartStandalone,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ChipDefaults.chipColors(
+                    backgroundColor = WearAlpineGreen,
+                    contentColor = WearOnGreen
+                ),
+                label = {
+                    Text(
+                        text = stringResource(R.string.wear_action_record_on_watch),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -546,18 +755,34 @@ private fun WearWaitingView(
                 }
             )
         }
-        if (isPhoneConnected) {
+
+        if (locationPermissionDenied) {
+            item {
+                Text(
+                    text = stringResource(R.string.wear_location_permission_needed),
+                    color = WearRescueRed,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // 5. Secondary Action: Start on Phone (when paired phone is connected)
+        if (state.isPhoneConnected) {
             item {
                 Chip(
-                    onClick = onStartClick,
+                    onClick = onStartOnPhone,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ChipDefaults.chipColors(
-                        backgroundColor = WearAlpineGreen,
-                        contentColor = WearOnGreen
+                        backgroundColor = WearGlacierCyan,
+                        contentColor = WearOnCyan
                     ),
                     label = {
                         Text(
-                            text = stringResource(R.string.wear_action_start),
+                            text = stringResource(R.string.wear_action_start_on_phone),
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -568,6 +793,191 @@ private fun WearWaitingView(
                 )
             }
         }
+
+        // 6. Optional Watch HR toggle
+        item {
+            WearHeartRateToggleChip(
+                isWatchHrEnabled = state.isWatchHrEnabled,
+                isHrSensorAvailable = isHrSensorAvailable,
+                currentBpm = state.localWatchHrBpm,
+                onToggleWatchHr = onToggleWatchHr
+            )
+        }
+
+        // 7. Last synced ski day summary (if available)
+        val lastSnapshot = state.snapshot
+        if (lastSnapshot != null && (lastSnapshot.verticalDropM > 0.0 || lastSnapshot.runsCount > 0)) {
+            item {
+                val unitSystem = lastSnapshot.unitSystem
+                val isImperial = WearUnitFormatter.isImperial(unitSystem)
+                val verticalUnit = stringResource(if (isImperial) R.string.wear_unit_ft else R.string.wear_unit_m)
+                val speedUnit = stringResource(if (isImperial) R.string.wear_unit_mph else R.string.wear_unit_kmh)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WearMetricTile(
+                        label = stringResource(R.string.wear_metric_vertical),
+                        value = "${WearUnitFormatter.formatVerticalValue(lastSnapshot.verticalDropM, unitSystem)} $verticalUnit",
+                        accentColor = WearTextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    WearMetricTile(
+                        label = stringResource(R.string.wear_metric_max_speed),
+                        value = "${WearUnitFormatter.formatMaxSpeedValue(lastSnapshot.maxSpeedMs, unitSystem)} $speedUnit",
+                        accentColor = WearGlacierCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        // 8. Manual Sync compact chip
+        item {
+            CompactChip(
+                onClick = onRefreshSync,
+                colors = ChipDefaults.chipColors(
+                    backgroundColor = WearCardSurface,
+                    contentColor = WearGlacierCyan
+                ),
+                label = {
+                    Text(
+                        text = stringResource(R.string.wear_action_sync),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun WearTelemetryGrid(
+    verticalText: String,
+    runsText: String,
+    maxSpeedText: String,
+    heartRateBpm: Int?
+) {
+    val hrPlaceholder = stringResource(R.string.wear_metric_placeholder)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WearMetricTile(
+                label = stringResource(R.string.wear_metric_vertical),
+                value = verticalText,
+                accentColor = WearTextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            WearMetricTile(
+                label = stringResource(R.string.wear_metric_runs),
+                value = runsText,
+                accentColor = WearGlacierCyan,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WearMetricTile(
+                label = stringResource(R.string.wear_metric_max_speed),
+                value = maxSpeedText,
+                accentColor = WearTextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            WearMetricTile(
+                label = stringResource(R.string.wear_metric_heart_rate),
+                value = if (heartRateBpm != null) {
+                    stringResource(R.string.wear_hr_streaming_bpm_format, heartRateBpm)
+                } else {
+                    hrPlaceholder
+                },
+                accentColor = if (heartRateBpm != null) WearRescueRed else WearTextSecondary,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WearHeartRateToggleChip(
+    isWatchHrEnabled: Boolean,
+    isHrSensorAvailable: Boolean,
+    currentBpm: Int?,
+    onToggleWatchHr: (Boolean) -> Unit
+) {
+    ToggleChip(
+        checked = isWatchHrEnabled,
+        onCheckedChange = onToggleWatchHr,
+        enabled = isHrSensorAvailable,
+        modifier = Modifier.fillMaxWidth(),
+        colors = ToggleChipDefaults.toggleChipColors(
+            checkedStartBackgroundColor = WearCardSurface,
+            checkedEndBackgroundColor = WearCardSurface,
+            uncheckedStartBackgroundColor = WearCardSurface,
+            uncheckedEndBackgroundColor = WearCardSurface
+        ),
+        label = {
+            Text(
+                text = stringResource(
+                    when {
+                        !isHrSensorAvailable -> R.string.wear_hr_sensor_unavailable
+                        isWatchHrEnabled -> R.string.wear_hr_toggle_on
+                        else -> R.string.wear_hr_toggle_off
+                    }
+                ),
+                color = WearTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        secondaryLabel = if (isWatchHrEnabled && currentBpm != null) {
+            {
+                Text(
+                    text = stringResource(R.string.wear_hr_streaming_bpm_format, currentBpm),
+                    color = WearRescueRed,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            null
+        },
+        toggleControl = {
+            Switch(
+                checked = isWatchHrEnabled,
+                enabled = isHrSensorAvailable
+            )
+        }
+    )
+}
+
+@Composable
+private fun StatusPill(
+    text: String,
+    backgroundColor: Color,
+    textColor: Color
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(backgroundColor)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -605,6 +1015,25 @@ private fun WearMetricTile(
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+private fun resolveGpsBadgeStyle(
+    quality: WearGpsQuality,
+    isPaused: Boolean
+): Triple<Int, Color, Color> = when {
+    isPaused -> Triple(R.string.wear_state_paused, WearSignalAmber, WearOnAmber)
+    quality == WearGpsQuality.GOOD -> Triple(R.string.wear_gps_good, WearAlpineGreen, WearOnGreen)
+    quality == WearGpsQuality.POOR -> Triple(R.string.wear_gps_poor, WearRescueRed, WearTextPrimary)
+    else -> Triple(R.string.wear_gps_searching, WearSignalAmber, WearOnAmber)
+}
+
+private fun resolveSkiModeLabelRes(skiMode: String): Int = when (skiMode) {
+    "SNOWBOARD" -> R.string.wear_mode_snowboard
+    "TELEMARK" -> R.string.wear_mode_telemark
+    "SKITOUR" -> R.string.wear_mode_skitour
+    "CROSS_COUNTRY" -> R.string.wear_mode_cross_country
+    "SNOWSHOE" -> R.string.wear_mode_snowshoe
+    else -> R.string.wear_mode_alpine
 }
 
 private fun resolveStateBadgeStyle(

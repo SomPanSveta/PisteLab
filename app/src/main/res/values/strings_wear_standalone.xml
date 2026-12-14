@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_standalone_session_title">Watch Ski Day</string>
+    <string name="wear_standalone_session_title_with_watch">Watch Ski Day (%1$s)</string>
+
+    <string name="wear_standalone_notif_channel_name">Watch Session Sync</string>
+    <string name="wear_standalone_notif_channel_desc">Notifies when a ski day recorded on your Wear OS watch finishes syncing.</string>
+    <string name="wear_standalone_notif_synced_title">Watch ski day synced</string>
+    <string name="wear_standalone_notif_synced_body">%1$s • %2$s</string>
+    <string name="wear_standalone_notif_synced_body_no_runs">Saved to History • %1$s</string>
+
+    <plurals name="wear_standalone_runs_count">
+        <item quantity="one">%1$d run</item>
+        <item quantity="other">%1$d runs</item>
+    </plurals>
+
+    <plurals name="wear_settings_synced_sessions_count">
+        <item quantity="one">%1$d standalone watch session synced</item>
+        <item quantity="other">%1$d standalone watch sessions synced</item>
+    </plurals>
+    <string name="wear_settings_last_synced_format">Last synced: %1$s (%2$s)</string>
+    <string name="wear_settings_check_watch_sync">Check watch sync</string>
+    <string name="wear_settings_checking_watch_sync">Checking watch…</string>
+    <string name="wear_settings_sync_result_new">New watch session synced to History.</string>
+    <string name="wear_settings_sync_result_up_to_date">No pending watch sessions found.</string>
+    <string name="wear_settings_sync_result_unavailable">Wearable sync unavailable on this device.</string>
+    <string name="wear_settings_sync_result_failed">Could not read watch sessions right now.</string>
+</resources>

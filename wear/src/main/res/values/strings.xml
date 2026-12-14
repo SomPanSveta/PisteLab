@@ -10,6 +10,18 @@
     <string name="wear_state_paused">PAUSED</string>
     <string name="wear_state_ready">READY</string>
 
+    <string name="wear_mode_alpine">Alpine</string>
+    <string name="wear_mode_snowboard">Snowboard</string>
+    <string name="wear_mode_telemark">Telemark</string>
+    <string name="wear_mode_skitour">Ski Tour</string>
+    <string name="wear_mode_cross_country">XC Ski</string>
+    <string name="wear_mode_snowshoe">Snowshoe</string>
+    <string name="wear_mode_cycle_label">Mode: %1$s</string>
+
+    <string name="wear_gps_searching">GPS SEARCH</string>
+    <string name="wear_gps_good">GPS LOCK</string>
+    <string name="wear_gps_poor">GPS POOR</string>
+
     <string name="wear_metric_vertical">Vertical</string>
     <string name="wear_metric_runs">Runs</string>
     <string name="wear_metric_max_speed">Max</string>
@@ -20,28 +32,44 @@
     <string name="wear_unit_mph">mph</string>
     <string name="wear_unit_m">m</string>
     <string name="wear_unit_ft">ft</string>
-    <string name="wear_unit_bpm">BPM</string>
 
-    <string name="wear_action_start">Start</string>
+    <string name="wear_action_start_on_phone">Start on Phone</string>
+    <string name="wear_action_record_on_watch">Record on Watch</string>
     <string name="wear_action_pause">Pause</string>
     <string name="wear_action_resume">Resume</string>
     <string name="wear_action_stop">Stop</string>
     <string name="wear_action_stop_confirm">Tap again to stop</string>
+    <string name="wear_action_stop_and_save">Stop &amp; Save</string>
+    <string name="wear_action_stop_save_confirm">Tap again to save</string>
     <string name="wear_action_sync">Sync</string>
+    <string name="wear_action_sync_now">Sync Now</string>
+    <string name="wear_syncing_pending">Syncing…</string>
 
     <string name="wear_hr_toggle_on">Watch HR On</string>
-    <string name="wear_hr_toggle_off">Stream Watch HR</string>
+    <string name="wear_hr_toggle_off">Watch HR</string>
     <string name="wear_hr_streaming_bpm_format">♥ %1$d BPM</string>
     <string name="wear_hr_sensor_unavailable">No HR sensor</string>
 
-    <string name="wear_waiting_title">Open PisteLab on phone</string>
-    <string name="wear_waiting_subtitle">Tap Sync or start a ski session on your phone to stream live telemetry.</string>
     <string name="wear_phone_connected">Phone connected</string>
-    <string name="wear_phone_disconnected">Waiting for phone</string>
+    <string name="wear_phone_disconnected">Watch GPS ready</string>
+    <string name="wear_location_permission_needed">Allow location to record on watch.</string>
+
+    <plurals name="wear_pending_sync_count">
+        <item quantity="one">%1$d pending sync</item>
+        <item quantity="other">%1$d pending syncs</item>
+    </plurals>
+
+    <string name="wear_notif_channel_recording_name">Watch GPS Recording</string>
+    <string name="wear_notif_channel_recording_desc">Keeps standalone watch GPS recording active when the screen sleeps.</string>
+    <string name="wear_notif_recording_title">Recording on Watch</string>
+    <string name="wear_notif_paused_title">Watch Recording Paused</string>
+    <string name="wear_notif_recording_body_format">%1$s • %2$s</string>
 
     <string name="wear_tile_label">PisteLab Live</string>
     <string name="wear_tile_description">Glanceable ski day summary with vertical drop, runs, and max speed</string>
     <string name="wear_tile_header_recording">LIVE</string>
+    <string name="wear_tile_header_watch_recording">WATCH</string>
+    <string name="wear_tile_header_watch_paused">PAUSED</string>
     <string name="wear_tile_header_paused">PAUSED</string>
     <string name="wear_tile_header_ready">SKI DAY</string>
     <string name="wear_tile_empty_hint">Open PisteLab</string>
