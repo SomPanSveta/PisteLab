@@ -61,6 +61,13 @@ object MapLibreInitializer {
     private val _is3dPitchEnabled = MutableStateFlow(false)
     val is3dPitchEnabled: StateFlow<Boolean> = _is3dPitchEnabled.asStateFlow()
 
+    private val _isRadarOverlayEnabled = MutableStateFlow(false)
+    val radarOverlayEnabled: StateFlow<Boolean> = _isRadarOverlayEnabled.asStateFlow()
+
+    fun setRadarOverlayEnabled(enabled: Boolean) {
+        _isRadarOverlayEnabled.value = enabled
+    }
+
     private val rangeHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
@@ -206,6 +213,10 @@ object MapLibreInitializer {
 
     fun togglePitch3d(context: Context) {
         selectPitch3d(context, !_is3dPitchEnabled.value)
+    }
+
+    fun set3dPitchEnabled(context: Context, enabled: Boolean) {
+        selectPitch3d(context, enabled)
     }
 
     fun selectPitch3d(context: Context, enabled: Boolean) {

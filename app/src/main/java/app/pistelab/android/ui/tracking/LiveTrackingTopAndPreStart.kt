@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.GpsNotFixed
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -76,6 +78,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -140,7 +143,6 @@ import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.FloatingMapCircleButton
 import app.pistelab.android.ui.map.MapAttributionButton
 import app.pistelab.android.ui.map.MapBasemapPickerButton
-import app.pistelab.android.ui.map.MapPitchToggleButton
 import app.pistelab.android.ui.map.SkiMapFullscreenDialog
 import app.pistelab.android.ui.map.SkiMapView
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -172,6 +174,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun PreStartModeAndGearBar(
     selectedMode: SkiMode,
@@ -180,93 +183,216 @@ internal fun PreStartModeAndGearBar(
     onSelectMode: (SkiMode) -> Unit,
     onOpenGearPicker: () -> Unit
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(selectedMode) {
-        val targetIndex = SkiMode.entries.indexOf(selectedMode)
-        if (targetIndex >= 0) {
-            listState.animateScrollToItem(index = targetIndex)
+    var showSetupSheet by rememberSaveable { mutableStateOf(false) }
+    val activeColor = SkiModeUiMapper.accentColorFor(selectedMode)
+
+    Surface(
+        onClick = { showSetupSheet = true },
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, activeColor.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = SkiModeUiMapper.iconFor(selectedMode),
+                contentDescription = null,
+                tint = activeColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = stringResource(SkiModeUiMapper.labelResId(selectedMode)),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (hasGears && selectedGearName != null) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = TextSecondary,
+                    maxLines = 1
+                )
+                Text(
+                    text = selectedGearName,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.prestart_setup_change_cd),
+                tint = TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LazyRow(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+    if (showSetupSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSetupSheet = false },
+            sheetState = sheetState,
+            containerColor = SurfaceElevated,
+            contentColor = MaterialTheme.colorScheme.onSurface
         ) {
-            items(
-                items = SkiMode.entries,
-                key = { it.dbValue }
-            ) { mode ->
-                val isSelected = selectedMode == mode
-                val activeColor = SkiModeUiMapper.accentColorFor(mode)
-                val activeOnColor = SkiModeUiMapper.onAccentColorFor(mode)
-                Surface(
-                    onClick = { onSelectMode(mode) },
-                    modifier = Modifier.heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = if (isSelected) activeColor else SurfaceCard,
-                    border = BorderStroke(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) activeColor else BorderSubtle
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = SkiModeUiMapper.iconFor(mode),
-                            contentDescription = null,
-                            tint = if (isSelected) activeOnColor else activeColor,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Text(
-                            text = stringResource(SkiModeUiMapper.labelResId(mode)),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) activeOnColor else TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        if (hasGears && selectedGearName != null) {
-            Surface(
-                onClick = onOpenGearPicker,
-                modifier = Modifier.heightIn(min = 44.dp),
-                shape = RoundedCornerShape(22.dp),
-                color = SurfaceCard,
-                border = BorderStroke(1.dp, BorderSubtle)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = SkiModeUiMapper.iconFor(selectedMode),
-                        contentDescription = null,
-                        tint = SkiModeUiMapper.accentColorFor(selectedMode),
-                        modifier = Modifier.size(16.dp)
-                    )
                     Text(
-                        text = selectedGearName,
-                        style = MaterialTheme.typography.labelMedium,
+                        text = stringResource(R.string.prestart_setup_picker_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.width(84.dp)
+                        modifier = Modifier.weight(1f)
                     )
+                    IconButton(
+                        onClick = { showSetupSheet = false },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.dialog_action_cancel),
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.prestart_setup_mode_section),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SkiMode.entries.forEach { mode ->
+                        val isSelected = selectedMode == mode
+                        val modeColor = SkiModeUiMapper.accentColorFor(mode)
+                        val modeOnColor = SkiModeUiMapper.onAccentColorFor(mode)
+                        Surface(
+                            onClick = { onSelectMode(mode) },
+                            modifier = Modifier.heightIn(min = 44.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (isSelected) modeColor else SurfaceCard,
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) modeColor else BorderSubtle
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = SkiModeUiMapper.iconFor(mode),
+                                    contentDescription = null,
+                                    tint = if (isSelected) modeOnColor else modeColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(SkiModeUiMapper.labelResId(mode)),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) modeOnColor else TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (hasGears) {
+                    HorizontalDivider(color = BorderSubtle)
+
+                    Text(
+                        text = stringResource(R.string.prestart_setup_gear_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Surface(
+                        onClick = {
+                            showSetupSheet = false
+                            onOpenGearPicker()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = SurfaceCard,
+                        border = BorderStroke(1.dp, BorderSubtle)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = SkiModeUiMapper.iconFor(selectedMode),
+                                contentDescription = null,
+                                tint = activeColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = selectedGearName
+                                    ?: stringResource(R.string.prestart_setup_gear_section),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -724,7 +850,6 @@ internal fun PreStartMapAndSensorBody(
                         isActive = isFollowingUser,
                         onClick = onFollowMeClick
                     )
-                    MapPitchToggleButton()
                     MapBasemapPickerButton()
                     FloatingMapCircleButton(
                         icon = Icons.Outlined.Fullscreen,
