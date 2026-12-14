@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -124,8 +125,10 @@ internal fun PreStartModeAndGearBar(
     selectedMode: SkiMode,
     selectedGearName: String?,
     hasGears: Boolean,
+    nearestResort: PreStartNearestResortUi? = null,
     onSelectMode: (SkiMode) -> Unit,
-    onOpenGearPicker: () -> Unit
+    onOpenGearPicker: () -> Unit,
+    onOpenLiveStatusClick: () -> Unit = {}
 ) {
     var showSetupSheet by rememberSaveable { mutableStateOf(false) }
     val activeColor = SkiModeUiMapper.accentColorFor(selectedMode)
@@ -133,7 +136,7 @@ internal fun PreStartModeAndGearBar(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Surface(
             onClick = { showSetupSheet = true },
@@ -183,6 +186,63 @@ internal fun PreStartModeAndGearBar(
                     tint = TextSecondary,
                     modifier = Modifier.size(18.dp)
                 )
+            }
+        }
+
+        if (nearestResort != null) {
+            val liftAccent = when {
+                nearestResort.totalLiftsCount == null -> GlacierCyan
+                nearestResort.openLiftsCount == 0 -> RescueRed
+                nearestResort.hasWindHold -> SignalAmber
+                else -> AlpineGreen
+            }
+            Surface(
+                onClick = onOpenLiveStatusClick,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .weight(1f, fill = false)
+                    .heightIn(min = 42.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = SurfaceCard,
+                border = BorderStroke(1.dp, liftAccent.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Terrain,
+                        contentDescription = null,
+                        tint = liftAccent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = nearestResort.resortName,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (nearestResort.openLiftsCount != null && nearestResort.totalLiftsCount != null) {
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = TextSecondary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "${nearestResort.openLiftsCount}/${nearestResort.totalLiftsCount}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = liftAccent,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

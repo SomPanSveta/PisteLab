@@ -520,8 +520,10 @@ internal fun LiveTrackingContent(
                 selectedMode = state.selectedSkiMode,
                 selectedGearName = state.selectedGearName,
                 hasGears = state.availableGears.isNotEmpty(),
+                nearestResort = state.preStartNearestResort,
                 onSelectMode = onSelectSkiMode,
-                onOpenGearPicker = onOpenGearPicker
+                onOpenGearPicker = onOpenGearPicker,
+                onOpenLiveStatusClick = onOpenLiveStatusClick
             )
         }
 

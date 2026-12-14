@@ -42,6 +42,7 @@ import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SlopeUnit
 import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
+import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
@@ -180,6 +181,14 @@ data class ChopokLinkAlertUi(
     val body: UiText
 )
 
+@Immutable
+data class PreStartNearestResortUi(
+    val resortName: String,
+    val openLiftsCount: Int?,
+    val totalLiftsCount: Int?,
+    val hasWindHold: Boolean = false
+)
+
 sealed interface LiveTrackingEvent {
     data class OpenRecoveredSessionDetail(val sessionId: String) : LiveTrackingEvent
 }
@@ -254,6 +263,7 @@ data class LiveTrackingUiState(
     val slopeWeatherTemp: FormattedQuantity? = null,
     val slopeWeatherWind: FormattedQuantity? = null,
     val isSlopeWeatherHighWind: Boolean = false,
+    val preStartNearestResort: PreStartNearestResortUi? = null,
     val snowConditionOptions: List<SnowConditionOptionUi> = DEFAULT_SNOW_OPTIONS
 ) {
     companion object {
@@ -334,6 +344,9 @@ class LiveTrackingViewModel @Inject constructor(
 
     private val chopokLinkAlertFlow = MutableStateFlow<ChopokLinkAlertUi?>(null)
     private val preStartSlopeWeatherFlow = MutableStateFlow<PreStartSlopeWeatherSnapshot?>(null)
+    private val preStartNearestResortFlow = MutableStateFlow<PreStartNearestResortUi?>(null)
+    private var lastNearestResortPresetId: String? = null
+    private var lastNearestResortFetchMs: Long = 0L
     private val dismissedChopokAlertKeysFlow = MutableStateFlow<Set<String>>(emptySet())
     private var chopokSessionHomeSide: ChopokSide? = null
     private var cachedJasnaLiveSnapshot: ResortLiveStatusSnapshot? = null
@@ -354,6 +367,7 @@ class LiveTrackingViewModel @Inject constructor(
         observeSessionStatusToResetPocketLock()
         observeChopokLinkGuard()
         observePreStartSlopeWeather()
+        observePreStartNearestResort()
     }
 
     private val elapsedClockTickFlow: Flow<Long> = combine(
@@ -1215,6 +1229,9 @@ class LiveTrackingViewModel @Inject constructor(
                     (weather?.windSpeedMps ?: 0f) >= SLOPE_WEATHER_HIGH_WIND_MPS
             )
         }
+        .combine(preStartNearestResortFlow) { state, nearestResort ->
+            state.copy(preStartNearestResort = nearestResort)
+        }
         .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
@@ -1527,6 +1544,85 @@ class LiveTrackingViewModel @Inject constructor(
                         fetchedAtMs = nowMs
                     )
                 }
+            }
+        }
+    }
+
+    private fun observePreStartNearestResort() {
+        viewModelScope.launch {
+            combine(
+                isScreenResumedFlow,
+                trackingController.snapshot.map { it.status == RecordingLifecycleStatus.IDLE_READY }.distinctUntilChanged(),
+                userPreferencesRepository.userPreferences.map { it.showLiftStatus }.distinctUntilChanged(),
+                previewLocationFixFlow,
+                mapCameraCenterFlow
+            ) { resumed, isIdle, showLiftStatus, fix, mapCenter ->
+                if (!resumed || !isIdle) {
+                    null
+                } else {
+                    val latLon = when {
+                        fix != null && fix.latitude.isFinite() && fix.longitude.isFinite() ->
+                            fix.latitude to fix.longitude
+                        mapCenter != null && mapCenter.first.isFinite() && mapCenter.second.isFinite() ->
+                            mapCenter
+                        else -> null
+                    }
+                    latLon?.let { Triple(it.first, it.second, showLiftStatus) }
+                }
+            }.collect { target ->
+                val (lat, lon, showLiftStatus) = target ?: return@collect
+                val nearest = RegionalResortCatalog.LIVE_FEED_PRESETS.minByOrNull { preset ->
+                    GeoMath.haversineDistanceMeters(lat, lon, preset.latitude, preset.longitude)
+                } ?: return@collect
+                val distanceMeters = GeoMath.haversineDistanceMeters(lat, lon, nearest.latitude, nearest.longitude)
+                if (distanceMeters > NEAREST_RESORT_MAX_DISTANCE_METERS) {
+                    preStartNearestResortFlow.value = null
+                    return@collect
+                }
+
+                val nowMs = System.currentTimeMillis()
+                val switchedPreset = lastNearestResortPresetId != nearest.id
+                if (switchedPreset) {
+                    preStartNearestResortFlow.value = PreStartNearestResortUi(
+                        resortName = nearest.shortName,
+                        openLiftsCount = null,
+                        totalLiftsCount = null
+                    )
+                }
+
+                if (!showLiftStatus) {
+                    preStartNearestResortFlow.value = PreStartNearestResortUi(
+                        resortName = nearest.shortName,
+                        openLiftsCount = null,
+                        totalLiftsCount = null
+                    )
+                    lastNearestResortPresetId = nearest.id
+                    return@collect
+                }
+
+                val needsFetch = switchedPreset ||
+                    (nowMs - lastNearestResortFetchMs) >= SLOPE_WEATHER_CACHE_TTL_MS ||
+                    preStartNearestResortFlow.value?.totalLiftsCount == null
+                if (!needsFetch) return@collect
+
+                lastNearestResortPresetId = nearest.id
+                lastNearestResortFetchMs = nowMs
+
+                val snap = runCatching {
+                    resortLiveStatusRepository.getLiveStatus(
+                        resortName = nearest.name,
+                        latitude = nearest.latitude,
+                        longitude = nearest.longitude,
+                        forceRefresh = false
+                    )
+                }.getOrNull()
+
+                preStartNearestResortFlow.value = PreStartNearestResortUi(
+                    resortName = nearest.shortName,
+                    openLiftsCount = snap?.openLiftsCount?.takeIf { snap.totalLiftsCount > 0 },
+                    totalLiftsCount = snap?.totalLiftsCount?.takeIf { it > 0 },
+                    hasWindHold = (snap?.windHoldCount ?: 0) > 0
+                )
             }
         }
     }
@@ -1932,6 +2028,7 @@ class LiveTrackingViewModel @Inject constructor(
         private const val SLOPE_WEATHER_CACHE_TTL_MS = 10 * 60_000L
         private const val SLOPE_WEATHER_MIN_MOVE_METERS = 2_000.0
         private const val SLOPE_WEATHER_HIGH_WIND_MPS = 12f
+        private const val NEAREST_RESORT_MAX_DISTANCE_METERS = 250_000.0
 
         internal fun formatLiveClock(elapsedMs: Long): String {
             val totalSec = (elapsedMs.coerceAtLeast(0L) / 1_000L).toInt()
