@@ -4,6 +4,8 @@ import app.pistelab.android.data.remote.austria.AustriaAvalancheRepository
 import app.pistelab.android.data.remote.austria.AustriaWeatherRepository
 import app.pistelab.android.data.remote.czechia.ChmuWeatherRepository
 import app.pistelab.android.data.remote.czechia.HsCzAvalancheRepository
+import app.pistelab.android.data.remote.germany.GermanyAvalancheRepository
+import app.pistelab.android.data.remote.germany.GermanyWeatherRepository
 import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
 import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
 import app.pistelab.android.domain.austria.AustriaStationsSnapshot
@@ -12,6 +14,10 @@ import app.pistelab.android.domain.austria.AustrianFederalState
 import app.pistelab.android.domain.austria.AustrianStationsAndWebcams
 import app.pistelab.android.domain.czechia.ChmuStationsSnapshot
 import app.pistelab.android.domain.czechia.CzechResortCatalog
+import app.pistelab.android.domain.germany.GermanAvalancheCatalog
+import app.pistelab.android.domain.germany.GermanAvalancheRegion
+import app.pistelab.android.domain.germany.GermanStationsAndWebcams
+import app.pistelab.android.domain.germany.GermanyStationsSnapshot
 import app.pistelab.android.domain.regional.RegionalSkiResortPreset
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.slovakia.RegionalAvalancheBulletin
@@ -43,32 +49,40 @@ sealed interface RegionalWeatherResult {
         override val country: ResortCountry = ResortCountry.AT
         override val isStale: Boolean get() = snapshot.isStale
     }
+
+    data class Germany(val snapshot: GermanyStationsSnapshot) : RegionalWeatherResult {
+        override val country: ResortCountry = ResortCountry.DE
+        override val isStale: Boolean get() = snapshot.isStale
+    }
 }
 
 /**
- * Country-tagged official EAWS avalanche bulletin across Slovakia (HZS), Czechia (HS ČR), and
- * Austria (ALBINA / EAWS across `AT-02`..`AT-08`).
+ * Country-tagged official EAWS avalanche bulletin across Slovakia (HZS), Czechia (HS ČR),
+ * Austria (ALBINA / EAWS across `AT-02`..`AT-08`), and Germany (Lawinenwarndienst Bayern `DE-BY`).
  */
 data class RegionalAvalancheResult(
     val country: ResortCountry,
     val bulletin: RegionalAvalancheBulletin,
     val isStale: Boolean,
-    val austrianState: AustrianFederalState? = null
+    val austrianState: AustrianFederalState? = null,
+    val germanRegion: GermanAvalancheRegion? = null
 )
 
 /**
- * Thin facade unifying SK + CZ + AT official mountain weather station and EAWS avalanche
+ * Thin facade unifying SK + CZ + AT + DE official mountain weather station and EAWS avalanche
  * repositories so ViewModels (`SnowForecastViewModel`, `ResortExplorerViewModel`,
- * `ResortLiveStatusViewModel`) inject a single regional coordinator instead of 6 repositories.
+ * `ResortLiveStatusViewModel`) inject a single regional coordinator instead of 8 repositories.
  */
 @Singleton
 class RegionalMountainDataCoordinator @Inject constructor(
     private val shmuWeatherRepository: ShmuWeatherRepository,
     private val chmuWeatherRepository: ChmuWeatherRepository,
     private val austriaWeatherRepository: AustriaWeatherRepository,
+    private val germanyWeatherRepository: GermanyWeatherRepository,
     private val hzsAvalancheRepository: HzsAvalancheRepository,
     private val hsCzAvalancheRepository: HsCzAvalancheRepository,
-    private val austriaAvalancheRepository: AustriaAvalancheRepository
+    private val austriaAvalancheRepository: AustriaAvalancheRepository,
+    private val germanyAvalancheRepository: GermanyAvalancheRepository
 ) {
 
     /**
@@ -152,6 +166,34 @@ class RegionalMountainDataCoordinator @Inject constructor(
                     ?.takeIf { it.readings.isNotEmpty() }
                     ?.let(RegionalWeatherResult::Austria)
             }
+
+            ResortCountry.DE -> {
+                val dePreset = preset?.germanPreset
+                val preferredLwd = dePreset?.lwdBayernStationIds.orEmpty()
+                val preferredDwd = dePreset?.dwdStationIds.orEmpty()
+                val hasCoverage = GermanStationsAndWebcams.resolveLwdBayernStations(
+                    preferredIds = preferredLwd,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = maxCount
+                ).isNotEmpty() || GermanStationsAndWebcams.resolveDwdStations(
+                    preferredIds = preferredDwd,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = maxCount
+                ).isNotEmpty()
+                if (!hasCoverage) return null
+                germanyWeatherRepository.getStationsForLocation(
+                    preferredLwdStationIds = preferredLwd,
+                    preferredDwdStationIds = preferredDwd,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = maxCount,
+                    forceRefresh = forceRefresh
+                ).getOrNull()
+                    ?.takeIf { it.readings.isNotEmpty() }
+                    ?.let(RegionalWeatherResult::Germany)
+            }
         }
     }
 
@@ -223,6 +265,28 @@ class RegionalMountainDataCoordinator @Inject constructor(
                         bulletin = res.bulletin,
                         isStale = res.isStale,
                         austrianState = res.state
+                    )
+                }
+            }
+
+            ResortCountry.DE -> {
+                val dePreset = preset?.germanPreset
+                val regionCode = if (dePreset != null) {
+                    dePreset.avalancheRegionCode ?: return null
+                } else {
+                    GermanAvalancheCatalog.resolveRegionForCoordinate(effectiveLat, effectiveLon)?.code
+                        ?: return null
+                }
+                germanyAvalancheRepository.getBulletinForRegion(
+                    preferredRegionCode = regionCode,
+                    appLanguageTag = languageTag,
+                    forceRefresh = forceRefresh
+                ).getOrNull()?.let { res ->
+                    RegionalAvalancheResult(
+                        country = ResortCountry.DE,
+                        bulletin = res.bulletin,
+                        isStale = res.isStale,
+                        germanRegion = res.region
                     )
                 }
             }

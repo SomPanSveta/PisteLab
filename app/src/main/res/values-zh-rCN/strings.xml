@@ -1388,4 +1388,14 @@
     <string name="webcams_attribution_foto_webcam_feratel">摄像头：www.foto-webcam.eu · Feratel</string>
     <string name="webcams_attribution_foto_webcam_panomax">摄像头：www.foto-webcam.eu · Panomax</string>
     <string name="webcams_attribution_feratel_panomax">摄像头：Feratel · Panomax</string>
+    <string name="regional_country_filter_de">德国</string>
+    <string name="de_stations_section_title">德国山地气象站（实时）</string>
+    <string name="de_stations_source_attribution_lwd">10分钟实时数据 · LWD Bayern (CC BY 4.0)</string>
+    <string name="de_stations_source_attribution_dwd">山顶每小时数据 · DWD Open Data</string>
+    <string name="de_stations_source_attribution_combined">实时数据 · LWD Bayern &amp; DWD Open Data</string>
+    <string name="de_avalanche_section_title">巴伐利亚雪崩公报</string>
+    <string name="de_avalanche_source_attribution">官方每日公报 · Lawinenwarndienst Bayern (EAWS)</string>
+    <string name="de_avalanche_expand_details">查看 LWD Bayern 官方详情</string>
+    <string name="de_avalanche_open_portal_action">打开 LWD Bayern 门户</string>
+    <string name="de_avalanche_compact_badge_format">LWD %1$d/5</string>
 </resources>

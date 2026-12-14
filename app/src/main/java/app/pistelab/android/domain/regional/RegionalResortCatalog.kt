@@ -8,6 +8,10 @@ import app.pistelab.android.domain.czechia.CzechResortCatalog
 import app.pistelab.android.domain.czechia.CzechSkiResortPreset
 import app.pistelab.android.domain.czechia.CzechStationsAndWebcams
 import app.pistelab.android.domain.engine.GeoMath
+import app.pistelab.android.domain.germany.GermanAvalancheCatalog
+import app.pistelab.android.domain.germany.GermanResortCatalog
+import app.pistelab.android.domain.germany.GermanSkiResortPreset
+import app.pistelab.android.domain.germany.GermanStationsAndWebcams
 import app.pistelab.android.domain.slovakia.ResortWebcam
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.slovakia.SlovakSkiResortPreset
@@ -23,7 +27,8 @@ import java.util.Locale
 enum class ResortCountry(val isoCode: String) {
     SK("SK"),
     CZ("CZ"),
-    AT("AT");
+    AT("AT"),
+    DE("DE");
 
     companion object {
         fun fromIsoCode(code: String?): ResortCountry? {
@@ -35,8 +40,8 @@ enum class ResortCountry(val isoCode: String) {
 
 /**
  * Unified regional ski resort preset wrapping a [SlovakSkiResortPreset], [CzechSkiResortPreset],
- * or [AustrianSkiResortPreset] with common coordinates, SI elevations, aliases, built-in live feed
- * target, and verified live webcams.
+ * [AustrianSkiResortPreset], or [GermanSkiResortPreset] with common coordinates, SI elevations,
+ * aliases, built-in live feed target, and verified live webcams.
  *
  * Strictly pure Kotlin (zero `android.*` imports) and SI units.
  */
@@ -56,12 +61,14 @@ data class RegionalSkiResortPreset(
     val aliases: List<String> = emptyList(),
     val slovakPreset: SlovakSkiResortPreset? = null,
     val czechPreset: CzechSkiResortPreset? = null,
-    val austrianPreset: AustrianSkiResortPreset? = null
+    val austrianPreset: AustrianSkiResortPreset? = null,
+    val germanPreset: GermanSkiResortPreset? = null
 ) {
     fun toFavoriteResort(): FavoriteResort = when {
         slovakPreset != null -> slovakPreset.toFavoriteResort()
         czechPreset != null -> czechPreset.toFavoriteResort()
         austrianPreset != null -> austrianPreset.toFavoriteResort()
+        germanPreset != null -> germanPreset.toFavoriteResort()
         else -> FavoriteResort(
             id = id,
             name = name,
@@ -93,7 +100,8 @@ data class RegionalSkiResortPreset(
                 aliases = preset.aliases,
                 slovakPreset = preset,
                 czechPreset = null,
-                austrianPreset = null
+                austrianPreset = null,
+                germanPreset = null
             )
 
         fun fromCzech(preset: CzechSkiResortPreset): RegionalSkiResortPreset =
@@ -113,7 +121,8 @@ data class RegionalSkiResortPreset(
                 aliases = preset.aliases,
                 slovakPreset = null,
                 czechPreset = preset,
-                austrianPreset = null
+                austrianPreset = null,
+                germanPreset = null
             )
 
         fun fromAustria(preset: AustrianSkiResortPreset): RegionalSkiResortPreset =
@@ -133,13 +142,35 @@ data class RegionalSkiResortPreset(
                 aliases = preset.aliases,
                 slovakPreset = null,
                 czechPreset = null,
-                austrianPreset = preset
+                austrianPreset = preset,
+                germanPreset = null
+            )
+
+        fun fromGermany(preset: GermanSkiResortPreset): RegionalSkiResortPreset =
+            RegionalSkiResortPreset(
+                id = preset.id,
+                country = ResortCountry.DE,
+                name = preset.name,
+                shortName = preset.shortName,
+                mountainRange = preset.mountainRange,
+                latitude = preset.latitude,
+                longitude = preset.longitude,
+                summitElevationMeters = preset.summitElevationMeters,
+                baseElevationMeters = preset.baseElevationMeters,
+                matchRadiusMeters = preset.matchRadiusMeters,
+                liveFeedTarget = preset.liveFeedTarget,
+                webcams = preset.webcams,
+                aliases = preset.aliases,
+                slovakPreset = null,
+                czechPreset = null,
+                austrianPreset = null,
+                germanPreset = preset
             )
     }
 }
 
 /**
- * Unified SK + CZ + AT regional ski resort catalog providing locale-aware country ordering,
+ * Unified SK + CZ + AT + DE regional ski resort catalog providing locale-aware country ordering,
  * country filtering, cross-country resort matching (with German `ß -> ss` normalization), and
  * live feed target resolution.
  *
@@ -159,7 +190,10 @@ object RegionalResortCatalog {
     val AT_PRESETS: List<RegionalSkiResortPreset> =
         AustrianResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromAustria)
 
-    val ALL_PRESETS: List<RegionalSkiResortPreset> = SK_PRESETS + CZ_PRESETS + AT_PRESETS
+    val DE_PRESETS: List<RegionalSkiResortPreset> =
+        GermanResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromGermany)
+
+    val ALL_PRESETS: List<RegionalSkiResortPreset> = SK_PRESETS + CZ_PRESETS + AT_PRESETS + DE_PRESETS
 
     val LIVE_FEED_PRESETS: List<RegionalSkiResortPreset> =
         ALL_PRESETS.filter { it.liveFeedTarget != null }
@@ -171,19 +205,28 @@ object RegionalResortCatalog {
         ResortCountry.SK -> SK_PRESETS
         ResortCountry.CZ -> CZ_PRESETS
         ResortCountry.AT -> AT_PRESETS
+        ResortCountry.DE -> DE_PRESETS
         null -> ALL_PRESETS
     }
 
     /**
      * Returns the locale-prioritized country order:
-     * - German (`de*`): `[AT, SK, CZ]`
-     * - Czech (`cs*`): `[CZ, SK, AT]`
-     * - Slovak (`sk*`) and all other locales: `[SK, CZ, AT]`
+     * - Austrian German (`de-AT`): `[AT, DE, SK, CZ]`
+     * - German (`de`, `de-DE`, `de-CH`, etc.): `[DE, AT, SK, CZ]`
+     * - Czech (`cs*`): `[CZ, SK, AT, DE]`
+     * - Slovak (`sk*`) and all other locales: `[SK, CZ, AT, DE]`
      */
     fun countryOrderForLocale(languageTag: String): List<ResortCountry> {
         val norm = languageTag.trim().replace('_', '-').lowercase(Locale.ROOT)
         return when {
+            norm == "de-at" || norm.startsWith("de-at-") -> listOf(
+                ResortCountry.AT,
+                ResortCountry.DE,
+                ResortCountry.SK,
+                ResortCountry.CZ
+            )
             norm == "de" || norm.startsWith("de-") -> listOf(
+                ResortCountry.DE,
                 ResortCountry.AT,
                 ResortCountry.SK,
                 ResortCountry.CZ
@@ -191,12 +234,14 @@ object RegionalResortCatalog {
             norm == "cs" || norm.startsWith("cs-") -> listOf(
                 ResortCountry.CZ,
                 ResortCountry.SK,
-                ResortCountry.AT
+                ResortCountry.AT,
+                ResortCountry.DE
             )
             else -> listOf(
                 ResortCountry.SK,
                 ResortCountry.CZ,
-                ResortCountry.AT
+                ResortCountry.AT,
+                ResortCountry.DE
             )
         }
     }
@@ -325,7 +370,7 @@ object RegionalResortCatalog {
             return hintCountry
         }
 
-        val candidates = ArrayList<ResortCountry>(3)
+        val candidates = ArrayList<ResortCountry>(4)
         if (SlovakResortCatalog.isInSlovakMountains(latitude, longitude)) {
             candidates.add(ResortCountry.SK)
         }
@@ -336,6 +381,11 @@ object RegionalResortCatalog {
             AustrianAvalancheCatalog.resolveStateForCoordinate(latitude, longitude) != null
         ) {
             candidates.add(ResortCountry.AT)
+        }
+        if (GermanStationsAndWebcams.isInGermanMountains(latitude, longitude) ||
+            GermanAvalancheCatalog.resolveRegionForCoordinate(latitude, longitude) != null
+        ) {
+            candidates.add(ResortCountry.DE)
         }
 
         return when (candidates.size) {
@@ -366,6 +416,10 @@ object RegionalResortCatalog {
         ResortCountry.AT -> AustrianStationsAndWebcams.ALL_GEOSPHERE_STATIONS.minOf { st ->
             GeoMath.haversineDistanceMeters(latitude, longitude, st.latitude, st.longitude)
         }
+        ResortCountry.DE -> GermanStationsAndWebcams.nearestOfficialStationDistanceMeters(
+            latitude = latitude,
+            longitude = longitude
+        )
     }
 
     private fun pickClosestOrFirst(

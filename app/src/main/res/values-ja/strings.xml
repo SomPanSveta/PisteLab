@@ -1388,4 +1388,14 @@
     <string name="webcams_attribution_foto_webcam_feratel">ライブカメラ: www.foto-webcam.eu · Feratel</string>
     <string name="webcams_attribution_foto_webcam_panomax">ライブカメラ: www.foto-webcam.eu · Panomax</string>
     <string name="webcams_attribution_feratel_panomax">ライブカメラ: Feratel · Panomax</string>
+    <string name="regional_country_filter_de">ドイツ</string>
+    <string name="de_stations_section_title">ドイツ山岳気象観測所 (ライブ)</string>
+    <string name="de_stations_source_attribution_lwd">10分リアルタイムデータ · LWD Bayern (CC BY 4.0)</string>
+    <string name="de_stations_source_attribution_dwd">山頂毎時データ · DWD Open Data</string>
+    <string name="de_stations_source_attribution_combined">リアルタイムデータ · LWD Bayern &amp; DWD Open Data</string>
+    <string name="de_avalanche_section_title">バイエルン雪崩情報</string>
+    <string name="de_avalanche_source_attribution">公式日次速報 · Lawinenwarndienst Bayern (EAWS)</string>
+    <string name="de_avalanche_expand_details">LWD Bayern公式詳細を表示</string>
+    <string name="de_avalanche_open_portal_action">LWD Bayernポータルを開く</string>
+    <string name="de_avalanche_compact_badge_format">LWD %1$d/5</string>
 </resources>

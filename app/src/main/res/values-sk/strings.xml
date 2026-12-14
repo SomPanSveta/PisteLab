@@ -1427,4 +1427,14 @@
     <string name="webcams_attribution_foto_webcam_feratel">Webkamery: www.foto-webcam.eu · Feratel</string>
     <string name="webcams_attribution_foto_webcam_panomax">Webkamery: www.foto-webcam.eu · Panomax</string>
     <string name="webcams_attribution_feratel_panomax">Webkamery: Feratel · Panomax</string>
+    <string name="regional_country_filter_de">Nemecko</string>
+    <string name="de_stations_section_title">Nemecké horské stanice (Live)</string>
+    <string name="de_stations_source_attribution_lwd">10-min dáta v reálnom čase · LWD Bayern (CC BY 4.0)</string>
+    <string name="de_stations_source_attribution_dwd">Hodinové dáta z vrcholov · DWD Open Data</string>
+    <string name="de_stations_source_attribution_combined">Aktuálne dáta · LWD Bayern &amp; DWD Open Data</string>
+    <string name="de_avalanche_section_title">Bavorská lavínová výstraha</string>
+    <string name="de_avalanche_source_attribution">Oficiálny denný bulletin · Lawinenwarndienst Bayern (EAWS)</string>
+    <string name="de_avalanche_expand_details">Zobraziť oficiálne detaily LWD Bayern</string>
+    <string name="de_avalanche_open_portal_action">Otvoriť portál LWD Bayern</string>
+    <string name="de_avalanche_compact_badge_format">LWD %1$d/5</string>
 </resources>

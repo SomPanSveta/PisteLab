@@ -3,6 +3,7 @@ package app.pistelab.android.domain.germany
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.slovakia.ResortWebcam
 import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
+import app.pistelab.android.domain.status.GermanHtmlResortKey
 import app.pistelab.android.domain.weather.FavoriteResort
 import app.pistelab.android.domain.weather.ResortSource
 import java.text.Normalizer
@@ -119,7 +120,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "zugspitzplatt",
             dataUrl = "https://winter.intermaps.com/zugspitzplatt/data?lang=en",
-            canonicalName = "Zugspitze – Zugspitzplatt"
+            canonicalName = "Zugspitze – Zugspitzplatt",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = listOf(
             GermanStationsAndWebcams.LWD_ZUGSPITZE.stationId,
@@ -158,7 +160,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "zugspitzbahn_garmisch",
             dataUrl = "https://winter.intermaps.com/zugspitzbahn_garmisch/data?lang=en",
-            canonicalName = "Garmisch-Classic"
+            canonicalName = "Garmisch-Classic",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = listOf(
             GermanStationsAndWebcams.LWD_OSTERFELDER.stationId,
@@ -199,7 +202,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "oberstdorf_kleinwalsertal",
             dataUrl = "https://winter.intermaps.com/oberstdorf_kleinwalsertal/data?lang=en",
-            canonicalName = "Oberstdorf – Kleinwalsertal"
+            canonicalName = "Oberstdorf – Kleinwalsertal",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = listOf(
             GermanStationsAndWebcams.LWD_NEBELHORN.stationId,
@@ -236,7 +240,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "brauneck",
             dataUrl = "https://winter.intermaps.com/brauneck/data?lang=en",
-            canonicalName = "Brauneck – Wegscheid"
+            canonicalName = "Brauneck – Wegscheid",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = listOf(
             GermanStationsAndWebcams.LWD_BRAUNECK.stationId,
@@ -274,7 +279,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "spitzingsee",
             dataUrl = "https://winter.intermaps.com/spitzingsee/data?lang=en",
-            canonicalName = "Spitzingsee – Tegernsee"
+            canonicalName = "Spitzingsee – Tegernsee",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = listOf(
             GermanStationsAndWebcams.LWD_SPITZINGSEE.stationId,
@@ -309,7 +315,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "sudelfeld",
             dataUrl = "https://winter.intermaps.com/sudelfeld/data?lang=en",
-            canonicalName = "Sudelfeld – Bayrischzell"
+            canonicalName = "Sudelfeld – Bayrischzell",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = listOf(
             GermanStationsAndWebcams.LWD_WENDELSTEIN.stationId,
@@ -343,7 +350,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "hoernerdoerfer",
             dataUrl = "https://winter.intermaps.com/hoernerdoerfer/data?lang=en",
-            canonicalName = "Balderschwang (Hörnerdörfer)"
+            canonicalName = "Balderschwang (Hörnerdörfer)",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = listOf(
             GermanStationsAndWebcams.LWD_HOCHGRAT.stationId,
@@ -378,7 +386,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "hoernerdoerfer",
             dataUrl = "https://winter.intermaps.com/hoernerdoerfer/data?lang=en",
-            canonicalName = "Grasgehren (Hörnerdörfer)"
+            canonicalName = "Grasgehren (Hörnerdörfer)",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = listOf(
             GermanStationsAndWebcams.LWD_HOCHGRAT.stationId,
@@ -415,7 +424,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "jennerbahn",
             dataUrl = "https://winter.intermaps.com/jennerbahn/data?lang=en",
-            canonicalName = "Jenner – Berchtesgaden"
+            canonicalName = "Jenner – Berchtesgaden",
+            countryPrefix = "de"
         ),
         htmlFeedSlug = "jennerbahn",
         htmlStatusUrl = "https://www.jennerbahn.de/liftbetrieb/",
@@ -449,7 +459,7 @@ object GermanResortCatalog {
         summitElevationMeters = 1860,
         baseElevationMeters = 750,
         matchRadiusMeters = 4_500.0,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.GermanHtmlResort(GermanHtmlResortKey.WINKLMOOSALM),
         htmlFeedSlug = "winklmoosalm",
         htmlStatusUrl = "https://www.winklmoosalm.de/anlagen",
         lwdBayernStationIds = listOf(
@@ -482,7 +492,7 @@ object GermanResortCatalog {
         summitElevationMeters = 1559,
         baseElevationMeters = 1130,
         matchRadiusMeters = 3_500.0,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.GermanHtmlResort(GermanHtmlResortKey.OBERJOCH),
         htmlFeedSlug = "oberjoch",
         htmlStatusUrl = "https://www.bergbahnen-hindelang-oberjoch.de/status/",
         lwdBayernStationIds = listOf(
@@ -515,7 +525,7 @@ object GermanResortCatalog {
         summitElevationMeters = 1724,
         baseElevationMeters = 792,
         matchRadiusMeters = 3_500.0,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.GermanHtmlResort(GermanHtmlResortKey.WENDELSTEIN),
         htmlFeedSlug = "wendelstein",
         htmlStatusUrl = "https://www.wendelsteinbahn.de/wetter",
         lwdBayernStationIds = listOf(
@@ -556,7 +566,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "feldberg",
             dataUrl = "https://winter.intermaps.com/feldberg/data?lang=en",
-            canonicalName = "Feldberg (Schwarzwald)"
+            canonicalName = "Feldberg (Schwarzwald)",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = emptyList(),
         dwdStationIds = listOf(
@@ -590,7 +601,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "arber",
             dataUrl = "https://winter.intermaps.com/arber/data?lang=en",
-            canonicalName = "Großer Arber"
+            canonicalName = "Großer Arber",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = emptyList(),
         dwdStationIds = listOf(
@@ -625,7 +637,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "winterberg",
             dataUrl = "https://winter.intermaps.com/winterberg/data?lang=en",
-            canonicalName = "Winterberg – Skiliftkarussell"
+            canonicalName = "Winterberg – Skiliftkarussell",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = emptyList(),
         dwdStationIds = listOf(
@@ -658,7 +671,7 @@ object GermanResortCatalog {
         summitElevationMeters = 838,
         baseElevationMeters = 580,
         matchRadiusMeters = 4_000.0,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.GermanHtmlResort(GermanHtmlResortKey.WILLINGEN),
         htmlFeedSlug = "willingen",
         htmlStatusUrl = "https://www.skigebiet-willingen.de/news-vom-skigebiet/lift-und-pistenstatus/",
         lwdBayernStationIds = emptyList(),
@@ -692,7 +705,8 @@ object GermanResortCatalog {
         liveFeedTarget = BuiltInLiveFeedTarget.IntermapsResort(
             slug = "fichtelberg",
             dataUrl = "https://winter.intermaps.com/fichtelberg/data?lang=en",
-            canonicalName = "Fichtelberg – Oberwiesenthal"
+            canonicalName = "Fichtelberg – Oberwiesenthal",
+            countryPrefix = "de"
         ),
         lwdBayernStationIds = emptyList(),
         dwdStationIds = listOf(
@@ -722,7 +736,7 @@ object GermanResortCatalog {
         summitElevationMeters = 971,
         baseElevationMeters = 560,
         matchRadiusMeters = 4_000.0,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.GermanHtmlResort(GermanHtmlResortKey.WURMBERG),
         htmlFeedSlug = "wurmberg",
         htmlStatusUrl = "https://www.wurmberg-seilbahn.de/uebersicht-lifte-pisten.html",
         lwdBayernStationIds = emptyList(),
@@ -763,7 +777,7 @@ object GermanResortCatalog {
         ALL_PRESETS.filter { it.liveFeedTarget is BuiltInLiveFeedTarget.IntermapsResort }
 
     val HTML_FEED_PRESETS: List<GermanSkiResortPreset> =
-        ALL_PRESETS.filter { it.liveFeedTarget == null && !it.htmlStatusUrl.isNullOrBlank() }
+        ALL_PRESETS.filter { it.liveFeedTarget is BuiltInLiveFeedTarget.GermanHtmlResort }
 
     private val PRESETS_BY_ID: Map<String, GermanSkiResortPreset> =
         ALL_PRESETS.associateBy { it.id }

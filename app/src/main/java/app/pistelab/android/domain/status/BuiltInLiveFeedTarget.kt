@@ -289,16 +289,28 @@ sealed interface BuiltInLiveFeedTarget {
     }
 
     /**
-     * Intermaps Austria live resort status JSON API (`/data?lang=en`).
+     * German resort live status page parsed directly from official SSR HTML.
+     */
+    data class GermanHtmlResort(
+        val key: GermanHtmlResortKey
+    ) : BuiltInLiveFeedTarget {
+        override val cacheKeySlug: String = "de_html_${key.slug}"
+        override val canonicalName: String = key.canonicalName
+        override val providerName: String = key.providerName
+    }
+
+    /**
+     * Intermaps live resort status JSON API (`/data?lang=en`) for Austria and Germany.
      */
     data class IntermapsResort(
         val slug: String,
         val dataUrl: String,
         override val canonicalName: String,
-        override val providerName: String = "Intermaps Live"
+        override val providerName: String = "Intermaps Live",
+        val countryPrefix: String = "at"
     ) : BuiltInLiveFeedTarget {
         override val cacheKeySlug: String
-            get() = "at_intermaps_$slug"
+            get() = "${countryPrefix}_intermaps_$slug"
 
         companion object {
             val STUHLECK = IntermapsResort(

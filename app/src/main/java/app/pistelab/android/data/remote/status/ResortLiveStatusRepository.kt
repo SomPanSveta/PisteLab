@@ -14,6 +14,7 @@ import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
 import app.pistelab.android.domain.status.CzechHtmlResortStatusParser
+import app.pistelab.android.domain.status.GermanHtmlResortStatusParser
 import app.pistelab.android.domain.status.IntermapsResortStatusParser
 import app.pistelab.android.domain.status.LiftieAndResortStatusParser
 import app.pistelab.android.domain.status.LiveFacilityStatus
@@ -440,6 +441,7 @@ class ResortLiveStatusRepository @Inject constructor(
         is BuiltInLiveFeedTarget.SkiResortDataHub -> fetchSkiResortDataHubSnapshot(target, nowMs, forceRefresh)
         is BuiltInLiveFeedTarget.CzechHtmlResort -> fetchCzechHtmlResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.SlovakHtmlResort -> fetchSlovakHtmlResortSnapshot(target, nowMs)
+        is BuiltInLiveFeedTarget.GermanHtmlResort -> fetchGermanHtmlResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.IntermapsResort -> fetchIntermapsResortSnapshot(target, nowMs, forceRefresh)
     }
 
@@ -586,6 +588,33 @@ class ResortLiveStatusRepository @Inject constructor(
             statusPayload = statusPayload.orEmpty(),
             snowPayload = snowPayload,
             liftsPayload = liftsPayload,
+            sourceName = key.providerName,
+            fetchedAtEpochMs = nowMs
+        )
+    }
+
+    private suspend fun fetchGermanHtmlResortSnapshot(
+        target: BuiltInLiveFeedTarget.GermanHtmlResort,
+        nowMs: Long
+    ): Result<ResortLiveStatusSnapshot> = coroutineScope {
+        val key = target.key
+        val statusDeferred = async(ioDispatcher) { fetchHtmlTable(key.statusUrl) }
+        val snowDeferred = key.snowUrl?.let { snowUrl ->
+            async(ioDispatcher) { fetchHtmlTable(snowUrl) }
+        }
+        val statusHtml = statusDeferred.await()
+        val snowHtml = snowDeferred?.await()
+
+        if (statusHtml.isNullOrBlank()) {
+            return@coroutineScope Result.failure(
+                IllegalStateException("German resort status page unreachable for ${target.canonicalName}")
+            )
+        }
+
+        GermanHtmlResortStatusParser.parseResort(
+            key = key,
+            statusHtml = statusHtml,
+            snowHtml = snowHtml,
             sourceName = key.providerName,
             fetchedAtEpochMs = nowMs
         )

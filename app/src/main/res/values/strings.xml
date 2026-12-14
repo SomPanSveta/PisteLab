@@ -1424,4 +1424,14 @@
     <string name="webcams_attribution_foto_webcam_feratel">Webcams: www.foto-webcam.eu · Feratel</string>
     <string name="webcams_attribution_foto_webcam_panomax">Webcams: www.foto-webcam.eu · Panomax</string>
     <string name="webcams_attribution_feratel_panomax">Webcams: Feratel · Panomax</string>
+    <string name="regional_country_filter_de">Germany</string>
+    <string name="de_stations_section_title">German Mountain Stations (Live)</string>
+    <string name="de_stations_source_attribution_lwd">Real-time 10-min data · LWD Bayern (CC BY 4.0)</string>
+    <string name="de_stations_source_attribution_dwd">Hourly summit data · DWD Open Data</string>
+    <string name="de_stations_source_attribution_combined">Real-time data · LWD Bayern &amp; DWD Open Data</string>
+    <string name="de_avalanche_section_title">Bavarian Avalanche Bulletin</string>
+    <string name="de_avalanche_source_attribution">Official daily bulletin · Lawinenwarndienst Bayern (EAWS)</string>
+    <string name="de_avalanche_expand_details">Show official LWD Bayern details</string>
+    <string name="de_avalanche_open_portal_action">Open LWD Bayern portal</string>
+    <string name="de_avalanche_compact_badge_format">LWD %1$d/5</string>
 </resources>

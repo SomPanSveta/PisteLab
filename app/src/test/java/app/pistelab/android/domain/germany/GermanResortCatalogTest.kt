@@ -65,9 +65,18 @@ class GermanResortCatalogTest {
                 )
             }
 
-            val hasIntermaps = preset.liveFeedTarget is BuiltInLiveFeedTarget.IntermapsResort
-            val hasHtml = !preset.htmlStatusUrl.isNullOrBlank()
-            assertTrue(hasIntermaps || hasHtml, "Resort ${preset.id} must have a live feed target or HTML URL")
+            val target = preset.liveFeedTarget
+            assertNotNull(target, "Resort ${preset.id} must have a wired BuiltInLiveFeedTarget")
+            when (target) {
+                is BuiltInLiveFeedTarget.IntermapsResort -> {
+                    assertEquals("de", target.countryPrefix, "Expected de countryPrefix on ${preset.id}")
+                    assertTrue(target.cacheKeySlug.startsWith("de_intermaps_"))
+                }
+                is BuiltInLiveFeedTarget.GermanHtmlResort -> {
+                    assertTrue(target.cacheKeySlug.startsWith("de_html_"))
+                }
+                else -> error("Unexpected live feed target $target on ${preset.id}")
+            }
         }
     }
 
