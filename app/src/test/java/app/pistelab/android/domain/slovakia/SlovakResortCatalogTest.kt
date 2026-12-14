@@ -16,7 +16,7 @@ class SlovakResortCatalogTest {
     fun `all 15 Slovak ski resort presets have valid coordinates elevations live feeds stations and avalanche regions`() {
         assertEquals(15, SlovakResortCatalog.ALL_PRESETS.size)
         assertEquals(4, SlovakResortCatalog.TMR_PRESETS.size)
-        assertEquals(14, SlovakResortCatalog.LIVE_FEED_PRESETS.size)
+        assertEquals(15, SlovakResortCatalog.LIVE_FEED_PRESETS.size)
 
         val expectedIds = setOf(
             "sk_jasna",
@@ -63,9 +63,12 @@ class SlovakResortCatalogTest {
             it.resolvedLiveFeedTarget() is BuiltInLiveFeedTarget.SlovakHtmlResort
         }
         assertEquals(4, tmrCount)
-        assertEquals(10, htmlCount)
+        assertEquals(11, htmlCount)
         assertEquals(SlovakHtmlResortKey.entries.size, htmlCount)
-        assertNull(SlovakResortCatalog.VRATNA.resolvedLiveFeedTarget())
+        assertEquals(
+            BuiltInLiveFeedTarget.SlovakHtmlResort(SlovakHtmlResortKey.VRATNA),
+            SlovakResortCatalog.VRATNA.resolvedLiveFeedTarget()
+        )
 
         // All HZS EAWS avalanche regions SK-01..SK-08 are covered by presets
         val coveredRegions = SlovakResortCatalog.ALL_PRESETS.map { it.avalancheRegion }.toSet()

@@ -853,8 +853,138 @@ class SlovakHtmlResortStatusParserTest {
     }
 
     @Test
+    fun `parses Vratna 3-sector HolidayInfo HTML with deduplication difficulty mapping and SI snow depth`() {
+        val pasekyHtml = """
+            <div class="snow-summary"><span>Sneh:</span> <strong>50 cm</strong></div>
+            <div id="detail-Downhill-8-paseky-i" class="im-item" style="display:none;" data-obj-type="Downhill" data-obj-id="8-paseky-i">
+              <span class="diff easy-medium" title="Stredná"></span>
+              <span class="title">8 - Paseky I</span>
+              <table>
+                <tr><th>Dĺžka:</th><td>1550 m</td></tr>
+                <tr><th>Prevýšenie:</th><td>395 m</td></tr>
+                <tr><th>Prevádzka:</th><td>Otvorené</td></tr>
+              </table>
+            </div>
+            <div id="detail-Lift-h-paseky-i-4-sedacka" class="im-item" style="display:none;" data-obj-type="Lift" data-obj-id="h-paseky-i-4-sedacka">
+              <img src="/img/lift.png" alt="4-sedačka" />
+              <span class="title">H - Paseky I., 4-sedačka</span>
+              <table>
+                <tr><th>Dĺžka:</th><td>1304 m</td></tr>
+                <tr><th>Kapacita:</th><td>2034 os/hod</td></tr>
+                <tr><th>Prevádzka:</th><td>Otvorené</td></tr>
+              </table>
+            </div>
+        """.trimIndent()
+
+        val chlebHtml = """
+            <table><tr><th>Sneh:</th><td>85 cm</td></tr></table>
+            <div id="detail-Downhill-11-turisticka" class="im-item" style="display:none;" data-obj-type="Downhill" data-obj-id="11-turisticka">
+              <span class="diff difficult"></span>
+              <span>11 - Turistická Chleb</span>
+              <table>
+                <tr><th>Dĺžka:</th><td>2000 m</td></tr>
+                <tr><th>Prevádzka:</th><td>Otvorené</td></tr>
+              </table>
+            </div>
+            <div id="detail-Lift-k-chleb-kabinka" class="im-item" style="display:none;" data-obj-type="Lift" data-obj-id="k-chleb-kabinka">
+              <img src="/img/gondola.png" alt="Kabínka" />
+              <span>K - Chleb, 8-kabínka</span>
+              <table>
+                <tr><th>Dĺžka:</th><td>1860 m</td></tr>
+                <tr><th>Prevádzka:</th><td>Otvorené</td></tr>
+              </table>
+            </div>
+            <div id="detail-Downhill-8-paseky-i-dup" class="im-item" style="display:none;" data-obj-type="Downhill" data-obj-id="8-paseky-i">
+              <span class="diff easy-medium"></span>
+              <span>8 - Paseky I</span>
+              <table>
+                <tr><th>Dĺžka:</th><td>1550 m</td></tr>
+                <tr><th>Prevádzka:</th><td>Otvorené</td></tr>
+              </table>
+            </div>
+        """.trimIndent()
+
+        val poludnovyGrunHtml = """
+            <div class="weather-box">Výška snehu: 60 cm</div>
+            <div id="detail-Downhill-1-poludnovy" class="im-item" style="display:none;" data-obj-type="Downhill" data-obj-id="1-poludnovy">
+              <span class="diff easy"></span>
+              <span>1 - Poludňový grúň</span>
+              <table>
+                <tr><th>Dĺžka:</th><td>900 m</td></tr>
+                <tr><th>Prevádzka:</th><td>Zatvorené</td></tr>
+              </table>
+            </div>
+            <div id="detail-Lift-b-grun-vlek" class="im-item" style="display:none;" data-obj-type="Lift" data-obj-id="b-grun-vlek">
+              <img src="/img/tbar.png" alt="Vlek" />
+              <span>B - Poludňový grúň, vlek</span>
+              <table>
+                <tr><th>Dĺžka:</th><td>620 m</td></tr>
+                <tr><th>Prevádzka:</th><td>Mimo prevádzky</td></tr>
+              </table>
+            </div>
+        """.trimIndent()
+
+        val snap = SlovakHtmlResortStatusParser.parseVratnaHolidayInfo(
+            pasekyHtml = pasekyHtml,
+            chlebHtml = chlebHtml,
+            poludnovyGrunHtml = poludnovyGrunHtml,
+            fetchedAtEpochMs = 1_765_800_000_000L
+        ).getOrThrow()
+
+        assertEquals("Vrátna Malá Fatra", snap.resortName)
+        assertEquals("Vrátna Malá Fatra (holidayinfo.sk)", snap.providerName)
+        assertTrue(snap.isLiveOperatorFeed)
+        assertEquals(3, snap.totalPistesCount) // Duplicate "8 - Paseky I" deduplicated!
+        assertEquals(2, snap.openPistesCount)
+        assertEquals(3, snap.totalLiftsCount)
+        assertEquals(2, snap.openLiftsCount)
+        assertEquals(0.50f, snap.minSnowDepthMeters!!, 0.001f)
+        assertEquals(0.85f, snap.maxSnowDepthMeters!!, 0.001f)
+
+        val pasekySlope = snap.facilities.first { it.kind == OsmFeatureKind.PISTE && it.ref == "8" }
+        assertEquals("Paseky I", pasekySlope.name)
+        assertEquals("intermediate", pasekySlope.difficultyTag)
+        assertEquals(1550, pasekySlope.lengthMeters)
+        assertEquals(OperationalStatus.OPEN, pasekySlope.status)
+        assertEquals(0.50f, pasekySlope.snowDepthMeters!!, 0.001f)
+
+        val chlebSlope = snap.facilities.first { it.kind == OsmFeatureKind.PISTE && it.ref == "11" }
+        assertEquals("Turistická Chleb", chlebSlope.name)
+        assertEquals("advanced", chlebSlope.difficultyTag)
+        assertEquals(2000, chlebSlope.lengthMeters)
+        assertEquals(OperationalStatus.OPEN, chlebSlope.status)
+        assertEquals(0.85f, chlebSlope.snowDepthMeters!!, 0.001f)
+
+        val grunSlope = snap.facilities.first { it.kind == OsmFeatureKind.PISTE && it.ref == "1" }
+        assertEquals("Poludňový grúň", grunSlope.name)
+        assertEquals("easy", grunSlope.difficultyTag)
+        assertEquals(OperationalStatus.CLOSED, grunSlope.status)
+
+        val pasekyLift = snap.facilities.first { it.kind == OsmFeatureKind.AERIALWAY && it.ref == "H" }
+        assertEquals("Paseky I., 4-sedačka", pasekyLift.name)
+        assertEquals(1304, pasekyLift.lengthMeters)
+        assertEquals(OperationalStatus.OPEN, pasekyLift.status)
+
+        val grunLift = snap.facilities.first { it.kind == OsmFeatureKind.AERIALWAY && it.ref == "B" }
+        assertEquals(OperationalStatus.CLOSED, grunLift.status)
+
+        // Partial resilience: single sector only (e.g. Poludňový grúň only) still succeeds
+        val grunOnly = SlovakHtmlResortStatusParser.parseVratnaHolidayInfo(
+            pasekyHtml = null,
+            chlebHtml = null,
+            poludnovyGrunHtml = poludnovyGrunHtml
+        ).getOrThrow()
+        assertEquals(1, grunOnly.totalPistesCount)
+        assertEquals(1, grunOnly.totalLiftsCount)
+        assertEquals(0.60f, grunOnly.minSnowDepthMeters!!, 0.001f)
+
+        // Zero facilities -> Result.failure
+        assertTrue(SlovakHtmlResortStatusParser.parseVratnaHolidayInfo(null, "", "<html>no items</html>").isFailure)
+    }
+
+    @Test
     fun `never crashes on malformed empty or zero-facility payloads and returns failure`() {
-        assertEquals(10, SlovakHtmlResortKey.entries.size)
+        assertEquals(11, SlovakHtmlResortKey.entries.size)
         for (key in SlovakHtmlResortKey.entries) {
             assertTrue(SlovakHtmlResortStatusParser.parseResort(key, "").isFailure, "Empty payload for $key")
             assertTrue(

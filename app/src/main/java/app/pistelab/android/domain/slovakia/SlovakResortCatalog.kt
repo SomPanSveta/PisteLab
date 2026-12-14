@@ -674,7 +674,7 @@ object SlovakResortCatalog {
         baseElevationMeters = 600,
         matchRadiusMeters = 6_000.0,
         tmrResortKey = null,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.SlovakHtmlResort(SlovakHtmlResortKey.VRATNA),
         shmuStationIds = listOf(STATION_ZILINA.stationId, STATION_ORAVSKA_LESNA.stationId),
         avalancheRegion = EawsAvalancheRegion.SK_07
     )
