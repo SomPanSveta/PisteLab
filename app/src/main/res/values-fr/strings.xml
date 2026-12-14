@@ -1489,4 +1489,33 @@
     <string name="chopok_guard_wear_closed">Chopok FERMÉ (%1$s→%2$s)</string>
     <string name="chopok_guard_wear_high_wind">Chopok vent %1$s (%2$s→%3$s)</string>
     <string name="chopok_guard_wear_last_lift">Dernière remontée %1$s→%2$s (%3$dm)</string>
+
+    <!-- UX Simplification v0.22.0 (A1-A4) -->
+    <string name="settings_group_map_display_title">Carte et affichage</string>
+    <string name="settings_group_map_display_subtitle">Langue, unités, thème, police, couleurs des pistes et données montagne</string>
+    <string name="settings_group_tracking_safety_title">Suivi, montre et sécurité</string>
+    <string name="settings_group_tracking_safety_subtitle">Coach vocal, matériel, Wear OS, cardio, batterie et protection trajet</string>
+    <string name="settings_group_backup_integrations_title">Sauvegarde, hors ligne et intégrations</string>
+    <string name="settings_group_backup_integrations_subtitle">Packs hors ligne, sauvegarde cloud, export ZIP, Strava et Health Connect</string>
+    <string name="settings_group_app_support_title">Application, mises à jour et soutien</string>
+    <string name="settings_group_app_support_subtitle">Mises à jour, soutenir le projet, version et mentions légales</string>
+    <string name="map_layers_sheet_title">Couches de la carte</string>
+    <string name="map_layers_basemap_section">Fond de carte</string>
+    <string name="map_layers_overlays_section">Couches et relief</string>
+    <string name="map_layers_3d_terrain_title">Inclinaison 3D du relief</string>
+    <string name="map_layers_3d_terrain_subtitle">Perspective 3D inclinée pour les pistes et sommets</string>
+    <string name="map_layers_live_status_title">Remontées, pistes et files en direct</string>
+    <string name="map_layers_live_status_subtitle">Statut ouvert/fermé et badges d'attente aux remontées</string>
+    <string name="map_layers_radar_title">Radar de précipitations</string>
+    <string name="map_layers_radar_subtitle">Couche radar animée de neige et pluie en direct</string>
+    <string name="resort_search_placeholder">Rechercher parmi 114 stations…</string>
+    <string name="resort_search_clear_cd">Effacer la recherche</string>
+    <string name="resort_search_no_results">Aucune station correspondante</string>
+    <string name="resort_section_favorites_recent">Épinglées et récentes</string>
+    <string name="resort_pin_cd">Épingler cette station</string>
+    <string name="resort_unpin_cd">Retirer des favoris</string>
+    <string name="prestart_setup_picker_title">Discipline et matériel</string>
+    <string name="prestart_setup_mode_section">Discipline hivernale</string>
+    <string name="prestart_setup_gear_section">Matériel de ski / snowboard</string>
+    <string name="prestart_setup_change_cd">Changer la discipline ou le matériel</string>
 </resources>

@@ -1502,4 +1502,33 @@
     <string name="chopok_guard_wear_closed">Chopok ZAVŘENÝ (%1$s→%2$s)</string>
     <string name="chopok_guard_wear_high_wind">Chopok vítr %1$s (%2$s→%3$s)</string>
     <string name="chopok_guard_wear_last_lift">Poslední lanovka %1$s→%2$s za %3$dm</string>
+
+    <!-- UX Simplification v0.22.0 (A1-A4) -->
+    <string name="settings_group_map_display_title">Mapa a zobrazení</string>
+    <string name="settings_group_map_display_subtitle">Jazyk, jednotky, motiv, velikost písma, barvy tratí a horská data</string>
+    <string name="settings_group_tracking_safety_title">Záznam, hodinky a bezpečnost</string>
+    <string name="settings_group_tracking_safety_subtitle">Hlasový průvodce, výbava, Wear OS, tep, baterie a ochrana jízdy</string>
+    <string name="settings_group_backup_integrations_title">Záloha, offline mapy a integrace</string>
+    <string name="settings_group_backup_integrations_subtitle">Offline střediska, cloudová záloha, ZIP export, Strava a Health Connect</string>
+    <string name="settings_group_app_support_title">Aplikace, aktualizace a podpora</string>
+    <string name="settings_group_app_support_subtitle">Aktualizace, podpora vývoje, verze a právní informace</string>
+    <string name="map_layers_sheet_title">Vrstvy mapy</string>
+    <string name="map_layers_basemap_section">Mapový podklad</string>
+    <string name="map_layers_overlays_section">Vrstvy a terén</string>
+    <string name="map_layers_3d_terrain_title">3D náklon terénu</string>
+    <string name="map_layers_3d_terrain_subtitle">Šikmý 3D pohled na svahy a vrcholy</string>
+    <string name="map_layers_live_status_title">Živý stav lanovek, tratí a front</string>
+    <string name="map_layers_live_status_subtitle">Barevný stav otevření a čekací doby u lanovek</string>
+    <string name="map_layers_radar_title">Srážkový radar</string>
+    <string name="map_layers_radar_subtitle">Animovaná vrstva aktuálních srážek a sněžení</string>
+    <string name="resort_search_placeholder">Hledat ze 114 středisek…</string>
+    <string name="resort_search_clear_cd">Vymazat vyhledávání</string>
+    <string name="resort_search_no_results">Žádná odpovídající střediska</string>
+    <string name="resort_section_favorites_recent">Oblíbené a nedávné</string>
+    <string name="resort_pin_cd">Připnout oblíbené středisko</string>
+    <string name="resort_unpin_cd">Odepnout oblíbené středisko</string>
+    <string name="prestart_setup_picker_title">Disciplína a výbava</string>
+    <string name="prestart_setup_mode_section">Zimní disciplína</string>
+    <string name="prestart_setup_gear_section">Lyžařská výbava</string>
+    <string name="prestart_setup_change_cd">Změnit disciplínu nebo výbavu</string>
 </resources>

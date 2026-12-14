@@ -1502,4 +1502,33 @@
     <string name="chopok_guard_wear_closed">Chopok ZAMKNIĘTY (%1$s→%2$s)</string>
     <string name="chopok_guard_wear_high_wind">Chopok wiatr %1$s (%2$s→%3$s)</string>
     <string name="chopok_guard_wear_last_lift">Ostatnia kolejka %1$s→%2$s za %3$dm</string>
+
+    <!-- UX Simplification v0.22.0 (A1-A4) -->
+    <string name="settings_group_map_display_title">Mapa i wyświetlanie</string>
+    <string name="settings_group_map_display_subtitle">Język, jednostki, motyw, rozmiar tekstu, kolory tras i dane górskie</string>
+    <string name="settings_group_tracking_safety_title">Nagrywanie, zegarek i bezpieczeństwo</string>
+    <string name="settings_group_tracking_safety_subtitle">Trener głosowy, sprzęt, Wear OS, tętno, bateria i ochrona jazdy</string>
+    <string name="settings_group_backup_integrations_title">Kopia, mapy offline i integracje</string>
+    <string name="settings_group_backup_integrations_subtitle">Pakiety offline, kopia w chmurze, eksport ZIP, Strava i Health Connect</string>
+    <string name="settings_group_app_support_title">Aplikacja, aktualizacje i wsparcie</string>
+    <string name="settings_group_app_support_subtitle">Aktualizacje, wsparcie projektu, wersja i informacje prawne</string>
+    <string name="map_layers_sheet_title">Warstwy mapy</string>
+    <string name="map_layers_basemap_section">Mapa bazowa</string>
+    <string name="map_layers_overlays_section">Nakładki i teren</string>
+    <string name="map_layers_3d_terrain_title">Nachylenie terenu 3D</string>
+    <string name="map_layers_3d_terrain_subtitle">Widok perspektywiczny 3D stoków i szczytów</string>
+    <string name="map_layers_live_status_title">Wyciągi, trasy i kolejki na żywo</string>
+    <string name="map_layers_live_status_subtitle">Kolorowy status otwarcia i czas oczekiwania przy wyciągach</string>
+    <string name="map_layers_radar_title">Radar opadów</string>
+    <string name="map_layers_radar_subtitle">Animowana warstwa bieżących opadów śniegu i deszczu</string>
+    <string name="resort_search_placeholder">Szukaj wśród 114 ośrodków…</string>
+    <string name="resort_search_clear_cd">Wyczyść wyszukiwanie</string>
+    <string name="resort_search_no_results">Nie znaleziono pasujących ośrodków</string>
+    <string name="resort_section_favorites_recent">Przypięte i ostatnie</string>
+    <string name="resort_pin_cd">Przypnij ulubiony ośrodek</string>
+    <string name="resort_unpin_cd">Odepnij ulubiony ośrodek</string>
+    <string name="prestart_setup_picker_title">Dyscyplina i sprzęt</string>
+    <string name="prestart_setup_mode_section">Dyscyplina zimowa</string>
+    <string name="prestart_setup_gear_section">Sprzęt narciarski</string>
+    <string name="prestart_setup_change_cd">Zmień dyscyplinę lub sprzęt</string>
 </resources>

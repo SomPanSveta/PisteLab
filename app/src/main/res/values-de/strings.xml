@@ -1476,4 +1476,33 @@
     <string name="chopok_guard_wear_closed">Chopok GESCHLOSSEN (%1$s→%2$s)</string>
     <string name="chopok_guard_wear_high_wind">Chopok Wind %1$s (%2$s→%3$s)</string>
     <string name="chopok_guard_wear_last_lift">Letzter Lift %1$s→%2$s in %3$dm</string>
+
+    <!-- UX Simplification v0.22.0 (A1-A4) -->
+    <string name="settings_group_map_display_title">Karte &amp; Anzeige</string>
+    <string name="settings_group_map_display_subtitle">Sprache, Einheiten, Design, Schriftgröße, Pistenfarben &amp; Bergdaten</string>
+    <string name="settings_group_tracking_safety_title">Aufzeichnung, Uhr &amp; Sicherheit</string>
+    <string name="settings_group_tracking_safety_subtitle">Sprachansagen, Ausrüstung, Wear OS, Puls, Akku &amp; Fahrschutz</string>
+    <string name="settings_group_backup_integrations_title">Backup, Offline &amp; Integrationen</string>
+    <string name="settings_group_backup_integrations_subtitle">Offline-Gebiete, Cloud-Backup, ZIP-Export, Strava &amp; Health Connect</string>
+    <string name="settings_group_app_support_title">App, Updates &amp; Unterstützung</string>
+    <string name="settings_group_app_support_subtitle">App-Updates, Entwicklung unterstützen, Version &amp; Rechtliches</string>
+    <string name="map_layers_sheet_title">Kartenebenen</string>
+    <string name="map_layers_basemap_section">Basiskarte</string>
+    <string name="map_layers_overlays_section">Ebenen &amp; Gelände</string>
+    <string name="map_layers_3d_terrain_title">3D-Geländeneigung</string>
+    <string name="map_layers_3d_terrain_subtitle">Gekippte 3D-Ansicht für Pisten und Gipfel</string>
+    <string name="map_layers_live_status_title">Live-Lifte, Pisten &amp; Wartezeiten</string>
+    <string name="map_layers_live_status_subtitle">Farbiger Öffnungsstatus und Wartezeit-Badges an Liften</string>
+    <string name="map_layers_radar_title">Niederschlagsradar</string>
+    <string name="map_layers_radar_subtitle">Animierte Live-Schnee- &amp; Regenradarebene</string>
+    <string name="resort_search_placeholder">114 Skigebiete durchsuchen…</string>
+    <string name="resort_search_clear_cd">Suche löschen</string>
+    <string name="resort_search_no_results">Keine passenden Skigebiete gefunden</string>
+    <string name="resort_section_favorites_recent">Angeheftet &amp; Zuletzt</string>
+    <string name="resort_pin_cd">Favorit anheften</string>
+    <string name="resort_unpin_cd">Favorit lösen</string>
+    <string name="prestart_setup_picker_title">Aktivität &amp; Ausrüstung</string>
+    <string name="prestart_setup_mode_section">Wintersportart</string>
+    <string name="prestart_setup_gear_section">Ski- / Board-Ausrüstung</string>
+    <string name="prestart_setup_change_cd">Aktivität oder Ausrüstung ändern</string>
 </resources>

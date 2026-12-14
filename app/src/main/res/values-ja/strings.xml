@@ -1463,4 +1463,33 @@
     <string name="chopok_guard_wear_closed">ホポク連絡運休 (%1$s→%2$s)</string>
     <string name="chopok_guard_wear_high_wind">ホポク強風 %1$s (%2$s→%3$s)</string>
     <string name="chopok_guard_wear_last_lift">最終リフト %1$s→%2$s 残%3$d分</string>
+
+    <!-- UX Simplification v0.22.0 (A1-A4) -->
+    <string name="settings_group_map_display_title">マップと表示</string>
+    <string name="settings_group_map_display_subtitle">言語、単位、テーマ、文字サイズ、コース色、山岳データ</string>
+    <string name="settings_group_tracking_safety_title">記録・ウォッチ・安全</string>
+    <string name="settings_group_tracking_safety_subtitle">音声ガイド、ギア、Wear OS、心拍、バッテリー、車移動保護</string>
+    <string name="settings_group_backup_integrations_title">バックアップ・オフライン・連携</string>
+    <string name="settings_group_backup_integrations_subtitle">オフライン地図、クラウド同期、ZIP出力、Strava、Health Connect</string>
+    <string name="settings_group_app_support_title">アプリ・更新・サポート</string>
+    <string name="settings_group_app_support_subtitle">アップデート、開発支援、バージョン、法的情報</string>
+    <string name="map_layers_sheet_title">マップレイヤー</string>
+    <string name="map_layers_basemap_section">ベースマップ</string>
+    <string name="map_layers_overlays_section">オーバーレイと地形</string>
+    <string name="map_layers_3d_terrain_title">3D地形チルト</string>
+    <string name="map_layers_3d_terrain_subtitle">斜面や山頂を立体的に見渡す3D表示</string>
+    <string name="map_layers_live_status_title">運行状況とリフト待ち時間</string>
+    <string name="map_layers_live_status_subtitle">営業・運休の色分けとリフト待ち時間バッジ</string>
+    <string name="map_layers_radar_title">降水レーダー</string>
+    <string name="map_layers_radar_subtitle">リアルタイム降雪・降雨アニメーション</string>
+    <string name="resort_search_placeholder">114スキー場から検索…</string>
+    <string name="resort_search_clear_cd">検索をクリア</string>
+    <string name="resort_search_no_results">一致するスキー場がありません</string>
+    <string name="resort_section_favorites_recent">お気に入り・最近</string>
+    <string name="resort_pin_cd">お気に入りに固定</string>
+    <string name="resort_unpin_cd">お気に入りから解除</string>
+    <string name="prestart_setup_picker_title">アクティビティとギア</string>
+    <string name="prestart_setup_mode_section">ウィンター種目</string>
+    <string name="prestart_setup_gear_section">スキー・ボードギア</string>
+    <string name="prestart_setup_change_cd">種目またはギアを変更</string>
 </resources>

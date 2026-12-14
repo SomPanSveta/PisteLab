@@ -1499,4 +1499,33 @@
     <string name="chopok_guard_wear_closed">Chopok link CLOSED (%1$s→%2$s)</string>
     <string name="chopok_guard_wear_high_wind">Chopok wind %1$s (%2$s→%3$s)</string>
     <string name="chopok_guard_wear_last_lift">Last lift %1$s→%2$s in %3$dm</string>
+
+    <!-- UX Simplification v0.22.0 (A1-A4) -->
+    <string name="settings_group_map_display_title">Map &amp; Display</string>
+    <string name="settings_group_map_display_subtitle">Language, units, theme, font size, piste colors &amp; mountain data</string>
+    <string name="settings_group_tracking_safety_title">Tracking, Watch &amp; Safety</string>
+    <string name="settings_group_tracking_safety_subtitle">Voice coach, gear locker, Wear OS, heart rate, battery &amp; car guard</string>
+    <string name="settings_group_backup_integrations_title">Backup, Offline &amp; Integrations</string>
+    <string name="settings_group_backup_integrations_subtitle">Offline resort packs, cloud backup, ZIP export, Strava &amp; Health Connect</string>
+    <string name="settings_group_app_support_title">App, Updates &amp; Support</string>
+    <string name="settings_group_app_support_subtitle">App updates, support development, version &amp; legal info</string>
+    <string name="map_layers_sheet_title">Map Layers</string>
+    <string name="map_layers_basemap_section">Base Map</string>
+    <string name="map_layers_overlays_section">Overlays &amp; Terrain</string>
+    <string name="map_layers_3d_terrain_title">3D Terrain Tilt</string>
+    <string name="map_layers_3d_terrain_subtitle">Tilted 3D perspective for slopes and peaks</string>
+    <string name="map_layers_live_status_title">Live Lifts, Pistes &amp; Queues</string>
+    <string name="map_layers_live_status_subtitle">Color-coded open/closed status and lift wait badges</string>
+    <string name="map_layers_radar_title">Precipitation Radar</string>
+    <string name="map_layers_radar_subtitle">Animated live snow &amp; rain radar overlay</string>
+    <string name="resort_search_placeholder">Search 114 resorts…</string>
+    <string name="resort_search_clear_cd">Clear search</string>
+    <string name="resort_search_no_results">No matching resorts found</string>
+    <string name="resort_section_favorites_recent">Pinned &amp; Recent</string>
+    <string name="resort_pin_cd">Pin favorite resort</string>
+    <string name="resort_unpin_cd">Unpin favorite resort</string>
+    <string name="prestart_setup_picker_title">Activity &amp; Gear</string>
+    <string name="prestart_setup_mode_section">Winter Discipline</string>
+    <string name="prestart_setup_gear_section">Ski / Board Gear</string>
+    <string name="prestart_setup_change_cd">Change activity or gear</string>
 </resources>
