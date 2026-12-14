@@ -6,10 +6,12 @@ import app.pistelab.android.domain.slovakia.TmrResortKey
 import java.util.Locale
 
 /**
- * Pure-Kotlin HTML table parser for Slovak TMR (Tatry mountain resorts) public live status tables:
+ * Pure-Kotlin HTML table parser for Slovak & Czech TMR (Tatry mountain resorts) public live status tables:
  * - Jasná (`laravel.jasna.sk/api/jasna/lanovky`, `laravel.jasna.sk/api/jasna/snehove-zjazdovky`)
  * - Vysoké Tatry (`laravel.vt.sk/api/vt/lanovky`, `laravel.vt.sk/api/vt/snehove-zjazdovky`) with
- *   sub-resort section splitting (`Štrbské Pleso`, `Tatranská Lomnica`, `Starý Smokovec`).
+ *   sub-resort section splitting (`Štrbské Pleso`, `Tatranská Lomnica`, `Starý Smokovec`)
+ * - Špindlerův Mlýn (`laravel.skiareal.cz/api/spindleruv-mlyn/{lanovky,snehove-zjazdovky}`)
+ * - Ještěd (`laravel.skijested.cz/api/jested/{lanovky,snehove-zjazdovky}`)
  *
  * Strictly pure Kotlin (zero `android.*` imports) and SI units (`m` for snow depth, length, elevation).
  */
@@ -35,8 +37,43 @@ object TmrResortStatusParser {
         val isPlus: Boolean
     )
 
+    private data class ParsedSlopeStatus(
+        val status: OperationalStatus,
+        val reasonMessage: String? = null
+    )
+
     fun parseTmrResort(
         resortKey: TmrResortKey,
+        liftsHtml: String?,
+        slopesHtml: String?,
+        fetchedAtEpochMs: Long = System.currentTimeMillis()
+    ): Result<ResortLiveStatusSnapshot> = parseTmrFeed(
+        canonicalName = resortKey.canonicalName,
+        providerName = resortKey.providerName,
+        sectionTitleFilter = resortKey.sectionTitleFilter,
+        liftsHtml = liftsHtml,
+        slopesHtml = slopesHtml,
+        fetchedAtEpochMs = fetchedAtEpochMs
+    )
+
+    fun parseTmrSite(
+        site: BuiltInLiveFeedTarget.TmrSite,
+        liftsHtml: String?,
+        slopesHtml: String?,
+        fetchedAtEpochMs: Long = System.currentTimeMillis()
+    ): Result<ResortLiveStatusSnapshot> = parseTmrFeed(
+        canonicalName = site.canonicalName,
+        providerName = site.providerName,
+        sectionTitleFilter = site.sectionTitleFilter,
+        liftsHtml = liftsHtml,
+        slopesHtml = slopesHtml,
+        fetchedAtEpochMs = fetchedAtEpochMs
+    )
+
+    fun parseTmrFeed(
+        canonicalName: String,
+        providerName: String,
+        sectionTitleFilter: String?,
         liftsHtml: String?,
         slopesHtml: String?,
         fetchedAtEpochMs: Long = System.currentTimeMillis()
@@ -44,8 +81,8 @@ object TmrResortStatusParser {
         val lifts = if (!liftsHtml.isNullOrBlank()) {
             parseLiftsTable(
                 html = liftsHtml,
-                sectionFilter = resortKey.sectionTitleFilter,
-                sourceName = resortKey.providerName,
+                sectionFilter = sectionTitleFilter,
+                sourceName = providerName,
                 fetchedAtEpochMs = fetchedAtEpochMs
             )
         } else {
@@ -55,8 +92,8 @@ object TmrResortStatusParser {
         val slopes = if (!slopesHtml.isNullOrBlank()) {
             parseSlopesTable(
                 html = slopesHtml,
-                sectionFilter = resortKey.sectionTitleFilter,
-                sourceName = resortKey.providerName,
+                sectionFilter = sectionTitleFilter,
+                sourceName = providerName,
                 fetchedAtEpochMs = fetchedAtEpochMs
             )
         } else {
@@ -66,15 +103,15 @@ object TmrResortStatusParser {
         val facilities = lifts + slopes
         if (facilities.isEmpty()) {
             return Result.failure(
-                IllegalArgumentException("No recognizable TMR facilities found for ${resortKey.canonicalName}")
+                IllegalArgumentException("No recognizable TMR facilities found for $canonicalName")
             )
         }
 
         return Result.success(
             LiftieAndResortStatusParser.buildSnapshot(
-                resortName = resortKey.canonicalName,
+                resortName = canonicalName,
                 fetchedAtEpochMs = fetchedAtEpochMs,
-                providerName = resortKey.providerName,
+                providerName = providerName,
                 isLiveOperatorFeed = true,
                 facilities = facilities
             )
@@ -186,7 +223,7 @@ object TmrResortStatusParser {
             val nameText = extractPlainText(cells[3].groupValues[2])
             if (nameText.isEmpty()) continue
 
-            val status = parseSlopeStatus(statusCellAttrs, statusCellHtml)
+            val parsedStatus = parseSlopeStatus(statusCellAttrs, statusCellHtml)
             val difficultyTag = parseSlopeDifficulty(diffCellHtml)
             val snowCondCellHtml = cells[5].groupValues[2]
             val snowConditionGrade = parseSnowConditionGrade(snowCondCellHtml)
@@ -201,7 +238,8 @@ object TmrResortStatusParser {
                     name = nameText,
                     ref = refText,
                     kind = OsmFeatureKind.PISTE,
-                    status = status,
+                    status = parsedStatus.status,
+                    reasonMessage = parsedStatus.reasonMessage,
                     updatedAtEpochMs = fetchedAtEpochMs,
                     sourceName = sourceName,
                     snowDepthMeters = snowDepthMeters,
@@ -243,20 +281,53 @@ object TmrResortStatusParser {
         }
     }
 
-    private fun parseSlopeStatus(tdAttrs: String, tdInnerHtml: String): OperationalStatus {
+    private fun parseSlopeStatus(tdAttrs: String, tdInnerHtml: String): ParsedSlopeStatus {
         val alt = IMG_ALT_REGEX.find(tdInnerHtml)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)
         val title = IMG_TITLE_REGEX.find(tdInnerHtml)?.groupValues?.getOrNull(1)?.let(::decodeHtmlEntities)
         val label = alt?.takeIf { it.isNotBlank() } ?: title?.takeIf { it.isNotBlank() }
+        val normLabel = label?.let(SlovakResortCatalog::normalize).orEmpty()
+        val src = IMG_SRC_REGEX.find(tdInnerHtml)?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT).orEmpty()
+
+        val isRestrictedLabel = normLabel.isNotEmpty() && (
+            normLabel.contains("restrict") ||
+                normLabel.contains("omezen") ||
+                normLabel.contains("obmedz") ||
+                normLabel.contains("partial") ||
+                normLabel.contains("castecn") ||
+                normLabel.contains("ciastocn")
+            )
+        val isRestrictedClassOrIcon = tdAttrs.contains("status-3", ignoreCase = true) || src.contains("prev3")
+
         if (label != null) {
             val fromLabel = LiftieAndResortStatusParser.parseOperationalStatus(label)
-            if (fromLabel != OperationalStatus.UNKNOWN) return fromLabel
+            if (isRestrictedLabel && fromLabel != OperationalStatus.CLOSED && fromLabel != OperationalStatus.WIND_HOLD) {
+                return ParsedSlopeStatus(
+                    status = OperationalStatus.OPEN,
+                    reasonMessage = label.trim()
+                )
+            }
+            if (fromLabel != OperationalStatus.UNKNOWN) {
+                return ParsedSlopeStatus(
+                    status = fromLabel,
+                    reasonMessage = if (fromLabel == OperationalStatus.OPEN && isRestrictedClassOrIcon) label.trim() else null
+                )
+            }
         }
 
-        val src = IMG_SRC_REGEX.find(tdInnerHtml)?.groupValues?.getOrNull(1)?.lowercase(Locale.ROOT).orEmpty()
         return when {
-            tdAttrs.contains("status-1", ignoreCase = true) || src.contains("prev1") -> OperationalStatus.OPEN
-            tdAttrs.contains("status-2", ignoreCase = true) || src.contains("prev2") || src.contains("prev3") -> OperationalStatus.CLOSED
-            else -> OperationalStatus.UNKNOWN
+            tdAttrs.contains("status-1", ignoreCase = true) || src.contains("prev1") -> {
+                ParsedSlopeStatus(OperationalStatus.OPEN)
+            }
+            isRestrictedClassOrIcon -> {
+                ParsedSlopeStatus(
+                    status = OperationalStatus.OPEN,
+                    reasonMessage = label?.trim()?.takeIf { it.isNotEmpty() }
+                )
+            }
+            tdAttrs.contains("status-2", ignoreCase = true) || src.contains("prev2") -> {
+                ParsedSlopeStatus(OperationalStatus.CLOSED)
+            }
+            else -> ParsedSlopeStatus(OperationalStatus.UNKNOWN)
         }
     }
 
@@ -268,12 +339,12 @@ object TmrResortStatusParser {
 
         val label = (IMG_ALT_REGEX.find(tdInnerHtml)?.groupValues?.getOrNull(1)
             ?: IMG_TITLE_REGEX.find(tdInnerHtml)?.groupValues?.getOrNull(1))
-            ?.lowercase(Locale.ROOT)
+            ?.let(SlovakResortCatalog::normalize)
             .orEmpty()
         return when {
-            label.contains("easy") || label.contains("lahk") || label.contains("ľahk") -> "easy"
+            label.contains("easy") || label.contains("lahk") || label.contains("lehk") -> "easy"
             label.contains("medium") || label.contains("stredn") -> "intermediate"
-            label.contains("difficult") || label.contains("hard") || label.contains("tazk") || label.contains("ťažk") -> "advanced"
+            label.contains("difficult") || label.contains("hard") || label.contains("tazk") || label.contains("tezk") -> "advanced"
             else -> null
         }
     }
@@ -294,7 +365,7 @@ object TmrResortStatusParser {
         return when {
             title.contains("very good") || title.contains("velmi dobr") -> SnowConditionGrade.VERY_GOOD
             title.contains("good") || title.contains("dobr") -> SnowConditionGrade.GOOD
-            title.contains("limited") || title.contains("obmedz") -> SnowConditionGrade.LIMITED
+            title.contains("limited") || title.contains("obmedz") || title.contains("omezen") -> SnowConditionGrade.LIMITED
             title.contains("unsuitable") || title.contains("nevhod") -> SnowConditionGrade.UNSUITABLE
             else -> null
         }

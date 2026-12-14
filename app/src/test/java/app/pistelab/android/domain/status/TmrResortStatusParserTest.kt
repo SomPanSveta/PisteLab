@@ -495,4 +495,239 @@ class TmrResortStatusParserTest {
             )
         )
     }
+
+    @Test
+    fun `parses Spindleruv Mlyn 9-column lifts without wait times and Open restricted slopes`() {
+        val spindlLiftsHtml = """
+            <table class="contenttable table_api" id="lanovky_table">
+            <tbody>
+            <tr id="item_2453">
+                <td class="stav"><img src="/typo3conf/ext/tmr/Resources/Public/Images/Sites/global/data-cube/lanovky/prev1.png" alt="Open" title="Open"></td>
+                <td class="typ"><img src="/typo3conf/ext/tmr/Resources/Public/Images/Sites/global/data-cube/lanovky/vl2.png" alt="Sedačková lanovka"></td>
+                <td class="cislo"><span>A</span></td>
+                <td class="name">
+                    Audi Line Přehradní
+                </td>
+                <td class="number">1415</td>
+                <td class="number">339</td>
+                <td class="number">698</td>
+                <td class="number">1037</td>
+                <td class="number">2000</td>
+            </tr>
+            <tr id="item_2461">
+                <td class="stav"><img src="/typo3conf/ext/tmr/Resources/Public/Images/Sites/global/data-cube/lanovky/prev3.png" alt="Closed" title="Closed"></td>
+                <td class="typ"><img src="/typo3conf/ext/tmr/Resources/Public/Images/Sites/global/data-cube/lanovky/vl2.png" alt="Sedačková lanovka"></td>
+                <td class="cislo"><span>E</span></td>
+                <td class="name">Svatý Petr - Černá</td>
+                <td class="number">940</td>
+                <td class="number">306</td>
+                <td class="number">748</td>
+                <td class="number">1054</td>
+                <td class="number">1340</td>
+            </tr>
+            </tbody>
+            </table>
+        """.trimIndent()
+
+        val spindlSlopesHtml = """
+            <table class="contenttable table_api" id="zjazdovky_table">
+            <tbody>
+            <tr id="item_1349">
+                <td class="stav status-1"><img src="/data-cube/zjazdovky/prev1.png" alt="Open" title="Open"></td>
+                <td class="typ"><img src="/data-cube/zjazdovky/xobtiaz2.png" alt="Medium" title="Medium"></td>
+                <td class="cislo"><span>14</span></td>
+                <td>Červená</td>
+                <td class="snow"></td>
+                <td><img src="/data-cube/zjazdovky/snow_1.png" title="Very good" /></td>
+                <td class="number">65</td>
+                <td class="number">2300</td>
+                <td class="number">488</td>
+                <td class="number">1233</td>
+                <td class="number">745</td>
+            </tr>
+            <tr id="item_1351">
+                <td class="stav status-3"><img src="/data-cube/zjazdovky/prev3.png" alt="Open restricted" title="Open restricted"></td>
+                <td class="typ"><img src="/data-cube/zjazdovky/xobtiaz2.png" alt="Medium" title="Medium"></td>
+                <td class="cislo"><span>15</span></td>
+                <td>Lesní</td>
+                <td class="snow"></td>
+                <td><img src="/data-cube/zjazdovky/snow_2.png" title="Good" /></td>
+                <td class="number">50</td>
+                <td class="number">1800</td>
+                <td class="number">235</td>
+                <td class="number">930</td>
+                <td class="number">695</td>
+            </tr>
+            <tr id="item_1352">
+                <td class="stav status-3"><img src="/data-cube/zjazdovky/prev3.png" alt="Otevřeno s omezením" title="Otevřeno s omezením"></td>
+                <td class="typ"><img src="/data-cube/zjazdovky/xobtiaz1.png" alt="Easy"></td>
+                <td class="cislo"><span>15a</span></td>
+                <td>Spojovací</td>
+                <td class="snow"></td>
+                <td><img src="/data-cube/zjazdovky/snow_3.png" title="Limited" /></td>
+                <td class="number">35</td>
+                <td class="number">900</td>
+                <td class="number">120</td>
+                <td class="number">865</td>
+                <td class="number">745</td>
+            </tr>
+            <tr id="item_1353">
+                <td class="stav status-3"><img src="/data-cube/zjazdovky/prev3.png"></td>
+                <td class="typ"><img src="/data-cube/zjazdovky/xobtiaz1.png" alt="Easy"></td>
+                <td class="cislo"><span>15b</span></td>
+                <td>Cvičná</td>
+                <td class="snow"></td>
+                <td><img src="/data-cube/zjazdovky/snow_2.png" title="Good" /></td>
+                <td class="number">40</td>
+                <td class="number">300</td>
+                <td class="number">40</td>
+                <td class="number">1040</td>
+                <td class="number">1000</td>
+            </tr>
+            <tr id="item_1347">
+                <td class="stav status-2"><img src="/data-cube/zjazdovky/prev2.png" alt="Closed" title="Closed"></td>
+                <td class="typ"><img src="/data-cube/zjazdovky/xobtiaz1.png" alt="Easy"></td>
+                <td class="cislo"><span>13</span></td>
+                <td>Tréninková</td>
+                <td class="snow"></td>
+                <td><img src="/data-cube/zjazdovky/snow_4.png" title="Unsuitable" /></td>
+                <td class="number">10</td>
+                <td class="number">1100</td>
+                <td class="number">203</td>
+                <td class="number">1233</td>
+                <td class="number">1030</td>
+            </tr>
+            </tbody>
+            </table>
+        """.trimIndent()
+
+        val snap = TmrResortStatusParser.parseTmrFeed(
+            canonicalName = BuiltInLiveFeedTarget.TmrSite.SPINDLERUV_MLYN.canonicalName,
+            providerName = BuiltInLiveFeedTarget.TmrSite.SPINDLERUV_MLYN.providerName,
+            sectionTitleFilter = BuiltInLiveFeedTarget.TmrSite.SPINDLERUV_MLYN.sectionTitleFilter,
+            liftsHtml = spindlLiftsHtml,
+            slopesHtml = spindlSlopesHtml,
+            fetchedAtEpochMs = 1_765_800_000_000L
+        ).getOrThrow()
+
+        assertEquals("Špindlerův Mlýn", snap.resortName)
+        assertEquals("TMR Live (skiareal.cz)", snap.providerName)
+        assertEquals(1, snap.openLiftsCount)
+        assertEquals(2, snap.totalLiftsCount)
+        assertEquals(4, snap.openPistesCount)
+        assertEquals(5, snap.totalPistesCount)
+        assertNull(snap.maxWaitTimeMinutes)
+
+        val liftA = snap.facilities.first { it.ref == "A" }
+        assertEquals("Audi Line Přehradní", liftA.name)
+        assertEquals(OperationalStatus.OPEN, liftA.status)
+        assertNull(liftA.waitTimeMinMinutes)
+        assertNull(liftA.waitTimeMaxMinutes)
+        assertEquals(1415, liftA.lengthMeters)
+        assertEquals(698, liftA.baseElevationMeters)
+        assertEquals(1037, liftA.topElevationMeters)
+
+        val lesni = snap.facilities.first { it.ref == "15" }
+        assertEquals("Lesní", lesni.name)
+        assertEquals(OperationalStatus.OPEN, lesni.status)
+        assertEquals("Open restricted", lesni.reasonMessage)
+        assertEquals(0.50f, lesni.snowDepthMeters!!, 0.001f)
+
+        val spojovaci = snap.facilities.first { it.ref == "15a" }
+        assertEquals(OperationalStatus.OPEN, spojovaci.status)
+        assertEquals("Otevřeno s omezením", spojovaci.reasonMessage)
+
+        val cvicna = snap.facilities.first { it.ref == "15b" }
+        assertEquals(OperationalStatus.OPEN, cvicna.status)
+        assertNull(cvicna.reasonMessage)
+
+        val treninkova = snap.facilities.first { it.ref == "13" }
+        assertEquals(OperationalStatus.CLOSED, treninkova.status)
+    }
+
+    @Test
+    fun `parses Jested 9-column lifts and slopes via parseTmrSite`() {
+        val jestedLiftsHtml = """
+            <table class="contenttable table_api" id="lanovky_table">
+            <tbody>
+            <tr id="item_988">
+                <td class="stav"><img src="/data-cube/lanovky/prev1.png" alt="Open" title="Open"></td>
+                <td class="typ"><img src="/data-cube/lanovky/vl2.png" alt="Sedačková lanovka"></td>
+                <td class="cislo"><span>A</span></td>
+                <td class="name">Skalka</td>
+                <td class="number">1472</td>
+                <td class="number">351</td>
+                <td class="number">541</td>
+                <td class="number">892</td>
+                <td class="number">2401</td>
+            </tr>
+            <tr id="item_987">
+                <td class="stav"><img src="/data-cube/lanovky/prev3.png" alt="Closed" title="Closed"></td>
+                <td class="typ"><img src="/data-cube/lanovky/vl2.png" alt="Sedačková lanovka"></td>
+                <td class="cislo"><span>B</span></td>
+                <td class="name">Černý vrch</td>
+                <td class="number">808</td>
+                <td class="number">287</td>
+                <td class="number">642</td>
+                <td class="number">929</td>
+                <td class="number">2007</td>
+            </tr>
+            </tbody>
+            </table>
+        """.trimIndent()
+
+        val jestedSlopesHtml = """
+            <table class="contenttable table_api" id="zjazdovky_table">
+            <tbody>
+            <tr id="item_1177">
+                <td class="stav status-1"><img src="/data-cube/zjazdovky/prev1.png" alt="Open" title="Open"></td>
+                <td class="typ"><img src="/data-cube/zjazdovky/xobtiaz2.png" alt="Medium" title="Medium"></td>
+                <td class="cislo"><span>1</span></td>
+                <td>Nová Skalka</td>
+                <td class="snow"><img src="/data-cube/zjazdovky/noc1.png" title="Night skiing" /></td>
+                <td><img src="/data-cube/zjazdovky/snow_1.png" title="Very good" /></td>
+                <td class="number">50</td>
+                <td class="number">1580</td>
+                <td class="number">348</td>
+                <td class="number">886</td>
+                <td class="number">538</td>
+            </tr>
+            <tr id="item_1321">
+                <td class="stav status-2"><img src="/data-cube/zjazdovky/prev2.png" alt="Closed" title="Closed"></td>
+                <td class="typ"><img src="/data-cube/zjazdovky/xobtiaz3.png" alt="Most difficult" title="Most difficult"></td>
+                <td class="cislo"><span>3</span></td>
+                <td>Slalomák</td>
+                <td class="snow"></td>
+                <td><img src="/data-cube/zjazdovky/snow_4.png" title="Unsuitable" /></td>
+                <td class="number">0</td>
+                <td class="number">580</td>
+                <td class="number">219</td>
+                <td class="number">856</td>
+                <td class="number">637</td>
+            </tr>
+            </tbody>
+            </table>
+        """.trimIndent()
+
+        val snap = TmrResortStatusParser.parseTmrSite(
+            site = BuiltInLiveFeedTarget.TmrSite.JESTED,
+            liftsHtml = jestedLiftsHtml,
+            slopesHtml = jestedSlopesHtml,
+            fetchedAtEpochMs = 1_765_800_000_000L
+        ).getOrThrow()
+
+        assertEquals("Ještěd", snap.resortName)
+        assertEquals("TMR Live (skijested.cz)", snap.providerName)
+        assertEquals(1, snap.openLiftsCount)
+        assertEquals(2, snap.totalLiftsCount)
+        assertEquals(1, snap.openPistesCount)
+        assertEquals(2, snap.totalPistesCount)
+        assertEquals(0.50f, snap.maxSnowDepthMeters!!, 0.001f)
+        assertEquals(SnowConditionGrade.VERY_GOOD, snap.bestSnowConditionGrade)
+
+        val slalomak = snap.facilities.first { it.ref == "3" }
+        assertEquals("Slalomák", slalomak.name)
+        assertEquals("advanced", slalomak.difficultyTag)
+        assertEquals(OperationalStatus.CLOSED, slalomak.status)
+    }
 }

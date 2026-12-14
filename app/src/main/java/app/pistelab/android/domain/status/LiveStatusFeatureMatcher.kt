@@ -84,6 +84,18 @@ object LiveStatusFeatureMatcher {
         val activeFacilities = facilities.filter { it.status != OperationalStatus.UNKNOWN }
         if (activeFacilities.isEmpty()) return emptyList()
 
+        // Priority 0 index: deterministic OSM Way ID -> facility lookup (kind-specific first, exact way fallback)
+        val wayIdFacilitiesByKind = HashMap<OsmFeatureKind, HashMap<Long, LiveFacilityStatus>>()
+        val wayIdFacilitiesAnyKind = HashMap<Long, LiveFacilityStatus>()
+        for (facility in activeFacilities) {
+            if (facility.osmWayIds.isEmpty()) continue
+            val kindMap = wayIdFacilitiesByKind.getOrPut(facility.kind) { HashMap() }
+            for (wayId in facility.osmWayIds) {
+                kindMap.putIfAbsent(wayId, facility)
+                wayIdFacilitiesAnyKind.putIfAbsent(wayId, facility)
+            }
+        }
+
         val normalizedFacilitiesByKind = activeFacilities.groupBy { it.kind }.mapValues { (_, list) ->
             list.map { facility ->
                 facility to normalizeEntry(rawName = facility.name, rawRef = facility.ref)
@@ -103,6 +115,24 @@ object LiveStatusFeatureMatcher {
 
         for (feature in dataset.features) {
             if (!seenFeatureIds.add(feature.osmFeatureId)) continue
+
+            // Priority 0: deterministic OSM Way ID match (overrides fuzzy name/ref matching)
+            val featureWayId = extractOsmWayId(feature.osmFeatureId)
+            if (featureWayId != null && wayIdFacilitiesAnyKind.isNotEmpty()) {
+                val wayMatched = wayIdFacilitiesByKind[feature.kind]?.get(featureWayId)
+                    ?: wayIdFacilitiesAnyKind[featureWayId]
+                if (wayMatched != null) {
+                    matches.add(
+                        MatchedOsmStatusFeature(
+                            osmFeature = feature,
+                            facilityStatus = wayMatched,
+                            matchScore = 1.0f
+                        )
+                    )
+                    continue
+                }
+            }
+
             val candidates = normalizedFacilitiesByKind[feature.kind].orEmpty()
             if (candidates.isEmpty()) continue
             val refCounts = refCountsByKind[feature.kind].orEmpty()
@@ -149,9 +179,22 @@ object LiveStatusFeatureMatcher {
         rawName: String?,
         rawRef: String?,
         facilities: List<LiveFacilityStatus>,
-        minScore: Float = MIN_MATCH_SCORE
+        minScore: Float = MIN_MATCH_SCORE,
+        osmFeatureId: String? = null
     ): LiveFacilityStatus? {
         if (facilities.isEmpty()) return null
+
+        // Priority 0: deterministic OSM Way ID match when osmFeatureId is available
+        val wayId = extractOsmWayId(osmFeatureId)
+        if (wayId != null) {
+            val activeWithWay = facilities.filter {
+                it.status != OperationalStatus.UNKNOWN && wayId in it.osmWayIds
+            }
+            val exactKindMatch = activeWithWay.firstOrNull { it.kind == kind }
+                ?: activeWithWay.firstOrNull()
+            if (exactKindMatch != null) return exactKindMatch
+        }
+
         val targetNorm = normalizeEntry(rawName = rawName, rawRef = rawRef)
         if (targetNorm.fullNormalized.isEmpty() && targetNorm.explicitOrLeadingRef == null) return null
 
@@ -181,6 +224,17 @@ object LiveStatusFeatureMatcher {
             }
         }
         return best
+    }
+
+    internal fun extractOsmWayId(rawOsmFeatureId: String?): Long? {
+        val trimmed = rawOsmFeatureId?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val numericPart = when {
+            trimmed.startsWith("way/", ignoreCase = true) -> trimmed.substring(4)
+            trimmed.all { it.isDigit() } -> trimmed
+            else -> return null
+        }
+        return numericPart.toLongOrNull()?.takeIf { it > 0L }
     }
 
     internal fun normalizeText(raw: String?): String {

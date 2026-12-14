@@ -48,7 +48,8 @@ data class LiveFacilityStatus(
     val difficultyTag: String? = null,
     val lengthMeters: Int? = null,
     val topElevationMeters: Int? = null,
-    val baseElevationMeters: Int? = null
+    val baseElevationMeters: Int? = null,
+    val osmWayIds: Set<Long> = emptySet()
 ) {
     val hasWaitTime: Boolean
         get() = waitTimeMinMinutes != null || waitTimeMaxMinutes != null
@@ -81,7 +82,8 @@ data class ResortLiveStatusSnapshot(
     val bestSnowConditionGrade: SnowConditionGrade? = null,
     val maxWaitTimeMinutes: Int? = null,
     val centerLatitude: Double? = null,
-    val centerLongitude: Double? = null
+    val centerLongitude: Double? = null,
+    val attributionText: String? = null
 ) {
     val windHoldCount: Int
         get() = facilities.count { it.status == OperationalStatus.WIND_HOLD }
