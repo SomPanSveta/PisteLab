@@ -3,6 +3,15 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.22.2] - 2026-12-14
+
+### Fixed & Changed
+- **Live Status Sheet — Unified Full-Sheet Scrolling:** Refactored `ResortLiveStatusSheetContent` into a single unified `LazyColumn` below the compact resort title bar so the entire sheet (filters, search, alerts, summary tiles, and all lifts/pistes) scrolls smoothly instead of trapping the facility list in a small bottom strip.
+- **Track Screen — Removed Duplicate GPS Pill Below Map:** Removed the redundant GPS status badge from the pre-start readout card below the map so GPS status is displayed only once in the top-right bar.
+- **Pre-Start Discipline Picker — Instant Auto-Close:** Selecting a winter discipline in the pre-start setup sheet now immediately applies the selection and smoothly dismisses the sheet without requiring a tap on the close (`×`) button.
+- **GPS Signal Detail Sheet — Smooth Close Animation:** Frozen live 1 Hz diagnostic updates while `ModalBottomSheet` is animating or being dragged to dismiss (plus added `navigationBarsPadding()`), eliminating the bounce/stutter glitch during dismissal.
+- **Settings — Standalone Collapsible Support Category:** Moved **Support Development** (Ko-fi / Revolut) into its own collapsible 5th category card at the bottom of **Settings** (collapsed by default like the other categories).
+
 ## [0.22.1] - 2026-12-14
 
 ### Changed

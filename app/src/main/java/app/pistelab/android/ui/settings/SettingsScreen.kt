@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.DownhillSkiing
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Map
@@ -95,6 +96,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
+import app.pistelab.android.domain.model.PisteLabConfig
 import app.pistelab.android.data.health.HealthConnectManager
 import app.pistelab.android.domain.model.DisplayFontScale
 import app.pistelab.android.domain.model.ThemeMode
@@ -879,14 +881,25 @@ fun SettingsScreen(
             }
         }
 
-        // Always-visible Support Development card at the bottom of Settings
-        SettingsSupportDevelopmentSection(
-            onOpenSupportUrl = { url ->
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                }
+        // Group 5 — Support Development (collapsible standalone category)
+        if (PisteLabConfig.ENABLE_EXTERNAL_TIPS) {
+            SettingsCategoryGroupCard(
+                icon = Icons.Outlined.FavoriteBorder,
+                title = stringResource(R.string.settings_section_support),
+                subtitle = stringResource(R.string.settings_support_card_title),
+                expanded = expandedGroup == 4,
+                onToggle = { expandedGroup = if (expandedGroup == 4) null else 4 }
+            ) {
+                SettingsSupportDevelopmentSection(
+                    onOpenSupportUrl = { url ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                        }
+                    },
+                    showSectionTitle = false
+                )
             }
-        )
+        }
 
         if (state.showStravaCredentialsDialog) {
             StravaCredentialsSetupDialog(

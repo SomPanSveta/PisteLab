@@ -76,6 +76,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,6 +85,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -406,6 +408,21 @@ fun LiveTrackingScreen(
 
     if (showGpsDetailSheet) {
         val gpsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        // Freeze live 1 Hz diagnostic updates whenever the sheet is opening, dragging, or
+        // animating closed so Material 3 ModalBottomSheet never re-measures anchors mid-dismiss
+        // (which causes bounce/stutter glitches).
+        val isGpsSheetStableExpanded by remember(gpsSheetState) {
+            derivedStateOf {
+                gpsSheetState.currentValue == SheetValue.Expanded &&
+                    gpsSheetState.targetValue == SheetValue.Expanded
+            }
+        }
+        var displayedDiagnostics by remember { mutableStateOf(state.gpsDiagnostics) }
+        LaunchedEffect(state.gpsDiagnostics, isGpsSheetStableExpanded) {
+            if (isGpsSheetStableExpanded) {
+                displayedDiagnostics = state.gpsDiagnostics
+            }
+        }
         ModalBottomSheet(
             onDismissRequest = { showGpsDetailSheet = false },
             sheetState = gpsSheetState,
@@ -413,7 +430,7 @@ fun LiveTrackingScreen(
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
             GpsSignalDetailSheet(
-                diagnostics = state.gpsDiagnostics,
+                diagnostics = displayedDiagnostics,
                 onRefreshClick = {
                     GloveHapticsHelper.tickAction(context)
                     viewModel.onRefreshGpsDiagnostics()
@@ -647,8 +664,7 @@ internal fun LiveTrackingContent(
                         onOpenAppSettings = onOpenAppSettings,
                         onOpenGroupClick = onOpenGroupClick,
                         onOpenForecastClick = onOpenForecastClick,
-                        onOpenLiveStatusClick = onOpenLiveStatusClick,
-                        onSensorPillClick = onSensorPillClick
+                        onOpenLiveStatusClick = onOpenLiveStatusClick
                     )
                 }
 

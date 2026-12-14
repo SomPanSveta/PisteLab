@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -676,13 +677,13 @@ fun ResortLiveStatusSheetContent(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Header row
+        // Fixed compact header row (resort title, freshness, pin & refresh)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -769,574 +770,608 @@ fun ResortLiveStatusSheetContent(
             }
         }
 
-        // Compact country filter strip (All / SK / CZ / AT / DE / CH / IT) + instant search + 1-tap switcher
-        if (onSelectCountryFilter != null) {
-            RegionalCountryFilterRow(
-                selected = state.selectedCountryFilter,
-                onSelect = onSelectCountryFilter,
-                compact = true
-            )
-        }
+        // Single unified LazyColumn so the entire sheet scrolls smoothly from top to bottom
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                bottom = 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Compact country filter strip (All / SK / CZ / AT / DE / CH / IT)
+            if (onSelectCountryFilter != null) {
+                item(key = "country_filter") {
+                    RegionalCountryFilterRow(
+                        selected = state.selectedCountryFilter,
+                        onSelect = onSelectCountryFilter,
+                        compact = true
+                    )
+                }
+            }
 
-        if (onSearchQueryChange != null) {
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = onSearchQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.resort_search_placeholder),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = GlacierCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                trailingIcon = {
-                    if (state.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
+            if (onSearchQueryChange != null) {
+                item(key = "resort_search") {
+                    OutlinedTextField(
+                        value = state.searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.resort_search_placeholder),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.resort_search_clear_cd),
-                                tint = TextSecondary,
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = null,
+                                tint = GlacierCyan,
                                 modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            if (state.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchQueryChange("") }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.resort_search_clear_cd),
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = SurfaceCard,
+                            unfocusedContainerColor = SurfaceCard,
+                            focusedBorderColor = GlacierCyan,
+                            unfocusedBorderColor = BorderSubtle,
+                            cursorColor = GlacierCyan,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (onSelectRegionalPreset != null) {
+                item(key = "resort_presets") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val isSearching = state.searchQuery.trim().length >= 2
+                        val hasPrioritized = !isSearching && state.liveFeedPresets.any {
+                            it.id in state.pinnedPresetIds || it.id in state.recentPresetIds
+                        }
+                        if (hasPrioritized) {
+                            Text(
+                                text = stringResource(R.string.resort_section_favorites_recent),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (state.liveFeedPresets.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.resort_search_no_results),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        } else {
+                            val presetListState = rememberLazyListState()
+                            LaunchedEffect(state.activePresetId, state.liveFeedPresets) {
+                                val activeId = state.activePresetId ?: return@LaunchedEffect
+                                val activeIdx = state.liveFeedPresets.indexOfFirst { it.id == activeId }
+                                if (activeIdx >= 0) {
+                                    presetListState.animateScrollToItem(activeIdx)
+                                }
+                            }
+                            LazyRow(
+                                state = presetListState,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(
+                                    items = state.liveFeedPresets,
+                                    key = { it.id }
+                                ) { preset ->
+                                    val selected = state.activePresetId == preset.id
+                                    val isPinned = preset.id in state.pinnedPresetIds
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onSelectRegionalPreset(preset) },
+                                        leadingIcon = if (isPinned) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Star,
+                                                    contentDescription = null,
+                                                    tint = if (selected) Color.Black else SignalAmber,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        label = {
+                                            Text(
+                                                text = preset.shortName,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = SurfaceCard,
+                                            labelColor = TextSecondary,
+                                            selectedContainerColor = AlpineGreen,
+                                            selectedLabelColor = Color.Black
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = selected,
+                                            borderColor = BorderSubtle,
+                                            selectedBorderColor = AlpineGreen
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Compact SHMÚ/ČHMÚ station + SHMÚ alert + HZS/HS ČR avalanche danger badges
+            val hasHeaderBadges = state.shmuSummary != null ||
+                (state.shmuAlertSeverity != null && state.shmuAlertBadgeText != null) ||
+                (state.avalancheDangerLevel != null && state.avalancheBadgeText != null)
+            if (hasHeaderBadges) {
+                item(key = "header_badges") {
+                    val context = LocalContext.current
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        state.shmuSummary?.let { shmu ->
+                            val parts = buildList {
+                                add(shmu.stationName)
+                                shmu.temperatureText?.let { add(it.asString()) }
+                                shmu.windText?.let { add(it.asString()) }
+                            }.joinToString(" · ")
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = SurfaceCard,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (shmu.isWindHoldRisk) SignalAmber else GlacierCyan.copy(alpha = 0.5f)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Thermostat,
+                                        contentDescription = null,
+                                        tint = if (shmu.isWindHoldRisk) SignalAmber else GlacierCyan,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = parts,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (shmu.isWindHoldRisk) SignalAmber else TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        val shmuAlertSeverity = state.shmuAlertSeverity
+                        val shmuAlertBadgeText = state.shmuAlertBadgeText
+                        if (shmuAlertSeverity != null && shmuAlertBadgeText != null) {
+                            CompactBadgePill(
+                                text = shmuAlertBadgeText.asString(),
+                                accent = SlovakiaLiveUiMappers.shmuAlertSeverityColor(shmuAlertSeverity),
+                                modifier = Modifier.clickable {
+                                    openExternalWebPage(context, ShmuAlertDistrictMapper.SHMU_ALERTS_PORTAL_URL)
+                                }
+                            )
+                        }
+
+                        val dangerLevel = state.avalancheDangerLevel
+                        val badgeText = state.avalancheBadgeText
+                        if (dangerLevel != null && badgeText != null) {
+                            val dangerColor = SlovakiaLiveUiMappers.eawsDangerColor(dangerLevel)
+                            CompactBadgePill(
+                                text = badgeText.asString(),
+                                accent = dangerColor
                             )
                         }
                     }
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = SurfaceCard,
-                    unfocusedContainerColor = SurfaceCard,
-                    focusedBorderColor = GlacierCyan,
-                    unfocusedBorderColor = BorderSubtle,
-                    cursorColor = GlacierCyan,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        if (onSelectRegionalPreset != null) {
-            val isSearching = state.searchQuery.trim().length >= 2
-            val hasPrioritized = !isSearching && state.liveFeedPresets.any {
-                it.id in state.pinnedPresetIds || it.id in state.recentPresetIds
-            }
-            if (hasPrioritized) {
-                Text(
-                    text = stringResource(R.string.resort_section_favorites_recent),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (state.liveFeedPresets.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.resort_search_no_results),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-            } else {
-                val presetListState = rememberLazyListState()
-                LaunchedEffect(state.activePresetId, state.liveFeedPresets) {
-                    val activeId = state.activePresetId ?: return@LaunchedEffect
-                    val activeIdx = state.liveFeedPresets.indexOfFirst { it.id == activeId }
-                    if (activeIdx >= 0) {
-                        presetListState.animateScrollToItem(activeIdx)
-                    }
                 }
-                LazyRow(
-                    state = presetListState,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(
-                        items = state.liveFeedPresets,
-                        key = { it.id }
-                    ) { preset ->
-                        val selected = state.activePresetId == preset.id
-                        val isPinned = preset.id in state.pinnedPresetIds
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectRegionalPreset(preset) },
-                            leadingIcon = if (isPinned) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Filled.Star,
-                                        contentDescription = null,
-                                        tint = if (selected) Color.Black else SignalAmber,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            label = {
+            }
+
+            // Fastest Nearby Lift Tip (2.2)
+            state.fastestLiftTipText?.let { fastestTipUi ->
+                item(key = "fastest_lift_tip") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = AlpineGreen.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DownhillSkiing,
+                                contentDescription = null,
+                                tint = AlpineGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
                                 Text(
-                                    text = preset.shortName,
+                                    text = stringResource(R.string.live_status_fastest_lift_title),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AlpineGreen,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = SurfaceCard,
-                                labelColor = TextSecondary,
-                                selectedContainerColor = AlpineGreen,
-                                selectedLabelColor = Color.Black
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = BorderSubtle,
-                                selectedBorderColor = AlpineGreen
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
-        // Compact SHMÚ/ČHMÚ station + SHMÚ alert + HZS/HS ČR avalanche danger badges
-        val hasHeaderBadges = state.shmuSummary != null ||
-            (state.shmuAlertSeverity != null && state.shmuAlertBadgeText != null) ||
-            (state.avalancheDangerLevel != null && state.avalancheBadgeText != null)
-        if (hasHeaderBadges) {
-            val context = LocalContext.current
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                state.shmuSummary?.let { shmu ->
-                    val parts = buildList {
-                        add(shmu.stationName)
-                        shmu.temperatureText?.let { add(it.asString()) }
-                        shmu.windText?.let { add(it.asString()) }
-                    }.joinToString(" · ")
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = SurfaceCard,
-                        border = BorderStroke(
-                            1.dp,
-                            if (shmu.isWindHoldRisk) SignalAmber else GlacierCyan.copy(alpha = 0.5f)
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Thermostat,
-                                contentDescription = null,
-                                tint = if (shmu.isWindHoldRisk) SignalAmber else GlacierCyan,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = parts,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (shmu.isWindHoldRisk) SignalAmber else TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                                Text(
+                                    text = fastestTipUi.asString(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
-
-                val shmuAlertSeverity = state.shmuAlertSeverity
-                val shmuAlertBadgeText = state.shmuAlertBadgeText
-                if (shmuAlertSeverity != null && shmuAlertBadgeText != null) {
-                    CompactBadgePill(
-                        text = shmuAlertBadgeText.asString(),
-                        accent = SlovakiaLiveUiMappers.shmuAlertSeverityColor(shmuAlertSeverity),
-                        modifier = Modifier.clickable {
-                            openExternalWebPage(context, ShmuAlertDistrictMapper.SHMU_ALERTS_PORTAL_URL)
-                        }
-                    )
-                }
-
-                val dangerLevel = state.avalancheDangerLevel
-                val badgeText = state.avalancheBadgeText
-                if (dangerLevel != null && badgeText != null) {
-                    val dangerColor = SlovakiaLiveUiMappers.eawsDangerColor(dangerLevel)
-                    CompactBadgePill(
-                        text = badgeText.asString(),
-                        accent = dangerColor
-                    )
-                }
             }
-        }
 
-        // Fastest Nearby Lift Tip (2.2)
-        state.fastestLiftTipText?.let { fastestTipUi ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = AlpineGreen.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.55f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DownhillSkiing,
-                        contentDescription = null,
-                        tint = AlpineGreen,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.live_status_fastest_lift_title),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = AlpineGreen,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = fastestTipUi.asString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        // Map overlay toggle
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = SurfaceCard,
-            border = BorderStroke(1.dp, BorderSubtle)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.live_status_map_overlay_toggle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 10.dp)
-                )
-                PisteLabSwitch(
-                    checked = state.showStatusOverlayOnMap,
-                    onCheckedChange = onToggleOverlay
-                )
-            }
-        }
-
-        if (snapshot?.isStaleFromCache == true) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = SignalAmber.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.55f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = null,
-                        tint = SignalAmber,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.live_status_stale_cache_banner),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SignalAmber,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        // Open-Meteo Summit Wind Advisory
-        if (snapshot != null && state.formattedWindSpeed != null) {
-            val windDisplay = "${state.formattedWindSpeed.numericText} ${stringResource(state.formattedWindSpeed.unitResId)}"
-            if (snapshot.hasHighWindAdvisory) {
+            // Map overlay toggle
+            item(key = "map_overlay_toggle") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = SignalAmber.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, SignalAmber)
+                    color = SurfaceCard,
+                    border = BorderStroke(1.dp, BorderSubtle)
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WarningAmber,
-                            contentDescription = null,
-                            tint = SignalAmber,
-                            modifier = Modifier.size(20.dp)
+                        Text(
+                            text = stringResource(R.string.live_status_map_overlay_toggle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = stringResource(R.string.live_status_wind_advisory_high_title, windDisplay),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = SignalAmber
+                        PisteLabSwitch(
+                            checked = state.showStatusOverlayOnMap,
+                            onCheckedChange = onToggleOverlay
+                        )
+                    }
+                }
+            }
+
+            if (snapshot?.isStaleFromCache == true) {
+                item(key = "stale_cache_banner") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = SignalAmber.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = SignalAmber,
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = stringResource(R.string.live_status_wind_advisory_high_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextPrimary
+                                text = stringResource(R.string.live_status_stale_cache_banner),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SignalAmber,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
-            } else {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Air,
-                        contentDescription = null,
-                        tint = GlacierCyan,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.live_status_wind_advisory_normal, windDisplay),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            }
+
+            // Open-Meteo Summit Wind Advisory
+            if (snapshot != null && state.formattedWindSpeed != null) {
+                item(key = "wind_advisory") {
+                    val windDisplay = "${state.formattedWindSpeed.numericText} ${stringResource(state.formattedWindSpeed.unitResId)}"
+                    if (snapshot.hasHighWindAdvisory) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = SignalAmber.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, SignalAmber)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WarningAmber,
+                                    contentDescription = null,
+                                    tint = SignalAmber,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.live_status_wind_advisory_high_title, windDisplay),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SignalAmber
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.live_status_wind_advisory_high_body),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Air,
+                                contentDescription = null,
+                                tint = GlacierCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.live_status_wind_advisory_normal, windDisplay),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
-        }
 
-        // Summary counts strip when facilities exist
-        if (snapshot != null && snapshot.facilities.isNotEmpty() && (state.showLiftStatus || state.showPisteStatus)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (state.showLiftStatus) {
-                    StatusSummaryTile(
-                        label = stringResource(R.string.live_status_summary_open_lifts),
-                        value = "${snapshot.openLiftsCount}/${snapshot.totalLiftsCount}",
-                        accent = AlpineGreen,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (state.showPisteStatus && snapshot.totalPistesCount > 0) {
-                    StatusSummaryTile(
-                        label = stringResource(R.string.live_status_summary_open_pistes),
-                        value = "${snapshot.openPistesCount}/${snapshot.totalPistesCount}",
-                        accent = GlacierCyan,
-                        modifier = Modifier.weight(1f)
-                    )
-                } else if (state.showLiftStatus) {
-                    StatusSummaryTile(
-                        label = stringResource(R.string.live_status_summary_wind_hold),
-                        value = snapshot.windHoldCount.toString(),
-                        accent = SignalAmber,
-                        modifier = Modifier.weight(0.8f)
-                    )
-                }
-                if (state.formattedSnowSummary != null) {
-                    StatusSummaryTile(
-                        label = stringResource(R.string.live_status_snow_summary_label),
-                        value = state.formattedSnowSummary.asString(),
-                        accent = SlovakiaLiveUiMappers.snowConditionColor(state.snowConditionGrade),
-                        subtitle = state.snowConditionSummary?.asString(),
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    StatusSummaryTile(
-                        label = stringResource(R.string.live_status_summary_closed),
-                        value = snapshot.closedCount.toString(),
-                        accent = RescueRed,
-                        modifier = Modifier.weight(0.8f)
-                    )
-                }
-            }
-        }
-
-        // Honest coverage banner when not backed by a live operator feed
-        if (snapshot != null && !snapshot.isLiveOperatorFeed) {
-            val hasOsmTags = snapshot.facilities.isNotEmpty()
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = SurfaceCard,
-                border = BorderStroke(1.dp, BorderSubtle)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+            // Summary counts strip when facilities exist
+            if (snapshot != null && snapshot.facilities.isNotEmpty() && (state.showLiftStatus || state.showPisteStatus)) {
+                item(key = "summary_tiles") {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = GlacierCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(
-                                if (hasOsmTags) {
-                                    R.string.live_status_osm_tags_only_title
-                                } else {
-                                    R.string.live_status_no_operator_feed_title
-                                }
-                            ),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (state.showLiftStatus) {
+                            StatusSummaryTile(
+                                label = stringResource(R.string.live_status_summary_open_lifts),
+                                value = "${snapshot.openLiftsCount}/${snapshot.totalLiftsCount}",
+                                accent = AlpineGreen,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (state.showPisteStatus && snapshot.totalPistesCount > 0) {
+                            StatusSummaryTile(
+                                label = stringResource(R.string.live_status_summary_open_pistes),
+                                value = "${snapshot.openPistesCount}/${snapshot.totalPistesCount}",
+                                accent = GlacierCyan,
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else if (state.showLiftStatus) {
+                            StatusSummaryTile(
+                                label = stringResource(R.string.live_status_summary_wind_hold),
+                                value = snapshot.windHoldCount.toString(),
+                                accent = SignalAmber,
+                                modifier = Modifier.weight(0.8f)
+                            )
+                        }
+                        if (state.formattedSnowSummary != null) {
+                            StatusSummaryTile(
+                                label = stringResource(R.string.live_status_snow_summary_label),
+                                value = state.formattedSnowSummary.asString(),
+                                accent = SlovakiaLiveUiMappers.snowConditionColor(state.snowConditionGrade),
+                                subtitle = state.snowConditionSummary?.asString(),
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            StatusSummaryTile(
+                                label = stringResource(R.string.live_status_summary_closed),
+                                value = snapshot.closedCount.toString(),
+                                accent = RescueRed,
+                                modifier = Modifier.weight(0.8f)
+                            )
+                        }
                     }
-                    Text(
-                        text = stringResource(
-                            if (hasOsmTags) {
-                                R.string.live_status_osm_tags_only_body
-                            } else {
-                                R.string.live_status_no_operator_feed_body
+                }
+            }
+
+            // Honest coverage banner when not backed by a live operator feed
+            if (snapshot != null && !snapshot.isLiveOperatorFeed) {
+                item(key = "coverage_banner") {
+                    val hasOsmTags = snapshot.facilities.isNotEmpty()
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = SurfaceCard,
+                        border = BorderStroke(1.dp, BorderSubtle)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = null,
+                                    tint = GlacierCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (hasOsmTags) {
+                                            R.string.live_status_osm_tags_only_title
+                                        } else {
+                                            R.string.live_status_no_operator_feed_title
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                }
-            }
-        }
-
-        // Filterable list of facilities
-        if (snapshot != null && snapshot.facilities.isNotEmpty() && (state.showLiftStatus || state.showPisteStatus)) {
-            BentoHairlineDivider()
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val kindOptions = buildList {
-                    if (state.showLiftStatus && state.showPisteStatus) {
-                        add(LiveStatusKindFilter.ALL to R.string.live_status_filter_all)
-                    }
-                    if (state.showLiftStatus) {
-                        add(LiveStatusKindFilter.LIFTS to R.string.live_status_filter_lifts)
-                    }
-                    if (state.showPisteStatus) {
-                        add(LiveStatusKindFilter.PISTES to R.string.live_status_filter_pistes)
-                    }
-                }
-                items(kindOptions) { (kindOpt, resId) ->
-                    val selected = state.kindFilter == kindOpt
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectKindFilter(kindOpt) },
-                        label = {
                             Text(
-                                text = stringResource(resId),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = stringResource(
+                                    if (hasOsmTags) {
+                                        R.string.live_status_osm_tags_only_body
+                                    } else {
+                                        R.string.live_status_no_operator_feed_body
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
                             )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = SurfaceCard,
-                            labelColor = TextSecondary,
-                            selectedContainerColor = GlacierCyan,
-                            selectedLabelColor = OnGlacierCyan
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = BorderSubtle,
-                            selectedBorderColor = GlacierCyan
-                        )
-                    )
-                }
-
-                val stateOptions = listOf(
-                    LiveStatusStateFilter.ALL to R.string.live_status_filter_status_all,
-                    LiveStatusStateFilter.OPEN_ONLY to R.string.live_status_filter_status_open,
-                    LiveStatusStateFilter.ISSUES_ONLY to R.string.live_status_filter_status_issues
-                )
-                items(stateOptions) { (stOpt, resId) ->
-                    val selected = state.stateFilter == stOpt
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectStateFilter(stOpt) },
-                        label = {
-                            Text(
-                                text = stringResource(resId),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = SurfaceCard,
-                            labelColor = TextSecondary,
-                            selectedContainerColor = GlacierCyan.copy(alpha = 0.22f),
-                            selectedLabelColor = GlacierCyan
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = BorderSubtle,
-                            selectedBorderColor = GlacierCyan
-                        )
-                    )
+                        }
+                    }
                 }
             }
 
-            val rows = state.filteredFacilities
-            if (rows.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.live_status_empty_filtered),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+            // Filterable list of facilities
+            if (snapshot != null && snapshot.facilities.isNotEmpty() && (state.showLiftStatus || state.showPisteStatus)) {
+                item(key = "facilities_divider") {
+                    BentoHairlineDivider()
+                }
+
+                item(key = "facilities_filters") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val kindOptions = buildList {
+                            if (state.showLiftStatus && state.showPisteStatus) {
+                                add(LiveStatusKindFilter.ALL to R.string.live_status_filter_all)
+                            }
+                            if (state.showLiftStatus) {
+                                add(LiveStatusKindFilter.LIFTS to R.string.live_status_filter_lifts)
+                            }
+                            if (state.showPisteStatus) {
+                                add(LiveStatusKindFilter.PISTES to R.string.live_status_filter_pistes)
+                            }
+                        }
+                        items(kindOptions) { (kindOpt, resId) ->
+                            val selected = state.kindFilter == kindOpt
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectKindFilter(kindOpt) },
+                                label = {
+                                    Text(
+                                        text = stringResource(resId),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = SurfaceCard,
+                                    labelColor = TextSecondary,
+                                    selectedContainerColor = GlacierCyan,
+                                    selectedLabelColor = OnGlacierCyan
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = BorderSubtle,
+                                    selectedBorderColor = GlacierCyan
+                                )
+                            )
+                        }
+
+                        val stateOptions = listOf(
+                            LiveStatusStateFilter.ALL to R.string.live_status_filter_status_all,
+                            LiveStatusStateFilter.OPEN_ONLY to R.string.live_status_filter_status_open,
+                            LiveStatusStateFilter.ISSUES_ONLY to R.string.live_status_filter_status_issues
+                        )
+                        items(stateOptions) { (stOpt, resId) ->
+                            val selected = state.stateFilter == stOpt
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectStateFilter(stOpt) },
+                                label = {
+                                    Text(
+                                        text = stringResource(resId),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = SurfaceCard,
+                                    labelColor = TextSecondary,
+                                    selectedContainerColor = GlacierCyan.copy(alpha = 0.22f),
+                                    selectedLabelColor = GlacierCyan
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = BorderSubtle,
+                                    selectedBorderColor = GlacierCyan
+                                )
+                            )
+                        }
+                    }
+                }
+
+                val rows = state.filteredFacilities
+                if (rows.isEmpty()) {
+                    item(key = "facilities_empty") {
+                        Text(
+                            text = stringResource(R.string.live_status_empty_filtered),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                } else {
                     itemsIndexed(
                         items = rows,
                         key = { index, item -> "${index}_${item.kind.name}_${item.ref.orEmpty()}_${item.name}" }
@@ -1347,15 +1382,17 @@ fun ResortLiveStatusSheetContent(
                         )
                     }
                 }
-            }
-        } else if (state.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(96.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = GlacierCyan)
+            } else if (state.isLoading) {
+                item(key = "loading_indicator") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(96.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = GlacierCyan)
+                    }
+                }
             }
         }
     }

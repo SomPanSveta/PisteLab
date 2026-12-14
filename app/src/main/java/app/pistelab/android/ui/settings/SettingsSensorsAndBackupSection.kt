@@ -891,7 +891,8 @@ internal fun SettingsAppUpdatesSection(
 
 @Composable
 internal fun SettingsSupportDevelopmentSection(
-    onOpenSupportUrl: (String) -> Unit
+    onOpenSupportUrl: (String) -> Unit,
+    showSectionTitle: Boolean = true
 ) {
     if (!PisteLabConfig.ENABLE_EXTERNAL_TIPS) return
 
@@ -900,14 +901,16 @@ internal fun SettingsSupportDevelopmentSection(
         QrMatrixGenerator.encode(PisteLabConfig.REVOLUT_SUPPORT_URL)
     }
 
-    Text(
-        text = stringResource(R.string.settings_section_support),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 4.dp)
-    )
+    if (showSectionTitle) {
+        Text(
+            text = stringResource(R.string.settings_section_support),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+    }
 
     BentoCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

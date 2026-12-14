@@ -245,6 +245,14 @@ internal fun PreStartModeAndGearBar(
 
     if (showSetupSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scope = rememberCoroutineScope()
+        val dismissSetupSheet: () -> Unit = {
+            scope.launch { sheetState.hide() }.invokeOnCompletion {
+                if (!sheetState.isVisible) {
+                    showSetupSheet = false
+                }
+            }
+        }
         ModalBottomSheet(
             onDismissRequest = { showSetupSheet = false },
             sheetState = sheetState,
@@ -274,7 +282,7 @@ internal fun PreStartModeAndGearBar(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
-                        onClick = { showSetupSheet = false },
+                        onClick = dismissSetupSheet,
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
@@ -305,7 +313,10 @@ internal fun PreStartModeAndGearBar(
                         val modeColor = SkiModeUiMapper.accentColorFor(mode)
                         val modeOnColor = SkiModeUiMapper.onAccentColorFor(mode)
                         Surface(
-                            onClick = { onSelectMode(mode) },
+                            onClick = {
+                                onSelectMode(mode)
+                                dismissSetupSheet()
+                            },
                             modifier = Modifier.heightIn(min = 44.dp),
                             shape = RoundedCornerShape(22.dp),
                             color = if (isSelected) modeColor else SurfaceCard,
@@ -654,8 +665,7 @@ internal fun PreStartMapAndSensorBody(
     onOpenAppSettings: () -> Unit,
     onOpenGroupClick: () -> Unit = {},
     onOpenForecastClick: () -> Unit = {},
-    onOpenLiveStatusClick: () -> Unit = {},
-    onSensorPillClick: () -> Unit = {}
+    onOpenLiveStatusClick: () -> Unit = {}
 ) {
     val dash = stringResource(R.string.value_placeholder_dash)
     val telemetryType = LocalTelemetryTypography.current
@@ -831,7 +841,7 @@ internal fun PreStartMapAndSensorBody(
             }
         }
 
-        // Thin pre-start live sensor readout strip (Elevation & clear text-only GPS status)
+        // Thin pre-start elevation readout strip (GPS status lives solely in the top-right bar)
         BentoCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -849,12 +859,6 @@ internal fun PreStartMapAndSensorBody(
                     accentColor = AlpineGreen,
                     valueStyle = telemetryType.bentoKpiValue,
                     modifier = Modifier.weight(1f)
-                )
-
-                SensorStatusPill(
-                    quality = state.gpsQuality,
-                    label = state.sensorPillText.asString(),
-                    onClick = onSensorPillClick
                 )
             }
         }
