@@ -1433,4 +1433,18 @@
     <string name="webcams_attribution_roundshot_feratel">Webcam: Roundshot · Feratel</string>
     <string name="webcams_attribution_roundshot_panomax">Webcam: Roundshot · Panomax</string>
     <string name="webcams_attribution_foto_webcam_roundshot">Webcam: www.foto-webcam.eu · Roundshot</string>
+
+    <!-- Italy Live Pack -->
+    <string name="regional_country_filter_it">Italia</string>
+    <string name="it_weather_section_title">Stazioni alpine italiane (Live)</string>
+    <string name="it_weather_source_attribution">Dati alpini in tempo reale · ODH / MeteoTrentino / ARPA / VdA</string>
+    <string name="it_weather_source_attribution_dolomites">Dati alpini in tempo reale · ODH Alto Adige &amp; MeteoTrentino</string>
+    <string name="it_weather_source_attribution_lombardy">Dati alpini in tempo reale · ARPA Lombardia</string>
+    <string name="it_weather_source_attribution_vda">Dati alpini in tempo reale · Centro Funzionale Valle d\'Aosta</string>
+    <string name="it_weather_source_attribution_piedmont">Dati alpini in tempo reale · ARPA Piemonte</string>
+    <string name="it_avalanche_section_title">Bollettino valanghe italiano</string>
+    <string name="it_avalanche_source_attribution">Bollettino giornaliero ufficiale · Euregio / AINEVA (EAWS)</string>
+    <string name="it_avalanche_expand_details">Mostra dettagli ufficiali Euregio / AINEVA</string>
+    <string name="it_avalanche_open_portal_action">Apri portale valanghe ufficiale</string>
+    <string name="it_avalanche_compact_badge">EAWS %1$d/5</string>
 </resources>

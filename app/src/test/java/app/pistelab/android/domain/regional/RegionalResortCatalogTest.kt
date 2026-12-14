@@ -3,9 +3,11 @@ package app.pistelab.android.domain.regional
 import app.pistelab.android.domain.austria.AustrianResortCatalog
 import app.pistelab.android.domain.czechia.CzechResortCatalog
 import app.pistelab.android.domain.germany.GermanResortCatalog
+import app.pistelab.android.domain.italy.ItalianResortCatalog
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
 import app.pistelab.android.domain.status.GermanHtmlResortKey
+import app.pistelab.android.domain.status.ItalianNativeResortKey
 import app.pistelab.android.domain.status.SlovakHtmlResortKey
 import app.pistelab.android.domain.status.SwissNativeResortKey
 import app.pistelab.android.domain.switzerland.SwissResortCatalog
@@ -17,18 +19,19 @@ import org.junit.jupiter.api.Test
 class RegionalResortCatalogTest {
 
     @Test
-    fun `combines all 15 SK 12 CZ 24 AT 18 DE and 20 CH presets with unified live feed targets and country filters`() {
-        assertEquals(89, RegionalResortCatalog.ALL_PRESETS.size)
+    fun `combines all 15 SK 12 CZ 24 AT 18 DE 20 CH and 25 IT presets with unified live feed targets and country filters`() {
+        assertEquals(114, RegionalResortCatalog.ALL_PRESETS.size)
         assertEquals(15, RegionalResortCatalog.presetsForCountry(ResortCountry.SK).size)
         assertEquals(12, RegionalResortCatalog.presetsForCountry(ResortCountry.CZ).size)
         assertEquals(24, RegionalResortCatalog.presetsForCountry(ResortCountry.AT).size)
         assertEquals(18, RegionalResortCatalog.presetsForCountry(ResortCountry.DE).size)
         assertEquals(20, RegionalResortCatalog.presetsForCountry(ResortCountry.CH).size)
-        assertEquals(89, RegionalResortCatalog.presetsForCountry(null).size)
-        assertEquals(87, RegionalResortCatalog.LIVE_FEED_PRESETS.size)
+        assertEquals(25, RegionalResortCatalog.presetsForCountry(ResortCountry.IT).size)
+        assertEquals(114, RegionalResortCatalog.presetsForCountry(null).size)
+        assertEquals(112, RegionalResortCatalog.LIVE_FEED_PRESETS.size)
 
         val uniqueIds = RegionalResortCatalog.ALL_PRESETS.map { it.id }.toSet()
-        assertEquals(89, uniqueIds.size)
+        assertEquals(114, uniqueIds.size)
 
         assertEquals(
             BuiltInLiveFeedTarget.SlovakHtmlResort(SlovakHtmlResortKey.DONOVALY),
@@ -111,54 +114,89 @@ class RegionalResortCatalogTest {
             "ch_intermaps_les_4_vallees",
             RegionalResortCatalog.findById("ch_verbier_4_vallees")?.liveFeedTarget?.cacheKeySlug
         )
+
+        // All 25 IT presets have built-in live feeds (6 Intermaps + 19 ItalianNativeResort)
+        assertEquals(
+            25,
+            RegionalResortCatalog.presetsForCountry(ResortCountry.IT).count { it.liveFeedTarget != null }
+        )
+        assertEquals(
+            "it_intermaps_kronplatz",
+            RegionalResortCatalog.findById("it_kronplatz")?.liveFeedTarget?.cacheKeySlug
+        )
+        assertEquals(
+            BuiltInLiveFeedTarget.ItalianNativeResort(ItalianNativeResortKey.VAL_GARDENA),
+            RegionalResortCatalog.findById("it_val_gardena")?.liveFeedTarget
+        )
+        assertEquals(
+            BuiltInLiveFeedTarget.ItalianNativeResort(ItalianNativeResortKey.CERVINIA),
+            RegionalResortCatalog.findById("it_cervinia")?.liveFeedTarget
+        )
+        assertEquals(
+            "it_native_livigno",
+            RegionalResortCatalog.findById("it_livigno")?.liveFeedTarget?.cacheKeySlug
+        )
     }
 
     @Test
-    fun `countryOrderForLocale and orderedPresetsForLocale prioritize CH for Swiss-FR-IT AT for de-AT DE for de CZ for cs and SK otherwise`() {
+    fun `countryOrderForLocale and orderedPresetsForLocale prioritize IT for it-IT CH for de-CH-fr-CH-it-CH-fr AT for de-AT DE for de CZ for cs and SK otherwise`() {
         assertEquals(
-            listOf(ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
+            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
             RegionalResortCatalog.countryOrderForLocale("de-CH")
         )
         assertEquals(
-            listOf(ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
+            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
             RegionalResortCatalog.countryOrderForLocale("fr-CH")
         )
         assertEquals(
-            listOf(ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
+            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
             RegionalResortCatalog.countryOrderForLocale("it-CH")
         )
         assertEquals(
-            listOf(ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
+            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
             RegionalResortCatalog.countryOrderForLocale("fr")
         )
         assertEquals(
-            listOf(ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
+            listOf(ResortCountry.IT, ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
             RegionalResortCatalog.countryOrderForLocale("it")
         )
         assertEquals(
-            listOf(ResortCountry.AT, ResortCountry.CH, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
+            listOf(ResortCountry.IT, ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
+            RegionalResortCatalog.countryOrderForLocale("it-IT")
+        )
+        assertEquals(
+            listOf(ResortCountry.AT, ResortCountry.IT, ResortCountry.CH, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ),
             RegionalResortCatalog.countryOrderForLocale("de-AT")
         )
         assertEquals(
-            listOf(ResortCountry.DE, ResortCountry.AT, ResortCountry.CH, ResortCountry.SK, ResortCountry.CZ),
+            listOf(ResortCountry.DE, ResortCountry.AT, ResortCountry.CH, ResortCountry.IT, ResortCountry.SK, ResortCountry.CZ),
             RegionalResortCatalog.countryOrderForLocale("de-DE")
         )
         assertEquals(
-            listOf(ResortCountry.DE, ResortCountry.AT, ResortCountry.CH, ResortCountry.SK, ResortCountry.CZ),
+            listOf(ResortCountry.DE, ResortCountry.AT, ResortCountry.CH, ResortCountry.IT, ResortCountry.SK, ResortCountry.CZ),
             RegionalResortCatalog.countryOrderForLocale("de")
         )
         assertEquals(
-            listOf(ResortCountry.CZ, ResortCountry.SK, ResortCountry.AT, ResortCountry.DE, ResortCountry.CH),
+            listOf(ResortCountry.CZ, ResortCountry.SK, ResortCountry.AT, ResortCountry.IT, ResortCountry.DE, ResortCountry.CH),
             RegionalResortCatalog.countryOrderForLocale("cs-CZ")
         )
         assertEquals(
-            listOf(ResortCountry.SK, ResortCountry.CZ, ResortCountry.AT, ResortCountry.DE, ResortCountry.CH),
+            listOf(ResortCountry.SK, ResortCountry.CZ, ResortCountry.AT, ResortCountry.IT, ResortCountry.DE, ResortCountry.CH),
             RegionalResortCatalog.countryOrderForLocale("sk-SK")
         )
         assertEquals(
-            listOf(ResortCountry.SK, ResortCountry.CZ, ResortCountry.AT, ResortCountry.DE, ResortCountry.CH),
+            listOf(ResortCountry.SK, ResortCountry.CZ, ResortCountry.AT, ResortCountry.IT, ResortCountry.DE, ResortCountry.CH),
             RegionalResortCatalog.countryOrderForLocale("en-US")
         )
+
+        val itItOrder = RegionalResortCatalog.orderedPresetsForLocale("it-IT")
+        assertEquals(ResortCountry.IT, itItOrder.first().country)
+        assertEquals("it_kronplatz", itItOrder.first().id)
+        assertEquals(ResortCountry.CZ, itItOrder.last().country)
+
+        val itChOrder = RegionalResortCatalog.orderedPresetsForLocale("it-CH")
+        assertEquals(ResortCountry.CH, itChOrder.first().country)
+        assertEquals(ResortCountry.CZ, itChOrder.last().country)
 
         val deChOrder = RegionalResortCatalog.orderedPresetsForLocale("de-CH")
         assertEquals(ResortCountry.CH, deChOrder.first().country)
@@ -188,7 +226,7 @@ class RegionalResortCatalogTest {
         val csFilteredSk = RegionalResortCatalog.orderedPresetsForLocale("cs", ResortCountry.SK)
         assertTrue(csFilteredSk.all { it.country == ResortCountry.SK })
         assertEquals(15, csFilteredSk.size)
-        assertEquals(87, RegionalResortCatalog.orderedLiveFeedPresetsForLocale("sk-SK").size)
+        assertEquals(112, RegionalResortCatalog.orderedLiveFeedPresetsForLocale("sk-SK").size)
 
         val skFilteredCz = RegionalResortCatalog.orderedPresetsForLocale("sk", ResortCountry.CZ)
         assertTrue(skFilteredCz.all { it.country == ResortCountry.CZ })
@@ -205,6 +243,10 @@ class RegionalResortCatalogTest {
         val enFilteredCh = RegionalResortCatalog.orderedPresetsForLocale("en", ResortCountry.CH)
         assertTrue(enFilteredCh.all { it.country == ResortCountry.CH })
         assertEquals(20, enFilteredCh.size)
+
+        val enFilteredIt = RegionalResortCatalog.orderedPresetsForLocale("en", ResortCountry.IT)
+        assertTrue(enFilteredIt.all { it.country == ResortCountry.IT })
+        assertEquals(25, enFilteredIt.size)
     }
 
     @Test
@@ -475,11 +517,63 @@ class RegionalResortCatalogTest {
                 longitude = AustrianResortCatalog.SKI_ARLBERG.longitude
             )
         )
-        // Outside SK/CZ/AT/DE/CH (Italian Dolomites) returns null
+        // IT & IT/CH/AT border disambiguation:
+        // Cervinia -> IT (Zermatt -> CH above), Livigno -> IT (St. Moritz -> CH),
+        // Tarvisio -> IT (Nassfeld -> AT), Schnalstal -> IT (Sölden -> AT above), Kronplatz -> IT
+        assertEquals(
+            ResortCountry.IT,
+            RegionalResortCatalog.resolveMountainCountry(
+                latitude = ItalianResortCatalog.CERVINIA.latitude,
+                longitude = ItalianResortCatalog.CERVINIA.longitude
+            )
+        )
+        assertEquals(
+            ResortCountry.CH,
+            RegionalResortCatalog.resolveMountainCountry(
+                latitude = SwissResortCatalog.ENGADIN_STMORITZ.latitude,
+                longitude = SwissResortCatalog.ENGADIN_STMORITZ.longitude
+            )
+        )
+        assertEquals(
+            ResortCountry.IT,
+            RegionalResortCatalog.resolveMountainCountry(
+                latitude = ItalianResortCatalog.LIVIGNO.latitude,
+                longitude = ItalianResortCatalog.LIVIGNO.longitude
+            )
+        )
+        assertEquals(
+            ResortCountry.AT,
+            RegionalResortCatalog.resolveMountainCountry(
+                latitude = AustrianResortCatalog.NASSFELD.latitude,
+                longitude = AustrianResortCatalog.NASSFELD.longitude
+            )
+        )
+        assertEquals(
+            ResortCountry.IT,
+            RegionalResortCatalog.resolveMountainCountry(
+                latitude = ItalianResortCatalog.TARVISIO.latitude,
+                longitude = ItalianResortCatalog.TARVISIO.longitude
+            )
+        )
+        assertEquals(
+            ResortCountry.IT,
+            RegionalResortCatalog.resolveMountainCountry(
+                latitude = ItalianResortCatalog.SCHNALSTAL.latitude,
+                longitude = ItalianResortCatalog.SCHNALSTAL.longitude
+            )
+        )
+        assertEquals(
+            ResortCountry.IT,
+            RegionalResortCatalog.resolveMountainCountry(
+                latitude = ItalianResortCatalog.KRONPLATZ.latitude,
+                longitude = ItalianResortCatalog.KRONPLATZ.longitude
+            )
+        )
+        // Outside SK/CZ/AT/DE/CH/IT (French Alps - Val Thorens) returns null
         assertNull(
             RegionalResortCatalog.resolveMountainCountry(
-                latitude = 46.5000,
-                longitude = 11.3500
+                latitude = 45.2980,
+                longitude = 6.5800
             )
         )
     }

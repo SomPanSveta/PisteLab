@@ -16,6 +16,7 @@ import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
 import app.pistelab.android.domain.status.CzechHtmlResortStatusParser
 import app.pistelab.android.domain.status.GermanHtmlResortStatusParser
 import app.pistelab.android.domain.status.IntermapsResortStatusParser
+import app.pistelab.android.domain.status.ItalianNativeResortStatusParser
 import app.pistelab.android.domain.status.LiftieAndResortStatusParser
 import app.pistelab.android.domain.status.LiveFacilityStatus
 import app.pistelab.android.domain.status.LiveStatusFeatureMatcher
@@ -203,7 +204,7 @@ class ResortLiveStatusRepository @Inject constructor(
                     null
                 }
 
-                // 1. Built-in Regional Live Provider (SK / CZ / AT / DE / CH)
+                // 1. Built-in Regional Live Provider (SK / CZ / AT / DE / CH / IT)
                 if (resolvedLiveTarget != null) {
                     val builtInResult = fetchBuiltInLiveTargetSnapshot(
                         target = resolvedLiveTarget,
@@ -393,6 +394,7 @@ class ResortLiveStatusRepository @Inject constructor(
         is BuiltInLiveFeedTarget.SlovakHtmlResort -> fetchSlovakHtmlResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.GermanHtmlResort -> fetchGermanHtmlResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.SwissNativeResort -> fetchSwissNativeResortSnapshot(target, nowMs, forceRefresh)
+        is BuiltInLiveFeedTarget.ItalianNativeResort -> fetchItalianNativeResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.IntermapsResort -> fetchIntermapsResortSnapshot(target, nowMs, forceRefresh)
     }
 
@@ -631,6 +633,31 @@ class ResortLiveStatusRepository @Inject constructor(
             payloads = payloads,
             sourceName = key.providerName,
             fetchedAtEpochMs = nowMs
+        )
+    }
+
+    private suspend fun fetchItalianNativeResortSnapshot(
+        target: BuiltInLiveFeedTarget.ItalianNativeResort,
+        nowMs: Long
+    ): Result<ResortLiveStatusSnapshot> = coroutineScope {
+        val key = target.key
+        val payloads = key.fetchUrls.map { url ->
+            async(ioDispatcher) { fetchHtmlTable(url) }
+        }.mapNotNull { deferred ->
+            deferred.await()?.takeIf { it.isNotBlank() }
+        }
+
+        if (payloads.isEmpty()) {
+            return@coroutineScope Result.failure(
+                IllegalStateException("Italian native resort status feed unreachable for ${target.canonicalName}")
+            )
+        }
+
+        ItalianNativeResortStatusParser.parseResort(
+            key = key,
+            payloads = payloads,
+            fetchedAtEpochMs = nowMs,
+            sourceName = key.providerName
         )
     }
 

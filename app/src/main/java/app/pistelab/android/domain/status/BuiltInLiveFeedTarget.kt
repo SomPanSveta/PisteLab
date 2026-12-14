@@ -311,7 +311,19 @@ sealed interface BuiltInLiveFeedTarget {
     }
 
     /**
-     * Intermaps live resort status JSON API (`/data?lang=en`) for Austria, Germany, and Switzerland.
+     * Tier-1 Italian ski resort served via pure-Kotlin native JSON/HTML status parser
+     * (ODH Dolomiti Superski / South Tyrol LTS + native resort HTML/JSON feeds).
+     */
+    data class ItalianNativeResort(
+        val key: ItalianNativeResortKey
+    ) : BuiltInLiveFeedTarget {
+        override val cacheKeySlug: String = "it_native_${key.slug}"
+        override val canonicalName: String = key.canonicalName
+        override val providerName: String = key.providerName
+    }
+
+    /**
+     * Intermaps live resort status JSON API (`/data?lang=en`) for Austria, Germany, Switzerland, and Italy.
      */
     data class IntermapsResort(
         val slug: String,
