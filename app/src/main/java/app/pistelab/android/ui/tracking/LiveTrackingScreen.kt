@@ -131,7 +131,6 @@ import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.FloatingMapCircleButton
 import app.pistelab.android.ui.map.MapAttributionButton
 import app.pistelab.android.ui.map.MapBasemapPickerButton
-import app.pistelab.android.ui.map.MapPitchToggleButton
 import app.pistelab.android.ui.map.SkiMapFullscreenDialog
 import app.pistelab.android.ui.map.SkiMapView
 import app.pistelab.android.ui.status.ResortLiveStatusSheet

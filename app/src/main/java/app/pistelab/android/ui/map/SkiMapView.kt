@@ -24,13 +24,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CenterFocusStrong
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -71,6 +75,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -131,6 +136,7 @@ import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.QueueWaitSeverity
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.weather.PrecipitationRadarTimeline
+import app.pistelab.android.ui.components.PisteLabSwitch
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.PisteMarkerShape
 import app.pistelab.android.ui.i18n.PisteVisualSpec
@@ -169,6 +175,7 @@ import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -425,7 +432,6 @@ fun SkiMapCard(
                             isActive = hideLifts,
                             onClick = onToggleHideLifts
                         )
-                        MapPitchToggleButton()
                         MapBasemapPickerButton()
                         FloatingMapCircleButton(
                             icon = Icons.Outlined.CenterFocusStrong,
@@ -577,7 +583,6 @@ fun SkiMapFullscreenDialog(
                     )
                 }
 
-                MapPitchToggleButton()
                 MapBasemapPickerButton()
 
                 if (liveUserLocation != null) {
@@ -822,32 +827,73 @@ private fun SkiMapAttributionDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapBasemapPickerButton(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     remember(context) {
         MapLibreInitializer.ensureInitialized(context)
         true
     }
     val selectedStyle by MapLibreInitializer.selectedBaseStyle.collectAsStateWithLifecycle()
+    val is3dPitchEnabled by MapLibreInitializer.is3dPitchEnabled.collectAsStateWithLifecycle()
+    val isRadarEnabled by MapLibreInitializer.radarOverlayEnabled.collectAsStateWithLifecycle()
+
+    val entryPoint = remember(context) {
+        runCatching {
+            EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                SkiMapDependenciesEntryPoint::class.java
+            )
+        }.getOrNull()
+    }
+    val userPreferencesFlow = remember(entryPoint) {
+        entryPoint?.userPreferencesRepository()?.userPreferences ?: flowOf(UserPreferences())
+    }
+    val userPreferences by userPreferencesFlow.collectAsStateWithLifecycle(initialValue = UserPreferences())
+
+    val liveStatusPrefsFlow = remember(entryPoint) {
+        entryPoint?.liveStatusPreferencesRepository()?.preferences ?: flowOf(LiveStatusPreferences())
+    }
+    val liveStatusPrefs by liveStatusPrefsFlow.collectAsStateWithLifecycle(initialValue = LiveStatusPreferences())
+
     var showPicker by rememberSaveable { mutableStateOf(false) }
+
+    val hasActiveLayer = selectedStyle != SkiMapBaseStyle.WINTER_LIGHT ||
+        is3dPitchEnabled ||
+        (isRadarEnabled && userPreferences.showWeatherInfo)
 
     FloatingMapCircleButton(
         icon = Icons.Outlined.Layers,
-        contentDescription = stringResource(R.string.map_basemap_picker_title),
-        isActive = selectedStyle != SkiMapBaseStyle.WINTER_LIGHT,
+        contentDescription = stringResource(R.string.map_layers_sheet_title),
+        isActive = hasActiveLayer,
         onClick = { showPicker = true },
         modifier = modifier
     )
 
     if (showPicker) {
-        SkiMapBasemapPickerDialog(
+        MapLayersBottomSheet(
             selectedStyle = selectedStyle,
+            is3dPitchEnabled = is3dPitchEnabled,
+            isLiveStatusEnabled = liveStatusPrefs.showStatusOverlayOnMap,
+            showWeatherRadarOption = userPreferences.showWeatherInfo,
+            isRadarEnabled = isRadarEnabled,
             onSelectStyle = { chosen ->
                 MapLibreInitializer.selectBaseStyle(context, chosen)
-                showPicker = false
+            },
+            onToggle3dPitch = { enabled ->
+                MapLibreInitializer.set3dPitchEnabled(context, enabled)
+            },
+            onToggleLiveStatus = { enabled ->
+                coroutineScope.launch {
+                    entryPoint?.liveStatusPreferencesRepository()?.setShowStatusOverlayOnMap(enabled)
+                }
+            },
+            onToggleRadar = { enabled ->
+                MapLibreInitializer.setRadarOverlayEnabled(enabled)
             },
             onDismiss = { showPicker = false }
         )
@@ -888,86 +934,212 @@ private val BASEMAP_OPTIONS = listOf(
     )
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SkiMapBasemapPickerDialog(
+private fun MapLayersBottomSheet(
     selectedStyle: SkiMapBaseStyle,
+    is3dPitchEnabled: Boolean,
+    isLiveStatusEnabled: Boolean,
+    showWeatherRadarOption: Boolean,
+    isRadarEnabled: Boolean,
     onSelectStyle: (SkiMapBaseStyle) -> Unit,
+    onToggle3dPitch: (Boolean) -> Unit,
+    onToggleLiveStatus: (Boolean) -> Unit,
+    onToggleRadar: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(PisteLabDimens.BentoCardCornerRadius),
-            colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-            border = BorderStroke(1.dp, BorderSubtle)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SurfaceElevated,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Layers,
-                            contentDescription = null,
-                            tint = GlacierCyan,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.map_basemap_picker_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.dialog_action_cancel),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Layers,
+                        contentDescription = null,
+                        tint = GlacierCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.map_layers_sheet_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    BASEMAP_OPTIONS.chunked(2).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowItems.forEach { item ->
-                                val isSelected = item.style == selectedStyle
-                                BasemapVisualPreviewCard(
-                                    item = item,
-                                    isSelected = isSelected,
-                                    onClick = { onSelectStyle(item.style) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (rowItems.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.dialog_action_cancel),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Section 1: Base Map 2x2 Visual Preview Cards
+            Text(
+                text = stringResource(R.string.map_layers_basemap_section),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BASEMAP_OPTIONS.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowItems.forEach { item ->
+                            val isSelected = item.style == selectedStyle
+                            BasemapVisualPreviewCard(
+                                item = item,
+                                isSelected = isSelected,
+                                onClick = { onSelectStyle(item.style) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
             }
+
+            HorizontalDivider(color = BorderSubtle)
+
+            // Section 2: Overlays & Terrain Switches
+            Text(
+                text = stringResource(R.string.map_layers_overlays_section),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MapLayerOverlayToggleRow(
+                    icon = Icons.Outlined.Terrain,
+                    title = stringResource(R.string.map_layers_3d_terrain_title),
+                    subtitle = stringResource(R.string.map_layers_3d_terrain_subtitle),
+                    checked = is3dPitchEnabled,
+                    onCheckedChange = onToggle3dPitch
+                )
+
+                MapLayerOverlayToggleRow(
+                    icon = Icons.Outlined.Sensors,
+                    title = stringResource(R.string.map_layers_live_status_title),
+                    subtitle = stringResource(R.string.map_layers_live_status_subtitle),
+                    checked = isLiveStatusEnabled,
+                    onCheckedChange = onToggleLiveStatus
+                )
+
+                if (showWeatherRadarOption) {
+                    MapLayerOverlayToggleRow(
+                        icon = Icons.Outlined.Radar,
+                        title = stringResource(R.string.map_layers_radar_title),
+                        subtitle = stringResource(R.string.map_layers_radar_subtitle),
+                        checked = isRadarEnabled,
+                        onCheckedChange = onToggleRadar
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapLayerOverlayToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Surface(
+        onClick = { onCheckedChange(!checked) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceCard,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (checked) GlacierCyan.copy(alpha = 0.5f) else BorderSubtle
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (checked) GlacierCyan else TextSecondary,
+                modifier = Modifier.size(22.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            PisteLabSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
         }
     }
 }
@@ -1929,7 +2101,7 @@ fun SkiMapView(
     }
 
     // Animated Precipitation Radar Overlay (RainViewer, OFF by default, respects showWeatherInfo)
-    var isRadarEnabled by rememberSaveable { mutableStateOf(false) }
+    val isRadarEnabled by MapLibreInitializer.radarOverlayEnabled.collectAsStateWithLifecycle()
     var isRadarPlaying by rememberSaveable { mutableStateOf(true) }
     var isRadarLoading by remember { mutableStateOf(false) }
     var radarLoadFailed by remember { mutableStateOf(false) }
@@ -1937,9 +2109,9 @@ fun SkiMapView(
     var radarFrameIndex by remember { mutableIntStateOf(0) }
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
 
-    LaunchedEffect(userPreferences.showWeatherInfo) {
+    LaunchedEffect(userPreferences.showWeatherInfo, isRadarEnabled) {
         if (!userPreferences.showWeatherInfo && isRadarEnabled) {
-            isRadarEnabled = false
+            MapLibreInitializer.setRadarOverlayEnabled(false)
         }
     }
 
@@ -2306,67 +2478,32 @@ fun SkiMapView(
             modifier = Modifier.fillMaxSize()
         )
 
-        if (userPreferences.showWeatherInfo) {
+        if (userPreferences.showWeatherInfo && isRadarEnabled) {
             ForceDarkPalette {
-                Surface(
-                    onClick = { isRadarEnabled = !isRadarEnabled },
+                val frames = radarTimeline?.frames.orEmpty()
+                val safeIdx = radarFrameIndex.coerceIn(0, (frames.lastIndex).coerceAtLeast(0))
+                val activeFrame = frames.getOrNull(safeIdx)
+                RadarPlaybackBar(
+                    frameCount = frames.size,
+                    activeFrameIndex = safeIdx,
+                    frameTimestampText = activeFrame?.let { frame ->
+                        UnitFormatter.formatTime(
+                            epochMs = frame.timestampEpochSec * 1_000L,
+                            is24Hour = is24Hour
+                        )
+                    },
+                    isPlaying = isRadarPlaying,
+                    isLoading = isRadarLoading,
+                    hasError = radarLoadFailed && frames.isEmpty(),
+                    onTogglePlay = { isRadarPlaying = !isRadarPlaying },
+                    onSelectFrame = { idx ->
+                        isRadarPlaying = false
+                        radarFrameIndex = idx
+                    },
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isRadarEnabled) GlacierCyan else OledBlack.copy(alpha = 0.78f),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (isRadarEnabled) GlacierCyan else TextPrimary.copy(alpha = 0.18f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Radar,
-                            contentDescription = stringResource(R.string.map_radar_toggle_desc),
-                            tint = if (isRadarEnabled) OnGlacierCyan else TextPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.map_radar_toggle_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isRadarEnabled) OnGlacierCyan else TextPrimary,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                if (isRadarEnabled) {
-                    val frames = radarTimeline?.frames.orEmpty()
-                    val safeIdx = radarFrameIndex.coerceIn(0, (frames.lastIndex).coerceAtLeast(0))
-                    val activeFrame = frames.getOrNull(safeIdx)
-                    RadarPlaybackBar(
-                        frameCount = frames.size,
-                        activeFrameIndex = safeIdx,
-                        frameTimestampText = activeFrame?.let { frame ->
-                            UnitFormatter.formatTime(
-                                epochMs = frame.timestampEpochSec * 1_000L,
-                                is24Hour = is24Hour
-                            )
-                        },
-                        isPlaying = isRadarPlaying,
-                        isLoading = isRadarLoading,
-                        hasError = radarLoadFailed && frames.isEmpty(),
-                        onTogglePlay = { isRadarPlaying = !isRadarPlaying },
-                        onSelectFrame = { idx ->
-                            isRadarPlaying = false
-                            radarFrameIndex = idx
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(start = 48.dp, end = 56.dp, bottom = 10.dp)
-                    )
-                }
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 48.dp, end = 56.dp, bottom = 10.dp)
+                )
             }
         }
     }
