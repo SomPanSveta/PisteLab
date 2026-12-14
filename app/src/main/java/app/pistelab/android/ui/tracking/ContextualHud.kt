@@ -78,7 +78,7 @@ object HudContextResolver {
         activityState: ActivityState,
         mode: SkiMode
     ): HudContext {
-        if (status != RecordingLifecycleStatus.RECORDING || mode != SkiMode.ALPINE) {
+        if (status != RecordingLifecycleStatus.RECORDING || !mode.isLiftServed) {
             return HudContext.OVERVIEW
         }
         return when (activityState) {

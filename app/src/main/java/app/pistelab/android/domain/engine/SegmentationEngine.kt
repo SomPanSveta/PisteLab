@@ -67,6 +67,12 @@ class SegmentationEngine(
         val skinningMinDeltaAltMeters: Double = 2.0,
         val maxSkinningPauseMergeMs: Long = 120_000L,
 
+        // Continuous endurance thresholds (Cross-Country & Snowshoe)
+        val crossCountryMinHorizSpeedMps: Double = 0.90,
+        val snowshoeMinHorizSpeedMps: Double = 0.45,
+        val enduranceClimbMinDeltaAltMeters: Double = 0.65,
+        val enduranceMinValidDistanceMeters: Double = 100.0,
+
         val skiDescentMaxVertSpeedMps: Double = -0.40,
         val skiDescentMinHorizSpeedMps: Double = 1.8,
         val skiTraverseMinHorizSpeedMps: Double = 4.5,
@@ -192,9 +198,9 @@ class SegmentationEngine(
         if (candidateState != rawTarget) {
             candidateState = rawTarget
             candidateSinceEpochMs = if (rawTarget == ActivityState.IDLE) {
-                findTrailingIdleOnsetEpochMs(realtimeWindow, point.timestampEpochMs)
+                findTrailingIdleOnsetEpochMs(realtimeWindow, point.timestampEpochMs, mode)
             } else {
-                findTrailingMotionOnsetEpochMs(realtimeWindow, rawTarget, point.timestampEpochMs)
+                findTrailingMotionOnsetEpochMs(realtimeWindow, rawTarget, point.timestampEpochMs, mode)
             }
         }
 
@@ -248,26 +254,37 @@ class SegmentationEngine(
         var intervals = buildInitialIntervals(pointStates, orderedPoints)
 
         // Stage 1b: Bridge GPS signal dropouts (15 s < dt <= 10 min) inside metallic gondolas / funicular tunnels (>= +30 m climb)
-        intervals = bridgeLiftSignalDropouts(intervals, orderedPoints)
+        if (!mode.isContinuousEndurance) {
+            intervals = bridgeLiftSignalDropouts(intervals, orderedPoints)
+        }
 
         // Stage 2: Merge stopped lift (LIFT + IDLE < 120 s + LIFT) & short skinning breathers
-        intervals = mergeStoppedLifts(intervals, orderedPoints)
+        if (!mode.isContinuousEndurance) {
+            intervals = mergeStoppedLifts(intervals, orderedPoints)
+        }
         intervals = mergeShortSkinningPauses(intervals, orderedPoints)
 
         // Stage 3: Absorb short uphill rollers inside ski runs (< 15 m OR < 15 s)
-        intervals = absorbShortUphillsInSkiing(intervals, orderedPoints)
+        if (!mode.isContinuousEndurance) {
+            intervals = absorbShortUphillsInSkiing(intervals, orderedPoints)
+        }
 
         // Stage 4: Merge short mid-run ski pauses (SKIING + IDLE < 45 s + SKIING), tracking pausedIntervals
         intervals = mergeShortSkiPauses(intervals, orderedPoints)
 
         // Stage 4b: Trim slow flat run-out / skating to lift (< 1.8 m/s & |slope| < 2° for >= 5 s) into IDLE/QUEUE
-        intervals = trimSlowFlatSkiRunOuts(intervals, orderedPoints)
+        if (!mode.isContinuousEndurance) {
+            intervals = trimSlowFlatSkiRunOuts(intervals, orderedPoints)
+        }
 
-        // Stage 5: Enforce minimum valid ski run criteria (elevationLoss >= 25 m AND distance >= 150 m)
+        // Stage 5: Enforce minimum valid ski run criteria (drop >= 25 m & distance >= 150 m;
+        // continuous endurance disciplines require only distance >= 100 m with no drop requirement)
         intervals = filterInvalidShortSkiRuns(intervals, orderedPoints, sessionId, mode)
 
         // Stage 6: Detect lift queues (IDLE immediately preceding LIFT within <= 100 m radius -> QUEUE)
-        intervals = detectLiftQueues(intervals, orderedPoints)
+        if (!mode.isContinuousEndurance) {
+            intervals = detectLiftQueues(intervals, orderedPoints)
+        }
 
         // Final consolidation of any adjacent identical non-SKIING intervals without pauses or recording gaps
         intervals = coalesceAdjacentIdenticalIntervals(intervals, orderedPoints)
@@ -392,7 +409,7 @@ class SegmentationEngine(
                     if (pendingTarget != ActivityState.LIFT) {
                         pendingTarget = ActivityState.LIFT
                         pendingSinceEpochMs = point.timestampEpochMs
-                        pendingOnsetIndex = findOnsetIndexInPoints(points, idx, rawTarget)
+                        pendingOnsetIndex = findOnsetIndexInPoints(points, idx, rawTarget, mode)
                     }
                     continue
                 }
@@ -400,7 +417,7 @@ class SegmentationEngine(
 
             if (pendingTarget != rawTarget) {
                 pendingTarget = rawTarget
-                pendingOnsetIndex = findOnsetIndexInPoints(points, idx, rawTarget)
+                pendingOnsetIndex = findOnsetIndexInPoints(points, idx, rawTarget, mode)
                 pendingSinceEpochMs = points[pendingOnsetIndex].timestampEpochMs
             }
 
@@ -434,11 +451,14 @@ class SegmentationEngine(
     private fun findOnsetIndexInPoints(
         points: List<TrackPoint>,
         currentIndex: Int,
-        target: ActivityState
+        target: ActivityState,
+        mode: SkiMode = SkiMode.ALPINE
     ): Int {
         val currentEpoch = points[currentIndex].timestampEpochMs
         val earliestLookbackTime = currentEpoch - config.slidingWindowMs
         var onsetIdx = currentIndex
+        val idleSpeedCutoff = effectiveIdleMaxHorizSpeedMps(mode)
+        val enduranceTravelSpeed = enduranceMinTravelSpeedMps(mode)
 
         for (i in currentIndex downTo 1) {
             val pt = points[i]
@@ -446,22 +466,31 @@ class SegmentationEngine(
 
             val matchesPointKinematics = when (target) {
                 ActivityState.IDLE -> {
-                    pt.speedMps < config.idleMaxHorizSpeedMps &&
+                    pt.speedMps < idleSpeedCutoff &&
                         abs(pt.verticalSpeedMps) < config.idleMaxAbsVertSpeedMps * 2.0
                 }
                 ActivityState.LIFT -> {
-                    pt.verticalSpeedMps > 0.20f &&
+                    !mode.isContinuousEndurance &&
+                        pt.verticalSpeedMps > 0.20f &&
                         pt.speedMps >= 0.9f &&
                         pt.speedMps <= config.liftMaxHorizSpeedMps.toFloat() + 1.0f
                 }
                 ActivityState.SKINNING -> {
-                    pt.verticalSpeedMps > 0.04f &&
-                        pt.speedMps >= 0.20f &&
-                        pt.speedMps <= config.skinningMaxHorizSpeedMps.toFloat() + 0.5f
+                    if (mode.isContinuousEndurance) {
+                        pt.verticalSpeedMps >= 0.04f && pt.speedMps >= 0.25f
+                    } else {
+                        pt.verticalSpeedMps > 0.04f &&
+                            pt.speedMps >= 0.20f &&
+                            pt.speedMps <= config.skinningMaxHorizSpeedMps.toFloat() + 0.5f
+                    }
                 }
                 ActivityState.SKIING -> {
-                    (pt.verticalSpeedMps < -0.25f && pt.speedMps >= 1.5f) ||
-                        (pt.speedMps >= 4.0f && pt.verticalSpeedMps <= 0.25f)
+                    if (mode.isContinuousEndurance) {
+                        pt.speedMps >= (enduranceTravelSpeed * 0.85).toFloat()
+                    } else {
+                        (pt.verticalSpeedMps < -0.25f && pt.speedMps >= 1.5f) ||
+                            (pt.speedMps >= 4.0f && pt.verticalSpeedMps <= 0.25f)
+                    }
                 }
                 else -> false
             }
@@ -476,7 +505,7 @@ class SegmentationEngine(
         if (target != ActivityState.IDLE && onsetIdx > 0) {
             val prevPt = points[onsetIdx - 1]
             if (points[onsetIdx].timestampEpochMs - prevPt.timestampEpochMs <= 2_000L &&
-                prevPt.speedMps < config.idleMaxHorizSpeedMps
+                prevPt.speedMps < idleSpeedCutoff
             ) {
                 return onsetIdx
             }
@@ -486,12 +515,14 @@ class SegmentationEngine(
 
     private fun findTrailingIdleOnsetEpochMs(
         window: ArrayDeque<TrackPoint>,
-        fallbackMs: Long
+        fallbackMs: Long,
+        mode: SkiMode = SkiMode.ALPINE
     ): Long {
+        val idleSpeedCutoff = effectiveIdleMaxHorizSpeedMps(mode)
         var onset = fallbackMs
         for (i in (window.size - 1) downTo 0) {
             val pt = window[i]
-            if (pt.speedMps < config.idleMaxHorizSpeedMps &&
+            if (pt.speedMps < idleSpeedCutoff &&
                 abs(pt.verticalSpeedMps) < config.idleMaxAbsVertSpeedMps * 2.0
             ) {
                 onset = pt.timestampEpochMs
@@ -505,17 +536,27 @@ class SegmentationEngine(
     private fun findTrailingMotionOnsetEpochMs(
         window: ArrayDeque<TrackPoint>,
         target: ActivityState,
-        fallbackMs: Long
+        fallbackMs: Long,
+        mode: SkiMode = SkiMode.ALPINE
     ): Long {
+        val enduranceTravelSpeed = enduranceMinTravelSpeedMps(mode)
         var onset = fallbackMs
         for (i in (window.size - 1) downTo 0) {
             val pt = window[i]
             val matches = when (target) {
-                ActivityState.LIFT -> pt.verticalSpeedMps > 0.20f && pt.speedMps >= 0.9f
-                ActivityState.SKINNING -> pt.verticalSpeedMps > 0.04f && pt.speedMps >= 0.20f
-                ActivityState.SKIING ->
+                ActivityState.LIFT -> !mode.isContinuousEndurance &&
+                    pt.verticalSpeedMps > 0.20f && pt.speedMps >= 0.9f
+                ActivityState.SKINNING -> if (mode.isContinuousEndurance) {
+                    pt.verticalSpeedMps >= 0.04f && pt.speedMps >= 0.25f
+                } else {
+                    pt.verticalSpeedMps > 0.04f && pt.speedMps >= 0.20f
+                }
+                ActivityState.SKIING -> if (mode.isContinuousEndurance) {
+                    pt.speedMps >= (enduranceTravelSpeed * 0.85).toFloat()
+                } else {
                     (pt.verticalSpeedMps < -0.25f && pt.speedMps >= 1.5f) ||
                         (pt.speedMps >= 4.0f && pt.verticalSpeedMps <= 0.25f)
+                }
                 else -> false
             }
             if (matches) {
@@ -526,6 +567,19 @@ class SegmentationEngine(
         }
         return onset
     }
+
+    private fun enduranceMinTravelSpeedMps(mode: SkiMode): Double = when (mode) {
+        SkiMode.CROSS_COUNTRY -> config.crossCountryMinHorizSpeedMps
+        SkiMode.SNOWSHOE -> config.snowshoeMinHorizSpeedMps
+        else -> config.skiDescentMinHorizSpeedMps
+    }
+
+    private fun effectiveIdleMaxHorizSpeedMps(mode: SkiMode): Double =
+        if (mode.isContinuousEndurance) {
+            enduranceMinTravelSpeedMps(mode) * 0.70
+        } else {
+            config.idleMaxHorizSpeedMps
+        }
 
     private fun computeWindowMetrics(window: Collection<TrackPoint>): WindowMetrics? {
         if (window.size < 2) return null
@@ -602,6 +656,23 @@ class SegmentationEngine(
         val hSpeed = metrics.horizontalSpeedMps
         val vSpeed = metrics.verticalSpeedMps
         val deltaAlt = metrics.deltaAltMeters
+
+        if (mode.isContinuousEndurance) {
+            val minActiveSpeed = enduranceMinTravelSpeedMps(mode)
+            val idleMaxSpeed = effectiveIdleMaxHorizSpeedMps(mode)
+            return when {
+                vSpeed >= config.skinningMinVertSpeedMps &&
+                    hSpeed >= config.skinningMinHorizSpeedMps &&
+                    deltaAlt >= config.enduranceClimbMinDeltaAltMeters -> ActivityState.SKINNING
+
+                hSpeed < idleMaxSpeed &&
+                    abs(vSpeed) < config.idleMaxAbsVertSpeedMps -> ActivityState.IDLE
+
+                hSpeed >= minActiveSpeed -> ActivityState.SKIING
+
+                else -> null
+            }
+        }
 
         if (mode == SkiMode.SKITOUR) {
             if (vSpeed >= config.skinningMinVertSpeedMps &&
@@ -1133,8 +1204,12 @@ class SegmentationEngine(
                     pausedIntervals = interval.pausedIntervals,
                     mode = mode
                 )
-                val isValidRun = probe.elevationLossMeters >= config.minValidRunElevationLossMeters &&
-                    probe.distanceMeters >= config.minValidRunDistanceMeters
+                val isValidRun = if (mode.isContinuousEndurance) {
+                    probe.distanceMeters >= config.enduranceMinValidDistanceMeters
+                } else {
+                    probe.elevationLossMeters >= config.minValidRunElevationLossMeters &&
+                        probe.distanceMeters >= config.minValidRunDistanceMeters
+                }
                 if (isValidRun) {
                     interval
                 } else {

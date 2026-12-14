@@ -75,11 +75,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pistelab.android.R
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator.DayEfficiencyBreakdown
+import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.SessionPhotoPin
+import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -110,7 +113,7 @@ internal fun SessionTitleBlock(
     dateText: String,
     startTimeEpochMs: Long,
     endTimeEpochMs: Long?,
-    isSkitourMode: Boolean,
+    mode: SkiMode = SkiMode.ALPINE,
     isTrimmed: Boolean,
     isUploadedToStrava: Boolean,
     onOpenStravaClick: () -> Unit,
@@ -171,19 +174,31 @@ internal fun SessionTitleBlock(
                     }
                 }
             }
-            if (isSkitourMode) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = AlpineGreen,
-                    border = BorderStroke(1.dp, AlpineGreen)
+            val modeAccent = SkiModeUiMapper.accentColorFor(mode)
+            val modeOnAccent = SkiModeUiMapper.onAccentColorFor(mode)
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = modeAccent,
+                border = BorderStroke(1.dp, modeAccent)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Icon(
+                        imageVector = SkiModeUiMapper.iconFor(mode),
+                        contentDescription = null,
+                        tint = modeOnAccent,
+                        modifier = Modifier.size(13.dp)
+                    )
                     Text(
-                        text = stringResource(R.string.ski_mode_skitour),
+                        text = stringResource(SkiModeUiMapper.labelResId(mode)),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = OnAlpineGreen,
+                        color = modeOnAccent,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -550,7 +565,9 @@ internal fun HeroDayKpiBentoStrip(
                     modifier = Modifier.weight(1f)
                 )
                 BentoKpiMetric(
-                    label = stringResource(R.string.state_badge_skinning),
+                    label = stringResource(
+                        SkiModeUiMapper.activeStateBadgeResId(state.mode, ActivityState.SKINNING)
+                    ),
                     valueText = state.skinningDurationText.asString(),
                     accentColor = AlpineGreen,
                     valueStyle = telemetryType.secondaryKpiValue,

@@ -38,33 +38,38 @@ class HistoryFilterEngineTest {
     }
 
     @Test
-    fun `filterSessions filters by mode and resort together`() {
+    fun `filterSessions filters by discipline mode and resort together`() {
         val sessions = listOf(
             sampleSession("s1", mode = SkiMode.ALPINE, resortName = "Jasná"),
             sampleSession("s2", mode = SkiMode.SKITOUR, resortName = "Jasná"),
-            sampleSession("s3", mode = SkiMode.ALPINE, resortName = "Zermatt"),
-            sampleSession("s4", mode = SkiMode.SKITOUR, resortName = null)
+            sampleSession("s3", mode = SkiMode.SNOWBOARD, resortName = "Zermatt"),
+            sampleSession("s4", mode = SkiMode.CROSS_COUNTRY, resortName = null),
+            sampleSession("s5", mode = SkiMode.SNOWSHOE, resortName = "Jasná")
         )
 
         assertEquals(
-            listOf("s1", "s2", "s3", "s4"),
-            HistoryFilterEngine.filterSessions(sessions, HistoryModeFilter.ALL, null).map { it.id }
+            listOf("s1", "s2", "s3", "s4", "s5"),
+            HistoryFilterEngine.filterSessions(sessions, selectedMode = null, resortFilter = null).map { it.id }
         )
         assertEquals(
-            listOf("s1", "s3"),
-            HistoryFilterEngine.filterSessions(sessions, HistoryModeFilter.ALPINE, null).map { it.id }
+            listOf("s1"),
+            HistoryFilterEngine.filterSessions(sessions, selectedMode = SkiMode.ALPINE, resortFilter = null).map { it.id }
         )
         assertEquals(
-            listOf("s2", "s4"),
-            HistoryFilterEngine.filterSessions(sessions, HistoryModeFilter.SKITOUR, null).map { it.id }
+            listOf("s3"),
+            HistoryFilterEngine.filterSessions(sessions, selectedMode = SkiMode.SNOWBOARD, resortFilter = null).map { it.id }
         )
         assertEquals(
-            listOf("s1", "s2"),
-            HistoryFilterEngine.filterSessions(sessions, HistoryModeFilter.ALL, "jasná").map { it.id }
+            listOf("s4"),
+            HistoryFilterEngine.filterSessions(sessions, selectedMode = SkiMode.CROSS_COUNTRY, resortFilter = null).map { it.id }
         )
         assertEquals(
-            listOf("s2"),
-            HistoryFilterEngine.filterSessions(sessions, HistoryModeFilter.SKITOUR, "Jasná").map { it.id }
+            listOf("s1", "s2", "s5"),
+            HistoryFilterEngine.filterSessions(sessions, selectedMode = null, resortFilter = "jasná").map { it.id }
+        )
+        assertEquals(
+            listOf("s5"),
+            HistoryFilterEngine.filterSessions(sessions, selectedMode = SkiMode.SNOWSHOE, resortFilter = "Jasná").map { it.id }
         )
     }
 }

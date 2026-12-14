@@ -36,6 +36,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -130,6 +133,7 @@ import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.group.GroupMeetupNavigationBanner
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.FloatingMapCircleButton
 import app.pistelab.android.ui.map.MapAttributionButton
@@ -166,7 +170,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PreStartModeAndGearBar(
     selectedMode: SkiMode,
@@ -175,48 +178,58 @@ internal fun PreStartModeAndGearBar(
     onSelectMode: (SkiMode) -> Unit,
     onOpenGearPicker: () -> Unit
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(selectedMode) {
+        val targetIndex = SkiMode.entries.indexOf(selectedMode)
+        if (targetIndex >= 0) {
+            listState.animateScrollToItem(index = targetIndex)
+        }
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.weight(1f)
+        LazyRow(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val items = listOf(
-                Triple(SkiMode.ALPINE, Icons.Outlined.DownhillSkiing, R.string.ski_mode_alpine),
-                Triple(SkiMode.SKITOUR, Icons.Outlined.Terrain, R.string.ski_mode_skitour)
-            )
-            items.forEachIndexed { index, (mode, icon, labelRes) ->
+            items(
+                items = SkiMode.entries,
+                key = { it.dbValue }
+            ) { mode ->
                 val isSelected = selectedMode == mode
-                val activeColor = if (mode == SkiMode.SKITOUR) AlpineGreen else GlacierCyan
-                val activeOnColor = if (mode == SkiMode.SKITOUR) OnAlpineGreen else OnGlacierCyan
-                SegmentedButton(
-                    selected = isSelected,
+                val activeColor = SkiModeUiMapper.accentColorFor(mode)
+                val activeOnColor = SkiModeUiMapper.onAccentColorFor(mode)
+                Surface(
                     onClick = { onSelectMode(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = items.size),
-                    icon = {},
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = activeColor,
-                        activeContentColor = activeOnColor,
-                        inactiveContainerColor = SurfaceCard,
-                        inactiveContentColor = MaterialTheme.colorScheme.onSurface,
-                        activeBorderColor = activeColor,
-                        inactiveBorderColor = BorderSubtle
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (isSelected) activeColor else SurfaceCard,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) activeColor else BorderSubtle
                     )
                 ) {
                     Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = icon,
+                            imageVector = SkiModeUiMapper.iconFor(mode),
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                            tint = if (isSelected) activeOnColor else activeColor,
+                            modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            text = stringResource(labelRes),
+                            text = stringResource(SkiModeUiMapper.labelResId(mode)),
                             style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) activeOnColor else TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -228,19 +241,20 @@ internal fun PreStartModeAndGearBar(
         if (hasGears && selectedGearName != null) {
             Surface(
                 onClick = onOpenGearPicker,
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.heightIn(min = 44.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = SurfaceCard,
                 border = BorderStroke(1.dp, BorderSubtle)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.DownhillSkiing,
+                        imageVector = SkiModeUiMapper.iconFor(selectedMode),
                         contentDescription = null,
-                        tint = GlacierCyan,
+                        tint = SkiModeUiMapper.accentColorFor(selectedMode),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -249,7 +263,7 @@ internal fun PreStartModeAndGearBar(
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.width(88.dp)
+                        modifier = Modifier.width(84.dp)
                     )
                 }
             }
@@ -329,7 +343,8 @@ internal fun LiveCompactTopBar(
                 ActivityStateBadge(
                     lifecycleStatus = state.lifecycleStatus,
                     activityState = state.activityState,
-                    label = state.stateBadgeText.asString()
+                    label = state.stateBadgeText.asString(),
+                    mode = state.selectedSkiMode
                 )
                 if (state.isSimulation) {
                     Surface(
@@ -763,14 +778,15 @@ private fun OfflineResortDownloadPillContent(
 internal fun ActivityStateBadge(
     lifecycleStatus: RecordingLifecycleStatus,
     activityState: ActivityState,
-    label: String
+    label: String,
+    mode: SkiMode = SkiMode.ALPINE
 ) {
     val (bgColor, fgColor) = when (lifecycleStatus) {
         RecordingLifecycleStatus.IDLE_READY,
         RecordingLifecycleStatus.PAUSED,
         RecordingLifecycleStatus.SAVING -> IdleSlate.copy(alpha = 0.24f) to TextPrimary
         RecordingLifecycleStatus.RECORDING -> when (activityState) {
-            ActivityState.SKIING -> GlacierCyan to OnGlacierCyan
+            ActivityState.SKIING -> SkiModeUiMapper.accentColorFor(mode) to SkiModeUiMapper.onAccentColorFor(mode)
             ActivityState.SKINNING -> AlpineGreen to OnAlpineGreen
             ActivityState.LIFT -> SignalAmber to OnSignalAmber
             ActivityState.QUEUE -> QueueViolet to OnQueueViolet

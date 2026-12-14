@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Zimné disciplíny (v0.14.0 Track A) -->
+    <string name="ski_mode_snowboard">Snowboard</string>
+    <string name="ski_mode_telemark">Telemark</string>
+    <string name="ski_mode_cross_country">Bežky</string>
+    <string name="ski_mode_snowshoe">Snežnice</string>
+
+    <!-- Kategórie výstroja pre rozšírené zimné disciplíny -->
+    <string name="gear_category_snowboard">Snowboard</string>
+    <string name="gear_category_telemark">Telemark</string>
+    <string name="gear_category_cross_country">Bežky</string>
+    <string name="gear_category_snowshoe">Snežnice</string>
+
+    <!-- Stavové štítky aktivity podľa disciplíny -->
+    <string name="discipline_state_riding">JAZDA</string>
+    <string name="discipline_state_nordic">BEŽKY</string>
+    <string name="discipline_state_snowshoeing">SNEŽNICE</string>
+    <string name="discipline_state_climbing">VÝSTUP</string>
+
+    <!-- Karta rozpisu podľa disciplíny v Histórii -->
+    <string name="history_by_discipline_title">Podľa disciplíny</string>
+    <plurals name="history_discipline_sessions_count">
+        <item quantity="one">%1$d jazda</item>
+        <item quantity="few">%1$d jazdy</item>
+        <item quantity="many">%1$d jazdy</item>
+        <item quantity="other">%1$d jázd</item>
+    </plurals>
+
+    <!-- Výber disciplíny v editore detailov relácie -->
+    <string name="session_metadata_discipline_section">Zimná disciplína</string>
+    <string name="session_metadata_discipline_recalc_hint">Zmena disciplíny prepočíta segmenty a metriky tejto aktivity.</string>
+</resources>

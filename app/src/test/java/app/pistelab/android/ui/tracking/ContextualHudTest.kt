@@ -12,16 +12,18 @@ import org.junit.jupiter.api.Test
 class ContextualHudTest {
 
     @Test
-    fun `alpine recording maps activity state to focused hud`() {
+    fun `lift served disciplines map activity state to focused hud`() {
         val rec = RecordingLifecycleStatus.RECORDING
-        assertEquals(HudContext.SKIING, HudContextResolver.resolve(rec, ActivityState.SKIING, SkiMode.ALPINE))
-        assertEquals(HudContext.LIFT, HudContextResolver.resolve(rec, ActivityState.LIFT, SkiMode.ALPINE))
-        assertEquals(HudContext.QUEUE, HudContextResolver.resolve(rec, ActivityState.QUEUE, SkiMode.ALPINE))
-        assertEquals(HudContext.OVERVIEW, HudContextResolver.resolve(rec, ActivityState.IDLE, SkiMode.ALPINE))
+        for (mode in listOf(SkiMode.ALPINE, SkiMode.SNOWBOARD, SkiMode.TELEMARK)) {
+            assertEquals(HudContext.SKIING, HudContextResolver.resolve(rec, ActivityState.SKIING, mode))
+            assertEquals(HudContext.LIFT, HudContextResolver.resolve(rec, ActivityState.LIFT, mode))
+            assertEquals(HudContext.QUEUE, HudContextResolver.resolve(rec, ActivityState.QUEUE, mode))
+            assertEquals(HudContext.OVERVIEW, HudContextResolver.resolve(rec, ActivityState.IDLE, mode))
+        }
     }
 
     @Test
-    fun `paused idle and skitour always keep the full overview`() {
+    fun `paused idle and human powered disciplines always keep the full overview`() {
         assertEquals(
             HudContext.OVERVIEW,
             HudContextResolver.resolve(RecordingLifecycleStatus.PAUSED, ActivityState.SKIING, SkiMode.ALPINE)
@@ -30,10 +32,12 @@ class ContextualHudTest {
             HudContext.OVERVIEW,
             HudContextResolver.resolve(RecordingLifecycleStatus.IDLE_READY, ActivityState.UNKNOWN, SkiMode.ALPINE)
         )
-        assertEquals(
-            HudContext.OVERVIEW,
-            HudContextResolver.resolve(RecordingLifecycleStatus.RECORDING, ActivityState.SKIING, SkiMode.SKITOUR)
-        )
+        for (mode in listOf(SkiMode.SKITOUR, SkiMode.CROSS_COUNTRY, SkiMode.SNOWSHOE)) {
+            assertEquals(
+                HudContext.OVERVIEW,
+                HudContextResolver.resolve(RecordingLifecycleStatus.RECORDING, ActivityState.SKIING, mode)
+            )
+        }
     }
 
     @Test

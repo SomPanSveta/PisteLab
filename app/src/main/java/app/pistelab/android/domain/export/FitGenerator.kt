@@ -71,8 +71,8 @@ class FitGenerator {
 
         val validSkiRuns = segments
             .filter {
-                it.type == SegmentType.SKIING &&
-                    it.runNumber != null &&
+                ((it.type == SegmentType.SKIING && it.runNumber != null) ||
+                    (session.mode.isContinuousEndurance && it.type == SegmentType.SKINNING)) &&
                     it.endTimeEpochMs >= minBound &&
                     it.startTimeEpochMs <= maxBound
             }
@@ -268,8 +268,7 @@ class FitGenerator {
             )
         )
 
-        val sportCode = SPORT_ALPINE_SKIING
-        val subSportCode = if (session.mode == SkiMode.SKITOUR) SUB_SPORT_BACKCOUNTRY else SUB_SPORT_GENERIC
+        val (sportCode, subSportCode) = fitSportCodesFor(session.mode)
 
         val lapCount: Int
         if (validSkiRuns.isNotEmpty()) {
@@ -580,9 +579,21 @@ class FitGenerator {
         private const val DEVICE_TYPE_BAROMETER_ALTIMETER = 1
         private const val SOURCE_TYPE_LOCAL = 5
 
-        private const val SPORT_ALPINE_SKIING = 13
-        private const val SUB_SPORT_GENERIC = 0
-        private const val SUB_SPORT_BACKCOUNTRY = 37
+        const val SPORT_CROSS_COUNTRY_SKIING = 12
+        const val SPORT_ALPINE_SKIING = 13
+        const val SPORT_SNOWBOARDING = 14
+        const val SPORT_SNOWSHOEING = 35
+        const val SUB_SPORT_GENERIC = 0
+        const val SUB_SPORT_BACKCOUNTRY = 37
+
+        fun fitSportCodesFor(mode: SkiMode): Pair<Int, Int> = when (mode) {
+            SkiMode.ALPINE -> SPORT_ALPINE_SKIING to SUB_SPORT_GENERIC
+            SkiMode.SNOWBOARD -> SPORT_SNOWBOARDING to SUB_SPORT_GENERIC
+            SkiMode.TELEMARK -> SPORT_ALPINE_SKIING to SUB_SPORT_GENERIC
+            SkiMode.SKITOUR -> SPORT_ALPINE_SKIING to SUB_SPORT_BACKCOUNTRY
+            SkiMode.CROSS_COUNTRY -> SPORT_CROSS_COUNTRY_SKIING to SUB_SPORT_GENERIC
+            SkiMode.SNOWSHOE -> SPORT_SNOWSHOEING to SUB_SPORT_GENERIC
+        }
 
         private const val EVENT_TIMER = 0
         private const val EVENT_SESSION = 8

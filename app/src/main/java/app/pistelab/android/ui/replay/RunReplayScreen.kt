@@ -68,6 +68,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.R
 import app.pistelab.android.domain.model.ActivityState
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.FloatingMapCircleButton
 import app.pistelab.android.ui.map.MapBasemapPickerButton
@@ -314,8 +315,9 @@ private fun ReplayTopOverlayBar(
     onExportVideoClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val modeAccent = SkiModeUiMapper.accentColorFor(state.mode)
     val stateAccent = when (state.activityState) {
-        ActivityState.SKIING -> GlacierCyan
+        ActivityState.SKIING -> modeAccent
         ActivityState.SKINNING -> AlpineGreen
         ActivityState.LIFT -> SignalAmber
         ActivityState.QUEUE -> QueueViolet
@@ -356,6 +358,32 @@ private fun ReplayTopOverlayBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = modeAccent.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, modeAccent.copy(alpha = 0.75f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = SkiModeUiMapper.iconFor(state.mode),
+                                contentDescription = null,
+                                tint = modeAccent,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = stringResource(SkiModeUiMapper.labelResId(state.mode)),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = modeAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = stateAccent.copy(alpha = 0.2f),

@@ -39,6 +39,7 @@ import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
+import app.pistelab.android.domain.repository.UserPreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import java.util.UUID
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -145,6 +147,7 @@ class TrackingSessionController @Inject constructor(
     private val locationDataSource: LocationDataSource,
     private val skiSessionRepository: SkiSessionRepository,
     private val gearRepository: GearRepository,
+    private val userPreferencesRepository: UserPreferencesRepository,
     private val openMeteoWeatherService: OpenMeteoWeatherService,
     private val osmPisteMatchingService: OsmPisteMatchingService,
     private val terrariumDemSampler: TerrariumDemElevationSampler,
@@ -158,6 +161,24 @@ class TrackingSessionController @Inject constructor(
 ) {
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var cachedDefaultSkiMode: SkiMode? = null
+
+    init {
+        backgroundScope.launch {
+            runCatching {
+                userPreferencesRepository.userPreferences
+                    .map { it.defaultSkiMode }
+                    .distinctUntilChanged()
+                    .collect { mode ->
+                        cachedDefaultSkiMode = mode
+                    }
+            }
+        }
+    }
+
+    fun cachedDefaultSkiModeOrNull(): SkiMode? = cachedDefaultSkiMode
 
     private val _snapshot = MutableStateFlow(LiveTelemetrySnapshot())
     val snapshot: StateFlow<LiveTelemetrySnapshot> = _snapshot.asStateFlow()
@@ -454,7 +475,7 @@ class TrackingSessionController @Inject constructor(
 
     fun startTrackingService(
         simulation: Boolean = false,
-        mode: SkiMode = SkiMode.ALPINE,
+        mode: SkiMode? = null,
         gearId: String? = null
     ): Boolean {
         val hasRequiredPermission = if (simulation) {
@@ -465,13 +486,16 @@ class TrackingSessionController @Inject constructor(
         if (!hasRequiredPermission) {
             return false
         }
+        val resolvedMode = mode ?: cachedDefaultSkiMode
         val intent = Intent(appContext, TrackingForegroundService::class.java).apply {
             action = if (simulation) {
                 TrackingForegroundService.ACTION_START_SIMULATION
             } else {
                 TrackingForegroundService.ACTION_START_REAL
             }
-            putExtra(TrackingForegroundService.EXTRA_SKI_MODE, mode.dbValue)
+            if (resolvedMode != null) {
+                putExtra(TrackingForegroundService.EXTRA_SKI_MODE, resolvedMode.dbValue)
+            }
             if (!gearId.isNullOrBlank()) {
                 putExtra(TrackingForegroundService.EXTRA_GEAR_ID, gearId)
             }
@@ -585,12 +609,16 @@ class TrackingSessionController @Inject constructor(
 
     internal suspend fun initializeNewSession(
         isSimulation: Boolean,
-        mode: SkiMode = SkiMode.ALPINE,
+        mode: SkiMode? = null,
         gearId: String? = null
     ): SkiSession {
         resetPipelineState()
         val now = System.currentTimeMillis()
         val sessionId = UUID.randomUUID().toString()
+        val resolvedMode = mode ?: runCatching {
+            userPreferencesRepository.userPreferences.first().defaultSkiMode
+        }.getOrDefault(SkiMode.ALPINE)
+        cachedDefaultSkiMode = resolvedMode
         val localizedCtx = localizedAppContext()
         val defaultTitle = if (isSimulation) {
             localizedCtx.getString(R.string.tracking_simulated_session_title)
@@ -606,7 +634,7 @@ class TrackingSessionController @Inject constructor(
             id = sessionId,
             title = defaultTitle,
             resortName = if (isSimulation) "Jasná" else null,
-            mode = mode,
+            mode = resolvedMode,
             startTimeEpochMs = now,
             endTimeEpochMs = null,
             isRecording = true,
@@ -622,7 +650,7 @@ class TrackingSessionController @Inject constructor(
                 isSimulation = isSimulation,
                 activeSessionId = sessionId,
                 sessionStartTimeEpochMs = now,
-                activeMode = mode,
+                activeMode = resolvedMode,
                 activeGearId = resolvedGearId,
                 activityState = ActivityState.UNKNOWN,
                 gpsQuality = if (isSimulation) {
@@ -940,7 +968,7 @@ class TrackingSessionController @Inject constructor(
             point = filtered,
             mode = currentSession.mode
         )
-        val displayState = refineLiveDisplayState(filtered, engineState)
+        val displayState = refineLiveDisplayState(filtered, engineState, currentSession.mode)
 
         // Remember lift boarding coordinates when transitioning into LIFT
         if (engineState == ActivityState.LIFT && lastEngineState != ActivityState.LIFT) {
@@ -1022,11 +1050,9 @@ class TrackingSessionController @Inject constructor(
             val dtMs = (persistedPoint.deltaTimeSecondsFrom(prev) * 1_000.0)
                 .toLong()
                 .coerceIn(0L, 15_000L)
-            if (displayState == ActivityState.SKIING) {
-                if (previousDisplayState != ActivityState.SKIING) {
-                    liveSkiDescentTracker.reset()
-                    liveSkiDescentTracker.update(prev.fusedAltitudeMeters)
-                }
+            val isEnduranceClimb = currentSession.mode.isContinuousEndurance &&
+                displayState == ActivityState.SKINNING
+            if (displayState == ActivityState.SKIING || isEnduranceClimb) {
                 val horiz = if (prev.smoothedEastMeters != null && prev.smoothedNorthMeters != null &&
                     persistedPoint.smoothedEastMeters != null && persistedPoint.smoothedNorthMeters != null
                 ) {
@@ -1047,16 +1073,31 @@ class TrackingSessionController @Inject constructor(
                     prev.fusedAltitudeMeters,
                     persistedPoint.fusedAltitudeMeters
                 )
-                stepDescentMeters = liveSkiDescentTracker.update(persistedPoint.fusedAltitudeMeters).second
                 stepSkiDurationMs = dtMs
+            }
+
+            if (displayState == ActivityState.SKIING) {
+                if (previousDisplayState != ActivityState.SKIING) {
+                    liveSkiDescentTracker.reset()
+                    liveSkiDescentTracker.update(prev.fusedAltitudeMeters)
+                }
+                val (dGain, dLoss) = liveSkiDescentTracker.update(persistedPoint.fusedAltitudeMeters)
+                stepDescentMeters = dLoss
+                if (currentSession.mode.hasHumanPoweredAscent) {
+                    stepAscentMeters = dGain
+                }
             } else if (displayState == ActivityState.SKINNING || displayState == ActivityState.LIFT) {
                 if (previousDisplayState != ActivityState.SKINNING && previousDisplayState != ActivityState.LIFT) {
                     liveClimbTracker.reset()
                     liveClimbTracker.update(prev.fusedAltitudeMeters)
                 }
-                stepAscentMeters = liveClimbTracker.update(persistedPoint.fusedAltitudeMeters).first
+                val (dGain, dLoss) = liveClimbTracker.update(persistedPoint.fusedAltitudeMeters)
+                stepAscentMeters = dGain
                 if (displayState == ActivityState.SKINNING) {
                     stepSkinningDurationMs = dtMs
+                    if (currentSession.mode.hasHumanPoweredAscent) {
+                        stepDescentMeters = dLoss
+                    }
                 }
             }
         } else {
@@ -1072,7 +1113,9 @@ class TrackingSessionController @Inject constructor(
         val nextAscent = currentSnap.totalAscentMeters + stepAscentMeters
         val nextSkiDurationMs = currentSnap.accumulatedSkiDurationMs + stepSkiDurationMs
         val nextSkinningDurationMs = currentSnap.accumulatedSkinningDurationMs + stepSkinningDurationMs
-        val nextMaxSpeed = if (displayState == ActivityState.SKIING) {
+        val countsTowardMaxSpeed = displayState == ActivityState.SKIING ||
+            (currentSession.mode.isContinuousEndurance && displayState == ActivityState.SKINNING)
+        val nextMaxSpeed = if (countsTowardMaxSpeed) {
             max(currentSnap.maxSpeedMps, smoothed3sSpeed)
         } else {
             currentSnap.maxSpeedMps
@@ -1083,7 +1126,8 @@ class TrackingSessionController @Inject constructor(
             displayState = displayState,
             smoothedSpeedMps = smoothed3sSpeed,
             step3dMeters = step3dMeters,
-            existingRunCount = currentSnap.runCount
+            existingRunCount = currentSnap.runCount,
+            mode = currentSession.mode
         )
 
         val nextRunCount = newlyCompletedRun?.runNumber ?: currentSnap.runCount
@@ -1396,7 +1440,8 @@ class TrackingSessionController @Inject constructor(
         displayState: ActivityState,
         smoothedSpeedMps: Float,
         step3dMeters: Double,
-        existingRunCount: Int
+        existingRunCount: Int,
+        mode: SkiMode = SkiMode.ALPINE
     ): CompletedRunSummary? {
         if (displayState == ActivityState.SKIING) {
             if (!inCandidateSkiRun) {
@@ -1419,7 +1464,8 @@ class TrackingSessionController @Inject constructor(
 
         val shouldConfirmExit = when (displayState) {
             ActivityState.SKIING -> false
-            ActivityState.LIFT, ActivityState.QUEUE, ActivityState.SKINNING -> true
+            ActivityState.LIFT, ActivityState.QUEUE -> true
+            ActivityState.SKINNING -> !mode.isContinuousEndurance
             ActivityState.IDLE, ActivityState.UNKNOWN -> {
                 val exitStart = candidateRunExitedAtEpochMs
                 if (exitStart == null) {
@@ -1440,7 +1486,12 @@ class TrackingSessionController @Inject constructor(
         inCandidateSkiRun = false
         candidateRunExitedAtEpochMs = null
 
-        return if (dropMeters >= 25.0 && distMeters >= 150.0) {
+        val isValidRun = if (mode.isContinuousEndurance) {
+            distMeters >= 100.0
+        } else {
+            dropMeters >= 25.0 && distMeters >= 150.0
+        }
+        return if (isValidRun) {
             CompletedRunSummary(
                 runNumber = existingRunCount + 1,
                 distanceMeters = distMeters,
@@ -1454,7 +1505,8 @@ class TrackingSessionController @Inject constructor(
 
     private fun refineLiveDisplayState(
         point: TrackPoint,
-        engineState: ActivityState
+        engineState: ActivityState,
+        mode: SkiMode = SkiMode.ALPINE
     ): ActivityState {
         if (engineState == ActivityState.UNKNOWN) {
             return ActivityState.UNKNOWN
@@ -1462,6 +1514,10 @@ class TrackingSessionController @Inject constructor(
         if (engineState != ActivityState.IDLE) {
             recentIdleWindow.clear()
             return engineState
+        }
+        if (mode.isContinuousEndurance) {
+            recentIdleWindow.clear()
+            return ActivityState.IDLE
         }
 
         recentIdleWindow.addLast(point)

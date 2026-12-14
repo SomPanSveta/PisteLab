@@ -2,6 +2,7 @@ package app.pistelab.android.domain.engine
 
 import app.pistelab.android.domain.model.SegmentType
 import app.pistelab.android.domain.model.SessionSegment
+import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SkiSession
 import java.time.Instant
 import java.time.LocalDate
@@ -71,6 +72,15 @@ object SeasonStatsCalculator {
                 topResortName != null
     }
 
+    data class DisciplineStatsSummary(
+        val mode: SkiMode,
+        val sessionCount: Int,
+        val cleanDistanceMeters: Double,
+        val verticalDropMeters: Double,
+        val totalAscentMeters: Double,
+        val maxSpeedMps: Float
+    )
+
     data class SeasonSummary(
         val season: WinterSeason?,
         val sessions: List<SkiSession>,
@@ -83,7 +93,8 @@ object SeasonStatsCalculator {
         val maxSpeedSessionId: String?,
         val longestDayDistanceMeters: Double,
         val longestDaySessionId: String?,
-        val personalBests: PersonalBestsSummary = PersonalBestsSummary()
+        val personalBests: PersonalBestsSummary = PersonalBestsSummary(),
+        val disciplineBreakdown: List<DisciplineStatsSummary> = emptyList()
     )
 
     /**
@@ -211,6 +222,24 @@ object SeasonStatsCalculator {
             topResortDaysCount = topResort?.second?.size ?: 0
         )
 
+        val disciplineBreakdown = matching
+            .groupBy { it.mode }
+            .map { (mode, modeSessions) ->
+                DisciplineStatsSummary(
+                    mode = mode,
+                    sessionCount = modeSessions.size,
+                    cleanDistanceMeters = modeSessions.sumOf { it.skiDistanceMeters },
+                    verticalDropMeters = modeSessions.sumOf { it.totalDescentMeters },
+                    totalAscentMeters = modeSessions.sumOf { it.totalAscentMeters },
+                    maxSpeedMps = modeSessions.maxOfOrNull { it.maxSpeedMps } ?: 0f
+                )
+            }
+            .sortedWith(
+                compareByDescending<DisciplineStatsSummary> { it.sessionCount }
+                    .thenByDescending { it.cleanDistanceMeters }
+                    .thenBy { it.mode.ordinal }
+            )
+
         return SeasonSummary(
             season = season,
             sessions = matching,
@@ -223,7 +252,8 @@ object SeasonStatsCalculator {
             maxSpeedSessionId = fastestSession?.id,
             longestDayDistanceMeters = longestSession?.skiDistanceMeters ?: 0.0,
             longestDaySessionId = longestSession?.id,
-            personalBests = personalBests
+            personalBests = personalBests,
+            disciplineBreakdown = disciplineBreakdown
         )
     }
 }

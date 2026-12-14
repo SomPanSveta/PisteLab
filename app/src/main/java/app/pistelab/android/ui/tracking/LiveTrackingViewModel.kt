@@ -47,6 +47,7 @@ import app.pistelab.android.ui.group.buildMeetupMapPin
 import app.pistelab.android.ui.group.toMapSymbolTag
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.map.LiveUserLocationMarker
@@ -281,7 +282,7 @@ class LiveTrackingViewModel @Inject constructor(
     private val isGpsProviderEnabledFlow = MutableStateFlow(locationDataSource.isGpsProviderEnabled())
     private val showPermissionBannerFlow = MutableStateFlow(false)
     private val viewModeFlow = MutableStateFlow(ActiveTrackingViewMode.HUD)
-    private val selectedModeFlow = MutableStateFlow(SkiMode.ALPINE)
+    private val selectedModeFlow = MutableStateFlow<SkiMode?>(null)
     private val selectedGearIdOverrideFlow = MutableStateFlow<String?>(null)
     private val isPocketLockedFlow = MutableStateFlow(false)
     private val mapCameraCenterFlow = MutableStateFlow<Pair<Double, Double>?>(null)
@@ -332,7 +333,7 @@ class LiveTrackingViewModel @Inject constructor(
         val hasPermission: Boolean,
         val showPermissionBanner: Boolean,
         val viewMode: ActiveTrackingViewMode,
-        val selectedMode: SkiMode,
+        val selectedMode: SkiMode?,
         val selectedGearOverrideId: String?,
         val isPocketLocked: Boolean,
         val previewFix: RawLocationFix?,
@@ -369,7 +370,7 @@ class LiveTrackingViewModel @Inject constructor(
         val hasPermission: Boolean,
         val showPermissionBanner: Boolean,
         val viewMode: ActiveTrackingViewMode,
-        val selectedMode: SkiMode,
+        val selectedMode: SkiMode?,
         val selectedGearOverrideId: String?
     )
 
@@ -577,7 +578,11 @@ class LiveTrackingViewModel @Inject constructor(
         val measurement = prefs.measurementSystem
         val isIdle = snap.status == RecordingLifecycleStatus.IDLE_READY
         val hasBaro = hasHardwareBarometer || snap.isSimulation
-        val effectiveMode = if (isIdle) local.selectedMode else snap.activeMode
+        val effectiveMode = if (isIdle) {
+            local.selectedMode ?: prefs.defaultSkiMode
+        } else {
+            snap.activeMode
+        }
 
         val activeGear = if (isIdle) {
             ext.gears.firstOrNull { it.id == local.selectedGearOverrideId }
@@ -614,13 +619,10 @@ class LiveTrackingViewModel @Inject constructor(
             RecordingLifecycleStatus.IDLE_READY -> R.string.state_badge_ready
             RecordingLifecycleStatus.PAUSED -> R.string.state_badge_paused
             RecordingLifecycleStatus.SAVING -> R.string.state_badge_saving
-            RecordingLifecycleStatus.RECORDING -> when (snap.activityState) {
-                ActivityState.SKIING -> R.string.state_badge_skiing
-                ActivityState.SKINNING -> R.string.state_badge_skinning
-                ActivityState.LIFT -> R.string.state_badge_lift
-                ActivityState.QUEUE -> R.string.state_badge_queue
-                ActivityState.IDLE -> R.string.state_badge_idle
-                ActivityState.UNKNOWN -> R.string.state_badge_ready
+            RecordingLifecycleStatus.RECORDING -> if (snap.activityState == ActivityState.UNKNOWN) {
+                R.string.state_badge_ready
+            } else {
+                SkiModeUiMapper.activeStateBadgeResId(effectiveMode, snap.activityState)
             }
         }
 
@@ -1253,6 +1255,9 @@ class LiveTrackingViewModel @Inject constructor(
 
     fun onSelectSkiMode(mode: SkiMode) {
         selectedModeFlow.value = mode
+        viewModelScope.launch {
+            userPreferencesRepository.setDefaultSkiMode(mode)
+        }
     }
 
     fun onSelectGear(gearId: String?) {

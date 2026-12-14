@@ -52,7 +52,8 @@ data class SkiCardRenderSpec(
     val backgroundPhotoUri: Uri? = null,
     val silhouette: TrackSilhouetteUi?,
     val metrics: List<SkiCardMetricSlot>,
-    val fileDateSlug: String
+    val fileDateSlug: String,
+    val modeBadgeAccentArgb: Int = SkiCardGenerator.COLOR_CYAN
 )
 
 /**
@@ -158,7 +159,8 @@ class SkiCardGenerator @Inject constructor(
             x = padX,
             y = topY,
             rightX = w - padX,
-            modeBadge = spec.modeBadgeText
+            modeBadge = spec.modeBadgeText,
+            modeBadgeAccentArgb = spec.modeBadgeAccentArgb
         )
 
         // 2. Title & Date block
@@ -298,7 +300,8 @@ class SkiCardGenerator @Inject constructor(
         x: Float,
         y: Float,
         rightX: Float,
-        modeBadge: String
+        modeBadge: String,
+        modeBadgeAccentArgb: Int = COLOR_CYAN
     ) {
         val chevronPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -335,7 +338,7 @@ class SkiCardGenerator @Inject constructor(
         canvas.drawText("PisteLab", x + 56f, y + 32f, brandTextPaint)
 
         val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_CYAN
+            color = modeBadgeAccentArgb
             textSize = 24f
             letterSpacing = 0.06f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -344,12 +347,12 @@ class SkiCardGenerator @Inject constructor(
         val pillRect = RectF(rightX - textW - 44f, y - 2f, rightX, y + 44f)
         val pillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = 0x3300E5FF
+            color = (modeBadgeAccentArgb and 0x00FFFFFF) or 0x33000000
         }
         val pillBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2f
-            color = COLOR_CYAN
+            color = modeBadgeAccentArgb
         }
         canvas.drawRoundRect(pillRect, 22f, 22f, pillBg)
         canvas.drawRoundRect(pillRect, 22f, 22f, pillBorder)

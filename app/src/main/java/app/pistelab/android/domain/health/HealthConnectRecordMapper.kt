@@ -11,7 +11,11 @@ import kotlin.math.max
  */
 enum class HealthExerciseKind {
     ALPINE_SKIING,
-    SKI_TOURING
+    SNOWBOARDING,
+    TELEMARK_SKIING,
+    SKI_TOURING,
+    CROSS_COUNTRY_SKIING,
+    SNOWSHOEING
 }
 
 /**
@@ -61,9 +65,18 @@ object HealthConnectRecordMapper {
     const val MAX_HR_SAMPLES: Int = 1_800
 
     private const val ALPINE_ACTIVE_MET: Double = 6.8
+    private const val SNOWBOARD_ACTIVE_MET: Double = 6.0
+    private const val TELEMARK_ACTIVE_MET: Double = 7.2
     private const val SKITOUR_ACTIVE_MET: Double = 8.5
+    private const val CROSS_COUNTRY_ACTIVE_MET: Double = 9.0
+    private const val SNOWSHOE_ACTIVE_MET: Double = 7.5
+
     private const val ALPINE_FALLBACK_MET: Double = 5.0
+    private const val SNOWBOARD_FALLBACK_MET: Double = 4.5
+    private const val TELEMARK_FALLBACK_MET: Double = 5.4
     private const val SKITOUR_FALLBACK_MET: Double = 6.5
+    private const val CROSS_COUNTRY_FALLBACK_MET: Double = 7.0
+    private const val SNOWSHOE_FALLBACK_MET: Double = 5.8
     private const val PASSIVE_LIFT_REST_MET: Double = 1.8
     private const val MS_PER_HOUR: Double = 3_600_000.0
     private const val MIN_WORKOUT_DURATION_MS: Long = 1_000L
@@ -84,7 +97,11 @@ object HealthConnectRecordMapper {
 
         val exerciseKind = when (session.mode) {
             SkiMode.ALPINE -> HealthExerciseKind.ALPINE_SKIING
+            SkiMode.SNOWBOARD -> HealthExerciseKind.SNOWBOARDING
+            SkiMode.TELEMARK -> HealthExerciseKind.TELEMARK_SKIING
             SkiMode.SKITOUR -> HealthExerciseKind.SKI_TOURING
+            SkiMode.CROSS_COUNTRY -> HealthExerciseKind.CROSS_COUNTRY_SKIING
+            SkiMode.SNOWSHOE -> HealthExerciseKind.SNOWSHOEING
         }
 
         val cleanDistanceMeters = session.skiDistanceMeters
@@ -110,7 +127,11 @@ object HealthConnectRecordMapper {
             session.resortName?.trim().orEmpty().ifBlank {
                 when (exerciseKind) {
                     HealthExerciseKind.ALPINE_SKIING -> "Alpine Skiing"
+                    HealthExerciseKind.SNOWBOARDING -> "Snowboarding"
+                    HealthExerciseKind.TELEMARK_SKIING -> "Telemark Skiing"
                     HealthExerciseKind.SKI_TOURING -> "Ski Touring"
+                    HealthExerciseKind.CROSS_COUNTRY_SKIING -> "Cross-Country Skiing"
+                    HealthExerciseKind.SNOWSHOEING -> "Snowshoeing"
                 }
             }
         }
@@ -152,7 +173,11 @@ object HealthConnectRecordMapper {
         val kcal = if (safeActiveMs > 0L) {
             val activeMet = when (mode) {
                 SkiMode.ALPINE -> ALPINE_ACTIVE_MET
+                SkiMode.SNOWBOARD -> SNOWBOARD_ACTIVE_MET
+                SkiMode.TELEMARK -> TELEMARK_ACTIVE_MET
                 SkiMode.SKITOUR -> SKITOUR_ACTIVE_MET
+                SkiMode.CROSS_COUNTRY -> CROSS_COUNTRY_ACTIVE_MET
+                SkiMode.SNOWSHOE -> SNOWSHOE_ACTIVE_MET
             }
             val restMs = (safeTotalMs - safeActiveMs).coerceIn(0L, MAX_PASSIVE_REST_MS)
             val activeHours = safeActiveMs / MS_PER_HOUR
@@ -161,7 +186,11 @@ object HealthConnectRecordMapper {
         } else {
             val fallbackMet = when (mode) {
                 SkiMode.ALPINE -> ALPINE_FALLBACK_MET
+                SkiMode.SNOWBOARD -> SNOWBOARD_FALLBACK_MET
+                SkiMode.TELEMARK -> TELEMARK_FALLBACK_MET
                 SkiMode.SKITOUR -> SKITOUR_FALLBACK_MET
+                SkiMode.CROSS_COUNTRY -> CROSS_COUNTRY_FALLBACK_MET
+                SkiMode.SNOWSHOE -> SNOWSHOE_FALLBACK_MET
             }
             val boundedHours = safeTotalMs.coerceAtMost(MAX_FALLBACK_DURATION_MS) / MS_PER_HOUR
             fallbackMet * safeWeight * boundedHours
@@ -244,9 +273,10 @@ object HealthConnectRecordMapper {
     private fun resolveElevationMeters(session: SkiSession): Double {
         val ascent = session.totalAscentMeters.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
         val descent = session.totalDescentMeters.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
-        return when (session.mode) {
-            SkiMode.SKITOUR -> if (ascent > 0.0) ascent else descent
-            SkiMode.ALPINE -> if (descent > 0.0) descent else ascent
+        return if (session.mode.hasHumanPoweredAscent) {
+            if (ascent > 0.0) ascent else descent
+        } else {
+            if (descent > 0.0) descent else ascent
         }
     }
 
@@ -254,7 +284,11 @@ object HealthConnectRecordMapper {
         val parts = mutableListOf<String>()
         val modeTag = when (exerciseKind) {
             HealthExerciseKind.ALPINE_SKIING -> "Alpine Skiing"
+            HealthExerciseKind.SNOWBOARDING -> "Snowboarding"
+            HealthExerciseKind.TELEMARK_SKIING -> "Telemark Skiing"
             HealthExerciseKind.SKI_TOURING -> "Ski Touring"
+            HealthExerciseKind.CROSS_COUNTRY_SKIING -> "Cross-Country Skiing"
+            HealthExerciseKind.SNOWSHOEING -> "Snowshoeing"
         }
         parts.add("PisteLab ($modeTag)")
         session.resortName?.trim()?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }

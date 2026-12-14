@@ -1,13 +1,43 @@
 package app.pistelab.android.domain.model
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
-@Serializable
+object GearCategorySerializer : KSerializer<GearCategory> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("GearCategory", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: GearCategory) {
+        encoder.encodeString(value.name)
+    }
+
+    override fun deserialize(decoder: Decoder): GearCategory =
+        GearCategory.fromRaw(decoder.decodeString())
+}
+
+@Serializable(with = GearCategorySerializer::class)
 enum class GearCategory {
     ALPINE,
     ALL_MOUNTAIN,
     FREERIDE,
-    SKITOUR
+    SKITOUR,
+    SNOWBOARD,
+    TELEMARK,
+    CROSS_COUNTRY,
+    SNOWSHOE;
+
+    companion object {
+        fun fromRaw(raw: String?): GearCategory {
+            val cleaned = raw?.trim().orEmpty()
+            if (cleaned.isEmpty()) return ALL_MOUNTAIN
+            return entries.firstOrNull { it.name.equals(cleaned, ignoreCase = true) } ?: ALL_MOUNTAIN
+        }
+    }
 }
 
 /**

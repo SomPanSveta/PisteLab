@@ -2,7 +2,27 @@ package app.pistelab.android.domain.model
 
 enum class SkiMode(val dbValue: String) {
     ALPINE("ALPINE"),
-    SKITOUR("SKITOUR");
+    SNOWBOARD("SNOWBOARD"),
+    TELEMARK("TELEMARK"),
+    SKITOUR("SKITOUR"),
+    CROSS_COUNTRY("CROSS_COUNTRY"),
+    SNOWSHOE("SNOWSHOE");
+
+    /** Lift-served resort downhill disciplines (alpine descent + aerialway/queue segmentation, Mode A vertical). */
+    val isLiftServed: Boolean
+        get() = this == ALPINE || this == SNOWBOARD || this == TELEMARK
+
+    /** Disciplines with human-powered uphill travel (skinning, Nordic climbs, or snowshoe ascent). */
+    val hasHumanPoweredAscent: Boolean
+        get() = this == SKITOUR || this == CROSS_COUNTRY || this == SNOWSHOE
+
+    /** Continuous flat/rolling endurance travel without lifts or mandatory 25 m vertical drops. */
+    val isContinuousEndurance: Boolean
+        get() = this == CROSS_COUNTRY || this == SNOWSHOE
+
+    /** Uses Mode B Peak-to-Trough directional hysteresis instead of Mode A per-run net drop. */
+    val usesDirectionalHysteresis: Boolean
+        get() = !isLiftServed
 
     companion object {
         fun fromDbValue(raw: String): SkiMode =

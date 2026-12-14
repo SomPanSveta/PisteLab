@@ -2,6 +2,7 @@ package app.pistelab.android.domain.repository
 
 import app.pistelab.android.domain.engine.SegmentOsmMatchUpdate
 import app.pistelab.android.domain.model.SessionSegment
+import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
@@ -80,6 +81,14 @@ interface SkiSessionRepository {
         val current = getSessionById(sessionId) ?: return
         val sanitized = resortName?.trim()?.takeIf { it.isNotEmpty() }
         upsertSession(current.copy(resortName = sanitized))
+    }
+
+    suspend fun updateSessionMode(
+        sessionId: String,
+        mode: SkiMode
+    ) {
+        val current = getSessionById(sessionId) ?: return
+        upsertSession(current.copy(mode = mode))
     }
 
     suspend fun deleteTrackPointsFrom(

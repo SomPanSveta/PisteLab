@@ -88,6 +88,7 @@ import app.pistelab.android.data.health.HealthConnectManager
 import app.pistelab.android.domain.model.DisplayFontScale
 import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.domain.model.GearCategory
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
 import app.pistelab.android.domain.model.SlopeUnit
@@ -1043,12 +1044,9 @@ private fun GearEditorDialog(
     }
     var isDefault by rememberSaveable(draft.id) { mutableStateOf(draft.isDefault) }
 
-    val categories = listOf(
-        GearCategory.ALPINE to R.string.gear_category_alpine,
-        GearCategory.ALL_MOUNTAIN to R.string.gear_category_all_mountain,
-        GearCategory.FREERIDE to R.string.gear_category_freeride,
-        GearCategory.SKITOUR to R.string.gear_category_skitour
-    )
+    val categories = GearCategory.entries.map { cat ->
+        cat to SkiModeUiMapper.gearCategoryLabelResId(cat)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1085,7 +1083,8 @@ private fun GearEditorDialog(
                             label = {
                                 Text(
                                     text = stringResource(labelRes),
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(

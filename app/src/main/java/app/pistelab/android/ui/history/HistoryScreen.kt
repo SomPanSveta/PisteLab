@@ -88,7 +88,9 @@ import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.components.DeleteSessionConfirmDialog
+import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.ui.components.EditSessionMetadataDialog
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.components.RenameSessionDialog
 import app.pistelab.android.ui.detail.StravaWebUploadGuideDialog
 import app.pistelab.android.ui.i18n.asString
@@ -248,6 +250,19 @@ fun HistoryScreen(
                 )
             }
 
+            if (state.disciplineBreakdown.size > 1) {
+                item(key = "discipline_breakdown_card") {
+                    DisciplineBreakdownBentoCard(
+                        items = state.disciplineBreakdown,
+                        selectedMode = state.selectedMode,
+                        onSelectMode = { mode ->
+                            val next = if (state.selectedMode == mode) null else mode
+                            viewModel.onSelectModeFilter(next)
+                        }
+                    )
+                }
+            }
+
             if (state.personalBests.isNotEmpty()) {
                 item(key = "personal_bests_card") {
                     PersonalBestsBentoCard(
@@ -261,7 +276,7 @@ fun HistoryScreen(
             if (state.hasAnyRecordedSessions) {
                 item(key = "history_filters_and_compare") {
                     HistoryFiltersAndCompareRow(
-                        selectedMode = state.selectedModeFilter,
+                        selectedMode = state.selectedMode,
                         availableResorts = state.availableResorts,
                         selectedResort = state.selectedResortFilter,
                         canOpenGhostCompare = state.canOpenGhostCompare,
@@ -381,6 +396,7 @@ fun HistoryScreen(
             knownResorts = state.allKnownResorts,
             availableGears = state.availableGears,
             initialGearId = pendingMetadata.gearId,
+            initialMode = pendingMetadata.mode,
             onSave = viewModel::onConfirmEditMetadata,
             onDismiss = viewModel::onDismissEditMetadataDialog
         )
@@ -827,6 +843,33 @@ private fun HistorySessionBentoCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(top = 2.dp)
                     ) {
+                        val modeAccent = SkiModeUiMapper.accentColorFor(item.mode)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = modeAccent.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, modeAccent.copy(alpha = 0.55f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = SkiModeUiMapper.iconFor(item.mode),
+                                    contentDescription = null,
+                                    tint = modeAccent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = stringResource(SkiModeUiMapper.labelResId(item.mode)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = modeAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = SurfaceElevated,
@@ -1291,12 +1334,118 @@ private fun SpeedGradientTrackSilhouette(
 }
 
 @Composable
+private fun DisciplineBreakdownBentoCard(
+    items: List<DisciplineBreakdownItemUi>,
+    selectedMode: SkiMode?,
+    onSelectMode: (SkiMode) -> Unit
+) {
+    val telemetryType = LocalTelemetryTypography.current
+
+    BentoCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = stringResource(R.string.history_by_discipline_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            items.forEachIndexed { index, entry ->
+                val accent = SkiModeUiMapper.accentColorFor(entry.mode)
+                val isSelected = selectedMode == entry.mode
+                if (index > 0) {
+                    BentoHairlineDivider()
+                }
+                Surface(
+                    onClick = { onSelectMode(entry.mode) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) accent.copy(alpha = 0.12f) else Color.Transparent,
+                    border = if (isSelected) BorderStroke(1.dp, accent.copy(alpha = 0.55f)) else null
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = SkiModeUiMapper.iconFor(entry.mode),
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = stringResource(SkiModeUiMapper.labelResId(entry.mode)),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = entry.sessionCountText.asString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "${entry.cleanDistance.numericText} ${stringResource(entry.cleanDistance.unitResId)}",
+                                    style = telemetryType.secondaryKpiValue,
+                                    color = accent,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = stringResource(R.string.history_card_kpi_skiing),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "${entry.secondaryValue.numericText} ${stringResource(entry.secondaryValue.unitResId)}",
+                                    style = telemetryType.secondaryKpiValue,
+                                    color = TextPrimary,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = stringResource(entry.secondaryLabelResId),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun HistoryFiltersAndCompareRow(
-    selectedMode: HistoryModeFilter,
+    selectedMode: SkiMode?,
     availableResorts: List<String>,
     selectedResort: String?,
     canOpenGhostCompare: Boolean,
-    onSelectMode: (HistoryModeFilter) -> Unit,
+    onSelectMode: (SkiMode?) -> Unit,
     onSelectResort: (String?) -> Unit,
     onOpenGhostCompare: () -> Unit
 ) {
@@ -1313,19 +1462,14 @@ private fun HistoryFiltersAndCompareRow(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val modes = listOf(
-                    HistoryModeFilter.ALL to R.string.history_filter_mode_all,
-                    HistoryModeFilter.ALPINE to R.string.ski_mode_alpine,
-                    HistoryModeFilter.SKITOUR to R.string.ski_mode_skitour
-                )
-                items(modes, key = { it.first.name }) { (mode, labelRes) ->
-                    val isSelected = selectedMode == mode
+                item(key = "filter_all") {
+                    val isSelected = selectedMode == null
                     FilterChip(
                         selected = isSelected,
-                        onClick = { onSelectMode(mode) },
+                        onClick = { onSelectMode(null) },
                         label = {
                             Text(
-                                text = stringResource(labelRes),
+                                text = stringResource(R.string.history_filter_mode_all),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1341,6 +1485,43 @@ private fun HistoryFiltersAndCompareRow(
                             selected = isSelected,
                             borderColor = BorderSubtle,
                             selectedBorderColor = GlacierCyan
+                        )
+                    )
+                }
+                items(SkiMode.entries, key = { it.dbValue }) { mode ->
+                    val isSelected = selectedMode == mode
+                    val accent = SkiModeUiMapper.accentColorFor(mode)
+                    val onAccent = SkiModeUiMapper.onAccentColorFor(mode)
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectMode(mode) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = SkiModeUiMapper.iconFor(mode),
+                                contentDescription = null,
+                                tint = if (isSelected) onAccent else accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(SkiModeUiMapper.labelResId(mode)),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = SurfaceElevated,
+                            labelColor = TextSecondary,
+                            selectedContainerColor = accent,
+                            selectedLabelColor = onAccent,
+                            selectedLeadingIconColor = onAccent
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = BorderSubtle,
+                            selectedBorderColor = accent
                         )
                     )
                 }

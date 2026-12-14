@@ -10,6 +10,7 @@ import app.pistelab.android.domain.model.DisplayFontScale
 import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
+import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SlopeUnit
 import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.repository.UserPreferencesRepository
@@ -65,6 +66,7 @@ class DataStoreUserPreferencesRepository @Inject constructor(
                 pairedHrDeviceAddress = prefs[Keys.PAIRED_HR_DEVICE_ADDRESS]?.takeIf { it.isNotBlank() },
                 pairedHrDeviceName = prefs[Keys.PAIRED_HR_DEVICE_NAME]?.takeIf { it.isNotBlank() },
                 healthConnectAutoSync = prefs[Keys.HEALTH_CONNECT_AUTO_SYNC] ?: false,
+                defaultSkiMode = prefs[Keys.DEFAULT_SKI_MODE]?.let(SkiMode::fromDbValue) ?: SkiMode.ALPINE,
                 // Treat pre-existing installs with already-saved preferences as onboarded.
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: prefs.asMap().isNotEmpty()
             )
@@ -166,6 +168,12 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         }
     }
 
+    override suspend fun setDefaultSkiMode(mode: SkiMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_SKI_MODE] = mode.dbValue
+        }
+    }
+
     override suspend fun setOnboardingCompleted(completed: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = completed
@@ -187,6 +195,7 @@ class DataStoreUserPreferencesRepository @Inject constructor(
             prefs[Keys.ENDURANCE_MODE_ENABLED] = preferences.enduranceModeEnabled
             prefs[Keys.LIVE_CAR_DRIVE_PROTECTION_ENABLED] = preferences.liveCarDriveProtectionEnabled
             prefs[Keys.HEALTH_CONNECT_AUTO_SYNC] = preferences.healthConnectAutoSync
+            prefs[Keys.DEFAULT_SKI_MODE] = preferences.defaultSkiMode.dbValue
             prefs[Keys.ONBOARDING_COMPLETED] = true
             val cleanAddr = preferences.pairedHrDeviceAddress?.trim()?.takeIf { it.isNotEmpty() }
             val cleanName = preferences.pairedHrDeviceName?.trim()?.takeIf { it.isNotEmpty() }
@@ -225,6 +234,7 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         val PAIRED_HR_DEVICE_ADDRESS = stringPreferencesKey("paired_hr_device_address")
         val PAIRED_HR_DEVICE_NAME = stringPreferencesKey("paired_hr_device_name")
         val HEALTH_CONNECT_AUTO_SYNC = booleanPreferencesKey("health_connect_auto_sync")
+        val DEFAULT_SKI_MODE = stringPreferencesKey("default_ski_mode")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 }
