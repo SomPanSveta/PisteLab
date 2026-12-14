@@ -55,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -260,14 +261,43 @@ fun SnowForecastScreen(
                     )
                 }
 
-                item(key = "resort_selector_chips") {
-                    ResortSelectorRow(
-                        chips = state.resortChips,
-                        isCurrentLocationSelected = state.isCurrentLocationSelected,
-                        isLocatingGps = state.isLocatingGps,
-                        onUseCurrentLocation = viewModel::onUseCurrentLocation,
-                        onSelectResort = viewModel::onSelectResort
+                item(key = "local_resort_instant_search") {
+                    LocalResortInstantSearchField(
+                        query = state.localSearchQuery,
+                        onQueryChange = viewModel::onLocalSearchQueryChange
                     )
+                }
+
+                item(key = "resort_selector_chips") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (state.hasPrioritizedResorts) {
+                            Text(
+                                text = stringResource(R.string.resort_section_favorites_recent),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (state.localSearchQuery.trim().length >= 2 && state.resortChips.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.resort_search_no_results),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        } else {
+                            ResortSelectorRow(
+                                chips = state.resortChips,
+                                isCurrentLocationSelected = state.isCurrentLocationSelected,
+                                isLocatingGps = state.isLocatingGps,
+                                onUseCurrentLocation = viewModel::onUseCurrentLocation,
+                                onSelectResort = viewModel::onSelectResort
+                            )
+                        }
+                    }
                 }
 
                 val hero = state.hero
@@ -497,6 +527,60 @@ fun SnowForecastScreen(
             onDismiss = viewModel::onDismissSearchSheet
         )
     }
+}
+
+@Composable
+private fun LocalResortInstantSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
+        placeholder = {
+            Text(
+                text = stringResource(R.string.resort_search_placeholder),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = null,
+                tint = GlacierCyan,
+                modifier = Modifier.size(18.dp)
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.resort_search_clear_cd),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = SurfaceCard,
+            unfocusedContainerColor = SurfaceCard,
+            focusedBorderColor = GlacierCyan,
+            unfocusedBorderColor = BorderSubtle,
+            cursorColor = GlacierCyan,
+            focusedTextColor = TextPrimary,
+            unfocusedTextColor = TextPrimary
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable

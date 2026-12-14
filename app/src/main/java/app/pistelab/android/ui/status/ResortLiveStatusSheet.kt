@@ -23,11 +23,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Air
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DownhillSkiing
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -40,6 +44,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -137,6 +143,9 @@ data class ResortLiveStatusUiState(
     val resortName: String = "",
     val activePresetId: String? = null,
     val selectedCountryFilter: ResortCountry? = null,
+    val searchQuery: String = "",
+    val pinnedPresetIds: Set<String> = emptySet(),
+    val recentPresetIds: List<String> = emptyList(),
     val liveFeedPresets: List<RegionalSkiResortPreset> = RegionalResortCatalog.LIVE_FEED_PRESETS,
     val isLoading: Boolean = false,
     val snapshot: ResortLiveStatusSnapshot? = null,
@@ -207,6 +216,7 @@ class ResortLiveStatusViewModel @Inject constructor(
         val activeCountry: ResortCountry? = null,
         val selectedCountryFilter: ResortCountry? = null,
         val hasManualCountryFilter: Boolean = false,
+        val searchQuery: String = "",
         val isLoading: Boolean = false,
         val snapshot: ResortLiveStatusSnapshot? = null,
         val primaryStationReading: CompactStationReading? = null,
@@ -307,14 +317,44 @@ class ResortLiveStatusViewModel @Inject constructor(
             UiText.StringResource(badgeRes, listOf(level))
         }
 
+        val pinnedSet = statusPrefs.pinnedPresetIds.toSet()
+        val trimmedQuery = local.searchQuery.trim()
+        val orderedLiveFeedPresets = if (trimmedQuery.length >= 2) {
+            val matches = RegionalResortCatalog.searchPresets(
+                query = trimmedQuery,
+                countryFilter = null
+            ).filter { it.liveFeedTarget != null }
+            val matchById = matches.associateBy { it.id }
+            val pinnedMatches = statusPrefs.pinnedPresetIds.mapNotNull { matchById[it] }
+            val recentMatches = statusPrefs.recentPresetIds
+                .filterNot { it in pinnedSet }
+                .mapNotNull { matchById[it] }
+            val prioritizedIds = (pinnedMatches.map { it.id } + recentMatches.map { it.id }).toSet()
+            val remainingMatches = matches.filterNot { it.id in prioritizedIds }
+            pinnedMatches + recentMatches + remainingMatches
+        } else {
+            val localeOrdered = RegionalResortCatalog.orderedLiveFeedPresetsForLocale(
+                languageTag = locale.toLanguageTag(),
+                countryFilter = local.selectedCountryFilter
+            )
+            val byId = localeOrdered.associateBy { it.id }
+            val pinnedPresets = statusPrefs.pinnedPresetIds.mapNotNull { byId[it] }
+            val recentPresets = statusPrefs.recentPresetIds
+                .filterNot { it in pinnedSet }
+                .mapNotNull { byId[it] }
+            val prioritizedIds = (pinnedPresets.map { it.id } + recentPresets.map { it.id }).toSet()
+            val remainingPresets = localeOrdered.filterNot { it.id in prioritizedIds }
+            pinnedPresets + recentPresets + remainingPresets
+        }
+
         ResortLiveStatusUiState(
             resortName = local.snapshot?.resortName?.ifBlank { local.resortName } ?: local.resortName,
             activePresetId = local.activePresetId,
             selectedCountryFilter = local.selectedCountryFilter,
-            liveFeedPresets = RegionalResortCatalog.orderedLiveFeedPresetsForLocale(
-                languageTag = locale.toLanguageTag(),
-                countryFilter = local.selectedCountryFilter
-            ),
+            searchQuery = local.searchQuery,
+            pinnedPresetIds = pinnedSet,
+            recentPresetIds = statusPrefs.recentPresetIds,
+            liveFeedPresets = orderedLiveFeedPresets,
             isLoading = local.isLoading,
             snapshot = local.snapshot,
             showStatusOverlayOnMap = statusPrefs.showStatusOverlayOnMap,
@@ -523,7 +563,21 @@ class ResortLiveStatusViewModel @Inject constructor(
         }
     }
 
+    fun onSearchQueryChange(query: String) {
+        localState.update { it.copy(searchQuery = query) }
+    }
+
+    fun onTogglePinActivePreset() {
+        val activeId = localState.value.activePresetId ?: return
+        viewModelScope.launch {
+            liveStatusPreferencesRepository.togglePinnedPreset(activeId)
+        }
+    }
+
     fun selectRegionalPreset(preset: RegionalSkiResortPreset) {
+        viewModelScope.launch {
+            liveStatusPreferencesRepository.recordRecentPreset(preset.id)
+        }
         load(
             resortName = preset.name,
             latitude = preset.latitude,
@@ -595,7 +649,9 @@ fun ResortLiveStatusSheet(
             onSelectKindFilter = viewModel::onSelectKindFilter,
             onSelectStateFilter = viewModel::onSelectStateFilter,
             onSelectCountryFilter = viewModel::onSelectCountryFilter,
-            onSelectRegionalPreset = viewModel::selectRegionalPreset
+            onSelectRegionalPreset = viewModel::selectRegionalPreset,
+            onSearchQueryChange = viewModel::onSearchQueryChange,
+            onTogglePinActivePreset = viewModel::onTogglePinActivePreset
         )
     }
 }
@@ -610,6 +666,8 @@ fun ResortLiveStatusSheetContent(
     onSelectStateFilter: (LiveStatusStateFilter) -> Unit,
     onSelectCountryFilter: ((ResortCountry?) -> Unit)? = null,
     onSelectRegionalPreset: ((RegionalSkiResortPreset) -> Unit)? = null,
+    onSearchQueryChange: ((String) -> Unit)? = null,
+    onTogglePinActivePreset: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val snapshot = state.snapshot
@@ -676,27 +734,42 @@ fun ResortLiveStatusSheetContent(
                 }
             }
 
-            IconButton(
-                onClick = onRefreshClick,
-                enabled = !state.isLoading
-            ) {
-                if (state.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = GlacierCyan
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = stringResource(R.string.live_status_refresh_desc),
-                        tint = GlacierCyan
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state.activePresetId != null && onTogglePinActivePreset != null) {
+                    val isActivePinned = state.activePresetId in state.pinnedPresetIds
+                    IconButton(onClick = onTogglePinActivePreset) {
+                        Icon(
+                            imageVector = if (isActivePinned) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                            contentDescription = stringResource(
+                                if (isActivePinned) R.string.resort_unpin_cd else R.string.resort_pin_cd
+                            ),
+                            tint = if (isActivePinned) SignalAmber else TextSecondary
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onRefreshClick,
+                    enabled = !state.isLoading
+                ) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = GlacierCyan
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = stringResource(R.string.live_status_refresh_desc),
+                            tint = GlacierCyan
+                        )
+                    }
                 }
             }
         }
 
-        // Compact country filter strip (All / SK / CZ / AT) + 1-tap regional live resort switcher
+        // Compact country filter strip (All / SK / CZ / AT / DE / CH / IT) + instant search + 1-tap switcher
         if (onSelectCountryFilter != null) {
             RegionalCountryFilterRow(
                 selected = state.selectedCountryFilter,
@@ -705,48 +778,135 @@ fun ResortLiveStatusSheetContent(
             )
         }
 
-        if (onSelectRegionalPreset != null) {
-            val presetListState = rememberLazyListState()
-            LaunchedEffect(state.activePresetId, state.liveFeedPresets) {
-                val activeId = state.activePresetId ?: return@LaunchedEffect
-                val activeIdx = state.liveFeedPresets.indexOfFirst { it.id == activeId }
-                if (activeIdx >= 0) {
-                    presetListState.animateScrollToItem(activeIdx)
-                }
-            }
-            LazyRow(
-                state = presetListState,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(
-                    items = state.liveFeedPresets,
-                    key = { it.id }
-                ) { preset ->
-                    val selected = state.activePresetId == preset.id
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectRegionalPreset(preset) },
-                        label = {
-                            Text(
-                                text = preset.shortName,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = SurfaceCard,
-                            labelColor = TextSecondary,
-                            selectedContainerColor = AlpineGreen,
-                            selectedLabelColor = Color.Black
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = BorderSubtle,
-                            selectedBorderColor = AlpineGreen
-                        )
+        if (onSearchQueryChange != null) {
+            OutlinedTextField(
+                value = state.searchQuery,
+                onValueChange = onSearchQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.resort_search_placeholder),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = GlacierCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.resort_search_clear_cd),
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = SurfaceCard,
+                    unfocusedContainerColor = SurfaceCard,
+                    focusedBorderColor = GlacierCyan,
+                    unfocusedBorderColor = BorderSubtle,
+                    cursorColor = GlacierCyan,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (onSelectRegionalPreset != null) {
+            val isSearching = state.searchQuery.trim().length >= 2
+            val hasPrioritized = !isSearching && state.liveFeedPresets.any {
+                it.id in state.pinnedPresetIds || it.id in state.recentPresetIds
+            }
+            if (hasPrioritized) {
+                Text(
+                    text = stringResource(R.string.resort_section_favorites_recent),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (state.liveFeedPresets.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.resort_search_no_results),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+            } else {
+                val presetListState = rememberLazyListState()
+                LaunchedEffect(state.activePresetId, state.liveFeedPresets) {
+                    val activeId = state.activePresetId ?: return@LaunchedEffect
+                    val activeIdx = state.liveFeedPresets.indexOfFirst { it.id == activeId }
+                    if (activeIdx >= 0) {
+                        presetListState.animateScrollToItem(activeIdx)
+                    }
+                }
+                LazyRow(
+                    state = presetListState,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(
+                        items = state.liveFeedPresets,
+                        key = { it.id }
+                    ) { preset ->
+                        val selected = state.activePresetId == preset.id
+                        val isPinned = preset.id in state.pinnedPresetIds
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectRegionalPreset(preset) },
+                            leadingIcon = if (isPinned) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Star,
+                                        contentDescription = null,
+                                        tint = if (selected) Color.Black else SignalAmber,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            label = {
+                                Text(
+                                    text = preset.shortName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = SurfaceCard,
+                                labelColor = TextSecondary,
+                                selectedContainerColor = AlpineGreen,
+                                selectedLabelColor = Color.Black
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = BorderSubtle,
+                                selectedBorderColor = AlpineGreen
+                            )
+                        )
+                    }
                 }
             }
         }
