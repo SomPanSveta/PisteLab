@@ -65,6 +65,7 @@ import app.pistelab.android.data.export.SkiCardAspectRatio
 import app.pistelab.android.data.export.SkiCardMetricSlot
 import app.pistelab.android.data.export.SkiCardRenderSpec
 import app.pistelab.android.ui.history.TrackSilhouetteUi
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
@@ -101,22 +102,28 @@ fun SkiCardShareDialog(
         }
     }
 
-    val modeBadge = stringResource(
-        if (state.isSkitourMode) R.string.ski_mode_skitour else R.string.ski_mode_alpine
-    )
+    val isHumanPowered = state.mode.hasHumanPoweredAscent || state.isSkitourMode
+    val modeBadge = stringResource(SkiModeUiMapper.labelResId(state.mode))
+    val modeBadgeAccent = SkiModeUiMapper.cardAccentArgb(state.mode)
     val distLabel = stringResource(R.string.history_season_metric_distance)
     val dropLabel = stringResource(
-        if (state.isSkitourMode) R.string.skitour_metric_ascent else R.string.tracking_metric_vertical_drop
+        if (isHumanPowered) R.string.skitour_metric_ascent else R.string.tracking_metric_vertical_drop
     )
     val maxSpeedLabel = stringResource(R.string.tracking_metric_max_speed)
-    val runsOrVamLabel = stringResource(
-        if (state.isSkitourMode) R.string.skitour_metric_vam else R.string.history_season_metric_runs
+    val showAvgSpeedFourth = state.mode.isContinuousEndurance && state.avgVam.numericText == "0"
+    val fourthLabel = stringResource(
+        when {
+            showAvgSpeedFourth -> R.string.detail_metric_avg_speed
+            isHumanPowered -> R.string.skitour_metric_vam
+            else -> R.string.history_season_metric_runs
+        }
     )
 
     val distUnit = stringResource(state.cleanSkiDistance.unitResId)
-    val dropQty = if (state.isSkitourMode) state.totalAscent else state.verticalDrop
+    val dropQty = if (isHumanPowered) state.totalAscent else state.verticalDrop
     val dropUnit = stringResource(dropQty.unitResId)
     val maxSpeedUnit = stringResource(state.maxSpeed.unitResId)
+    val avgSpeedUnit = stringResource(state.avgSkiSpeed.unitResId)
     val vamUnit = stringResource(state.avgVam.unitResId)
 
     val conditionsLine = buildList {
@@ -137,7 +144,9 @@ fun SkiCardShareDialog(
     val currentSpec = remember(
         state.rawTitle,
         state.dateText,
+        state.mode,
         modeBadge,
+        modeBadgeAccent,
         conditionsLine,
         selectedAspect,
         selectedPhotoUri,
@@ -145,20 +154,27 @@ fun SkiCardShareDialog(
         state.cleanSkiDistance,
         dropQty,
         state.maxSpeed,
+        state.avgSkiSpeed,
         state.validRunsNumber,
         state.avgVam,
-        state.isSkitourMode
+        isHumanPowered,
+        showAvgSpeedFourth
     ) {
-        val fourthSlot = if (state.isSkitourMode) {
-            SkiCardMetricSlot(
-                label = runsOrVamLabel,
+        val fourthSlot = when {
+            showAvgSpeedFourth -> SkiCardMetricSlot(
+                label = fourthLabel,
+                valueText = state.avgSkiSpeed.numericText,
+                unitText = avgSpeedUnit,
+                accentColorArgb = modeBadgeAccent
+            )
+            isHumanPowered -> SkiCardMetricSlot(
+                label = fourthLabel,
                 valueText = state.avgVam.numericText,
                 unitText = vamUnit,
                 accentColorArgb = 0xFF22E58A.toInt()
             )
-        } else {
-            SkiCardMetricSlot(
-                label = runsOrVamLabel,
+            else -> SkiCardMetricSlot(
+                label = fourthLabel,
                 valueText = state.validRunsNumber.toString(),
                 unitText = "",
                 accentColorArgb = 0xFFFFB300.toInt()
@@ -194,7 +210,8 @@ fun SkiCardShareDialog(
                 ),
                 fourthSlot
             ),
-            fileDateSlug = dateSlug
+            fileDateSlug = dateSlug,
+            modeBadgeAccentArgb = modeBadgeAccent
         )
     }
 

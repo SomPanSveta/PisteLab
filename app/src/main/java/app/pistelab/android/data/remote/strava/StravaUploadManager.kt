@@ -145,11 +145,7 @@ class StravaUploadManager(
                     gpxRequestBody
                 )
 
-                val sportType = if (session.mode == SkiMode.SKITOUR) {
-                    SPORT_TYPE_BACKCOUNTRY_SKI
-                } else {
-                    SPORT_TYPE_ALPINE_SKI
-                }
+                val sportType = stravaSportTypeFor(session.mode)
                 val dataType = if (encodedPayload.isGzipCompressed) {
                     DATA_TYPE_GPX_GZ
                 } else {
@@ -308,9 +304,21 @@ class StravaUploadManager(
         const val DATA_TYPE_GPX = "gpx"
         const val DATA_TYPE_GPX_GZ = "gpx.gz"
         const val SPORT_TYPE_ALPINE_SKI = "AlpineSki"
+        const val SPORT_TYPE_SNOWBOARD = "Snowboard"
         const val SPORT_TYPE_BACKCOUNTRY_SKI = "BackcountrySki"
+        const val SPORT_TYPE_NORDIC_SKI = "NordicSki"
+        const val SPORT_TYPE_SNOWSHOE = "Snowshoe"
         const val EXTERNAL_ID_PREFIX = "pistelab_"
         const val MAX_POLL_ATTEMPTS = 10
+
+        fun stravaSportTypeFor(mode: SkiMode): String = when (mode) {
+            SkiMode.ALPINE -> SPORT_TYPE_ALPINE_SKI
+            SkiMode.SNOWBOARD -> SPORT_TYPE_SNOWBOARD
+            SkiMode.TELEMARK -> SPORT_TYPE_ALPINE_SKI
+            SkiMode.SKITOUR -> SPORT_TYPE_BACKCOUNTRY_SKI
+            SkiMode.CROSS_COUNTRY -> SPORT_TYPE_NORDIC_SKI
+            SkiMode.SNOWSHOE -> SPORT_TYPE_SNOWSHOE
+        }
 
         private val PLAIN_TEXT_MEDIA_TYPE = "text/plain; charset=UTF-8".toMediaType()
         private val DUPLICATE_ACTIVITY_ID_REGEX = Regex(

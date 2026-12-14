@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Winter Disciplines (v0.14.0 Track A — folded into all 10 locales by integrator) -->
+    <string name="ski_mode_snowboard">Snowboard</string>
+    <string name="ski_mode_telemark">Telemark</string>
+    <string name="ski_mode_cross_country">Cross-Country</string>
+    <string name="ski_mode_snowshoe">Snowshoe</string>
+
+    <!-- Gear Locker categories for expanded winter disciplines -->
+    <string name="gear_category_snowboard">Snowboard</string>
+    <string name="gear_category_telemark">Telemark</string>
+    <string name="gear_category_cross_country">Cross-Country</string>
+    <string name="gear_category_snowshoe">Snowshoes</string>
+
+    <!-- Discipline-aware live activity state badges -->
+    <string name="discipline_state_riding">RIDING</string>
+    <string name="discipline_state_nordic">NORDIC</string>
+    <string name="discipline_state_snowshoeing">SNOWSHOE</string>
+    <string name="discipline_state_climbing">CLIMBING</string>
+
+    <!-- History By Discipline breakdown card -->
+    <string name="history_by_discipline_title">By discipline</string>
+    <plurals name="history_discipline_sessions_count">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+
+    <!-- Session metadata editor discipline picker -->
+    <string name="session_metadata_discipline_section">Winter discipline</string>
+    <string name="session_metadata_discipline_recalc_hint">Changing discipline recalculates segments and metrics for this session.</string>
+</resources>

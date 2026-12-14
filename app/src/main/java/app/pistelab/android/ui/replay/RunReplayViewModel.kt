@@ -21,6 +21,7 @@ import app.pistelab.android.domain.replay.ReplayTimelineEngine
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.ui.i18n.FormattedQuantity
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.navigation.RunReplayRoute
@@ -56,6 +57,7 @@ data class RunReplayUiState(
     val subtitle: UiText? = null,
     val dateText: String = "",
     val isSingleRun: Boolean = false,
+    val mode: SkiMode = SkiMode.ALPINE,
     val isSkitourMode: Boolean = false,
     val measurementSystem: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
     val timeline: ReplayTimeline? = null,
@@ -184,11 +186,7 @@ class RunReplayViewModel @Inject constructor(
                 displayTitleUi = UiText.DynamicString(baseResortOrTitle)
                 displaySubtitleUi = UiText.StringResource(R.string.replay_scope_full_day)
                 rawTitleText = baseResortOrTitle
-                rawBadgeText = if (session.mode == SkiMode.SKITOUR) {
-                    appContext.getString(R.string.ski_mode_skitour)
-                } else {
-                    appContext.getString(R.string.replay_scope_full_day)
-                }
+                rawBadgeText = appContext.getString(SkiModeUiMapper.labelResId(session.mode))
                 rawFileSlug = baseResortOrTitle
             }
 
@@ -213,7 +211,8 @@ class RunReplayViewModel @Inject constructor(
                         subtitle = displaySubtitleUi,
                         dateText = dateText,
                         isSingleRun = timeline.isSingleRun,
-                        isSkitourMode = session.mode == SkiMode.SKITOUR,
+                        mode = session.mode,
+                        isSkitourMode = session.mode.hasHumanPoweredAscent,
                         measurementSystem = measurementSystem,
                         timeline = timeline,
                         playbackSpeed = initialSpeed,
@@ -487,18 +486,12 @@ class RunReplayViewModel @Inject constructor(
             heartRateBpm = frame.heartRateBpm,
             elapsedDurationText = UnitFormatter.formatDuration(frame.elapsedMs),
             activityState = frame.activityState,
-            stateBadgeText = activityStateToUiText(frame.activityState)
+            stateBadgeText = activityStateToUiText(state.mode, frame.activityState)
         )
     }
 
-    private fun activityStateToUiText(state: ActivityState): UiText = when (state) {
-        ActivityState.SKIING -> UiText.StringResource(R.string.state_badge_skiing)
-        ActivityState.SKINNING -> UiText.StringResource(R.string.state_badge_skinning)
-        ActivityState.LIFT -> UiText.StringResource(R.string.state_badge_lift)
-        ActivityState.QUEUE -> UiText.StringResource(R.string.state_badge_queue)
-        ActivityState.IDLE,
-        ActivityState.UNKNOWN -> UiText.StringResource(R.string.state_badge_idle)
-    }
+    private fun activityStateToUiText(mode: SkiMode, state: ActivityState): UiText =
+        UiText.StringResource(SkiModeUiMapper.activeStateBadgeResId(mode, state))
 
     override fun onCleared() {
         playbackJob?.cancel()

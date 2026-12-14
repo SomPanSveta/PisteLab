@@ -11,6 +11,7 @@ import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.domain.engine.SegmentOsmMatchUpdate
 import app.pistelab.android.domain.engine.SessionMerger
 import app.pistelab.android.domain.model.SessionSegment
+import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
@@ -221,6 +222,16 @@ class RoomSkiSessionRepository @Inject constructor(
         skiSessionDao.updateSessionResortName(
             sessionId = sessionId,
             resortName = sanitized
+        )
+    }
+
+    override suspend fun updateSessionMode(
+        sessionId: String,
+        mode: SkiMode
+    ) {
+        skiSessionDao.updateSessionMode(
+            sessionId = sessionId,
+            mode = mode.dbValue
         )
     }
 

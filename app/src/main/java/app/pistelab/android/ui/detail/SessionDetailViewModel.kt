@@ -237,6 +237,7 @@ data class SessionDetailUiState(
     val dateText: String = "",
     val startTimeEpochMs: Long = 0L,
     val endTimeEpochMs: Long? = null,
+    val mode: SkiMode = SkiMode.ALPINE,
     val isSkitourMode: Boolean = false,
     val isTrimmed: Boolean = false,
     val suggestedTrimEndEpochMs: Long? = null,
@@ -900,7 +901,7 @@ class SessionDetailViewModel @Inject constructor(
         }
 
         val skinningSegments = segments.filter { it.type == SegmentType.SKINNING }
-        val isSkitourMode = session.mode == SkiMode.SKITOUR || skinningSegments.isNotEmpty()
+        val isSkitourMode = session.mode.hasHumanPoweredAscent || skinningSegments.isNotEmpty()
         val skinningDurationMs = skinningSegments.sumOf { it.netDurationMs }
         val skinningGainMeters = if (skinningSegments.isNotEmpty()) {
             skinningSegments.sumOf { it.elevationGainMeters }
@@ -1021,6 +1022,7 @@ class SessionDetailViewModel @Inject constructor(
             dateText = UnitFormatter.formatDate(effectiveStartMs),
             startTimeEpochMs = effectiveStartMs,
             endTimeEpochMs = effectiveEndMs,
+            mode = session.mode,
             isSkitourMode = isSkitourMode,
             isTrimmed = isTrimmed,
             suggestedTrimEndEpochMs = suggestedTrimEnd,
@@ -1366,12 +1368,48 @@ class SessionDetailViewModel @Inject constructor(
         localControls.update { it.copy(showEditMetadataDialog = false) }
     }
 
-    fun onSaveSessionMetadata(resortName: String?, gearId: String?) {
+    fun onSaveSessionMetadata(resortName: String?, gearId: String?, mode: SkiMode) {
         localControls.update { it.copy(showEditMetadataDialog = false) }
         if (sessionId.isBlank()) return
         viewModelScope.launch {
-            skiSessionRepository.updateSessionResortName(sessionId, resortName)
-            skiSessionRepository.updateSessionGear(sessionId, gearId)
+            val sanitizedResort = resortName?.trim()?.takeIf { it.isNotEmpty() }
+            val currentSession = skiSessionRepository.getSessionById(sessionId)
+            if (currentSession != null && currentSession.mode != mode) {
+                localControls.update { it.copy(isRecalculatingMetrics = true) }
+                try {
+                    val allPoints = skiSessionRepository.getTrackPoints(sessionId)
+                    val existingSegments = skiSessionRepository.getSegmentsForSession(sessionId)
+                    if (allPoints.size >= 2) {
+                        val updatedBase = currentSession.copy(
+                            resortName = sanitizedResort,
+                            gearId = gearId,
+                            mode = mode
+                        )
+                        val processed = withContext(defaultDispatcher) {
+                            TrimProcessor().processSession(
+                                session = updatedBase,
+                                originalPoints = allPoints,
+                                recomputeElevationFusion = false,
+                                existingSegments = existingSegments
+                            )
+                        }
+                        skiSessionRepository.saveRecalculatedSession(
+                            session = processed.session,
+                            updatedPoints = processed.smoothedAllPoints,
+                            segments = processed.segments
+                        )
+                    } else {
+                        skiSessionRepository.updateSessionMode(sessionId, mode)
+                        skiSessionRepository.updateSessionResortName(sessionId, sanitizedResort)
+                        skiSessionRepository.updateSessionGear(sessionId, gearId)
+                    }
+                } finally {
+                    localControls.update { it.copy(isRecalculatingMetrics = false) }
+                }
+            } else {
+                skiSessionRepository.updateSessionResortName(sessionId, sanitizedResort)
+                skiSessionRepository.updateSessionGear(sessionId, gearId)
+            }
             eventChannel.trySend(
                 SessionDetailEvent.ShowSnackbar(
                     UiText.StringResource(R.string.session_metadata_saved_snackbar)

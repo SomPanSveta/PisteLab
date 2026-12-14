@@ -220,10 +220,7 @@ class HealthConnectManager @Inject constructor(
             type = Device.TYPE_PHONE
         )
 
-        val exerciseType = when (payload.exerciseKind) {
-            HealthExerciseKind.ALPINE_SKIING -> ExerciseSessionRecord.EXERCISE_TYPE_SKIING
-            HealthExerciseKind.SKI_TOURING -> ExerciseSessionRecord.EXERCISE_TYPE_SKIING
-        }
+        val exerciseType = exerciseTypeFor(payload.exerciseKind)
 
         val records = ArrayList<Record>(5)
         records.add(
@@ -355,5 +352,14 @@ class HealthConnectManager @Inject constructor(
             HealthPermission.getWritePermission(ElevationGainedRecord::class),
             HealthPermission.getWritePermission(HeartRateRecord::class)
         )
+
+        fun exerciseTypeFor(kind: HealthExerciseKind): Int = when (kind) {
+            HealthExerciseKind.ALPINE_SKIING,
+            HealthExerciseKind.TELEMARK_SKIING,
+            HealthExerciseKind.SKI_TOURING,
+            HealthExerciseKind.CROSS_COUNTRY_SKIING -> ExerciseSessionRecord.EXERCISE_TYPE_SKIING
+            HealthExerciseKind.SNOWBOARDING -> ExerciseSessionRecord.EXERCISE_TYPE_SNOWBOARDING
+            HealthExerciseKind.SNOWSHOEING -> ExerciseSessionRecord.EXERCISE_TYPE_SNOWSHOEING
+        }
     }
 }

@@ -268,16 +268,12 @@ class SessionMerger(
     }
 
     private fun resolveCombinedMode(orderedFragments: List<FragmentInput>): SkiMode {
-        var skiTourPoints = 0
-        var alpinePoints = 0
+        val votesByMode = LinkedHashMap<SkiMode, Int>()
         for (fragment in orderedFragments) {
             val weight = max(fragment.trackPoints.size, 1)
-            if (fragment.session.mode == SkiMode.SKITOUR) {
-                skiTourPoints += weight
-            } else {
-                alpinePoints += weight
-            }
+            val mode = fragment.session.mode
+            votesByMode[mode] = (votesByMode[mode] ?: 0) + weight
         }
-        return if (skiTourPoints > alpinePoints) SkiMode.SKITOUR else SkiMode.ALPINE
+        return votesByMode.entries.maxByOrNull { it.value }?.key ?: SkiMode.ALPINE
     }
 }

@@ -362,32 +362,50 @@ class MetricsCalculator(
         val queueSegments = segments.filter { it.type == SegmentType.QUEUE }
         val idleSegments = segments.filter { it.type == SegmentType.IDLE }
 
-        val skiDistanceMeters = skiSegments.sumOf { it.distanceMeters }
-        val liftDistanceMeters = liftSegments.sumOf { it.distanceMeters } +
-            skinningSegments.sumOf { it.distanceMeters }
+        val isContinuousEndurance = baseSession.mode.isContinuousEndurance
+        val activeTravelSegments = if (isContinuousEndurance) {
+            skiSegments + skinningSegments
+        } else {
+            skiSegments
+        }
 
-        val isSkitour = baseSession.mode == SkiMode.SKITOUR || skinningSegments.isNotEmpty()
-        val totalDescentMeters = if (isSkitour) {
+        val skiDistanceMeters = activeTravelSegments.sumOf { it.distanceMeters }
+        val liftDistanceMeters = if (isContinuousEndurance) {
+            liftSegments.sumOf { it.distanceMeters }
+        } else {
+            liftSegments.sumOf { it.distanceMeters } +
+                skinningSegments.sumOf { it.distanceMeters }
+        }
+
+        val tracksHumanAscent = baseSession.mode.hasHumanPoweredAscent || skinningSegments.isNotEmpty()
+        val totalDescentMeters = if (tracksHumanAscent) {
             skiSegments.sumOf { it.elevationLossMeters } +
                 skinningSegments.sumOf { it.elevationLossMeters }
         } else {
             skiSegments.sumOf { it.elevationLossMeters }
         }
-        val totalAscentMeters = if (isSkitour) {
+        val totalAscentMeters = if (tracksHumanAscent) {
             liftSegments.sumOf { it.elevationGainMeters } +
                 skinningSegments.sumOf { it.elevationGainMeters } +
                 skiSegments.sumOf { it.elevationGainMeters }
         } else {
-            // In ALPINE mode, ascent comes exclusively from LIFT segments (zero false ski climb)
+            // In lift-served alpine modes (ALPINE, SNOWBOARD, TELEMARK), ascent comes exclusively
+            // from LIFT segments (zero false ski climb).
             liftSegments.sumOf { it.elevationGainMeters }
         }
 
-        val skiDurationMs = skiSegments.sumOf { it.netDurationMs }
+        val skiDurationMs = activeTravelSegments.sumOf { it.netDurationMs }
         val mergedMicroPausesMs = skiSegments.sumOf { it.pausedDurationMs } +
             skinningSegments.sumOf { it.pausedDurationMs }
-        val liftDurationMs = liftSegments.sumOf {
-            (it.endTimeEpochMs - it.startTimeEpochMs).coerceAtLeast(0L)
-        } + skinningSegments.sumOf { it.netDurationMs }
+        val liftDurationMs = if (isContinuousEndurance) {
+            liftSegments.sumOf {
+                (it.endTimeEpochMs - it.startTimeEpochMs).coerceAtLeast(0L)
+            }
+        } else {
+            liftSegments.sumOf {
+                (it.endTimeEpochMs - it.startTimeEpochMs).coerceAtLeast(0L)
+            } + skinningSegments.sumOf { it.netDurationMs }
+        }
         val queueDurationMs = queueSegments.sumOf {
             (it.endTimeEpochMs - it.startTimeEpochMs).coerceAtLeast(0L)
         }
@@ -395,8 +413,8 @@ class MetricsCalculator(
             (it.endTimeEpochMs - it.startTimeEpochMs).coerceAtLeast(0L)
         } + mergedMicroPausesMs
 
-        val maxSpeedMps = if (skiSegments.isNotEmpty()) {
-            skiSegments.maxOf { it.maxSpeedMps }
+        val maxSpeedMps = if (activeTravelSegments.isNotEmpty()) {
+            activeTravelSegments.maxOf { it.maxSpeedMps }
         } else {
             0f
         }
@@ -409,9 +427,9 @@ class MetricsCalculator(
         val maxAltitudeMeters = points.maxOf { it.fusedAltitudeMeters }
         val minAltitudeMeters = points.minOf { it.fusedAltitudeMeters }
 
-        val maxSlopeDeg = skiSegments.maxOfOrNull { it.maxSlopeDeg } ?: 0f
+        val maxSlopeDeg = activeTravelSegments.maxOfOrNull { it.maxSlopeDeg } ?: 0f
         val avgSlopeDeg = if (skiDistanceMeters > 0.0) {
-            val weightedSlopeSum = skiSegments.sumOf {
+            val weightedSlopeSum = activeTravelSegments.sumOf {
                 it.avgSlopeDeg.toDouble() * it.distanceMeters
             }
             (weightedSlopeSum / skiDistanceMeters).toFloat()
@@ -479,12 +497,14 @@ class MetricsCalculator(
 
         return when (type) {
             SegmentType.SKIING -> {
-                if (mode == SkiMode.ALPINE) {
+                if (!mode.usesDirectionalHysteresis) {
                     // Mode A: Per-Run Net Drop (0 m false uphill noise, < 1% true drop accuracy)
+                    // Used for lift-served downhill disciplines (ALPINE, SNOWBOARD, TELEMARK).
                     val netDrop = (boundaryStartAlt - boundaryEndAlt).coerceAtLeast(0.0)
                     0.0 to netDrop
                 } else {
-                    // Mode B: Peak-to-Trough Directional Hysteresis for undulating backcountry SKITOUR
+                    // Mode B: Peak-to-Trough Directional Hysteresis for undulating human-powered
+                    // disciplines (SKITOUR, CROSS_COUNTRY, SNOWSHOE).
                     val (hGain, hLoss) = computeDirectionalHysteresis(
                         smoothedAltitudes = points.map { it.fusedAltitudeMeters },
                         thresholdMeters = hThreshold

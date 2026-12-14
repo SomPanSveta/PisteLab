@@ -4,6 +4,7 @@ import app.pistelab.android.domain.model.DisplayFontScale
 import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
+import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SlopeUnit
 import app.pistelab.android.domain.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +39,8 @@ interface UserPreferencesRepository {
     suspend fun setPairedHrDevice(address: String?, name: String?) = Unit
 
     suspend fun setHealthConnectAutoSync(enabled: Boolean) = Unit
+
+    suspend fun setDefaultSkiMode(mode: SkiMode) = Unit
 
     suspend fun setOnboardingCompleted(completed: Boolean) = Unit
 

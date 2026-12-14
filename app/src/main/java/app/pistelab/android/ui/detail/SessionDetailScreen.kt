@@ -267,7 +267,7 @@ fun SessionDetailScreen(
                                             dateText = state.dateText,
                                             startTimeEpochMs = state.startTimeEpochMs,
                                             endTimeEpochMs = state.endTimeEpochMs,
-                                            isSkitourMode = state.isSkitourMode,
+                                            mode = state.mode,
                                             isTrimmed = state.isTrimmed,
                                             isUploadedToStrava = state.isUploadedToStrava,
                                             onOpenStravaClick = viewModel::onOpenOnStravaClick,
@@ -564,6 +564,7 @@ fun SessionDetailScreen(
             knownResorts = state.knownResorts,
             availableGears = state.availableGears,
             initialGearId = state.assignedGearId,
+            initialMode = state.mode,
             onSave = viewModel::onSaveSessionMetadata,
             onDismiss = viewModel::onDismissEditMetadataDialog
         )

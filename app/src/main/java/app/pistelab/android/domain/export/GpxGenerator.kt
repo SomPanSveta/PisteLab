@@ -118,8 +118,9 @@ class GpxGenerator {
             }
 
             GpxExportMode.SKIING_ONLY -> {
-                val validSkiRuns = orderedSegments.filter {
-                    it.type == SegmentType.SKIING && it.runNumber != null
+                val validSkiRuns = orderedSegments.filter { seg ->
+                    (seg.type == SegmentType.SKIING && seg.runNumber != null) ||
+                        (session.mode.isContinuousEndurance && seg.type == SegmentType.SKINNING)
                 }
                 validSkiRuns.mapNotNull { runSegment ->
                     val runPoints = trimmedPoints.filter { point ->
@@ -152,17 +153,18 @@ class GpxGenerator {
         sb.append("    <time>").append(metadataIsoUtc).append("</time>\n")
         sb.append("  </metadata>\n")
 
-        // Strava GPX parser recognizes numeric <type>2</type> as Alpine Ski and <type>3</type> as Backcountry Ski.
-        // Per GPX 1.1 trkType XSD sequence, <name>, <desc>, <type> must appear in this exact order before <trkseg>.
-        val stravaGpxTypeCode = if (session.mode == SkiMode.SKITOUR) {
-            STRAVA_GPX_TYPE_BACKCOUNTRY_SKI
-        } else {
-            STRAVA_GPX_TYPE_ALPINE_SKI
-        }
+        // Strava GPX parser recognizes numeric <type>2</type> (Alpine Ski), <type>3</type>
+        // (Backcountry Ski), and named winter types (Snowboard, NordicSki, Snowshoe).
+        // Per GPX 1.1 trkType XSD sequence: <name>, <desc>, <type>, <extensions>, <trkseg>.
+        // <pistelab:mode> guarantees lossless round-trip across all 6 disciplines (incl. TELEMARK).
+        val stravaGpxTypeCode = stravaGpxTypeFor(session.mode)
         sb.append("  <trk>\n")
         sb.append("    <name>").append(escapedTitle).append("</name>\n")
         sb.append("    <desc>").append(escapedDescription).append("</desc>\n")
-        sb.append("    <type>").append(stravaGpxTypeCode).append("</type>\n")
+        sb.append("    <type>").append(escapeXml(stravaGpxTypeCode)).append("</type>\n")
+        sb.append("    <extensions>\n")
+        sb.append("      <pistelab:mode>").append(escapeXml(session.mode.dbValue)).append("</pistelab:mode>\n")
+        sb.append("    </extensions>\n")
 
         for (segmentPoints in trackSegmentsToWrite) {
             sb.append("    <trkseg>\n")
@@ -368,12 +370,24 @@ class GpxGenerator {
         const val CREATOR_ATTR = "PisteLab Android"
         const val STRAVA_GPX_TYPE_ALPINE_SKI = "2"
         const val STRAVA_GPX_TYPE_BACKCOUNTRY_SKI = "3"
+        const val STRAVA_GPX_TYPE_SNOWBOARD = "Snowboard"
+        const val STRAVA_GPX_TYPE_NORDIC_SKI = "NordicSki"
+        const val STRAVA_GPX_TYPE_SNOWSHOE = "Snowshoe"
         const val STRAVA_MAX_UPLOAD_BYTES: Int = 25 * 1024 * 1024
         const val MIME_TYPE_GPX = "application/gpx+xml"
         const val MIME_TYPE_GZIP = "application/gzip"
         private const val DEFAULT_TRACK_NAME = "PisteLab Ski Day"
         private val PUBLIC_FILENAME_TIMESTAMP_FORMATTER: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmm", Locale.US)
+
+        fun stravaGpxTypeFor(mode: SkiMode): String = when (mode) {
+            SkiMode.ALPINE -> STRAVA_GPX_TYPE_ALPINE_SKI
+            SkiMode.SNOWBOARD -> STRAVA_GPX_TYPE_SNOWBOARD
+            SkiMode.TELEMARK -> STRAVA_GPX_TYPE_ALPINE_SKI
+            SkiMode.SKITOUR -> STRAVA_GPX_TYPE_BACKCOUNTRY_SKI
+            SkiMode.CROSS_COUNTRY -> STRAVA_GPX_TYPE_NORDIC_SKI
+            SkiMode.SNOWSHOE -> STRAVA_GPX_TYPE_SNOWSHOE
+        }
 
         fun escapeXml(raw: String): String {
             if (raw.isEmpty()) return ""

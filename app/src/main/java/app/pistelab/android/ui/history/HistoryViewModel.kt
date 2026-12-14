@@ -17,6 +17,7 @@ import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.RunGroupingEngine
 import app.pistelab.android.domain.engine.SeasonStatsCalculator
 import app.pistelab.android.domain.engine.SessionMerger
+import app.pistelab.android.domain.engine.TrimProcessor
 import app.pistelab.android.domain.engine.WinterSeason
 import app.pistelab.android.domain.export.GpxExportMode
 import app.pistelab.android.domain.model.MeasurementSystem
@@ -55,12 +56,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-enum class HistoryModeFilter {
-    ALL,
-    ALPINE,
-    SKITOUR
-}
+import kotlinx.coroutines.withContext
 
 object HistoryFilterEngine {
     fun extractResorts(sessions: List<SkiSession>): List<String> {
@@ -71,16 +67,12 @@ object HistoryFilterEngine {
 
     fun filterSessions(
         sessions: List<SkiSession>,
-        modeFilter: HistoryModeFilter,
+        selectedMode: SkiMode?,
         resortFilter: String?
     ): List<SkiSession> {
         val normalizedResort = resortFilter?.trim()?.takeIf { it.isNotEmpty() }
         return sessions.filter { session ->
-            val modeMatches = when (modeFilter) {
-                HistoryModeFilter.ALL -> true
-                HistoryModeFilter.ALPINE -> session.mode == SkiMode.ALPINE
-                HistoryModeFilter.SKITOUR -> session.mode == SkiMode.SKITOUR
-            }
+            val modeMatches = selectedMode == null || session.mode == selectedMode
             val resortMatches = normalizedResort == null ||
                 session.resortName?.trim()?.equals(normalizedResort, ignoreCase = true) == true
             modeMatches && resortMatches
@@ -133,6 +125,15 @@ data class SeasonStatsCardUi(
 )
 
 @Immutable
+data class DisciplineBreakdownItemUi(
+    val mode: SkiMode,
+    val sessionCountText: UiText,
+    val cleanDistance: FormattedQuantity,
+    val secondaryLabelResId: Int,
+    val secondaryValue: FormattedQuantity
+)
+
+@Immutable
 data class HistorySessionItemUi(
     val id: String,
     val rawTitle: String,
@@ -149,14 +150,16 @@ data class HistorySessionItemUi(
     val isMatchingOsm: Boolean = false,
     val isUploadedToStrava: Boolean = false,
     val isDirectStravaActivity: Boolean = false,
-    val stravaTargetUrl: String? = null
+    val stravaTargetUrl: String? = null,
+    val mode: SkiMode = SkiMode.ALPINE
 )
 
 @Immutable
 data class PendingEditMetadataUi(
     val sessionId: String,
     val resortName: String?,
-    val gearId: String?
+    val gearId: String?,
+    val mode: SkiMode = SkiMode.ALPINE
 )
 
 @Immutable
@@ -168,7 +171,8 @@ data class HistoryUiState(
     val hasAnyRecordedSessions: Boolean = false,
     val canOpenGhostCompare: Boolean = false,
     val canMergeSessions: Boolean = false,
-    val selectedModeFilter: HistoryModeFilter = HistoryModeFilter.ALL,
+    val selectedMode: SkiMode? = null,
+    val disciplineBreakdown: List<DisciplineBreakdownItemUi> = emptyList(),
     val availableResorts: List<String> = emptyList(),
     val allKnownResorts: List<String> = emptyList(),
     val availableGears: List<SkiGear> = emptyList(),
@@ -197,7 +201,7 @@ private sealed interface SeasonFilterSelection {
 
 private data class LocalHistoryControls(
     val seasonSelection: SeasonFilterSelection = SeasonFilterSelection.DefaultLatest,
-    val modeFilter: HistoryModeFilter = HistoryModeFilter.ALL,
+    val selectedMode: SkiMode? = null,
     val resortFilter: String? = null,
     val pendingDeleteId: String? = null,
     val pendingRenameId: String? = null,
@@ -222,7 +226,7 @@ class HistoryViewModel @Inject constructor(
     private val osmPisteMatchingService: OsmPisteMatchingService,
     private val mapThumbnailRepository: HistoryMapThumbnailRepository,
     private val stravaWebUploadCoordinator: StravaWebUploadCoordinator,
-    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
     private var pendingSafStravaUpload: Pair<String, StravaWebUploadPrepOutcome.RequiresSafDocument>? = null
@@ -376,9 +380,34 @@ class HistoryViewModel @Inject constructor(
         }
         val filteredSessions = HistoryFilterEngine.filterSessions(
             sessions = summary.sessions,
-            modeFilter = controls.modeFilter,
+            selectedMode = controls.selectedMode,
             resortFilter = activeResortFilter
         )
+
+        val disciplineBreakdownUi = summary.disciplineBreakdown.map { entry ->
+            val showAscent = entry.mode.hasHumanPoweredAscent
+            DisciplineBreakdownItemUi(
+                mode = entry.mode,
+                sessionCountText = UiText.pluralResource(
+                    R.plurals.history_discipline_sessions_count,
+                    entry.sessionCount,
+                    entry.sessionCount
+                ),
+                cleanDistance = UnitFormatter.formatDistance(
+                    meters = entry.cleanDistanceMeters,
+                    preference = measurement
+                ),
+                secondaryLabelResId = if (showAscent) {
+                    R.string.skitour_metric_ascent
+                } else {
+                    R.string.history_card_kpi_drop
+                },
+                secondaryValue = UnitFormatter.formatAltitude(
+                    meters = if (showAscent) entry.totalAscentMeters else entry.verticalDropMeters,
+                    preference = measurement
+                )
+            )
+        }
 
         val cardTitle = if (resolvedSeason != null) {
             UiText.StringResource(
@@ -477,7 +506,8 @@ class HistoryViewModel @Inject constructor(
                 isDirectStravaActivity = session.hasDirectStravaActivityLink,
                 stravaTargetUrl = StravaWebUploadCoordinator.resolveStravaTargetUrl(
                     session.stravaActivityId
-                )
+                ),
+                mode = session.mode
             )
         }
 
@@ -492,7 +522,8 @@ class HistoryViewModel @Inject constructor(
                 PendingEditMetadataUi(
                     sessionId = session.id,
                     resortName = session.resortName,
-                    gearId = session.gearId
+                    gearId = session.gearId,
+                    mode = session.mode
                 )
             }
         }
@@ -506,7 +537,7 @@ class HistoryViewModel @Inject constructor(
             )
         }
         val allKnownResorts = HistoryFilterEngine.extractResorts(completedSessions)
-        val hasActiveFilter = controls.modeFilter != HistoryModeFilter.ALL || activeResortFilter != null
+        val hasActiveFilter = controls.selectedMode != null || activeResortFilter != null
 
         return HistoryUiState(
             title = UiText.StringResource(R.string.history_screen_title),
@@ -520,7 +551,8 @@ class HistoryViewModel @Inject constructor(
             hasAnyRecordedSessions = completedSessions.isNotEmpty(),
             canOpenGhostCompare = totalValidRunsAcrossHistory >= 2,
             canMergeSessions = completedSessions.size >= 2,
-            selectedModeFilter = controls.modeFilter,
+            selectedMode = controls.selectedMode,
+            disciplineBreakdown = disciplineBreakdownUi,
             availableResorts = availableResorts,
             allKnownResorts = allKnownResorts,
             availableGears = availableGears,
@@ -641,8 +673,8 @@ class HistoryViewModel @Inject constructor(
         localControlsFlow.update { it.copy(seasonSelection = next, resortFilter = null) }
     }
 
-    fun onSelectModeFilter(modeFilter: HistoryModeFilter) {
-        localControlsFlow.update { it.copy(modeFilter = modeFilter) }
+    fun onSelectModeFilter(mode: SkiMode?) {
+        localControlsFlow.update { it.copy(selectedMode = mode) }
     }
 
     fun onSelectResortFilter(resortName: String?) {
@@ -660,7 +692,7 @@ class HistoryViewModel @Inject constructor(
     }
 
     fun onClearListFilters() {
-        localControlsFlow.update { it.copy(modeFilter = HistoryModeFilter.ALL, resortFilter = null) }
+        localControlsFlow.update { it.copy(selectedMode = null, resortFilter = null) }
     }
 
     fun onRequestRenameSession(sessionId: String) {
@@ -705,12 +737,43 @@ class HistoryViewModel @Inject constructor(
         localControlsFlow.update { it.copy(pendingEditMetadataId = null) }
     }
 
-    fun onConfirmEditMetadata(resortName: String?, gearId: String?) {
+    fun onConfirmEditMetadata(resortName: String?, gearId: String?, mode: SkiMode) {
         val targetId = localControlsFlow.value.pendingEditMetadataId ?: return
         localControlsFlow.update { it.copy(pendingEditMetadataId = null) }
         viewModelScope.launch {
-            skiSessionRepository.updateSessionResortName(targetId, resortName)
-            skiSessionRepository.updateSessionGear(targetId, gearId)
+            val existingSession = skiSessionRepository.getSessionById(targetId)
+            val sanitizedResort = resortName?.trim()?.takeIf { it.isNotEmpty() }
+            if (existingSession != null && existingSession.mode != mode) {
+                val points = skiSessionRepository.getTrackPoints(targetId)
+                val existingSegments = skiSessionRepository.getSegmentsForSession(targetId)
+                if (points.size >= 2) {
+                    val updatedBase = existingSession.copy(
+                        resortName = sanitizedResort,
+                        gearId = gearId,
+                        mode = mode
+                    )
+                    val processed = withContext(defaultDispatcher) {
+                        TrimProcessor().processSession(
+                            session = updatedBase,
+                            originalPoints = points,
+                            recomputeElevationFusion = false,
+                            existingSegments = existingSegments
+                        )
+                    }
+                    skiSessionRepository.saveRecalculatedSession(
+                        session = processed.session,
+                        updatedPoints = processed.smoothedAllPoints,
+                        segments = processed.segments
+                    )
+                } else {
+                    skiSessionRepository.updateSessionMode(targetId, mode)
+                    skiSessionRepository.updateSessionResortName(targetId, sanitizedResort)
+                    skiSessionRepository.updateSessionGear(targetId, gearId)
+                }
+            } else {
+                skiSessionRepository.updateSessionResortName(targetId, sanitizedResort)
+                skiSessionRepository.updateSessionGear(targetId, gearId)
+            }
             eventChannel.trySend(
                 HistoryEvent.ShowSnackbar(UiText.StringResource(R.string.session_metadata_saved_snackbar))
             )

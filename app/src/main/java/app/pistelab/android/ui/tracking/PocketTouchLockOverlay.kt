@@ -173,6 +173,7 @@ internal fun PocketTouchLockOverlay(
         val dash = stringResource(R.string.value_placeholder_dash)
         val telemetryType = LocalTelemetryTypography.current
         val isSkitour = state.selectedSkiMode == SkiMode.SKITOUR
+        val isEndurance = state.selectedSkiMode.isContinuousEndurance
 
         Box(
             modifier = Modifier
@@ -247,7 +248,8 @@ internal fun PocketTouchLockOverlay(
                     ActivityStateBadge(
                         lifecycleStatus = state.lifecycleStatus,
                         activityState = state.activityState,
-                        label = state.stateBadgeText.asString()
+                        label = state.stateBadgeText.asString(),
+                        mode = state.selectedSkiMode
                     )
                 }
             }
@@ -301,13 +303,19 @@ internal fun PocketTouchLockOverlay(
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = state.verticalDrop.toUiText().asString(),
+                            text = if (isEndurance) {
+                                state.totalAscent.toUiText().asString()
+                            } else {
+                                state.verticalDrop.toUiText().asString()
+                            },
                             style = telemetryType.heroKpiValue,
-                            color = TextPrimary,
+                            color = if (isEndurance) AlpineGreen else TextPrimary,
                             maxLines = 1
                         )
                         Text(
-                            text = stringResource(R.string.tracking_metric_vertical_drop),
+                            text = stringResource(
+                                if (isEndurance) R.string.skitour_metric_ascent else R.string.tracking_metric_vertical_drop
+                            ),
                             style = telemetryType.kpiLabel,
                             color = TextSecondary,
                             maxLines = 1

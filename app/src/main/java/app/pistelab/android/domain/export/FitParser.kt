@@ -190,6 +190,7 @@ class FitParser @Inject constructor() {
         var rawSpeed16: Int? = null
         var enhancedSpeed32: Long? = null
         var heartRate: Int? = null
+        var sport: Int? = null
         var subSport: Int? = null
 
         for (field in def.fields) {
@@ -232,10 +233,22 @@ class FitParser @Inject constructor() {
                     }
                 }
             } else if (isSession) {
-                if (field.fieldDefNum == FIELD_SESSION_SUB_SPORT && field.sizeBytes == 1) {
-                    subSport = bytes[cursor].toInt() and 0xFF
-                } else if (def.globalMsgNum == MESG_SPORT && field.fieldDefNum == 1 && field.sizeBytes == 1) {
-                    subSport = bytes[cursor].toInt() and 0xFF
+                if (def.globalMsgNum == MESG_SESSION && field.sizeBytes == 1) {
+                    val value = bytes[cursor].toInt() and 0xFF
+                    if (value != INVALID_ENUM) {
+                        when (field.fieldDefNum) {
+                            FIELD_SESSION_SPORT -> sport = value
+                            FIELD_SESSION_SUB_SPORT -> subSport = value
+                        }
+                    }
+                } else if (def.globalMsgNum == MESG_SPORT && field.sizeBytes == 1) {
+                    val value = bytes[cursor].toInt() and 0xFF
+                    if (value != INVALID_ENUM) {
+                        when (field.fieldDefNum) {
+                            FIELD_SPORT_SPORT -> sport = value
+                            FIELD_SPORT_SUB_SPORT -> subSport = value
+                        }
+                    }
                 }
             }
             cursor += field.sizeBytes
@@ -243,8 +256,8 @@ class FitParser @Inject constructor() {
 
         cursor = (cursor + def.devDataTotalBytes).coerceAtMost(dataEnd)
 
-        if (isSession && subSport == SUB_SPORT_BACKCOUNTRY) {
-            onSportDetected(SkiMode.SKITOUR)
+        if (isSession && (sport != null || subSport != null)) {
+            resolveSkiModeFromFit(sport = sport, subSport = subSport)?.let(onSportDetected)
         }
 
         if (isRecord) {
@@ -411,13 +424,30 @@ class FitParser @Inject constructor() {
         private const val FIELD_SPEED = 6
         private const val FIELD_ENHANCED_SPEED = 73
         private const val FIELD_ENHANCED_ALTITUDE = 78
+        private const val FIELD_SPORT_SPORT = 0
+        private const val FIELD_SPORT_SUB_SPORT = 1
+        private const val FIELD_SESSION_SPORT = 5
         private const val FIELD_SESSION_SUB_SPORT = 6
 
+        private const val SPORT_CROSS_COUNTRY_SKIING = 12
+        private const val SPORT_ALPINE_SKIING = 13
+        private const val SPORT_SNOWBOARDING = 14
+        private const val SPORT_SNOWSHOEING = 35
         private const val SUB_SPORT_BACKCOUNTRY = 37
 
+        private const val INVALID_ENUM = 0xFF
         private const val INVALID_UINT16 = 0xFFFF
         private const val INVALID_UINT32 = 0xFFFF_FFFFL
         private const val INVALID_SINT32 = 0x7FFF_FFFF
+
+        internal fun resolveSkiModeFromFit(sport: Int?, subSport: Int?): SkiMode? = when {
+            subSport == SUB_SPORT_BACKCOUNTRY -> SkiMode.SKITOUR
+            sport == SPORT_SNOWBOARDING -> SkiMode.SNOWBOARD
+            sport == SPORT_CROSS_COUNTRY_SKIING -> SkiMode.CROSS_COUNTRY
+            sport == SPORT_SNOWSHOEING -> SkiMode.SNOWSHOE
+            sport == SPORT_ALPINE_SKIING -> SkiMode.ALPINE
+            else -> null
+        }
 
         fun isFitHeader(bytes: ByteArray): Boolean {
             if (bytes.size < 14) return false

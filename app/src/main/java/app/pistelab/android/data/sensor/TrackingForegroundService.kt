@@ -99,9 +99,8 @@ class TrackingForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        val requestedMode = intent.getStringExtra(EXTRA_SKI_MODE)
+        val requestedMode: SkiMode? = intent.getStringExtra(EXTRA_SKI_MODE)
             ?.let(SkiMode::fromDbValue)
-            ?: SkiMode.ALPINE
         val requestedGearId = intent.getStringExtra(EXTRA_GEAR_ID)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
@@ -181,7 +180,7 @@ class TrackingForegroundService : Service() {
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun startRecordingPipeline(
         isSimulation: Boolean,
-        mode: SkiMode = SkiMode.ALPINE,
+        mode: SkiMode? = null,
         gearId: String? = null,
         recoverExistingSessionId: String? = null
     ) {

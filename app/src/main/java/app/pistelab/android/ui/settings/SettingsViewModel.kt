@@ -45,6 +45,7 @@ import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.ui.i18n.FormattedQuantity
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -856,15 +857,8 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    internal fun labelForGearCategory(category: GearCategory): UiText {
-        val resId = when (category) {
-            GearCategory.ALPINE -> R.string.gear_category_alpine
-            GearCategory.ALL_MOUNTAIN -> R.string.gear_category_all_mountain
-            GearCategory.FREERIDE -> R.string.gear_category_freeride
-            GearCategory.SKITOUR -> R.string.gear_category_skitour
-        }
-        return UiText.StringResource(resId)
-    }
+    internal fun labelForGearCategory(category: GearCategory): UiText =
+        SkiModeUiMapper.gearCategoryLabelFor(category)
 
     private fun mapStravaAuthError(error: StravaAuthError): UiText {
         val resId = when (error) {

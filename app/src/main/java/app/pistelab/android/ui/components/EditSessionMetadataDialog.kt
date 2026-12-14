@@ -37,11 +37,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pistelab.android.R
 import app.pistelab.android.domain.model.SkiGear
+import app.pistelab.android.domain.model.SkiMode
+import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
 import app.pistelab.android.ui.theme.OnAlpineGreen
 import app.pistelab.android.ui.theme.OnGlacierCyan
+import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextPrimary
@@ -58,7 +61,8 @@ fun EditSessionMetadataDialog(
     knownResorts: List<String>,
     availableGears: List<SkiGear>,
     initialGearId: String?,
-    onSave: (resortName: String?, gearId: String?) -> Unit,
+    initialMode: SkiMode = SkiMode.ALPINE,
+    onSave: (resortName: String?, gearId: String?, mode: SkiMode) -> Unit,
     onDismiss: () -> Unit
 ) {
     var draftResort by rememberSaveable(initialResortName) {
@@ -66,6 +70,9 @@ fun EditSessionMetadataDialog(
     }
     var selectedGearId by rememberSaveable(initialGearId) {
         mutableStateOf(initialGearId)
+    }
+    var selectedMode by rememberSaveable(initialMode) {
+        mutableStateOf(initialMode)
     }
 
     AlertDialog(
@@ -87,6 +94,68 @@ fun EditSessionMetadataDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // 0. Winter discipline selector
+                Text(
+                    text = stringResource(R.string.session_metadata_discipline_section),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SkiModeUiMapper.accentColorFor(selectedMode),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SkiMode.entries.forEach { mode ->
+                        val isSelected = selectedMode == mode
+                        val accent = SkiModeUiMapper.accentColorFor(mode)
+                        val onAccent = SkiModeUiMapper.onAccentColorFor(mode)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedMode = mode },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = SkiModeUiMapper.iconFor(mode),
+                                    contentDescription = null,
+                                    tint = if (isSelected) onAccent else accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(SkiModeUiMapper.labelResId(mode)),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = SurfaceCard,
+                                labelColor = TextPrimary,
+                                selectedContainerColor = accent,
+                                selectedLabelColor = onAccent,
+                                selectedLeadingIconColor = onAccent
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = BorderSubtle,
+                                selectedBorderColor = accent
+                            )
+                        )
+                    }
+                }
+
+                if (selectedMode != initialMode) {
+                    Text(
+                        text = stringResource(R.string.session_metadata_discipline_recalc_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SignalAmber
+                    )
+                }
+
+                BentoHairlineDivider()
+
                 // 1. Resort name input + quick-pick chips from known resorts
                 Text(
                     text = stringResource(R.string.session_metadata_resort_section),
@@ -273,7 +342,7 @@ fun EditSessionMetadataDialog(
             Button(
                 onClick = {
                     val sanitizedResort = draftResort.trim().takeIf { it.isNotEmpty() }
-                    onSave(sanitizedResort, selectedGearId)
+                    onSave(sanitizedResort, selectedGearId, selectedMode)
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(

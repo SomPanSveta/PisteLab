@@ -83,7 +83,12 @@ class GpxParser @Inject constructor() {
             throw GpxParseException("GPX file contains fewer than 2 valid track points")
         }
 
-        val detectedMode = detectSkiMode(handler.trackTypeRaw, handler.trackName, handler.metadataName)
+        val detectedMode = detectSkiMode(
+            pisteLabModeRaw = handler.pisteLabModeRaw,
+            trackTypeRaw = handler.trackTypeRaw,
+            trackName = handler.trackName,
+            metadataName = handler.metadataName
+        )
         val anchorStartMs = handler.metadataTimeMs ?: fallbackStartEpochMs
         val points = normalizeSamplesToTrackPoints(
             samples = chosenSamples,
@@ -121,6 +126,7 @@ class GpxParser @Inject constructor() {
         var metadataTimeMs: Long? = null
         var trackName: String? = null
         var trackTypeRaw: String? = null
+        var pisteLabModeRaw: String? = null
 
         val trackSamples = ArrayList<RawGpxSample>(1024)
         val routeFallbackSamples = ArrayList<RawGpxSample>()
@@ -283,6 +289,7 @@ class GpxParser @Inject constructor() {
                     }
                 }
             } else if (text.isNotEmpty()) {
+                val grandParentTag = if (depth >= 3) elementStack[depth - 3] else null
                 when (parentTag) {
                     "metadata" -> {
                         if (tag == "name" && metadataName == null) {
@@ -301,6 +308,16 @@ class GpxParser @Inject constructor() {
                     "rte" -> {
                         if (tag == "name" && trackName == null) {
                             trackName = text
+                        }
+                    }
+                    "extensions" -> {
+                        val isPisteLabNs = uri.equals(PISTELAB_GPX_NAMESPACE, ignoreCase = true) ||
+                            qName?.startsWith("pistelab:", ignoreCase = true) == true
+                        if (tag == "mode" &&
+                            pisteLabModeRaw == null &&
+                            (isPisteLabNs || grandParentTag == "trk" || grandParentTag == "metadata")
+                        ) {
+                            pisteLabModeRaw = text
                         }
                     }
                 }
@@ -509,25 +526,46 @@ class GpxParser @Inject constructor() {
     }
 
     private fun detectSkiMode(
+        pisteLabModeRaw: String?,
         trackTypeRaw: String?,
         trackName: String?,
         metadataName: String?
     ): SkiMode {
+        val explicitPisteLab = pisteLabModeRaw?.trim()
+        if (!explicitPisteLab.isNullOrEmpty()) {
+            val matched = SkiMode.entries.firstOrNull {
+                it.dbValue.equals(explicitPisteLab, ignoreCase = true)
+            }
+            if (matched != null) return matched
+        }
+
         val normalizedType = trackTypeRaw?.trim()?.lowercase(Locale.ROOT)
-        if (normalizedType == GpxGenerator.STRAVA_GPX_TYPE_BACKCOUNTRY_SKI) {
-            return SkiMode.SKITOUR
+        when (normalizedType) {
+            GpxGenerator.STRAVA_GPX_TYPE_BACKCOUNTRY_SKI,
+            "backcountryski", "backcountry_ski", "backcountry ski", "skitour", "ski_tour" -> {
+                return SkiMode.SKITOUR
+            }
+            "snowboard", "snowboarding" -> return SkiMode.SNOWBOARD
+            "telemark", "telemarkski", "telemark_ski" -> return SkiMode.TELEMARK
+            "nordicski", "nordic_ski", "nordic ski", "cross_country", "cross_country_skiing",
+            "crosscountry", "xc_ski", "xcski" -> return SkiMode.CROSS_COUNTRY
+            "snowshoe", "snowshoeing" -> return SkiMode.SNOWSHOE
+            GpxGenerator.STRAVA_GPX_TYPE_ALPINE_SKI,
+            "alpineski", "alpine_ski", "alpine ski", "alpine" -> return SkiMode.ALPINE
         }
-        if (normalizedType == GpxGenerator.STRAVA_GPX_TYPE_ALPINE_SKI) {
-            return SkiMode.ALPINE
-        }
+
         val combined = listOfNotNull(trackTypeRaw, trackName, metadataName)
             .joinToString(" ")
             .lowercase(Locale.ROOT)
-        val skitourMarkers = listOf("backcountry", "skitour", "ski_tour", "skialp", "randonn", "skinning")
-        return if (skitourMarkers.any { combined.contains(it) }) {
-            SkiMode.SKITOUR
-        } else {
-            SkiMode.ALPINE
+        return when {
+            listOf("snowboard").any { combined.contains(it) } -> SkiMode.SNOWBOARD
+            listOf("telemark").any { combined.contains(it) } -> SkiMode.TELEMARK
+            listOf("snowshoe").any { combined.contains(it) } -> SkiMode.SNOWSHOE
+            listOf("nordic", "cross-country", "cross country", "cross_country", "xc ski")
+                .any { combined.contains(it) } -> SkiMode.CROSS_COUNTRY
+            listOf("backcountry", "skitour", "ski_tour", "skialp", "randonn", "skinning")
+                .any { combined.contains(it) } -> SkiMode.SKITOUR
+            else -> SkiMode.ALPINE
         }
     }
 

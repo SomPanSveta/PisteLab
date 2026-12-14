@@ -170,7 +170,7 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
     val dash = stringResource(R.string.value_placeholder_dash)
     val telemetryType = LocalTelemetryTypography.current
     val columns = rememberAdaptiveKpiColumns(preferredColumns = 3)
-    val isSkitour = state.selectedSkiMode == SkiMode.SKITOUR
+    val isHumanPowered = state.selectedSkiMode.hasHumanPoweredAscent
 
     val slopeAccentColor = SignalAmber
     val slopeValueColor = TextPrimary
@@ -206,7 +206,7 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(if (isSkitour && state.activityState == ActivityState.SKINNING) AlpineGreen else GlacierCyan)
+                            .background(if (isHumanPowered && state.activityState == ActivityState.SKINNING) AlpineGreen else GlacierCyan)
                     )
                     Text(
                         text = stringResource(R.string.tracking_metric_speed),
@@ -293,7 +293,7 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
         BentoCard(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
         ) {
-            if (isSkitour) {
+            if (isHumanPowered) {
                 // Skialp primary metrics: Ascent (↑) | VAM (m/h) | Clean Ski Distance
                 if (columns >= 3) {
                     Row(
@@ -447,7 +447,7 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (isSkitour) {
+                if (isHumanPowered) {
                     BentoKpiMetric(
                         label = stringResource(R.string.tracking_metric_vertical_drop),
                         valueText = state.verticalDrop.numericText,
@@ -569,11 +569,12 @@ internal fun ActiveLiveMapBody(
                         ActivityStateBadge(
                             lifecycleStatus = state.lifecycleStatus,
                             activityState = state.activityState,
-                            label = state.stateBadgeText.asString()
+                            label = state.stateBadgeText.asString(),
+                            mode = state.selectedSkiMode
                         )
 
                         Text(
-                            text = if (state.selectedSkiMode == SkiMode.SKITOUR && state.activityState == ActivityState.SKINNING) {
+                            text = if (state.selectedSkiMode.hasHumanPoweredAscent && state.activityState == ActivityState.SKINNING) {
                                 "↑ ${state.totalAscent.toUiText().asString()}"
                             } else {
                                 state.skiDistance.toUiText().asString()

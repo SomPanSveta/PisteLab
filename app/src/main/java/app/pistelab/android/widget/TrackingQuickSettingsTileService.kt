@@ -49,7 +49,10 @@ class TrackingQuickSettingsTileService : TileService() {
                 if (controller?.hasFineLocationPermission() == true &&
                     status == RecordingLifecycleStatus.IDLE_READY
                 ) {
-                    controller.startTrackingService(simulation = false)
+                    controller.startTrackingService(
+                        simulation = false,
+                        mode = controller.cachedDefaultSkiModeOrNull()
+                    )
                 }
                 openLiveTrackingActivity()
             }
