@@ -1,4 +1,4 @@
-# Architektúra aplikácie PisteLab (`v0.21.0`)
+# Architektúra aplikácie PisteLab (`v0.22.0`)
 
 ## 1. Architektonické princípy
 - **Clean Architecture + MVI + 2 moduly (`:app` a `:wear`):** Prísne oddelenie čistej Kotlin doménovej vrstvy (`domain/` bez akýchkoľvek `android.*` importov), dátovej vrstvy (`data/`) a Jetpack Compose prezentačnej vrstvy (`ui/`), doplnené o samostatný Wear OS modul `:wear` zdieľajúci rovnaký `applicationId` (`app.pistelab.android`) pre Wearable Data Layer.
@@ -80,22 +80,22 @@ app.pistelab.android/
 ├── ui/
 │   ├── compare/                          # Ghost Overlay porovnanie 2 jázd + sektorová mapa
 │   ├── detail/                           # Detail dňa, profil výšky/rýchlosti/tepu, Top zjazdovky & lanovky, HR zóny, EXIF fotky
-│   ├── forecast/                         # 10-dňová horská predpoveď snehu + Canvas graf + celosvetové vyhľadávanie
+│   ├── forecast/                         # 10-dňová horská predpoveď snehu + okamžité vyhľadávanie v 114 strediskách (obľúbené & naposledy zobrazené prvé) + Canvas graf
 │   ├── group/                            # 4. karta navigácie: „Kde ste?“ živá mapa, Meet-up Pin, statusy, rebríček
 │   ├── history/                          # História dní, rozpad podľa disciplín, Personal Bests, OpenTopoMap náhľady
 │   ├── i18n/                             # UiText, UnitFormatter (vrátane cm/in), PisteDifficultyMapper, SkiModeUiMapper
-│   ├── map/                              # MapLibre Native, API-key-free štýly, Live Status, čakacie doby lanoviek, RainViewer zrážkový radar & Completion vrstvy, Tap-to-Inspect
+│   ├── map/                              # MapLibre Native, jednotný hárok Vrstvy mapy (3 tlačidlá na mape: Vycentrovať, Vrstvy, Celá obrazovka), Live Status, čakacie doby, RainViewer radar, Tap-to-Inspect
 │   ├── navigation/                       # Typovo bezpečná Compose Navigation + pistelab:// deep linky
 │   ├── onboarding/                       # Úvodný 3-krokový sprievodca & OEM ochrana batérie/GPS
 │   ├── replay/                           # Animovaný 2D/3D Replay Flyover & 9:16 MP4 export
 │   ├── resort/                           # Prieskumník strediska (% dokončenia zjazdoviek/lanoviek + mapa)
 │   ├── season/                           # Sezónny pas, mapa stredísk s % odznakmi, zimný kalendár & CSV export
-│   ├── settings/                         # Jazyk, téma, jednotky, BLE HR, Wear sync, Cloud Backup, Live Status feed, Strava, výbava
+│   ├── settings/                         # 4 rozbaľovacie skupiny (Mapa a zobrazenie; Záznam, hodinky a bezpečnosť; Záloha, offline a integrácie; Aplikácia, aktualizácie a podpora)
 │   ├── slovakia/                         # Regionálne SK+CZ+AT+DE+CH+IT UI mappery & Bento karty (All/SK/CZ/AT/DE/CH/IT filter, SHMÚ/ČHMÚ/GeoSphere/LWD/DWD/SLF/MeteoSwiss/ODH/MeteoTrentino/VdA/ARPA stanice, EAWS ružica, Webkamery)
 │   ├── sos/                              # Vysoko-kontrastná offline SOS karta Horskej služby
-│   ├── status/                           # Filtrovateľný spodný hárok ResortLiveStatusSheet (s prepínačom All/SK/CZ/AT/DE/CH/IT)
+│   ├── status/                           # Spodný hárok ResortLiveStatusSheet s okamžitým vyhľadávaním v 114 strediskách (obľúbené & naposledy zobrazené prvé) a filtrom All/SK/CZ/AT/DE/CH/IT
 │   ├── theme/                            # Svetlý aj čistý OLED tmavý režim + adaptívna typografia
-│   ├── tracking/                         # Live HUD / Mapa, 6-disciplínová lišta, GPS diagnostika, Pocket Lock, 10x simulátor
+│   ├── tracking/                         # Zjednodušený 1-klik Pre-Start s pilom Disciplína a výbava, Live HUD / Mapa, GPS diagnostika, Pocket Lock, 10x simulátor
 │   └── trim/                             # Nedeštruktívne orezanie záznamu
 └── widget/                               # 4x2 widget na plochu & Quick Settings dlaždica
 

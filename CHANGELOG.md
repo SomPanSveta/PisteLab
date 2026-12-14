@@ -3,6 +3,15 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.22.0] - 2026-12-14
+
+### Changed
+- **UX & Glove-Ergonomics Simplification (`A1`–`A4`):**
+  - **A1 — Collapsible Settings Reorganization:** Reorganized Settings into 4 clean collapsible groups (*Map & Display*, *Tracking, Watch & Safety*, *Backup, Offline & Integrations*, *App, Updates & Support*) for faster navigation and less visual clutter.
+  - **A2 — Unified Map Layers Sheet & Decluttered Map Canvas:** Consolidated Base Map, 3D Terrain Tilt, Live Lifts/Pistes/Queues, and Precipitation Radar into a single **Map Layers** bottom sheet, decluttering the map canvas to 3 glove-friendly buttons (**Recenter**, **Layers**, **Fullscreen**).
+  - **A3 — Instant 114-Resort Search, Pinned Favorites & Recently Viewed:** Added instant search across all 114 built-in ski resorts (`SK`, `CZ`, `AT`, `DE`, `CH`, `IT`), with **Pinned Favorites** and **Recently Viewed** resorts always shown first in **Live Status** and **Snow Forecast**.
+  - **A4 — Streamlined 1-Tap Pre-Start Screen:** Simplified the pre-recording screen to a 1-tap start with a compact remembered **Discipline & Gear** pill that opens a quick picker bottom sheet on demand.
+
 ## [0.21.0] - 2026-12-14
 
 ### Added
