@@ -3,6 +3,29 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.20.0] - 2026-12-14
+
+### Added
+- **Italy Live Pack — 25 Built-In Italian Resorts & 25 Live Lift/Slope/Snow Feeds (`ItalianResortCatalog`, `BuiltInLiveFeedTarget`, `IntermapsResortStatusParser`, `ItalianNativeResortStatusParser`, `ResortLiveStatusRepository`):**
+  - Added **25 built-in Italian ski resort presets — ALL 25 with live lift, slope & snow operational status (zero API keys, 10-minute memory + disk cache with offline stale fallback)**:
+    - *6 Intermaps Live JSON feeds:* **Kronplatz – Plan de Corones**, **3 Zinnen Dolomites**, **Sulden am Ortler – Solda**, **Meran 2000**, **Ratschings–Jaufen**, and **Tarvisio – Monte Lussari**.
+    - *11 Open Data Hub South Tyrol CC0 JSON feeds (`ItalianNativeResortStatusParser`):* **Val Gardena – Alpe di Siusi**, **Alta Badia**, **Cortina d'Ampezzo**, **Arabba – Marmolada**, **Val di Fassa – Carezza**, **Val di Fiemme – Obereggen**, **Ski Civetta**, **San Martino di Castrozza – Rolle**, **Rio Pusteria – Gitschberg Jochtal / Plose**, **Schnalstal Glacier – Val Senales**, and **Skiworld Ahrntal**.
+    - *8 Tier-1 native feeds (`ItalianNativeResortStatusParser`):* **Madonna di Campiglio – Pinzolo – Folgarida**, **Ponte di Legno – Tonale – Presena**, **Paganella Ski**, **Livigno**, **Bormio Ski**, **Breuil-Cervinia – Valtournenche**, **La Thuile – Espace San Bernardo**, and **Pila**.
+  - Expanded `RegionalResortCatalog` and `RegionalCountryFilterRow` to **`All / SK / CZ / AT / DE / CH / IT`** across **114 built-in regional presets** (`15 SK + 12 CZ + 24 AT + 18 DE + 20 CH + 25 IT`) and **112 built-in live feeds** (`14 SK + 11 CZ + 24 AT + 18 DE + 20 CH + 25 IT`) with locale-prioritized ordering in **Snow Forecast**, **Resort Explorer**, and the **Live Status Bottom Sheet** (auto-seeded to the active resort's country).
+- **Official Italian Alpine Weather & Snow Stations — 1,000+ Live Stations (`ItalyWeatherModels`, `ItalianStationsAndWebcams`, `OdhSouthTyrolStationParser`, `VdaCentroFunzionaleStationParser`, `ArpaLombardiaStationParser`, `ArpaPiemonteStationParser`, `ItalyWeatherRepository`):**
+  - Added region-targeted official Italian alpine station networks with 15-minute telemetry cache (`cacheDir/italy_live_cache/`), 24-hour station registry cache, and offline stale fallback in strict SI units (`°C`, `m/s`, `m`, `hPa`, `%`, `degrees`, with `>= 18 m/s` wind-hold risk highlight):
+    - **Open Data Hub South Tyrol + MeteoTrentino:** **274 live stations** + **81 ski snow points** + **55 Trentino snow fields**.
+    - **Centro Funzionale Valle d'Aosta:** **92 stations** up to 3,100 m.
+    - **ARPA Lombardia:** **317 active stations / 50 snow sensors**.
+    - **ARPA Piemonte:** **374 stations / 79 snow sensors**.
+- **Official Italian EAWS CAAMLv6 Avalanche Bulletins — 119 Alpine Micro-Regions (`ItalianAvalancheCatalog`, `ItalianAvalancheScope`, `ItalyAvalancheRepository`, `EawsCaamlv6AvalancheParser`):**
+  - Added daily EAWS CAAMLv6 JSON avalanche bulletins covering **119 Italian Alpine micro-regions** across **Euregio Tirol–South Tyrol–Trentino** (`IT-32-BZ` 29 + `IT-32-TN` 21 = 50 micro-regions), **AINEVA** (`IT-21` Piedmont, `IT-23` Valle d'Aosta, `IT-25` Lombardy, `IT-34` Veneto, `IT-36` Friuli-Venezia Giulia, `IT-57` Marche = 68 micro-regions), and **Livigno** (`IT-25-SO-LI`, with automatic AINEVA Lombardy fallback), parsed via the shared `EawsCaamlv6AvalancheParser` with 1-hour offline cache, off-season expiration handling, and official provider attributions.
+- **50 Binary-Verified Direct HTTPS JPEG Italian Webcams (`ItalianStationsAndWebcams`, `WebcamPreviewRepository`):**
+  - Added **50 binary-verified live HTTPS JPEG webcams** (2 per resort across all 25 Italian resorts: **Panomax**, **Feratel**, **`foto-webcam.eu`**, and official resort cameras — **200+ verified live webcams total** across SK, CZ, AT, DE, CH & IT) with 5-minute preview cache and Chrome Custom Tabs live launch.
+- **Architecture, Shared Coordinator & 10-Language Localization:**
+  - Extended `RegionalMountainDataCoordinator`, `SlovakiaLiveUiMappers`, and `ResortLiveStatusSheet` with `ResortCountry.IT` while keeping Room database schema unchanged at `version = 1` and pure-Kotlin `domain/italy/` strictly in SI units.
+  - Localized all new Italy & `SK + CZ + AT + DE + CH + IT` regional strings across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and updated the 10-language landing page, Obtainium manifest, and GitHub Wiki.
+
 ## [0.19.0] - 2026-12-14
 
 ### Added
