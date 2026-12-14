@@ -126,6 +126,14 @@ enum class SlovakHtmlResortKey(
         canonicalName = "Ski Telgárt",
         providerName = "Ski Telgárt (telgartresort.sk)",
         statusUrl = "https://www.telgartresort.sk/zjazdovky-a-vleky"
+    ),
+    VRATNA(
+        slug = "vratna",
+        canonicalName = "Vrátna Malá Fatra",
+        providerName = "Vrátna Malá Fatra (holidayinfo.sk)",
+        statusUrl = "https://www.holidayinfo.sk/sk/vratna-paseky",
+        snowUrl = "https://www.holidayinfo.sk/sk/vratna-poludnovy-grun",
+        liftsUrl = "https://www.holidayinfo.sk/sk/vratna-chleb"
     );
 }
 

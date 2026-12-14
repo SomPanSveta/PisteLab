@@ -28,7 +28,7 @@ class RegionalResortCatalogTest {
         assertEquals(20, RegionalResortCatalog.presetsForCountry(ResortCountry.CH).size)
         assertEquals(25, RegionalResortCatalog.presetsForCountry(ResortCountry.IT).size)
         assertEquals(114, RegionalResortCatalog.presetsForCountry(null).size)
-        assertEquals(112, RegionalResortCatalog.LIVE_FEED_PRESETS.size)
+        assertEquals(113, RegionalResortCatalog.LIVE_FEED_PRESETS.size)
 
         val uniqueIds = RegionalResortCatalog.ALL_PRESETS.map { it.id }.toSet()
         assertEquals(114, uniqueIds.size)
@@ -45,7 +45,10 @@ class RegionalResortCatalogTest {
             BuiltInLiveFeedTarget.SlovakHtmlResort(SlovakHtmlResortKey.TELGART),
             RegionalResortCatalog.findById("sk_telgart")?.liveFeedTarget
         )
-        assertNull(RegionalResortCatalog.findById("sk_vratna")?.liveFeedTarget)
+        assertEquals(
+            BuiltInLiveFeedTarget.SlovakHtmlResort(SlovakHtmlResortKey.VRATNA),
+            RegionalResortCatalog.findById("sk_vratna")?.liveFeedTarget
+        )
 
         // All 18 DE presets have built-in live feeds (13 Intermaps + 5 GermanHtmlResort)
         assertEquals(
@@ -226,7 +229,7 @@ class RegionalResortCatalogTest {
         val csFilteredSk = RegionalResortCatalog.orderedPresetsForLocale("cs", ResortCountry.SK)
         assertTrue(csFilteredSk.all { it.country == ResortCountry.SK })
         assertEquals(15, csFilteredSk.size)
-        assertEquals(112, RegionalResortCatalog.orderedLiveFeedPresetsForLocale("sk-SK").size)
+        assertEquals(113, RegionalResortCatalog.orderedLiveFeedPresetsForLocale("sk-SK").size)
 
         val skFilteredCz = RegionalResortCatalog.orderedPresetsForLocale("sk", ResortCountry.CZ)
         assertTrue(skFilteredCz.all { it.country == ResortCountry.CZ })

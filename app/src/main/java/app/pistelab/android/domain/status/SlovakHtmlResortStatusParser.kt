@@ -20,6 +20,7 @@ import kotlinx.serialization.json.intOrNull
  * - Orava Snow (`oravasnow.sk/lanovky-a-zjazdovky/`)
  * - Snowland Valčianska dolina (`snowland.sk/zoznam-vlekov-a-zjazdoviek/`)
  * - Ski Telgárt (`telgartresort.sk/zjazdovky-a-vleky`)
+ * - Vrátna Malá Fatra (`holidayinfo.sk/sk/vratna-{paseky,chleb,poludnovy-grun}`)
  *
  * Strictly pure Kotlin (zero `android.*` imports) and SI units (`m` for snow depth & length).
  * Never throws on malformed or changed payloads; returns `Result.failure(...)` instead.
@@ -192,6 +193,18 @@ object SlovakHtmlResortStatusParser {
         """<div[^>]*class\s*=\s*["']([^"']*(?<=[\s"'])slopes_badge(?=[\s"'])[^"']*)["'][^>]*>([\s\S]*?)</div>""",
         RegexOption.IGNORE_CASE
     )
+    private val VRATNA_ITEM_START_REGEX = Regex(
+        """<div\b([^>]*\bdata-obj-type\s*=\s*["'](Downhill|Lift)["'][^>]*)>""",
+        RegexOption.IGNORE_CASE
+    )
+    private val VRATNA_SPAN_REGEX = Regex(
+        """<span\b([^>]*)>([\s\S]*?)</span>""",
+        RegexOption.IGNORE_CASE
+    )
+    private val VRATNA_SNOW_REGEX = Regex(
+        """(?:V[ýy][šs]ka\s+snehu|Sneh)\s*:?[\s\S]{0,120}?(\d{1,3}(?:[.,]\d+)?(?:\s*[-–—/]\s*\d{1,3}(?:[.,]\d+)?)?\s*cm)""",
+        RegexOption.IGNORE_CASE
+    )
 
     private data class ParsedSlovakResult(
         val facilities: List<LiveFacilityStatus>,
@@ -207,7 +220,7 @@ object SlovakHtmlResortStatusParser {
         sourceName: String = key.providerName,
         fetchedAtEpochMs: Long = System.currentTimeMillis()
     ): Result<ResortLiveStatusSnapshot> {
-        if (statusPayload.isBlank() && liftsPayload.isNullOrBlank()) {
+        if (statusPayload.isBlank() && liftsPayload.isNullOrBlank() && snowPayload.isNullOrBlank()) {
             return Result.failure(
                 IllegalArgumentException("Empty live status payload for ${key.canonicalName}")
             )
@@ -225,6 +238,13 @@ object SlovakHtmlResortStatusParser {
                 SlovakHtmlResortKey.ORAVA_SNOW -> parseOravaSnow(statusPayload, sourceName, fetchedAtEpochMs)
                 SlovakHtmlResortKey.VALCIANSKA -> parseValcianska(statusPayload, sourceName, fetchedAtEpochMs)
                 SlovakHtmlResortKey.TELGART -> parseTelgart(statusPayload, sourceName, fetchedAtEpochMs)
+                SlovakHtmlResortKey.VRATNA -> parseVratnaSectors(
+                    pasekyHtml = statusPayload,
+                    chlebHtml = liftsPayload,
+                    poludnovyGrunHtml = snowPayload,
+                    providerName = sourceName,
+                    fetchedAtEpochMs = fetchedAtEpochMs
+                )
             }
         }.getOrElse { return Result.failure(it) }
 
@@ -1268,6 +1288,167 @@ object SlovakHtmlResortStatusParser {
             }
         }
         return parseSlovakStatus(plainText(statusBlock))
+    }
+
+    // 11. VRÁTNA MALÁ FATRA (holidayinfo.sk 3-sector pages: Paseky, Chleb, Poludňový grúň)
+    fun parseVratnaHolidayInfo(
+        pasekyHtml: String?,
+        chlebHtml: String?,
+        poludnovyGrunHtml: String?,
+        fetchedAtEpochMs: Long = System.currentTimeMillis()
+    ): Result<ResortLiveStatusSnapshot> = parseResort(
+        key = SlovakHtmlResortKey.VRATNA,
+        statusPayload = pasekyHtml.orEmpty(),
+        snowPayload = poludnovyGrunHtml,
+        liftsPayload = chlebHtml,
+        sourceName = SlovakHtmlResortKey.VRATNA.providerName,
+        fetchedAtEpochMs = fetchedAtEpochMs
+    )
+
+    private fun parseVratnaSectors(
+        pasekyHtml: String?,
+        chlebHtml: String?,
+        poludnovyGrunHtml: String?,
+        providerName: String,
+        fetchedAtEpochMs: Long
+    ): ParsedSlovakResult {
+        val facilities = ArrayList<LiveFacilityStatus>()
+        val seenKeys = HashSet<Triple<OsmFeatureKind, String?, String>>()
+        var overallMinSnow: Float? = null
+        var overallMaxSnow: Float? = null
+
+        val sectorPayloads = listOfNotNull(pasekyHtml, chlebHtml, poludnovyGrunHtml)
+            .filter { it.isNotBlank() }
+
+        for (sectorHtml in sectorPayloads) {
+            val (sectorMinSnow, sectorMaxSnow) = VRATNA_SNOW_REGEX.find(sectorHtml)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.let { parseSnowDepthRangeMeters(it) }
+                ?: (null to null)
+
+            if (sectorMinSnow != null) {
+                overallMinSnow = overallMinSnow?.let { minOf(it, sectorMinSnow) } ?: sectorMinSnow
+            }
+            if (sectorMaxSnow != null) {
+                overallMaxSnow = overallMaxSnow?.let { maxOf(it, sectorMaxSnow) } ?: sectorMaxSnow
+            }
+
+            val itemMatches = VRATNA_ITEM_START_REGEX.findAll(sectorHtml).toList()
+            for (idx in itemMatches.indices) {
+                val itemMatch = itemMatches[idx]
+                val objType = itemMatch.groupValues[2].lowercase(Locale.ROOT)
+                val kind = when (objType) {
+                    "downhill" -> OsmFeatureKind.PISTE
+                    "lift" -> OsmFeatureKind.AERIALWAY
+                    else -> continue
+                }
+
+                val nextStart = itemMatches.getOrNull(idx + 1)?.range?.first ?: sectorHtml.length
+                val rawSlice = sectorHtml.substring(itemMatch.range.last + 1, nextStart)
+                val beforeCloseDiv = rawSlice.substringBefore("</div>")
+                val tableEndIdx = rawSlice.indexOf("</table>", ignoreCase = true)
+                val itemBody = if (tableEndIdx >= 0 && !beforeCloseDiv.contains("</table>", ignoreCase = true)) {
+                    rawSlice.substring(0, tableEndIdx + 8)
+                } else {
+                    beforeCloseDiv
+                }
+
+                val tableStartIdx = itemBody.indexOf("<table", ignoreCase = true)
+                val headerSlice = if (tableStartIdx >= 0) itemBody.substring(0, tableStartIdx) else itemBody
+
+                var rawTitle: String? = null
+                var difficulty: String? = null
+
+                for (spanMatch in VRATNA_SPAN_REGEX.findAll(headerSlice)) {
+                    val spanAttrs = spanMatch.groupValues[1]
+                    val spanInner = spanMatch.groupValues[2]
+                    if (kind == OsmFeatureKind.PISTE && difficulty == null) {
+                        val classAttr = extractAttr(spanAttrs, ATTR_CLASS_REGEX)
+                        if (classAttr != null) {
+                            difficulty = parseVratnaDifficultyClass(classAttr)
+                        }
+                    }
+                    if (rawTitle == null) {
+                        val text = plainText(spanInner)
+                        if (text.isNotEmpty()) {
+                            rawTitle = text
+                        }
+                    }
+                }
+
+                val title = rawTitle?.takeIf { it.isNotEmpty() } ?: continue
+                val refMatch = REF_DASH_NAME_REGEX.find(title)
+                val ref = refMatch?.groupValues?.getOrNull(1)?.trim()
+                val cleanName = refMatch?.groupValues?.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() } ?: title
+
+                val dedupKey = Triple(kind, ref?.let(::normalizeAscii), normalizeAscii(cleanName))
+                if (!seenKeys.add(dedupKey)) continue
+
+                var lengthMeters: Int? = null
+                var status = OperationalStatus.UNKNOWN
+
+                for (rowMatch in TR_REGEX.findAll(itemBody)) {
+                    val rowInner = rowMatch.groupValues[2]
+                    val thKey = TH_REGEX.find(rowInner)?.groupValues?.getOrNull(1)
+                        ?.let(::plainText)
+                        ?.let(::normalizeAscii)
+                        .orEmpty()
+                    val tdVal = TD_REGEX.find(rowInner)?.groupValues?.getOrNull(2)
+                        ?.let(::plainText)
+                        .orEmpty()
+                    if (thKey.isEmpty() || tdVal.isEmpty()) continue
+
+                    when {
+                        thKey.contains("dlzk") -> {
+                            lengthMeters = extractLengthMeters(tdVal) ?: parsePositiveInt(tdVal)
+                        }
+                        thKey.contains("prevadzk") || thKey.contains("stav") -> {
+                            status = parseSlovakStatus(tdVal)
+                        }
+                    }
+                }
+
+                val slopeSnowDepth = if (kind == OsmFeatureKind.PISTE && status == OperationalStatus.OPEN) {
+                    sectorMaxSnow ?: sectorMinSnow
+                } else {
+                    null
+                }
+
+                facilities.add(
+                    LiveFacilityStatus(
+                        name = cleanName,
+                        ref = ref,
+                        kind = kind,
+                        status = status,
+                        updatedAtEpochMs = fetchedAtEpochMs,
+                        sourceName = providerName,
+                        snowDepthMeters = slopeSnowDepth,
+                        difficultyTag = difficulty,
+                        lengthMeters = lengthMeters
+                    )
+                )
+            }
+        }
+
+        return ParsedSlovakResult(
+            facilities = facilities,
+            minSnowDepthMeters = overallMinSnow,
+            maxSnowDepthMeters = overallMaxSnow
+        )
+    }
+
+    private fun parseVratnaDifficultyClass(classAttr: String): String? {
+        val tokens = classAttr.lowercase(Locale.ROOT)
+            .split(WHITESPACE_REGEX)
+            .filter { it.isNotEmpty() }
+            .toSet()
+        return when {
+            "easy-medium" in tokens || "medium" in tokens -> "intermediate"
+            "easy" in tokens -> "easy"
+            "difficult" in tokens || "hard" in tokens -> "advanced"
+            else -> null
+        }
     }
 
     // Shared pure-Kotlin helpers
