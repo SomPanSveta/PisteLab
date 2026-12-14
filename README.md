@@ -8,7 +8,7 @@
 
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/sompansveta)
 
-**PisteLab** is a native Android winter sports telemetry application (**Alpine Skiing, Snowboard, Telemark, Ski Touring, Cross-Country, and Snowshoeing**) built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow in direct sunlight (both Light Mode and pure `#000000` OLED Dark Mode) and glove-friendly operation in freezing temperatures, PisteLab delivers barometric + DEM sensor fusion, automatic 5-state segmentation, interactive 2D/3D vector ski maps, 10-day mountain snow forecast, Resort Explorer piste completion, live lift/piste status overlays, turn-technique IMU analytics, BLE heart-rate zones, standalone Wear OS GPS recording, zero-SDK automatic cloud backup (SAF/WebDAV), zero-config end-to-end encrypted live ski groups, and free Strava / GPX / FIT import & export.
+**PisteLab** is a native Android winter sports telemetry application (**Alpine Skiing, Snowboard, Telemark, Ski Touring, Cross-Country, and Snowshoeing**) built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow in direct sunlight (both Light Mode and pure `#000000` OLED Dark Mode) and glove-friendly operation in freezing temperatures, PisteLab delivers barometric + DEM sensor fusion, automatic 5-state segmentation, interactive 2D/3D vector ski maps, 10-day mountain snow forecast, Resort Explorer piste completion, live lift/piste status overlays, the zero-config **Slovakia Live Pack** (TMR live lifts/slopes/snow/wait times, SHMÚ mountain stations, HZS avalanche bulletins & live webcams), turn-technique IMU analytics, BLE heart-rate zones, standalone Wear OS GPS recording, zero-SDK automatic cloud backup (SAF/WebDAV), zero-config end-to-end encrypted live ski groups, and free Strava / GPX / FIT import & export.
 
 - **Website & 2-Step Install Guide:** [sompansveta.github.io/PisteLab](https://sompansveta.github.io/PisteLab/)
 - **Download Latest APK:** [GitHub Releases](https://github.com/SomPanSveta/PisteLab/releases/latest) *(built & published automatically by [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) on every `v*` tag)*
@@ -53,8 +53,13 @@
 - **Relief & 2D/3D Pitch Toggle:** Native AWS Terrain Tiles (`Mapzen Terrarium`) `raster-dem` hillshade relief and smooth `2D / 3D` (`0°` ↔ `52°`) camera pitch toggle with 2-finger tilt & rotate gestures.
 - **Ski Pistes & Lifts:** Self-hosted `OpenSkiData` PMTiles v3 HTTP `Range` reader (`PmTilesClient` + 64 MB disk LRU cache) with automatic zero-backend fallback to OpenSnowMap Pistes / Waymarked Trails + interactive local Overpass OSM GeoJSON (`OsmAreaCache`) supporting full piste names (`name` / `piste:name` + parent `route=piste` relations).
 - **Alpine OpenTopoMap Thumbnails (`HistoryMapThumbnailRepository`):** Fast 2-tier cached static thumbnails for History cards and Ghost Compare using **OpenTopoMap** (contour lines, hillshade, summits; OSM fallback) + local offline OSM piste vectors or **OpenSnowMap** ski overlay, rendered cleanly on a crisp light alpine basemap in both Light and Dark Mode.
-- **10-Day Mountain Snow Forecast (`SnowForecastScreen`, `SnowForecastCalculator`, `OpenMeteoApi`):** Dedicated alpine forecast screen (`pistelab://forecast`) with overnight (`16:00–08:00`) vs. daytime snowfall, powder alerts, snow depth, summit freezing level (`0 °C`), summit wind-hold risk, worldwide mountain resort search & pinned favorites, and 2-hour offline cache (zero API keys).
-- **Live Open/Closed Lift & Piste Status Overlay (`ResortLiveStatusRepository`, `ResortLiveStatusSheet`, `SkiMapView`):** Color-coded MapLibre overlay (`OPEN` green solid, `WIND_HOLD` amber dashed, `CLOSED` red dashed), tap-to-inspect operational pills, filterable status sheet, custom Liftie / open resort JSON endpoint support, OSM operational tag fallback, and Open-Meteo summit wind advisories — never fabricating statuses.
+- **10-Day Mountain Snow Forecast (`SnowForecastScreen`, `SnowForecastCalculator`, `OpenMeteoApi`):** Dedicated alpine forecast screen (`pistelab://forecast`) with overnight (`16:00–08:00`) vs. daytime snowfall, powder alerts, snow depth, summit freezing level (`0 °C`), summit wind-hold risk, worldwide mountain resort search & pinned favorites, built-in Slovak resort presets with live SHMÚ/HZS/webcam cards, and 2-hour offline cache (zero API keys).
+- **Live Open/Closed Lift & Piste Status Overlay (`ResortLiveStatusRepository`, `TmrResortStatusParser`, `ResortLiveStatusSheet`, `SkiMapView`):** Color-coded MapLibre overlay (`OPEN` green solid, `WIND_HOLD` amber dashed, `CLOSED` red dashed), tap-to-inspect operational pills (`InspectedLiveStatusCard` with snow depth, snow grade & lift queue wait times), filterable status sheet with 1-tap Slovak TMR switcher chips, zero-config built-in TMR feeds (`jasna.sk` / `vt.sk`), custom Liftie / open resort JSON endpoint support, OSM operational tag fallback, and Open-Meteo summit wind advisories — never fabricating statuses.
+- **Slovakia Live Pack (`SlovakResortCatalog`, `TmrResortStatusParser`, `ShmuWeatherRepository`, `HzsAvalancheRepository`, `WebcamPreviewRepository`):** Zero-config live mountain data across Slovakia with memory + disk caching and offline stale fallback:
+  - **TMR Live Lifts, Slopes, Snow & Queue Wait Times:** Built-in feeds for **Jasná – Nízke Tatry** (`jasna.sk`) and **Vysoké Tatry** (`vt.sk`, cleanly split into **Tatranská Lomnica**, **Štrbské Pleso**, and **Starý Smokovec**) surfaced on MapLibre overlays, Tap-to-Inspect, `ResortLiveStatusSheet`, Snow Forecast, and Resort Explorer.
+  - **Real-Time SHMÚ High-Mountain Weather Stations:** Official 1-minute SHMÚ Open Data measurements from 8 alpine & valley stations (**Chopok**, **Lomnický štít**, **Skalnaté pleso**, **Štrbské Pleso**, **Poprad – Tatry**, **Liesek**, **Oravská Lesná**, **Telgárt**) showing live temperature, wind speed & gusts (with `>= 18 m/s` wind-hold risk highlight), pressure (`hPa`), humidity, measured snow depth, and visibility.
+  - **Official Daily HZS Avalanche Bulletin (`laviny.sk`):** XXE-safe EAWS CAAML v5 XML parser covering all 8 Slovak mountain regions (`SK-01`..`SK-08`) with elevation-band danger shields (1–5), avalanche problem chips, an 8-sector Canvas **Aspect Compass Rose**, danger trend, and expandable official commentary (1-hour offline cache).
+  - **9 Built-In Slovak Resort Presets & 14 Live Webcams:** Instant 1-tap presets (**Jasná – Nízke Tatry**, **Tatranská Lomnica**, **Štrbské Pleso**, **Starý Smokovec – Hrebienok**, **Donovaly**, **Roháče – Spálená**, **Bachledka**, **Kubínska hoľa**, **Vrátna**) with verified coordinates/elevations, fast cached JPEG webcam previews (5 Jasná + 9 High Tatras cameras) & Custom Tabs launch, plus 1-tap cross-navigation between **Snow Forecast** and **Resort Explorer**.
 - **One-Tap Offline Resort Packs & Deferred Enrichment (`ResortOfflineManager`, `SessionEnrichmentWorker`):** Caches valley maps, Terrarium DEM tiles (z13–14), and OSM pistes/lifts offline; `WorkManager` automatically completes historical weather, DEM re-fusion, and OSM matching once connectivity returns.
 
 ### Live Group Sharing, Photos, Safety & Integrations
@@ -87,7 +92,8 @@ app/src/main/java/app/pistelab/android/
 │   │   ├── group/      # Zero-config E2EE live group relay & optional REST client
 │   │   ├── offline/    # One-tap offline resort packs (tiles + DEM + OSM)
 │   │   ├── osm/        # Overpass API multi-mirror client, piste matching & ResortExplorerRepository
-│   │   ├── status/     # Live lift/piste status (Liftie/JSON, OSM tags, Open-Meteo summit wind)
+│   │   ├── slovakia/   # SHMÚ high-mountain weather stations, HZS laviny.sk CAAML XML & live webcam previews
+│   │   ├── status/     # Live lift/piste status (TMR jasna.sk/vt.sk, Liftie/JSON, OSM tags, Open-Meteo wind)
 │   │   ├── strava/     # Assisted Strava Web Upload & optional OAuth 2.0 direct upload
 │   │   ├── update/     # In-app 1-tap GitHub Releases APK downloader & SHA-256 verifier
 │   │   └── weather/    # Open-Meteo historical weather, 10-day SnowForecastRepository & geocoding
@@ -108,7 +114,8 @@ app/src/main/java/app/pistelab/android/
 │   ├── repository/     # Repository interfaces
 │   ├── resort/         # Pure Kotlin ResortExplorerCalculator & completion models
 │   ├── season/         # Pure Kotlin SeasonPassportCalculator & RFC 4180 CSV exporter
-│   ├── status/         # Pure Kotlin Liftie/JSON/OSM live status parsers & feature matcher
+│   ├── slovakia/       # Pure Kotlin SlovakResortCatalog (9 SK presets + 14 webcams), ShmuWeatherParser, HzsAvalancheParser
+│   ├── status/         # Pure Kotlin TmrResortStatusParser, Liftie/JSON/OSM live status parsers & feature matcher
 │   ├── wear/           # Pure Kotlin WearSyncCodec & WearStandaloneSessionCodec (NDJSON+CSV+GZIP)
 │   └── weather/        # Pure Kotlin 10-day SnowForecastCalculator & powder/wind-hold models
 ├── ui/
@@ -125,8 +132,9 @@ app/src/main/java/app/pistelab/android/
 │   ├── resort/         # Resort Explorer piste/lift completion screen & map
 │   ├── season/         # Season Passport map, completion badges, calendar & CSV export
 │   ├── settings/       # Language, theme, units, BLE HR, Wear OS sync, Cloud Backup, Live Status feed, Strava, Gear
+│   ├── slovakia/       # SlovakiaLiveUiMappers & Bento cards (TMR summary, SHMÚ stations, HZS aspect rose, Webcams)
 │   ├── sos/            # High-contrast offline Mountain Rescue SOS card
-│   ├── status/         # Filterable ResortLiveStatusSheet bottom sheet
+│   ├── status/         # Filterable ResortLiveStatusSheet bottom sheet (with 1-tap TMR switcher chips)
 │   ├── theme/          # Light & OLED Dark palettes + adaptive telemetry typography
 │   ├── tracking/       # Live HUD / Map screen, 6-discipline bar, GPS Diagnostics sheet, Pocket Lock, 10x Simulator
 │   └── trim/           # Non-destructive RangeSlider trim screen
@@ -166,7 +174,7 @@ See also:
 - Android SDK API 35 (`minSdk = 26`, `targetSdk = 35`)
 
 ### Optional Local Configuration (`local.properties`)
-The project compiles and runs **100% out of the box without any API keys** (including maps, weather, OSM pistes, Strava Web Upload, and E2EE live ski groups). Optional overrides can be added to the git-ignored `local.properties` in the project root:
+The project compiles and runs **100% out of the box without any API keys** (including maps, weather, OSM pistes, Slovakia Live Pack feeds, Strava Web Upload, and E2EE live ski groups). Optional overrides can be added to the git-ignored `local.properties` in the project root:
 
 ```properties
 # Optional: Self-hosted OpenSkiData PMTiles v3 archive (see tools/ski-tiles/README.md)
@@ -221,3 +229,4 @@ PisteLab follows [Semantic Versioning](https://semver.org/). Every code change b
 - Satellite imagery: `© Esri • Maxar • Earthstar Geographics`
 - Elevation data: `AWS Terrain Tiles (Mapzen Terrarium)`
 - Weather data: `Open-Meteo`
+- Slovakia Live Pack data: `TMR` (`jasna.sk` / `vt.sk` live lifts, slopes & webcams) · `SHMÚ Open Data` (high-mountain weather stations) · `HZS / Stredisko lavínovej prevencie` (`laviny.sk` EAWS CAAML avalanche bulletins)
