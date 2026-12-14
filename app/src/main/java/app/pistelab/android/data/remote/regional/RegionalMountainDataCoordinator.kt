@@ -9,6 +9,7 @@ import app.pistelab.android.data.remote.germany.GermanyWeatherRepository
 import app.pistelab.android.data.remote.italy.ItalyAvalancheRepository
 import app.pistelab.android.data.remote.italy.ItalyWeatherRepository
 import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
+import app.pistelab.android.data.remote.slovakia.ShmuAlertsRepository
 import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
 import app.pistelab.android.data.remote.switzerland.SwitzerlandAvalancheRepository
 import app.pistelab.android.data.remote.switzerland.SwitzerlandWeatherRepository
@@ -29,6 +30,7 @@ import app.pistelab.android.domain.italy.ItalyStationsSnapshot
 import app.pistelab.android.domain.regional.RegionalSkiResortPreset
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.slovakia.RegionalAvalancheBulletin
+import app.pistelab.android.domain.slovakia.ShmuAlertsSnapshot
 import app.pistelab.android.domain.slovakia.ShmuStationsSnapshot
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.switzerland.SwissAvalancheCatalog
@@ -101,6 +103,7 @@ data class RegionalAvalancheResult(
 @Singleton
 class RegionalMountainDataCoordinator @Inject constructor(
     private val shmuWeatherRepository: ShmuWeatherRepository,
+    private val shmuAlertsRepository: ShmuAlertsRepository,
     private val chmuWeatherRepository: ChmuWeatherRepository,
     private val austriaWeatherRepository: AustriaWeatherRepository,
     private val germanyWeatherRepository: GermanyWeatherRepository,
@@ -395,5 +398,24 @@ class RegionalMountainDataCoordinator @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Fetches official SHMÚ district weather warnings (Meteoalarm Atom+CAP) for a Slovak resort
+     * preset or Slovak mountain coordinates. Returns `null` when no active warnings exist or
+     * when unreachable without cache.
+     */
+    suspend fun getSlovakiaWeatherAlerts(
+        presetId: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        forceRefresh: Boolean = false
+    ): ShmuAlertsSnapshot? {
+        return shmuAlertsRepository.getAlertsForResort(
+            presetId = presetId,
+            latitude = latitude,
+            longitude = longitude,
+            forceRefresh = forceRefresh
+        ).getOrNull()?.takeIf { it.alerts.isNotEmpty() }
     }
 }

@@ -6,11 +6,14 @@ import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import android.graphics.Path as AndroidPath
 import android.graphics.RectF
+import android.graphics.Typeface
+import android.text.format.DateFormat
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +45,10 @@ import androidx.compose.material.icons.outlined.GpsNotFixed
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -107,6 +113,7 @@ import app.pistelab.android.R
 import app.pistelab.android.data.remote.status.LiveStatusPreferences
 import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
+import app.pistelab.android.data.remote.weather.PrecipitationRadarRepository
 import app.pistelab.android.domain.engine.GeoCoordinate
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.OsmFeature
@@ -118,12 +125,16 @@ import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.domain.regional.RegionalResortCatalog
+import app.pistelab.android.domain.status.LiftQueueAnalyzer
 import app.pistelab.android.domain.status.MatchedOsmStatusFeature
 import app.pistelab.android.domain.status.OperationalStatus
+import app.pistelab.android.domain.status.QueueWaitSeverity
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import app.pistelab.android.domain.weather.PrecipitationRadarTimeline
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.PisteMarkerShape
 import app.pistelab.android.ui.i18n.PisteVisualSpec
+import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.slovakia.CompactBadgePill
 import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
@@ -156,6 +167,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
@@ -171,8 +183,11 @@ import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.sources.RasterSource
+import org.maplibre.android.style.sources.TileSet
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
@@ -184,6 +199,7 @@ interface SkiMapDependenciesEntryPoint {
     fun userPreferencesRepository(): UserPreferencesRepository
     fun resortLiveStatusRepository(): ResortLiveStatusRepository
     fun liveStatusPreferencesRepository(): LiveStatusPreferencesRepository
+    fun precipitationRadarRepository(): PrecipitationRadarRepository
 }
 
 internal const val SOURCE_LOCAL_OSM_RUNS = "pistelab-local-osm-runs-source"
@@ -208,6 +224,14 @@ internal const val SOURCE_STATUS_WIND_HOLD = "pistelab-status-wind-hold-source"
 internal const val LAYER_STATUS_WIND_HOLD = "pistelab-status-wind-hold-layer"
 internal const val SOURCE_STATUS_CLOSED = "pistelab-status-closed-source"
 internal const val LAYER_STATUS_CLOSED = "pistelab-status-closed-layer"
+
+internal const val SOURCE_RADAR = "pistelab-precip-radar-source"
+internal const val LAYER_RADAR = "pistelab-precip-radar-layer"
+
+internal const val SOURCE_LIFT_QUEUE_BADGES = "pistelab-lift-queue-badges-source"
+internal const val LAYER_LIFT_QUEUE_BADGES = "pistelab-lift-queue-badges-layer"
+private const val PROP_QUEUE_ICON_ID = "queueIconId"
+private const val RADAR_FRAME_INTERVAL_MS = 700L
 
 private const val SOURCE_TRIMMED = "pistelab-trimmed-source"
 private const val LAYER_TRIMMED = "pistelab-trimmed-layer"
@@ -1854,6 +1878,147 @@ fun SkiMapView(
         }
     }
 
+    // Push Live Lift Queue Wait Badges at each open matched lift's bottom station (minZoom 12.0)
+    LaunchedEffect(
+        mapLibreMap,
+        styleReadyEpoch,
+        effectiveLiveStatusFeatures,
+        liveStatusPrefs.showStatusOverlayOnMap,
+        userPreferences.showLiftStatus
+    ) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (styleReadyEpoch == 0) return@LaunchedEffect
+        val showQueueBadges = liveStatusPrefs.showStatusOverlayOnMap && userPreferences.showLiftStatus
+        val badges = if (showQueueBadges && effectiveLiveStatusFeatures.isNotEmpty()) {
+            withContext(Dispatchers.Default) {
+                LiftQueueAnalyzer.extractMapBadges(effectiveLiveStatusFeatures)
+            }
+        } else {
+            emptyList()
+        }
+
+        map.getStyle { activeStyle ->
+            ensureOverlayLayersInstalled(
+                style = activeStyle,
+                hideLifts = hideLifts,
+                isDarkMap = effectiveBaseStyle.isDarkTheme
+            )
+            if (badges.isEmpty()) {
+                activeStyle.getSourceAs<GeoJsonSource>(SOURCE_LIFT_QUEUE_BADGES)
+                    ?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+                return@getStyle
+            }
+            val features = badges.map { badge ->
+                val iconId = "pistelab-queue-${badge.severity.name}-${badge.compactLabel}"
+                if (activeStyle.getImage(iconId) == null) {
+                    activeStyle.addImage(
+                        iconId,
+                        createLiftQueueBadgeBitmap(
+                            label = badge.compactLabel,
+                            severity = badge.severity
+                        )
+                    )
+                }
+                Feature.fromGeometry(Point.fromLngLat(badge.longitude, badge.latitude)).apply {
+                    addStringProperty(PROP_QUEUE_ICON_ID, iconId)
+                }
+            }
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_LIFT_QUEUE_BADGES)
+                ?.setGeoJson(FeatureCollection.fromFeatures(features))
+        }
+    }
+
+    // Animated Precipitation Radar Overlay (RainViewer, OFF by default, respects showWeatherInfo)
+    var isRadarEnabled by rememberSaveable { mutableStateOf(false) }
+    var isRadarPlaying by rememberSaveable { mutableStateOf(true) }
+    var isRadarLoading by remember { mutableStateOf(false) }
+    var radarLoadFailed by remember { mutableStateOf(false) }
+    var radarTimeline by remember { mutableStateOf<PrecipitationRadarTimeline?>(null) }
+    var radarFrameIndex by remember { mutableIntStateOf(0) }
+    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+
+    LaunchedEffect(userPreferences.showWeatherInfo) {
+        if (!userPreferences.showWeatherInfo && isRadarEnabled) {
+            isRadarEnabled = false
+        }
+    }
+
+    LaunchedEffect(isRadarEnabled, userPreferences.showWeatherInfo, entryPoint) {
+        if (!isRadarEnabled || !userPreferences.showWeatherInfo) return@LaunchedEffect
+        val repo = entryPoint?.precipitationRadarRepository() ?: return@LaunchedEffect
+        isRadarLoading = true
+        radarLoadFailed = false
+        val result = repo.getRadarTimeline()
+        isRadarLoading = false
+        result.fold(
+            onSuccess = { timeline ->
+                radarTimeline = timeline
+                radarFrameIndex = timeline.frames.lastIndex.coerceAtLeast(0)
+                radarLoadFailed = timeline.frames.isEmpty()
+            },
+            onFailure = {
+                if (radarTimeline == null) {
+                    radarLoadFailed = true
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(isRadarEnabled, userPreferences.showWeatherInfo, isRadarPlaying, radarTimeline) {
+        val frames = radarTimeline?.frames.orEmpty()
+        if (!isRadarEnabled || !userPreferences.showWeatherInfo || !isRadarPlaying || frames.size <= 1) {
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(RADAR_FRAME_INTERVAL_MS)
+            radarFrameIndex = (radarFrameIndex + 1) % frames.size
+        }
+    }
+
+    LaunchedEffect(
+        mapLibreMap,
+        styleReadyEpoch,
+        isRadarEnabled,
+        userPreferences.showWeatherInfo,
+        radarTimeline,
+        radarFrameIndex
+    ) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (styleReadyEpoch == 0) return@LaunchedEffect
+        val activeFrame = if (isRadarEnabled && userPreferences.showWeatherInfo) {
+            radarTimeline?.frames?.getOrNull(radarFrameIndex)
+        } else {
+            null
+        }
+        map.getStyle { activeStyle ->
+            if (activeStyle.getLayer(LAYER_RADAR) != null) {
+                activeStyle.removeLayer(LAYER_RADAR)
+            }
+            if (activeStyle.getSource(SOURCE_RADAR) != null) {
+                activeStyle.removeSource(SOURCE_RADAR)
+            }
+            if (activeFrame != null) {
+                val tileSet = TileSet("2.2.0", activeFrame.tileUrlTemplate).apply {
+                    maxZoom = 7f
+                }
+                activeStyle.addSource(RasterSource(SOURCE_RADAR, tileSet, 256))
+                val radarLayer = RasterLayer(LAYER_RADAR, SOURCE_RADAR).withProperties(
+                    PropertyFactory.rasterOpacity(0.62f)
+                )
+                val belowAnchor = when {
+                    activeStyle.getLayer(LAYER_LOCAL_OSM_RUNS_CASING) != null -> LAYER_LOCAL_OSM_RUNS_CASING
+                    activeStyle.getLayer(LAYER_STATUS_OPEN) != null -> LAYER_STATUS_OPEN
+                    else -> null
+                }
+                if (belowAnchor != null) {
+                    activeStyle.addLayerBelow(radarLayer, belowAnchor)
+                } else {
+                    activeStyle.addLayer(radarLayer)
+                }
+            }
+        }
+    }
+
     // Fit camera to explicit resort bounds (e.g. Resort Explorer completion preview) when no GPS track is active
     LaunchedEffect(mapLibreMap, styleReadyEpoch, cameraBoundsCoordinates, recenterTrigger) {
         val map = mapLibreMap ?: return@LaunchedEffect
@@ -2131,14 +2296,80 @@ fun SkiMapView(
         }
     }
 
-    AndroidView(
-        factory = { lifecycleHolder.mapView },
-        onRelease = {
-            mapLibreMap = null
-            lifecycleHolder.destroy()
-        },
-        modifier = modifier
-    )
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = { lifecycleHolder.mapView },
+            onRelease = {
+                mapLibreMap = null
+                lifecycleHolder.destroy()
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (userPreferences.showWeatherInfo) {
+            ForceDarkPalette {
+                Surface(
+                    onClick = { isRadarEnabled = !isRadarEnabled },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isRadarEnabled) GlacierCyan else OledBlack.copy(alpha = 0.78f),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isRadarEnabled) GlacierCyan else TextPrimary.copy(alpha = 0.18f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Radar,
+                            contentDescription = stringResource(R.string.map_radar_toggle_desc),
+                            tint = if (isRadarEnabled) OnGlacierCyan else TextPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.map_radar_toggle_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isRadarEnabled) OnGlacierCyan else TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                if (isRadarEnabled) {
+                    val frames = radarTimeline?.frames.orEmpty()
+                    val safeIdx = radarFrameIndex.coerceIn(0, (frames.lastIndex).coerceAtLeast(0))
+                    val activeFrame = frames.getOrNull(safeIdx)
+                    RadarPlaybackBar(
+                        frameCount = frames.size,
+                        activeFrameIndex = safeIdx,
+                        frameTimestampText = activeFrame?.let { frame ->
+                            UnitFormatter.formatTime(
+                                epochMs = frame.timestampEpochSec * 1_000L,
+                                is24Hour = is24Hour
+                            )
+                        },
+                        isPlaying = isRadarPlaying,
+                        isLoading = isRadarLoading,
+                        hasError = radarLoadFailed && frames.isEmpty(),
+                        onTogglePlay = { isRadarPlaying = !isRadarPlaying },
+                        onSelectFrame = { idx ->
+                            isRadarPlaying = false
+                            radarFrameIndex = idx
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(start = 48.dp, end = 56.dp, bottom = 10.dp)
+                    )
+                }
+            }
+        }
+    }
 
     val currentInspected = inspectedFeature
     if (currentInspected != null) {
@@ -2831,6 +3062,7 @@ private fun ensureOverlayLayersInstalled(
     style.addSource(GeoJsonSource(SOURCE_STATUS_OPEN, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_STATUS_WIND_HOLD, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_STATUS_CLOSED, emptyCollection))
+    style.addSource(GeoJsonSource(SOURCE_LIFT_QUEUE_BADGES, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_TRIMMED, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_CONNECTOR, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_LIFTS, emptyCollection))
@@ -2981,6 +3213,17 @@ private fun ensureOverlayLayersInstalled(
             PropertyFactory.lineDasharray(arrayOf(1.2f, 2.4f)),
             PropertyFactory.lineWidth(3.6f)
         )
+    )
+    style.addLayer(
+        SymbolLayer(LAYER_LIFT_QUEUE_BADGES, SOURCE_LIFT_QUEUE_BADGES).apply {
+            minZoom = 12.0f
+            setProperties(
+                PropertyFactory.iconImage(Expression.get(PROP_QUEUE_ICON_ID)),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
+                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER)
+            )
+        }
     )
 
     // 1. Trimmed-out preview trace (TrimSessionScreen)
@@ -3541,4 +3784,147 @@ private class MapViewLifecycleHolder(val mapView: MapView) {
             stage = Stage.CREATED
         }
     }
+}
+
+@Composable
+private fun RadarPlaybackBar(
+    frameCount: Int,
+    activeFrameIndex: Int,
+    frameTimestampText: String?,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    hasError: Boolean,
+    onTogglePlay: () -> Unit,
+    onSelectFrame: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        color = OledBlack.copy(alpha = 0.86f),
+        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            when {
+                isLoading && frameCount == 0 -> {
+                    Text(
+                        text = stringResource(R.string.map_radar_loading),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                        maxLines = 1
+                    )
+                }
+                hasError -> {
+                    Text(
+                        text = stringResource(R.string.map_radar_unavailable),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SignalAmber,
+                        maxLines = 1
+                    )
+                }
+                frameCount > 0 -> {
+                    Surface(
+                        onClick = onTogglePlay,
+                        shape = CircleShape,
+                        color = GlacierCyan,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                contentDescription = stringResource(
+                                    if (isPlaying) R.string.map_radar_pause_desc else R.string.map_radar_play_desc
+                                ),
+                                tint = OnGlacierCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        for (idx in 0 until frameCount) {
+                            val isSelected = idx == activeFrameIndex
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isSelected) 9.dp else 7.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isSelected) GlacierCyan else TextSecondary.copy(alpha = 0.45f)
+                                    )
+                                    .clickable { onSelectFrame(idx) }
+                            )
+                        }
+                    }
+
+                    if (!frameTimestampText.isNullOrBlank()) {
+                        Text(
+                            text = frameTimestampText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.map_radar_attribution),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun createLiftQueueBadgeBitmap(
+    label: String,
+    severity: QueueWaitSeverity
+): Bitmap {
+    val bgColor = when (severity) {
+        QueueWaitSeverity.SHORT -> 0xFF16A34A.toInt()
+        QueueWaitSeverity.MODERATE -> 0xFFD97706.toInt()
+        QueueWaitSeverity.HEAVY -> 0xFFDC2626.toInt()
+    }
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = 26f
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    val textWidth = textPaint.measureText(label)
+    val horizontalPadding = 16f
+    val heightPx = 44
+    val widthPx = (textWidth + horizontalPadding * 2f).toInt().coerceAtLeast(64)
+
+    val bitmap = createBitmap(widthPx, heightPx)
+    val canvas = AndroidCanvas(bitmap)
+    val rect = RectF(2f, 2f, widthPx - 2f, heightPx - 2f)
+    val radius = heightPx / 2f
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = bgColor
+        style = Paint.Style.FILL
+    }
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f
+    }
+
+    canvas.drawRoundRect(rect, radius, radius, fillPaint)
+    canvas.drawRoundRect(rect, radius, radius, borderPaint)
+
+    val fm = textPaint.fontMetrics
+    val textY = heightPx / 2f - (fm.ascent + fm.descent) / 2f
+    canvas.drawText(label, widthPx / 2f, textY, textPaint)
+    return bitmap
 }

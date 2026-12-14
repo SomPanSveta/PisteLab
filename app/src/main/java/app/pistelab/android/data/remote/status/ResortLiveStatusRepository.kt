@@ -24,6 +24,7 @@ import app.pistelab.android.domain.status.MatchedOsmStatusFeature
 import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.status.SkiResortDataHubParser
+import app.pistelab.android.domain.status.SlovakHtmlResortKey
 import app.pistelab.android.domain.status.SlovakHtmlResortStatusParser
 import app.pistelab.android.domain.status.SnowConditionGrade
 import app.pistelab.android.domain.status.SwissNativeResortKey
@@ -518,6 +519,36 @@ class ResortLiveStatusRepository @Inject constructor(
         nowMs: Long
     ): Result<ResortLiveStatusSnapshot> = coroutineScope {
         val key = target.key
+        if (key == SlovakHtmlResortKey.VRATNA) {
+            val pasekyDeferred = async(ioDispatcher) { fetchHtmlTable(key.statusUrl) }
+            val chlebDeferred = key.liftsUrl?.let { chlebUrl ->
+                async(ioDispatcher) { fetchHtmlTable(chlebUrl) }
+            }
+            val poludnovyGrunDeferred = key.snowUrl?.let { grunUrl ->
+                async(ioDispatcher) { fetchHtmlTable(grunUrl) }
+            }
+
+            val pasekyHtml = pasekyDeferred.await()
+            val chlebHtml = chlebDeferred?.await()
+            val poludnovyGrunHtml = poludnovyGrunDeferred?.await()
+
+            if (pasekyHtml.isNullOrBlank() &&
+                chlebHtml.isNullOrBlank() &&
+                poludnovyGrunHtml.isNullOrBlank()
+            ) {
+                return@coroutineScope Result.failure(
+                    IllegalStateException("Vrátna 3-sector status pages unreachable for ${target.canonicalName}")
+                )
+            }
+
+            return@coroutineScope SlovakHtmlResortStatusParser.parseVratnaHolidayInfo(
+                pasekyHtml = pasekyHtml,
+                chlebHtml = chlebHtml,
+                poludnovyGrunHtml = poludnovyGrunHtml,
+                fetchedAtEpochMs = nowMs
+            )
+        }
+
         val statusDeferred = async(ioDispatcher) { fetchHtmlTable(key.statusUrl) }
         val snowDeferred = key.snowUrl?.let { snowUrl ->
             async(ioDispatcher) { fetchHtmlTable(snowUrl) }

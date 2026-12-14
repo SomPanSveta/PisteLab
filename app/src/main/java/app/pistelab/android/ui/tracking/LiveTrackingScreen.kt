@@ -292,6 +292,15 @@ fun LiveTrackingScreen(
         }
     }
 
+    LaunchedEffect(state.chopokLinkAlert?.alertKey) {
+        val alert = state.chopokLinkAlert ?: return@LaunchedEffect
+        if (alert.isCritical) {
+            GloveHapticsHelper.confirmStrongDoublePulse(context)
+        } else {
+            GloveHapticsHelper.tickHoldMidpoint(context)
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         LiveTrackingContent(
             state = state,
@@ -332,6 +341,10 @@ fun LiveTrackingScreen(
             onDismissCarDriveAlertKeepRecording = {
                 GloveHapticsHelper.tickAction(context)
                 viewModel.onDismissCarDriveAlertKeepRecording()
+            },
+            onDismissChopokLinkAlert = { alertKey ->
+                GloveHapticsHelper.tickAction(context)
+                viewModel.dismissChopokLinkAlert(alertKey)
             },
             onSosClick = onOpenSos,
             onOpenGroupClick = onOpenGroup,
@@ -497,6 +510,7 @@ internal fun LiveTrackingContent(
     onLongPressStopConfirmed: () -> Unit,
     onStopAndTrimCarDrive: () -> Unit = {},
     onDismissCarDriveAlertKeepRecording: () -> Unit = {},
+    onDismissChopokLinkAlert: (String) -> Unit = {},
     onSosClick: () -> Unit,
     onOpenGroupClick: () -> Unit,
     onOpenForecastClick: () -> Unit = {},
@@ -541,6 +555,14 @@ internal fun LiveTrackingContent(
                 carDriveStartTimestampMs = carDriveAlertStartMs,
                 onStopAndTrimClick = onStopAndTrimCarDrive,
                 onKeepRecordingClick = onDismissCarDriveAlertKeepRecording
+            )
+        }
+
+        val chopokAlert = state.chopokLinkAlert
+        if (isActiveOrPaused && chopokAlert != null && state.viewMode == ActiveTrackingViewMode.HUD) {
+            ChopokLinkAlertBanner(
+                alert = chopokAlert,
+                onDismiss = { onDismissChopokLinkAlert(chopokAlert.alertKey) }
             )
         }
 
@@ -643,7 +665,8 @@ internal fun LiveTrackingContent(
                         onOpenFullscreenMap = { isFullscreenMapOpen = true },
                         onOpenGroupClick = onOpenGroupClick,
                         onOpenForecastClick = onOpenForecastClick,
-                        onOpenLiveStatusClick = onOpenLiveStatusClick
+                        onOpenLiveStatusClick = onOpenLiveStatusClick,
+                        onDismissChopokLinkAlert = onDismissChopokLinkAlert
                     )
                 }
 

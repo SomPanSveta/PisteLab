@@ -1443,6 +1443,139 @@ private fun StationMiniChip(
 }
 
 @Composable
+fun ShmuWeatherAlertsCard(
+    alertsCard: ShmuWeatherAlertsCardUi,
+    is24Hour: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val cardAccent = SlovakiaLiveUiMappers.shmuAlertSeverityColor(alertsCard.maxSeverity)
+
+    BentoCard(
+        modifier = modifier.clickable { openExternalWebPage(context, alertsCard.portalUrl) },
+        borderColor = cardAccent.copy(alpha = 0.65f)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = cardAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = alertsCard.sectionTitle.asString(),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = alertsCard.sourceAttribution.asString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                    contentDescription = stringResource(R.string.shmu_alerts_open_portal),
+                    tint = cardAccent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            alertsCard.alerts.forEachIndexed { index, alert ->
+                if (index > 0) {
+                    BentoHairlineDivider()
+                }
+                val itemAccent = SlovakiaLiveUiMappers.shmuAlertSeverityColor(alert.severity)
+                val validityText = remember(alert.onsetEpochMs, alert.expiresEpochMs, is24Hour) {
+                    val onsetStr = alert.onsetEpochMs?.let { UnitFormatter.formatTime(it, is24Hour) }
+                    val expiresStr = alert.expiresEpochMs?.let { UnitFormatter.formatTime(it, is24Hour) }
+                    when {
+                        onsetStr != null && expiresStr != null ->
+                            UiText.StringResource(R.string.shmu_alert_valid_range_format, listOf(onsetStr, expiresStr))
+                        expiresStr != null ->
+                            UiText.StringResource(R.string.shmu_alert_valid_until_format, listOf(expiresStr))
+                        else -> null
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openExternalWebPage(context, alert.detailUrl) },
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CompactBadgePill(
+                            text = alert.degreeBadge.asString(),
+                            accent = itemAccent
+                        )
+                        if (alert.districtName.isNotBlank()) {
+                            Text(
+                                text = alert.districtName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                    }
+
+                    val titleText = buildString {
+                        append(alert.categoryLabel.asString())
+                        val cleanEvent = alert.eventTitle.trim()
+                        if (cleanEvent.isNotEmpty() && !cleanEvent.equals(alert.categoryLabel.asString(), ignoreCase = true)) {
+                            append(" · ")
+                            append(cleanEvent)
+                        }
+                    }
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (validityText != null) {
+                        Text(
+                            text = validityText.asString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun CompactBadgePill(
     text: String,
     accent: Color,

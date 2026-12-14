@@ -509,7 +509,8 @@ internal fun ActiveLiveMapBody(
     onOpenFullscreenMap: () -> Unit,
     onOpenGroupClick: () -> Unit = {},
     onOpenForecastClick: () -> Unit = {},
-    onOpenLiveStatusClick: () -> Unit = {}
+    onOpenLiveStatusClick: () -> Unit = {},
+    onDismissChopokLinkAlert: (String) -> Unit = {}
 ) {
     val dash = stringResource(R.string.value_placeholder_dash)
     val telemetryType = LocalTelemetryTypography.current
@@ -603,6 +604,16 @@ internal fun ActiveLiveMapBody(
                 state.livePisteHud?.let { pisteHud ->
                     LivePisteMapOverlayPill(piste = pisteHud)
                 }
+
+                state.chopokLinkAlert?.let { chopokAlert ->
+                    ChopokLinkAlertBanner(
+                        alert = chopokAlert,
+                        onDismiss = { onDismissChopokLinkAlert(chopokAlert.alertKey) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                    )
+                }
             }
         }
 
@@ -658,6 +669,71 @@ internal fun ActiveLiveMapBody(
                 contentDescription = stringResource(R.string.map_action_fullscreen),
                 onClick = onOpenFullscreenMap
             )
+        }
+    }
+}
+
+@Composable
+internal fun ChopokLinkAlertBanner(
+    alert: ChopokLinkAlertUi,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (alert.isCritical) RescueRed else SignalAmber
+    val bgColor = if (alert.isCritical) RescueRedContainer else SignalAmberContainer
+    val contentTint = if (alert.isCritical) OnRescueRedContainer else TextPrimary
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor,
+        border = BorderStroke(1.5.dp, accent)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(22.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = alert.title.asString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = alert.body.asString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = contentTint,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.chopok_guard_dismiss_desc),
+                    tint = contentTint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }

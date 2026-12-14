@@ -19,6 +19,7 @@ import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.regional.RegionalSkiResortPreset
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.slovakia.ShmuAlertsSnapshot
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.weather.FavoriteResort
 import app.pistelab.android.domain.weather.ResortSnowForecast
@@ -31,6 +32,7 @@ import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.slovakia.HzsAvalancheCardUi
 import app.pistelab.android.ui.slovakia.ShmuStationsCardUi
+import app.pistelab.android.ui.slovakia.ShmuWeatherAlertsCardUi
 import app.pistelab.android.ui.slovakia.SlovakLiveStatusCardUi
 import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
 import app.pistelab.android.ui.slovakia.WebcamItemUi
@@ -180,6 +182,7 @@ data class SnowForecastUiState(
     val hasLoadError: Boolean = false,
     val hero: ForecastHeroUi? = null,
     val slovakLiveStatus: SlovakLiveStatusCardUi? = null,
+    val shmuAlerts: ShmuWeatherAlertsCardUi? = null,
     val shmuStations: ShmuStationsCardUi? = null,
     val hzsAvalanche: HzsAvalancheCardUi? = null,
     val webcams: List<WebcamItemUi> = emptyList(),
@@ -203,6 +206,7 @@ private data class RegionalLivePanelState(
     val matchedPreset: RegionalSkiResortPreset? = null,
     val liveStatusSnapshot: ResortLiveStatusSnapshot? = null,
     val weatherResult: RegionalWeatherResult? = null,
+    val shmuAlertsSnapshot: ShmuAlertsSnapshot? = null,
     val avalancheResult: RegionalAvalancheResult? = null,
     val webcamBitmaps: Map<String, Bitmap?> = emptyMap(),
     val isLoadingWebcams: Boolean = false
@@ -847,6 +851,19 @@ class SnowForecastViewModel @Inject constructor(
                         }
                     }
                 }
+                if (country == ResortCountry.SK) {
+                    launch {
+                        val shmuAlerts = regionalMountainDataCoordinator.getSlovakiaWeatherAlerts(
+                            presetId = matchedPreset?.id,
+                            latitude = resort.latitude,
+                            longitude = resort.longitude,
+                            forceRefresh = forceRefresh
+                        )
+                        regionalLiveFlow.update { current ->
+                            if (current.targetKey == targetKey) current.copy(shmuAlertsSnapshot = shmuAlerts) else current
+                        }
+                    }
+                }
             }
 
             // 3. Live webcam previews
@@ -1027,6 +1044,9 @@ class SnowForecastViewModel @Inject constructor(
         val slovakLiveStatusUi = regionalLive.liveStatusSnapshot?.let {
             SlovakiaLiveUiMappers.mapLiveStatusSummary(it, measurementSystem, locale)
         }
+        val shmuAlertsUi = regionalLive.shmuAlertsSnapshot?.let {
+            SlovakiaLiveUiMappers.mapShmuAlerts(it)
+        }
         val stationsCardUi = regionalLive.weatherResult?.let {
             SlovakiaLiveUiMappers.mapRegionalStations(it, measurementSystem, locale)
         }
@@ -1057,6 +1077,7 @@ class SnowForecastViewModel @Inject constructor(
             hasLoadError = controls.hasLoadError,
             hero = heroUi,
             slovakLiveStatus = slovakLiveStatusUi.takeIf { prefs.showLiftStatus || prefs.showPisteStatus },
+            shmuAlerts = shmuAlertsUi.takeIf { prefs.showWeatherInfo },
             shmuStations = stationsCardUi.takeIf { prefs.showWeatherInfo },
             hzsAvalanche = avalancheCardUi.takeIf { prefs.showAvalancheInfo },
             webcams = webcamsUi,
