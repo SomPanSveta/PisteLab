@@ -865,10 +865,12 @@ class SessionDetailViewModel @Inject constructor(
             preference = measurement
         ).toUiText()
 
-        val hasWeather = session.peakTempC != null ||
-            session.valleyTempC != null ||
-            session.windSpeedMps != null ||
-            session.weatherCode != null
+        val hasWeather = prefs.showWeatherInfo && (
+            session.peakTempC != null ||
+                session.valleyTempC != null ||
+                session.windSpeedMps != null ||
+                session.weatherCode != null
+            )
 
         val canExportSkiingOnly = validSkiRuns.isNotEmpty()
         val effectiveExportMode = if (!canExportSkiingOnly &&

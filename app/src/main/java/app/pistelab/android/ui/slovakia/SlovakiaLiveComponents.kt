@@ -211,7 +211,9 @@ fun SlovakLiveStatusSummaryCard(
     is24Hour: Boolean,
     onOpenAllStatusClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenResortExplorerClick: (() -> Unit)? = null
+    onOpenResortExplorerClick: (() -> Unit)? = null,
+    showLiftStatus: Boolean = true,
+    showPisteStatus: Boolean = true
 ) {
     val telemetryType = LocalTelemetryTypography.current
     val snowConditionAccent = SlovakiaLiveUiMappers.snowConditionColor(status.snowConditionGrade)
@@ -280,18 +282,22 @@ fun SlovakLiveStatusSummaryCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                LiveMetricTile(
-                    label = stringResource(R.string.live_status_summary_open_lifts),
-                    value = "${status.openLiftsCount}/${status.totalLiftsCount}",
-                    accent = if (status.openLiftsCount > 0) AlpineGreen else RescueRed,
-                    modifier = Modifier.weight(1f)
-                )
-                LiveMetricTile(
-                    label = stringResource(R.string.live_status_summary_open_pistes),
-                    value = "${status.openPistesCount}/${status.totalPistesCount}",
-                    accent = if (status.openPistesCount > 0) GlacierCyan else RescueRed,
-                    modifier = Modifier.weight(1f)
-                )
+                if (showLiftStatus) {
+                    LiveMetricTile(
+                        label = stringResource(R.string.live_status_summary_open_lifts),
+                        value = "${status.openLiftsCount}/${status.totalLiftsCount}",
+                        accent = if (status.openLiftsCount > 0) AlpineGreen else RescueRed,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (showPisteStatus) {
+                    LiveMetricTile(
+                        label = stringResource(R.string.live_status_summary_open_pistes),
+                        value = "${status.openPistesCount}/${status.totalPistesCount}",
+                        accent = if (status.openPistesCount > 0) GlacierCyan else RescueRed,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 if (status.snowDepthText != null) {
                     LiveMetricTile(
                         label = stringResource(R.string.live_status_snow_summary_label),

@@ -1398,4 +1398,12 @@
     <string name="de_avalanche_expand_details">查看 LWD Bayern 官方详情</string>
     <string name="de_avalanche_open_portal_action">打开 LWD Bayern 门户</string>
     <string name="de_avalanche_compact_badge_format">LWD %1$d/5</string>
+
+    <!-- Mountain Data Visibility Toggles -->
+    <string name="settings_section_mountain_display">山地数据显示</string>
+    <string name="settings_mountain_display_subtitle">选择要在应用中显示的雪场与山地实时信息。</string>
+    <string name="settings_show_weather_info">天气</string>
+    <string name="settings_show_avalanche_info">雪崩信息</string>
+    <string name="settings_show_lift_status">缆车开放状态</string>
+    <string name="settings_show_piste_status">雪道开放状态</string>
 </resources>

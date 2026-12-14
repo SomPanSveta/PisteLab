@@ -1428,17 +1428,46 @@ fun SkiMapView(
         liveStatusFeatures,
         repoLiveStatusFeatures,
         liveStatusPrefs.showStatusOverlayOnMap,
+        userPreferences.showLiftStatus,
+        userPreferences.showPisteStatus,
         isRepoSnapshotRelevant
     ) {
-        when {
+        val raw = when {
             liveStatusFeatures != null -> liveStatusFeatures
             !liveStatusPrefs.showStatusOverlayOnMap -> emptyList()
             !isRepoSnapshotRelevant -> emptyList()
             else -> repoLiveStatusFeatures
         }
+        raw.filter { item ->
+            when (item.osmFeature.kind) {
+                app.pistelab.android.domain.engine.OsmFeatureKind.AERIALWAY -> userPreferences.showLiftStatus
+                app.pistelab.android.domain.engine.OsmFeatureKind.PISTE -> userPreferences.showPisteStatus
+            }
+        }
     }
-    val effectiveLiveStatusSnapshot = liveStatusSnapshot
-        ?: repoLiveStatusSnapshot?.takeIf { isRepoSnapshotRelevant }
+    val effectiveLiveStatusSnapshot = remember(
+        liveStatusSnapshot,
+        repoLiveStatusSnapshot,
+        isRepoSnapshotRelevant,
+        userPreferences.showLiftStatus,
+        userPreferences.showPisteStatus
+    ) {
+        val base = liveStatusSnapshot ?: repoLiveStatusSnapshot?.takeIf { isRepoSnapshotRelevant }
+        if (base == null || (!userPreferences.showLiftStatus && !userPreferences.showPisteStatus)) {
+            null
+        } else if (userPreferences.showLiftStatus && userPreferences.showPisteStatus) {
+            base
+        } else {
+            base.copy(
+                facilities = base.facilities.filter { facility ->
+                    when (facility.kind) {
+                        app.pistelab.android.domain.engine.OsmFeatureKind.AERIALWAY -> userPreferences.showLiftStatus
+                        app.pistelab.android.domain.engine.OsmFeatureKind.PISTE -> userPreferences.showPisteStatus
+                    }
+                }
+            )
+        }
+    }
 
     // Automatic raster fallback if OpenFreeMap vector TileJSON cannot load (e.g. offline cold start)
     var vectorFallbackOverride by remember { mutableStateOf<SkiMapBaseStyle?>(null) }
@@ -1454,9 +1483,16 @@ fun SkiMapView(
                 ?.id
         }
     }
-    LaunchedEffect(autoLivePresetId, liveStatusPrefs.showStatusOverlayOnMap, validOsmCaches.size) {
+    LaunchedEffect(
+        autoLivePresetId,
+        liveStatusPrefs.showStatusOverlayOnMap,
+        userPreferences.showLiftStatus,
+        userPreferences.showPisteStatus,
+        validOsmCaches.size
+    ) {
         val preset = RegionalResortCatalog.findById(autoLivePresetId) ?: return@LaunchedEffect
         if (!liveStatusPrefs.showStatusOverlayOnMap) return@LaunchedEffect
+        if (!userPreferences.showLiftStatus && !userPreferences.showPisteStatus) return@LaunchedEffect
         runCatching {
             entryPoint?.resortLiveStatusRepository()?.getLiveStatus(
                 resortName = preset.name,

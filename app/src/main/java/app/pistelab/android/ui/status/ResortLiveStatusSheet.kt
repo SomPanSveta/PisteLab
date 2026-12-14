@@ -143,12 +143,21 @@ data class ResortLiveStatusUiState(
     val shmuSummary: LiveSheetShmuSummaryUi? = null,
     val avalancheDangerLevel: Int? = null,
     val avalancheBadgeText: UiText? = null,
-    val measurementSystem: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT
+    val measurementSystem: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
+    val showWeatherInfo: Boolean = true,
+    val showAvalancheInfo: Boolean = true,
+    val showLiftStatus: Boolean = true,
+    val showPisteStatus: Boolean = true
 ) {
     val filteredFacilities: List<LiveFacilityStatus>
         get() {
             val all = snapshot?.facilities.orEmpty()
             return all.filter { item ->
+                val allowedByPref = when (item.kind) {
+                    OsmFeatureKind.AERIALWAY -> showLiftStatus
+                    OsmFeatureKind.PISTE -> showPisteStatus
+                }
+                if (!allowedByPref) return@filter false
                 val matchesKind = when (kindFilter) {
                     LiveStatusKindFilter.ALL -> true
                     LiveStatusKindFilter.LIFTS -> item.kind == OsmFeatureKind.AERIALWAY
@@ -254,14 +263,18 @@ class ResortLiveStatusViewModel @Inject constructor(
             showStatusOverlayOnMap = statusPrefs.showStatusOverlayOnMap,
             kindFilter = local.kindFilter,
             stateFilter = local.stateFilter,
-            formattedWindSpeed = windFormatted,
+            formattedWindSpeed = windFormatted.takeIf { userPrefs.showWeatherInfo },
             formattedSnowSummary = summaryCard?.snowDepthText,
             snowConditionGrade = summaryCard?.snowConditionGrade,
             snowConditionSummary = summaryCard?.snowConditionLabel,
-            shmuSummary = stationSummaryUi,
-            avalancheDangerLevel = local.avalancheDangerLevel,
-            avalancheBadgeText = avalancheBadgeUi,
-            measurementSystem = measurement
+            shmuSummary = stationSummaryUi.takeIf { userPrefs.showWeatherInfo },
+            avalancheDangerLevel = local.avalancheDangerLevel.takeIf { userPrefs.showAvalancheInfo },
+            avalancheBadgeText = avalancheBadgeUi.takeIf { userPrefs.showAvalancheInfo },
+            measurementSystem = measurement,
+            showWeatherInfo = userPrefs.showWeatherInfo,
+            showAvalancheInfo = userPrefs.showAvalancheInfo,
+            showLiftStatus = userPrefs.showLiftStatus,
+            showPisteStatus = userPrefs.showPisteStatus
         )
     }.stateIn(
         scope = viewModelScope,
@@ -823,25 +836,27 @@ fun ResortLiveStatusSheetContent(
         }
 
         // Summary counts strip when facilities exist
-        if (snapshot != null && snapshot.facilities.isNotEmpty()) {
+        if (snapshot != null && snapshot.facilities.isNotEmpty() && (state.showLiftStatus || state.showPisteStatus)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                StatusSummaryTile(
-                    label = stringResource(R.string.live_status_summary_open_lifts),
-                    value = "${snapshot.openLiftsCount}/${snapshot.totalLiftsCount}",
-                    accent = AlpineGreen,
-                    modifier = Modifier.weight(1f)
-                )
-                if (snapshot.totalPistesCount > 0) {
+                if (state.showLiftStatus) {
+                    StatusSummaryTile(
+                        label = stringResource(R.string.live_status_summary_open_lifts),
+                        value = "${snapshot.openLiftsCount}/${snapshot.totalLiftsCount}",
+                        accent = AlpineGreen,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (state.showPisteStatus && snapshot.totalPistesCount > 0) {
                     StatusSummaryTile(
                         label = stringResource(R.string.live_status_summary_open_pistes),
                         value = "${snapshot.openPistesCount}/${snapshot.totalPistesCount}",
                         accent = GlacierCyan,
                         modifier = Modifier.weight(1f)
                     )
-                } else {
+                } else if (state.showLiftStatus) {
                     StatusSummaryTile(
                         label = stringResource(R.string.live_status_summary_wind_hold),
                         value = snapshot.windHoldCount.toString(),
@@ -945,15 +960,21 @@ fun ResortLiveStatusSheetContent(
         }
 
         // Filterable list of facilities
-        if (snapshot != null && snapshot.facilities.isNotEmpty()) {
+        if (snapshot != null && snapshot.facilities.isNotEmpty() && (state.showLiftStatus || state.showPisteStatus)) {
             BentoHairlineDivider()
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val kindOptions = listOf(
-                    LiveStatusKindFilter.ALL to R.string.live_status_filter_all,
-                    LiveStatusKindFilter.LIFTS to R.string.live_status_filter_lifts,
-                    LiveStatusKindFilter.PISTES to R.string.live_status_filter_pistes
-                )
+                val kindOptions = buildList {
+                    if (state.showLiftStatus && state.showPisteStatus) {
+                        add(LiveStatusKindFilter.ALL to R.string.live_status_filter_all)
+                    }
+                    if (state.showLiftStatus) {
+                        add(LiveStatusKindFilter.LIFTS to R.string.live_status_filter_lifts)
+                    }
+                    if (state.showPisteStatus) {
+                        add(LiveStatusKindFilter.PISTES to R.string.live_status_filter_pistes)
+                    }
+                }
                 items(kindOptions) { (kindOpt, resId) ->
                     val selected = state.kindFilter == kindOpt
                     FilterChip(

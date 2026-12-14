@@ -1411,4 +1411,12 @@
     <string name="de_avalanche_expand_details">Offizielle LWD-Bayern-Details anzeigen</string>
     <string name="de_avalanche_open_portal_action">LWD-Bayern-Portal öffnen</string>
     <string name="de_avalanche_compact_badge_format">LWD %1$d/5</string>
+
+    <!-- Mountain Data Visibility Toggles -->
+    <string name="settings_section_mountain_display">Anzeige von Bergdaten</string>
+    <string name="settings_mountain_display_subtitle">Wähle aus, welche Live-Informationen zu Skigebieten und Bergen in der App angezeigt werden.</string>
+    <string name="settings_show_weather_info">Wetter</string>
+    <string name="settings_show_avalanche_info">Lawineninformationen</string>
+    <string name="settings_show_lift_status">Geöffnete Lifte</string>
+    <string name="settings_show_piste_status">Geöffnete Pisten</string>
 </resources>

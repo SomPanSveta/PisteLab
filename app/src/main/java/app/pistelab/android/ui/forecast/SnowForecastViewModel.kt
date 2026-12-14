@@ -190,7 +190,11 @@ data class SnowForecastUiState(
     val searchQuery: String = "",
     val isSearchingResorts: Boolean = false,
     val hasSearchError: Boolean = false,
-    val searchResults: List<ResortSearchResultUi> = emptyList()
+    val searchResults: List<ResortSearchResultUi> = emptyList(),
+    val showWeatherInfo: Boolean = true,
+    val showAvalancheInfo: Boolean = true,
+    val showLiftStatus: Boolean = true,
+    val showPisteStatus: Boolean = true
 )
 
 private data class RegionalLivePanelState(
@@ -265,7 +269,7 @@ class SnowForecastViewModel @Inject constructor(
             controls = controls,
             search = search,
             regionalLive = regionalLive,
-            measurementSystem = prefs.measurementSystem
+            prefs = prefs
         )
     }
         .flowOn(defaultDispatcher)
@@ -902,8 +906,9 @@ class SnowForecastViewModel @Inject constructor(
         controls: ForecastScreenControls,
         search: SearchSheetControls,
         regionalLive: RegionalLivePanelState,
-        measurementSystem: MeasurementSystem
+        prefs: app.pistelab.android.domain.model.UserPreferences
     ): SnowForecastUiState {
+        val measurementSystem = prefs.measurementSystem
         val locale = UnitFormatter.activeAppLocale()
         val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, locale)
 
@@ -1051,18 +1056,22 @@ class SnowForecastViewModel @Inject constructor(
             isLocatingGps = controls.isLocatingGps,
             hasLoadError = controls.hasLoadError,
             hero = heroUi,
-            slovakLiveStatus = slovakLiveStatusUi,
-            shmuStations = stationsCardUi,
-            hzsAvalanche = avalancheCardUi,
+            slovakLiveStatus = slovakLiveStatusUi.takeIf { prefs.showLiftStatus || prefs.showPisteStatus },
+            shmuStations = stationsCardUi.takeIf { prefs.showWeatherInfo },
+            hzsAvalanche = avalancheCardUi.takeIf { prefs.showAvalancheInfo },
             webcams = webcamsUi,
             webcamAttribution = webcamAttributionUi,
-            chart = chartUi,
-            days = dayItemsUi,
+            chart = chartUi.takeIf { prefs.showWeatherInfo },
+            days = if (prefs.showWeatherInfo) dayItemsUi else emptyList(),
             isSearchSheetOpen = search.isOpen,
             searchQuery = search.query,
             isSearchingResorts = search.isSearching,
             hasSearchError = search.hasError,
-            searchResults = searchResultsUi
+            searchResults = searchResultsUi,
+            showWeatherInfo = prefs.showWeatherInfo,
+            showAvalancheInfo = prefs.showAvalancheInfo,
+            showLiftStatus = prefs.showLiftStatus,
+            showPisteStatus = prefs.showPisteStatus
         )
     }
 

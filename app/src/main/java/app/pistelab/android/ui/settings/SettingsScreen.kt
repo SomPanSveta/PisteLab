@@ -368,6 +368,47 @@ fun SettingsScreen(
             onDeletePack = viewModel::onDeleteOfflinePack
         )
 
+        // Mountain Data Visibility toggles (Weather, Avalanche, Lifts, Pistes)
+        Text(
+            text = stringResource(R.string.settings_section_mountain_display),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+
+        SettingsSectionCard {
+            Text(
+                text = stringResource(R.string.settings_mountain_display_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary
+            )
+            SettingsSwitchRow(
+                label = stringResource(R.string.settings_show_weather_info),
+                checked = state.showWeatherInfo,
+                onCheckedChange = viewModel::onToggleShowWeatherInfo
+            )
+            BentoHairlineDivider()
+            SettingsSwitchRow(
+                label = stringResource(R.string.settings_show_avalanche_info),
+                checked = state.showAvalancheInfo,
+                onCheckedChange = viewModel::onToggleShowAvalancheInfo
+            )
+            BentoHairlineDivider()
+            SettingsSwitchRow(
+                label = stringResource(R.string.settings_show_lift_status),
+                checked = state.showLiftStatus,
+                onCheckedChange = viewModel::onToggleShowLiftStatus
+            )
+            BentoHairlineDivider()
+            SettingsSwitchRow(
+                label = stringResource(R.string.settings_show_piste_status),
+                checked = state.showPisteStatus,
+                onCheckedChange = viewModel::onToggleShowPisteStatus
+            )
+        }
+
         SettingsLiveStatusFeedSection()
 
         Text(

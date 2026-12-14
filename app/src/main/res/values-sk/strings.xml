@@ -1437,4 +1437,12 @@
     <string name="de_avalanche_expand_details">Zobraziť oficiálne detaily LWD Bayern</string>
     <string name="de_avalanche_open_portal_action">Otvoriť portál LWD Bayern</string>
     <string name="de_avalanche_compact_badge_format">LWD %1$d/5</string>
+
+    <!-- Mountain Data Visibility Toggles -->
+    <string name="settings_section_mountain_display">Zobrazenie horských dát</string>
+    <string name="settings_mountain_display_subtitle">Vyberte, ktoré informácie zo stredísk a hôr chcete v aplikácii zobrazovať.</string>
+    <string name="settings_show_weather_info">Počasie</string>
+    <string name="settings_show_avalanche_info">Lavínové informácie</string>
+    <string name="settings_show_lift_status">Otvorenosť lanoviek</string>
+    <string name="settings_show_piste_status">Otvorenosť zjazdoviek</string>
 </resources>

@@ -289,6 +289,8 @@ fun SnowForecastScreen(
                                     status = liveStatusUi,
                                     is24Hour = is24Hour,
                                     onOpenAllStatusClick = { showLiveStatusSheet = true },
+                                    showLiftStatus = state.showLiftStatus,
+                                    showPisteStatus = state.showPisteStatus,
                                     onOpenResortExplorerClick = if (onOpenResortExplorer != null && fallbackResort != null) {
                                         {
                                             onOpenResortExplorer(
@@ -334,26 +336,28 @@ fun SnowForecastScreen(
                     }
 
                     else -> {
-                        if (hero.isStale) {
-                            item(key = "stale_cache_banner") {
-                                StaleOfflineCacheBanner(
+                        if (state.showWeatherInfo) {
+                            if (hero.isStale) {
+                                item(key = "stale_cache_banner") {
+                                    StaleOfflineCacheBanner(
+                                        updatedTimeText = UnitFormatter.formatTime(
+                                            epochMs = hero.updatedAtEpochMs,
+                                            is24Hour = is24Hour
+                                        )
+                                    )
+                                }
+                            }
+
+                            item(key = "hero_bento_card") {
+                                SnowForecastHeroCard(
+                                    hero = hero,
                                     updatedTimeText = UnitFormatter.formatTime(
                                         epochMs = hero.updatedAtEpochMs,
                                         is24Hour = is24Hour
-                                    )
+                                    ),
+                                    onTogglePin = { viewModel.onTogglePinResort(hero.resort) }
                                 )
                             }
-                        }
-
-                        item(key = "hero_bento_card") {
-                            SnowForecastHeroCard(
-                                hero = hero,
-                                updatedTimeText = UnitFormatter.formatTime(
-                                    epochMs = hero.updatedAtEpochMs,
-                                    is24Hour = is24Hour
-                                ),
-                                onTogglePin = { viewModel.onTogglePinResort(hero.resort) }
-                            )
                         }
 
                         state.slovakLiveStatus?.let { liveStatusUi ->
@@ -362,6 +366,8 @@ fun SnowForecastScreen(
                                     status = liveStatusUi,
                                     is24Hour = is24Hour,
                                     onOpenAllStatusClick = { showLiveStatusSheet = true },
+                                    showLiftStatus = state.showLiftStatus,
+                                    showPisteStatus = state.showPisteStatus,
                                     onOpenResortExplorerClick = onOpenResortExplorer?.let { openExplorer ->
                                         {
                                             openExplorer(

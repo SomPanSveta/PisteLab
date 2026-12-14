@@ -120,6 +120,10 @@ data class SettingsUiState(
     val isTtsVoiceDataMissing: Boolean = false,
     val volumeKeysPauseResume: Boolean = false,
     val liveCarDriveProtectionEnabled: Boolean = true,
+    val showWeatherInfo: Boolean = true,
+    val showAvalancheInfo: Boolean = true,
+    val showLiftStatus: Boolean = true,
+    val showPisteStatus: Boolean = true,
     val gearItemsUi: List<GearLockerItemUi> = emptyList(),
     val editingGearDraft: GearEditorDraft? = null,
     val offlinePacksUi: List<OfflinePackItemUi> = emptyList(),
@@ -435,6 +439,10 @@ class SettingsViewModel @Inject constructor(
             isTtsVoiceDataMissing = ttsAvailability is TtsAvailability.MissingVoiceData,
             volumeKeysPauseResume = prefs.volumeKeysPauseResume,
             liveCarDriveProtectionEnabled = prefs.liveCarDriveProtectionEnabled,
+            showWeatherInfo = prefs.showWeatherInfo,
+            showAvalancheInfo = prefs.showAvalancheInfo,
+            showLiftStatus = prefs.showLiftStatus,
+            showPisteStatus = prefs.showPisteStatus,
             gearItemsUi = gearItemsUi,
             editingGearDraft = gearOffline.editingDraft,
             offlinePacksUi = offlineItemsUi,
@@ -547,6 +555,30 @@ class SettingsViewModel @Inject constructor(
     fun onSelectThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             userPreferencesRepository.setThemeMode(mode)
+        }
+    }
+
+    fun onToggleShowWeatherInfo(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setShowWeatherInfo(enabled)
+        }
+    }
+
+    fun onToggleShowAvalancheInfo(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setShowAvalancheInfo(enabled)
+        }
+    }
+
+    fun onToggleShowLiftStatus(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setShowLiftStatus(enabled)
+        }
+    }
+
+    fun onToggleShowPisteStatus(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferencesRepository.setShowPisteStatus(enabled)
         }
     }
 

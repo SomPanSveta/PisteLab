@@ -1437,4 +1437,12 @@
     <string name="de_avalanche_expand_details">Pokaż oficjalne szczegóły LWD Bayern</string>
     <string name="de_avalanche_open_portal_action">Otwórz portal LWD Bayern</string>
     <string name="de_avalanche_compact_badge_format">LWD %1$d/5</string>
+
+    <!-- Mountain Data Visibility Toggles -->
+    <string name="settings_section_mountain_display">Wyświetlanie danych górskich</string>
+    <string name="settings_mountain_display_subtitle">Wybierz, które informacje z ośrodków i gór mają być wyświetlane w aplikacji.</string>
+    <string name="settings_show_weather_info">Pogoda</string>
+    <string name="settings_show_avalanche_info">Informacje lawinowe</string>
+    <string name="settings_show_lift_status">Otwarte wyciągi</string>
+    <string name="settings_show_piste_status">Otwarte trasy</string>
 </resources>

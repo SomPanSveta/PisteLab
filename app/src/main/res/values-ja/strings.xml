@@ -1398,4 +1398,12 @@
     <string name="de_avalanche_expand_details">LWD Bayern公式詳細を表示</string>
     <string name="de_avalanche_open_portal_action">LWD Bayernポータルを開く</string>
     <string name="de_avalanche_compact_badge_format">LWD %1$d/5</string>
+
+    <!-- Mountain Data Visibility Toggles -->
+    <string name="settings_section_mountain_display">山岳データの表示</string>
+    <string name="settings_mountain_display_subtitle">アプリ内に表示するスキー場・山岳のライブ情報を選択します。</string>
+    <string name="settings_show_weather_info">天気</string>
+    <string name="settings_show_avalanche_info">雪崩情報</string>
+    <string name="settings_show_lift_status">リフト運行状況</string>
+    <string name="settings_show_piste_status">コース営業状況</string>
 </resources>

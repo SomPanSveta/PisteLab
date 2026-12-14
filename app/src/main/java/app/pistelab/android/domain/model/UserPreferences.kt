@@ -59,7 +59,11 @@ data class UserPreferences(
     val pairedHrDeviceName: String? = null,
     val healthConnectAutoSync: Boolean = false,
     val defaultSkiMode: SkiMode = SkiMode.ALPINE,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val showWeatherInfo: Boolean = true,
+    val showAvalancheInfo: Boolean = true,
+    val showLiftStatus: Boolean = true,
+    val showPisteStatus: Boolean = true
 ) {
     val stravaDescriptionAlwaysEnglish: Boolean
         get() = stravaAlwaysEnglish

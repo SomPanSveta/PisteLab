@@ -44,5 +44,13 @@ interface UserPreferencesRepository {
 
     suspend fun setOnboardingCompleted(completed: Boolean) = Unit
 
+    suspend fun setShowWeatherInfo(enabled: Boolean) = Unit
+
+    suspend fun setShowAvalancheInfo(enabled: Boolean) = Unit
+
+    suspend fun setShowLiftStatus(enabled: Boolean) = Unit
+
+    suspend fun setShowPisteStatus(enabled: Boolean) = Unit
+
     suspend fun restorePreferences(preferences: UserPreferences) = Unit
 }

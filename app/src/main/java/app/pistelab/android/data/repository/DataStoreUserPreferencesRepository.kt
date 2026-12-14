@@ -68,7 +68,11 @@ class DataStoreUserPreferencesRepository @Inject constructor(
                 healthConnectAutoSync = prefs[Keys.HEALTH_CONNECT_AUTO_SYNC] ?: false,
                 defaultSkiMode = prefs[Keys.DEFAULT_SKI_MODE]?.let(SkiMode::fromDbValue) ?: SkiMode.ALPINE,
                 // Treat pre-existing installs with already-saved preferences as onboarded.
-                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: prefs.asMap().isNotEmpty()
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: prefs.asMap().isNotEmpty(),
+                showWeatherInfo = prefs[Keys.SHOW_WEATHER_INFO] ?: true,
+                showAvalancheInfo = prefs[Keys.SHOW_AVALANCHE_INFO] ?: true,
+                showLiftStatus = prefs[Keys.SHOW_LIFT_STATUS] ?: true,
+                showPisteStatus = prefs[Keys.SHOW_PISTE_STATUS] ?: true
             )
         }
 
@@ -180,6 +184,30 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         }
     }
 
+    override suspend fun setShowWeatherInfo(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SHOW_WEATHER_INFO] = enabled
+        }
+    }
+
+    override suspend fun setShowAvalancheInfo(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SHOW_AVALANCHE_INFO] = enabled
+        }
+    }
+
+    override suspend fun setShowLiftStatus(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SHOW_LIFT_STATUS] = enabled
+        }
+    }
+
+    override suspend fun setShowPisteStatus(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SHOW_PISTE_STATUS] = enabled
+        }
+    }
+
     override suspend fun restorePreferences(preferences: UserPreferences) {
         dataStore.edit { prefs ->
             prefs[Keys.MEASUREMENT_SYSTEM] = preferences.measurementSystem.name
@@ -197,6 +225,10 @@ class DataStoreUserPreferencesRepository @Inject constructor(
             prefs[Keys.HEALTH_CONNECT_AUTO_SYNC] = preferences.healthConnectAutoSync
             prefs[Keys.DEFAULT_SKI_MODE] = preferences.defaultSkiMode.dbValue
             prefs[Keys.ONBOARDING_COMPLETED] = true
+            prefs[Keys.SHOW_WEATHER_INFO] = preferences.showWeatherInfo
+            prefs[Keys.SHOW_AVALANCHE_INFO] = preferences.showAvalancheInfo
+            prefs[Keys.SHOW_LIFT_STATUS] = preferences.showLiftStatus
+            prefs[Keys.SHOW_PISTE_STATUS] = preferences.showPisteStatus
             val cleanAddr = preferences.pairedHrDeviceAddress?.trim()?.takeIf { it.isNotEmpty() }
             val cleanName = preferences.pairedHrDeviceName?.trim()?.takeIf { it.isNotEmpty() }
             if (cleanAddr == null) {
@@ -236,5 +268,9 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         val HEALTH_CONNECT_AUTO_SYNC = booleanPreferencesKey("health_connect_auto_sync")
         val DEFAULT_SKI_MODE = stringPreferencesKey("default_ski_mode")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val SHOW_WEATHER_INFO = booleanPreferencesKey("show_weather_info")
+        val SHOW_AVALANCHE_INFO = booleanPreferencesKey("show_avalanche_info")
+        val SHOW_LIFT_STATUS = booleanPreferencesKey("show_lift_status")
+        val SHOW_PISTE_STATUS = booleanPreferencesKey("show_piste_status")
     }
 }
