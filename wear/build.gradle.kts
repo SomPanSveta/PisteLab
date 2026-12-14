@@ -12,8 +12,8 @@ android {
         applicationId = "app.pistelab.android"
         minSdk = 30
         targetSdk = 35
-        versionCode = 37
-        versionName = "0.16.0"
+        versionCode = 38
+        versionName = "0.17.0"
     }
 
     buildTypes {

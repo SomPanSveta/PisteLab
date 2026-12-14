@@ -5,15 +5,11 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
-import app.pistelab.android.data.remote.czechia.ChmuWeatherRepository
-import app.pistelab.android.data.remote.czechia.HsCzAvalancheRepository
 import app.pistelab.android.data.remote.osm.ResortExplorerLoadResult
 import app.pistelab.android.data.remote.osm.ResortExplorerRepository
-import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
-import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
+import app.pistelab.android.data.remote.regional.RegionalMountainDataCoordinator
 import app.pistelab.android.data.remote.slovakia.WebcamPreviewRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
-import app.pistelab.android.domain.czechia.CzechResortCatalog
 import app.pistelab.android.domain.engine.GeoCoordinate
 import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.engine.OsmFeatureKind
@@ -28,7 +24,6 @@ import app.pistelab.android.domain.resort.ResortCompletionFilter
 import app.pistelab.android.domain.resort.ResortExplorerTab
 import app.pistelab.android.domain.season.GeoCentroid
 import app.pistelab.android.domain.season.SkiSeasonKey
-import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.PisteVisualSpec
@@ -160,10 +155,7 @@ class ResortExplorerViewModel @Inject constructor(
     private val resortExplorerRepository: ResortExplorerRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val resortLiveStatusRepository: ResortLiveStatusRepository,
-    private val shmuWeatherRepository: ShmuWeatherRepository,
-    private val hzsAvalancheRepository: HzsAvalancheRepository,
-    private val chmuWeatherRepository: ChmuWeatherRepository,
-    private val hsCzAvalancheRepository: HsCzAvalancheRepository,
+    private val regionalMountainDataCoordinator: RegionalMountainDataCoordinator,
     private val webcamPreviewRepository: WebcamPreviewRepository
 ) : ViewModel() {
 
@@ -394,107 +386,38 @@ class ResortExplorerViewModel @Inject constructor(
                 }
             }
 
-            when (country) {
-                ResortCountry.SK -> {
-                    val skPreset = matchedPreset?.slovakPreset
-                    val hasShmu = SlovakResortCatalog.resolveShmuStations(
-                        preset = skPreset,
+            if (country != null) {
+                launch {
+                    val weatherRes = regionalMountainDataCoordinator.getWeatherStations(
+                        country = country,
+                        preset = matchedPreset,
                         latitude = targetLat,
-                        longitude = targetLon
-                    ).isNotEmpty()
-                    val skAvalancheRegion = SlovakResortCatalog.resolveAvalancheRegion(
-                        preset = skPreset,
-                        latitude = targetLat,
-                        longitude = targetLon
+                        longitude = targetLon,
+                        forceRefresh = forceRefresh
                     )
-                    if (hasShmu) {
-                        launch {
-                            val shmuSnap = shmuWeatherRepository.getStationsForResort(
-                                preset = skPreset,
-                                latitude = targetLat,
-                                longitude = targetLon,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()
-                            val shmuUi = shmuSnap?.let {
-                                SlovakiaLiveUiMappers.mapShmuStations(it, measurement, locale)
-                            }
-                            if (shmuUi != null) {
-                                _uiState.update { it.copy(shmuStations = shmuUi) }
-                            }
-                        }
+                    val stationsUi = weatherRes?.let {
+                        SlovakiaLiveUiMappers.mapRegionalStations(it, measurement, locale)
                     }
-                    if (skAvalancheRegion != null) {
-                        launch {
-                            val hzsRes = hzsAvalancheRepository.getBulletinForRegion(
-                                region = skAvalancheRegion,
-                                languageTag = locale.language,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()
-                            if (hzsRes != null) {
-                                _uiState.update {
-                                    it.copy(
-                                        hzsAvalanche = SlovakiaLiveUiMappers.mapHzsBulletin(
-                                            result = hzsRes,
-                                            measurementSystem = measurement,
-                                            locale = locale
-                                        )
-                                    )
-                                }
-                            }
-                        }
+                    if (stationsUi != null) {
+                        _uiState.update { it.copy(shmuStations = stationsUi) }
                     }
                 }
-
-                ResortCountry.CZ -> {
-                    val czPreset = matchedPreset?.czechPreset
-                    val czStations = CzechResortCatalog.resolveChmuStations(
-                        preset = czPreset,
+                launch {
+                    val avalancheRes = regionalMountainDataCoordinator.getAvalancheBulletin(
+                        country = country,
+                        preset = matchedPreset,
                         latitude = targetLat,
-                        longitude = targetLon
+                        longitude = targetLon,
+                        languageTag = locale.toLanguageTag(),
+                        forceRefresh = forceRefresh
                     )
-                    val czAvalancheRegion = CzechResortCatalog.resolveAvalancheRegion(
-                        preset = czPreset,
-                        latitude = targetLat,
-                        longitude = targetLon
-                    )
-                    if (czStations.isNotEmpty()) {
-                        launch {
-                            val chmuSnap = chmuWeatherRepository.getStationsForLocation(
-                                preferredWsis = czPreset?.chmuStationWsis.orEmpty(),
-                                latitude = targetLat,
-                                longitude = targetLon,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()
-                            val chmuUi = chmuSnap?.let {
-                                SlovakiaLiveUiMappers.mapChmuStations(it, measurement, locale)
-                            }
-                            if (chmuUi != null) {
-                                _uiState.update { it.copy(shmuStations = chmuUi) }
-                            }
-                        }
+                    val avalancheUi = avalancheRes?.let {
+                        SlovakiaLiveUiMappers.mapRegionalAvalanche(it, measurement, locale)
                     }
-                    if (czAvalancheRegion != null) {
-                        launch {
-                            val hsCzRes = hsCzAvalancheRepository.getBulletinForRegion(
-                                region = czAvalancheRegion,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()
-                            if (hsCzRes != null) {
-                                _uiState.update {
-                                    it.copy(
-                                        hzsAvalanche = SlovakiaLiveUiMappers.mapHsCzBulletin(
-                                            result = hsCzRes,
-                                            measurementSystem = measurement,
-                                            locale = locale
-                                        )
-                                    )
-                                }
-                            }
-                        }
+                    if (avalancheUi != null) {
+                        _uiState.update { it.copy(hzsAvalanche = avalancheUi) }
                     }
                 }
-
-                null -> Unit
             }
 
             if (matchedPreset != null && matchedPreset.webcams.isNotEmpty()) {

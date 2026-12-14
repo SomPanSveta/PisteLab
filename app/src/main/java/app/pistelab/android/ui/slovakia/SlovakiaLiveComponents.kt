@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,9 +72,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pistelab.android.R
+import app.pistelab.android.domain.austria.AustrianStationsAndWebcams
+import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.slovakia.AvalancheTendency
 import app.pistelab.android.domain.slovakia.CompassAspect
@@ -117,23 +121,45 @@ fun openExternalWebPage(context: Context, url: String) {
     }
 }
 
+private const val FOTO_WEBCAM_EU_HOME_URL = "https://www.foto-webcam.eu/"
+
 /**
- * High-contrast OLED country filter strip (`All / SK / CZ`) for switching regional ski resort presets.
+ * High-contrast OLED country filter strip (`All / SK / CZ / AT`) ordered by active app locale
+ * via [RegionalResortCatalog.countryOrderForLocale] for switching regional ski resort presets.
  */
 @Composable
 fun RegionalCountryFilterRow(
     selected: ResortCountry?,
     onSelect: (ResortCountry?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    availableCountries: List<ResortCountry>? = null
 ) {
-    val options = listOf(
-        null to R.string.regional_country_filter_all,
-        ResortCountry.SK to R.string.regional_country_filter_sk,
-        ResortCountry.CZ to R.string.regional_country_filter_cz
-    )
+    val activeLocaleTag = UnitFormatter.activeAppLocale().toLanguageTag()
+    val orderedCountries = remember(activeLocaleTag, availableCountries) {
+        val base = RegionalResortCatalog.countryOrderForLocale(activeLocaleTag)
+        if (availableCountries != null) {
+            base.filter { it in availableCountries }
+        } else {
+            base
+        }
+    }
+    val options = remember(orderedCountries) {
+        buildList {
+            add(null to R.string.regional_country_filter_all)
+            orderedCountries.forEach { country ->
+                val labelRes = when (country) {
+                    ResortCountry.SK -> R.string.regional_country_filter_sk
+                    ResortCountry.CZ -> R.string.regional_country_filter_cz
+                    ResortCountry.AT -> R.string.regional_country_filter_at
+                }
+                add(country to labelRes)
+            }
+        }
+    }
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
     ) {
         items(
             items = options,
@@ -143,9 +169,15 @@ fun RegionalCountryFilterRow(
             FilterChip(
                 selected = isSelected,
                 onClick = { onSelect(country) },
+                modifier = if (compact) Modifier.height(30.dp) else Modifier,
                 label = {
                     Text(
                         text = stringResource(labelRes),
+                        style = if (compact) {
+                            MaterialTheme.typography.labelSmall
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -434,13 +466,33 @@ fun ShmuLiveStationsCard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = stringResource(R.string.shmu_observed_at, obsTime),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.shmu_observed_at, obsTime),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!station.sourceTag.isNullOrBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = SurfaceElevated,
+                                        border = BorderStroke(1.dp, BorderSubtle)
+                                    ) {
+                                        Text(
+                                            text = station.sourceTag,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         if (station.temperature != null) {
@@ -530,8 +582,9 @@ fun ShmuLiveStationsCard(
                         }
                     }
 
-                    // Secondary meteorological metrics strip (Snow, Pressure, Humidity, Visibility)
+                    // Secondary meteorological metrics strip (Snow, +24h New Snow, Pressure, Humidity, Visibility)
                     val hasSecondary = station.snowDepth != null ||
+                        station.newSnow24h != null ||
                         station.pressure != null ||
                         station.humidityPct != null ||
                         station.visibility != null
@@ -545,6 +598,13 @@ fun ShmuLiveStationsCard(
                                     label = stringResource(R.string.shmu_metric_snow),
                                     value = depth.toUiText().asString(),
                                     accent = GlacierCyan
+                                )
+                            }
+                            station.newSnow24h?.let { fresh ->
+                                StationMiniChip(
+                                    label = stringResource(R.string.station_metric_new_snow_24h),
+                                    value = "+${fresh.toUiText().asString()}",
+                                    accent = AlpineGreen
                                 )
                             }
                             station.humidityPct?.let { rh ->
@@ -1067,7 +1127,51 @@ fun ResortWebcamsCard(
                 }
             }
 
-            if (attributionText != null) {
+            val hasFotoWebcamEu = remember(webcams) {
+                webcams.any { AustrianStationsAndWebcams.isFotoWebcamEu(it.webcam) }
+            }
+
+            if (hasFotoWebcamEu) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (attributionText != null) {
+                        Text(
+                            text = attributionText.asString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { openExternalWebPage(context, FOTO_WEBCAM_EU_HOME_URL) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = AustrianStationsAndWebcams.FOTO_WEBCAM_EU_ATTRIBUTION,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = GlacierCyan,
+                            textDecoration = TextDecoration.Underline,
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = null,
+                            tint = GlacierCyan,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            } else if (attributionText != null) {
                 Text(
                     text = attributionText.asString(),
                     style = MaterialTheme.typography.labelSmall,
@@ -1085,8 +1189,12 @@ private fun WebcamPreviewTile(
     item: WebcamItemUi,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
     val imageBitmap = remember(item.previewBitmap) {
         item.previewBitmap?.asImageBitmap()
+    }
+    val isFotoWebcamEu = remember(item.webcam.id, item.webcam.previewImageUrl, item.webcam.webPageUrl) {
+        AustrianStationsAndWebcams.isFotoWebcamEu(item.webcam)
     }
 
     Surface(
@@ -1098,33 +1206,47 @@ private fun WebcamPreviewTile(
             .clickable(onClick = onClick)
     ) {
         Column {
-            Box(
-                modifier = Modifier
+            // Mandatory foto-webcam.eu license compliance: strict 16:9 aspect ratio with
+            // ContentScale.Fit (cropping is explicitly prohibited) and unobscured image frame.
+            val imageBoxModifier = if (isFotoWebcamEu) {
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                    .background(OledBlack)
+            } else {
+                Modifier
                     .fillMaxWidth()
                     .height(106.dp)
                     .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                    .background(OledBlack),
+                    .background(OledBlack)
+            }
+
+            Box(
+                modifier = imageBoxModifier,
                 contentAlignment = Alignment.Center
             ) {
                 if (imageBitmap != null) {
                     Image(
                         bitmap = imageBitmap,
                         contentDescription = stringResource(R.string.webcams_open_live_desc, item.webcam.name),
-                        contentScale = ContentScale.Crop,
+                        contentScale = if (isFotoWebcamEu) ContentScale.Fit else ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                    // Subtle bottom scrim for legibility
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(32.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, OledBlack.copy(alpha = 0.72f))
+                    if (!isFotoWebcamEu) {
+                        // Subtle bottom scrim for legibility on non-foto-webcam tiles
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(32.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, OledBlack.copy(alpha = 0.72f))
+                                    )
                                 )
-                            )
-                    )
+                        )
+                    }
                 } else if (item.isLoadingPreview) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
@@ -1151,56 +1273,82 @@ private fun WebcamPreviewTile(
                     }
                 }
 
-                // Elevation chip top-end
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = OledBlack.copy(alpha = 0.76f),
-                    border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                ) {
-                    Text(
-                        text = item.elevation.toUiText().asString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                // Keep foto-webcam.eu 16:9 image completely unobscured; overlay elevation badge on other sources
+                if (!isFotoWebcamEu) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = OledBlack.copy(alpha = 0.76f),
+                        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            text = item.elevation.toUiText().asString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
 
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.webcam.name,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.webcams_tap_for_live_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = GlacierCyan,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isFotoWebcamEu) {
+                                "${item.webcam.name} · ${item.elevation.toUiText().asString()}"
+                            } else {
+                                item.webcam.name
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isFotoWebcamEu) {
+                            Text(
+                                text = AustrianStationsAndWebcams.FOTO_WEBCAM_EU_ATTRIBUTION,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GlacierCyan,
+                                textDecoration = TextDecoration.Underline,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable {
+                                    openExternalWebPage(context, FOTO_WEBCAM_EU_HOME_URL)
+                                }
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.webcams_tap_for_live_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GlacierCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentDescription = null,
+                        tint = GlacierCyan,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                    contentDescription = null,
-                    tint = GlacierCyan,
-                    modifier = Modifier.size(15.dp)
-                )
             }
         }
     }

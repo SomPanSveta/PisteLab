@@ -1,0 +1,231 @@
+package app.pistelab.android.data.remote.regional
+
+import app.pistelab.android.data.remote.austria.AustriaAvalancheRepository
+import app.pistelab.android.data.remote.austria.AustriaWeatherRepository
+import app.pistelab.android.data.remote.czechia.ChmuWeatherRepository
+import app.pistelab.android.data.remote.czechia.HsCzAvalancheRepository
+import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
+import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
+import app.pistelab.android.domain.austria.AustriaStationsSnapshot
+import app.pistelab.android.domain.austria.AustrianAvalancheCatalog
+import app.pistelab.android.domain.austria.AustrianFederalState
+import app.pistelab.android.domain.austria.AustrianStationsAndWebcams
+import app.pistelab.android.domain.czechia.ChmuStationsSnapshot
+import app.pistelab.android.domain.czechia.CzechResortCatalog
+import app.pistelab.android.domain.regional.RegionalSkiResortPreset
+import app.pistelab.android.domain.regional.ResortCountry
+import app.pistelab.android.domain.slovakia.RegionalAvalancheBulletin
+import app.pistelab.android.domain.slovakia.ShmuStationsSnapshot
+import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Country-tagged real-time official mountain weather station snapshot across Slovakia (SHMÚ),
+ * Czechia (ČHMÚ), and Austria (GeoSphere Austria TAWES + LWD Tirol).
+ */
+sealed interface RegionalWeatherResult {
+    val country: ResortCountry
+    val isStale: Boolean
+
+    data class Slovakia(val snapshot: ShmuStationsSnapshot) : RegionalWeatherResult {
+        override val country: ResortCountry = ResortCountry.SK
+        override val isStale: Boolean get() = snapshot.isStale
+    }
+
+    data class Czechia(val snapshot: ChmuStationsSnapshot) : RegionalWeatherResult {
+        override val country: ResortCountry = ResortCountry.CZ
+        override val isStale: Boolean get() = snapshot.isStale
+    }
+
+    data class Austria(val snapshot: AustriaStationsSnapshot) : RegionalWeatherResult {
+        override val country: ResortCountry = ResortCountry.AT
+        override val isStale: Boolean get() = snapshot.isStale
+    }
+}
+
+/**
+ * Country-tagged official EAWS avalanche bulletin across Slovakia (HZS), Czechia (HS ČR), and
+ * Austria (ALBINA / EAWS across `AT-02`..`AT-08`).
+ */
+data class RegionalAvalancheResult(
+    val country: ResortCountry,
+    val bulletin: RegionalAvalancheBulletin,
+    val isStale: Boolean,
+    val austrianState: AustrianFederalState? = null
+)
+
+/**
+ * Thin facade unifying SK + CZ + AT official mountain weather station and EAWS avalanche
+ * repositories so ViewModels (`SnowForecastViewModel`, `ResortExplorerViewModel`,
+ * `ResortLiveStatusViewModel`) inject a single regional coordinator instead of 6 repositories.
+ */
+@Singleton
+class RegionalMountainDataCoordinator @Inject constructor(
+    private val shmuWeatherRepository: ShmuWeatherRepository,
+    private val chmuWeatherRepository: ChmuWeatherRepository,
+    private val austriaWeatherRepository: AustriaWeatherRepository,
+    private val hzsAvalancheRepository: HzsAvalancheRepository,
+    private val hsCzAvalancheRepository: HsCzAvalancheRepository,
+    private val austriaAvalancheRepository: AustriaAvalancheRepository
+) {
+
+    /**
+     * Fetches real-time official mountain weather stations for [country], returning `null` when
+     * outside station coverage or when no readings could be loaded.
+     */
+    suspend fun getWeatherStations(
+        country: ResortCountry,
+        preset: RegionalSkiResortPreset? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        maxCount: Int = 3,
+        forceRefresh: Boolean = false
+    ): RegionalWeatherResult? {
+        val effectiveLat = latitude ?: preset?.latitude
+        val effectiveLon = longitude ?: preset?.longitude
+        return when (country) {
+            ResortCountry.SK -> {
+                val skPreset = preset?.slovakPreset
+                val hasCoverage = SlovakResortCatalog.resolveShmuStations(
+                    preset = skPreset,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = maxCount
+                ).isNotEmpty()
+                if (!hasCoverage) return null
+                shmuWeatherRepository.getStationsForResort(
+                    preset = skPreset,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    forceRefresh = forceRefresh
+                ).getOrNull()
+                    ?.takeIf { it.readings.isNotEmpty() }
+                    ?.let { snap ->
+                        RegionalWeatherResult.Slovakia(
+                            if (maxCount < snap.readings.size) snap.copy(readings = snap.readings.take(maxCount)) else snap
+                        )
+                    }
+            }
+
+            ResortCountry.CZ -> {
+                val czPreset = preset?.czechPreset
+                val hasCoverage = CzechResortCatalog.resolveChmuStations(
+                    preset = czPreset,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = maxCount
+                ).isNotEmpty()
+                if (!hasCoverage) return null
+                chmuWeatherRepository.getStationsForLocation(
+                    preferredWsis = czPreset?.chmuStationWsis.orEmpty(),
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = maxCount,
+                    forceRefresh = forceRefresh
+                ).getOrNull()
+                    ?.takeIf { it.readings.isNotEmpty() }
+                    ?.let(RegionalWeatherResult::Czechia)
+            }
+
+            ResortCountry.AT -> {
+                val atPreset = preset?.austrianPreset
+                val preferredIds = atPreset?.geoSphereStationIds.orEmpty()
+                val includeLwd = atPreset?.includeLwdTirol == true ||
+                    AustrianAvalancheCatalog.resolveStateForCoordinate(effectiveLat, effectiveLon) == AustrianFederalState.AT_07
+                val hasCoverage = AustrianStationsAndWebcams.resolveGeoSphereStations(
+                    preferredIds = preferredIds,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = maxCount
+                ).isNotEmpty() || includeLwd
+                if (!hasCoverage) return null
+                austriaWeatherRepository.getStationsForLocation(
+                    preferredStationIds = preferredIds,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = maxCount,
+                    includeLwdTirol = includeLwd,
+                    forceRefresh = forceRefresh
+                ).getOrNull()
+                    ?.takeIf { it.readings.isNotEmpty() }
+                    ?.let(RegionalWeatherResult::Austria)
+            }
+        }
+    }
+
+    /**
+     * Fetches the official EAWS daily avalanche bulletin for [country], returning `null` for
+     * non-avalanche ranges (e.g. Czech Šumava/Krušné hory) or when unreachable without cache.
+     */
+    suspend fun getAvalancheBulletin(
+        country: ResortCountry,
+        preset: RegionalSkiResortPreset? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        languageTag: String = Locale.getDefault().toLanguageTag(),
+        forceRefresh: Boolean = false
+    ): RegionalAvalancheResult? {
+        val effectiveLat = latitude ?: preset?.latitude
+        val effectiveLon = longitude ?: preset?.longitude
+        return when (country) {
+            ResortCountry.SK -> {
+                val region = SlovakResortCatalog.resolveAvalancheRegion(
+                    preset = preset?.slovakPreset,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon
+                ) ?: return null
+                hzsAvalancheRepository.getBulletinForRegion(
+                    region = region,
+                    languageTag = languageTag,
+                    forceRefresh = forceRefresh
+                ).getOrNull()?.let { res ->
+                    RegionalAvalancheResult(
+                        country = ResortCountry.SK,
+                        bulletin = res.bulletin,
+                        isStale = res.isStale
+                    )
+                }
+            }
+
+            ResortCountry.CZ -> {
+                val region = CzechResortCatalog.resolveAvalancheRegion(
+                    preset = preset?.czechPreset,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon
+                ) ?: return null
+                hsCzAvalancheRepository.getBulletinForRegion(
+                    region = region,
+                    forceRefresh = forceRefresh
+                ).getOrNull()?.let { res ->
+                    RegionalAvalancheResult(
+                        country = ResortCountry.CZ,
+                        bulletin = res.bulletin,
+                        isStale = res.isStale
+                    )
+                }
+            }
+
+            ResortCountry.AT -> {
+                val atPreset = preset?.austrianPreset
+                val state = atPreset?.federalState
+                    ?: AustrianAvalancheCatalog.resolveStateForCoordinate(effectiveLat, effectiveLon)
+                    ?: return null
+                austriaAvalancheRepository.getBulletinForResort(
+                    state = state,
+                    preferredRegionCode = atPreset?.avalancheRegionCode,
+                    appLanguageTag = languageTag,
+                    forceRefresh = forceRefresh
+                ).getOrNull()?.let { res ->
+                    RegionalAvalancheResult(
+                        country = ResortCountry.AT,
+                        bulletin = res.bulletin,
+                        isStale = res.isStale,
+                        austrianState = res.state
+                    )
+                }
+            }
+        }
+    }
+}
