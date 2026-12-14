@@ -27,6 +27,11 @@ import app.pistelab.android.domain.germany.GermanAvalancheRegion
 import app.pistelab.android.domain.germany.GermanyStationReading
 import app.pistelab.android.domain.germany.GermanyStationsSnapshot
 import app.pistelab.android.domain.germany.GermanyWeatherSource
+import app.pistelab.android.domain.italy.ItalianAvalancheCatalog
+import app.pistelab.android.domain.italy.ItalianAvalancheScope
+import app.pistelab.android.domain.italy.ItalyStationReading
+import app.pistelab.android.domain.italy.ItalyStationsSnapshot
+import app.pistelab.android.domain.italy.ItalyWeatherSource
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.slovakia.AvalancheElevationRating
@@ -607,6 +612,77 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapItalyStations(
+        snapshot: ItalyStationsSnapshot,
+        measurementSystem: MeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): ShmuStationsCardUi? {
+        if (snapshot.readings.isEmpty()) return null
+        val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, locale)
+
+        val items = snapshot.readings.map { r: ItalyStationReading ->
+            ShmuStationItemUi(
+                stationId = r.stationId.hashCode(),
+                stationName = r.stationName,
+                elevation = UnitFormatter.formatAltitude(
+                    meters = r.elevationMeters.toDouble(),
+                    preference = measurementSystem,
+                    locale = locale
+                ),
+                observedAtEpochMs = r.observedAtEpochMs,
+                temperature = r.temperatureC?.let {
+                    UnitFormatter.formatTemperature(it, measurementSystem, locale)
+                },
+                windSpeed = r.windSpeedMps?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windGust = r.windGustMps?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windDirectionResId = r.windDirectionDeg?.let(UnitFormatter::compassDirectionResId),
+                isWindHoldRisk = r.isWindHoldRisk,
+                pressure = r.pressureHpa?.let { UnitFormatter.formatPressureHpa(it, locale) },
+                humidityPct = r.relativeHumidityPct,
+                snowDepth = r.snowDepthMeters?.takeIf { it >= 0.005f }?.let {
+                    UnitFormatter.formatSnowDepthMeters(it.toDouble(), resolvedSystem, locale)
+                },
+                visibility = null,
+                newSnow24h = r.newSnow24hMeters?.takeIf { it >= 0.005f }?.let {
+                    UnitFormatter.formatSnowfall(it.toDouble() * 100.0, resolvedSystem, locale)
+                },
+                sourceTag = when (r.source) {
+                    ItalyWeatherSource.ODH_SOUTH_TYROL -> "ODH / SIAG"
+                    ItalyWeatherSource.METEO_TRENTINO -> "MeteoTrentino"
+                    ItalyWeatherSource.VDA_CENTRO_FUNZIONALE -> "CF VdA"
+                    ItalyWeatherSource.ARPA_LOMBARDIA -> "ARPA Lombardia"
+                    ItalyWeatherSource.ARPA_PIEMONTE -> "ARPA Piemonte"
+                }
+            )
+        }
+
+        val sources = snapshot.readings.map { it.source }.toSet()
+        val attributionRes = when {
+            sources.all {
+                it == ItalyWeatherSource.ODH_SOUTH_TYROL || it == ItalyWeatherSource.METEO_TRENTINO
+            } -> R.string.it_weather_source_attribution_dolomites
+            sources.all { it == ItalyWeatherSource.ARPA_LOMBARDIA } ->
+                R.string.it_weather_source_attribution_lombardy
+            sources.all { it == ItalyWeatherSource.VDA_CENTRO_FUNZIONALE } ->
+                R.string.it_weather_source_attribution_vda
+            sources.all { it == ItalyWeatherSource.ARPA_PIEMONTE } ->
+                R.string.it_weather_source_attribution_piedmont
+            else -> R.string.it_weather_source_attribution
+        }
+
+        return ShmuStationsCardUi(
+            fetchedAtEpochMs = snapshot.fetchedAtEpochMs,
+            isStale = snapshot.isStale,
+            stations = items,
+            title = UiText.StringResource(R.string.it_weather_section_title),
+            sourceAttribution = UiText.StringResource(attributionRes)
+        )
+    }
+
     fun mapRegionalStations(
         result: RegionalWeatherResult,
         measurementSystem: MeasurementSystem,
@@ -617,6 +693,7 @@ object SlovakiaLiveUiMappers {
         is RegionalWeatherResult.Austria -> mapAustriaStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Germany -> mapGermanyStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Switzerland -> mapSwitzerlandStations(result.snapshot, measurementSystem, locale)
+        is RegionalWeatherResult.Italy -> mapItalyStations(result.snapshot, measurementSystem, locale)
     }
 
     fun mapHzsBulletin(
@@ -929,6 +1006,56 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapItalyAvalancheBulletin(
+        bulletin: RegionalAvalancheBulletin,
+        scope: ItalianAvalancheScope?,
+        measurementSystem: MeasurementSystem,
+        isStale: Boolean,
+        locale: Locale = Locale.getDefault()
+    ): HzsAvalancheCardUi {
+        val resolvedScope = scope ?: ItalianAvalancheCatalog.fromRegionCode(bulletin.regionCode)
+        val regionLabel = when {
+            !bulletin.regionName.isNullOrBlank() -> UiText.DynamicString(bulletin.regionName)
+            else -> ItalianAvalancheCatalog.fallbackRegionName(bulletin.regionCode)
+                ?.let { UiText.DynamicString(it) }
+                ?: resolvedScope?.let { UiText.DynamicString(it.providerName) }
+                ?: UiText.DynamicString(bulletin.regionCode)
+        }
+
+        val ratingUis = mapElevationRatings(
+            ratings = bulletin.ratings,
+            measurementSystem = measurementSystem,
+            locale = locale
+        )
+        val problemUis = bulletin.problems
+            .map { it.type }
+            .distinct()
+            .map { UiText.StringResource(avalancheProblemLabelRes(it)) }
+
+        return HzsAvalancheCardUi(
+            regionCode = bulletin.regionCode,
+            regionLabel = regionLabel,
+            maxDangerLevel = bulletin.maxDangerLevel,
+            dangerLabel = UiText.StringResource(eawsDangerLabelRes(bulletin.maxDangerLevel)),
+            ratings = ratingUis,
+            problemLabels = problemUis,
+            dangerousAspects = bulletin.allDangerousAspects,
+            tendency = bulletin.tendency,
+            tendencyLabel = tendencyLabelRes(bulletin.tendency)?.let { UiText.StringResource(it) },
+            tendencyComment = bulletin.tendencyComment,
+            highlights = bulletin.highlights,
+            activityComment = bulletin.activityComment,
+            snowpackComment = bulletin.snowpackComment,
+            validUntilEpochMs = bulletin.validUntilEpochMs,
+            isStale = isStale,
+            sectionTitle = UiText.StringResource(R.string.it_avalanche_section_title),
+            sourceAttribution = UiText.StringResource(R.string.it_avalanche_source_attribution),
+            expandDetailsLabel = UiText.StringResource(R.string.it_avalanche_expand_details),
+            openPortalLabel = UiText.StringResource(R.string.it_avalanche_open_portal_action),
+            portalUrl = resolvedScope?.portalUrl ?: ItalianAvalancheScope.IT_32_BZ.portalUrl
+        )
+    }
+
     fun mapRegionalAvalanche(
         result: RegionalAvalancheResult,
         measurementSystem: MeasurementSystem,
@@ -972,6 +1099,13 @@ object SlovakiaLiveUiMappers {
         ResortCountry.CH -> mapSwitzerlandAvalancheBulletin(
             bulletin = result.bulletin,
             region = result.swissRegion,
+            measurementSystem = measurementSystem,
+            isStale = result.isStale,
+            locale = locale
+        )
+        ResortCountry.IT -> mapItalyAvalancheBulletin(
+            bulletin = result.bulletin,
+            scope = result.italianScope,
             measurementSystem = measurementSystem,
             isStale = result.isStale,
             locale = locale

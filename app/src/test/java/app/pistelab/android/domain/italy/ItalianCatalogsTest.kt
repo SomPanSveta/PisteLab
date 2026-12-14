@@ -18,15 +18,24 @@ class ItalianCatalogsTest {
         val intermapsPresets = ItalianResortCatalog.ALL_PRESETS.filter {
             it.liveFeedTarget is BuiltInLiveFeedTarget.IntermapsResort
         }
-        val nativePresets = ItalianResortCatalog.ALL_PRESETS.filter { it.nativeResortSlug != null }
+        val nativePresets = ItalianResortCatalog.ALL_PRESETS.filter {
+            it.liveFeedTarget is BuiltInLiveFeedTarget.ItalianNativeResort
+        }
 
         assertEquals(6, intermapsPresets.size)
         assertEquals(19, nativePresets.size)
+        assertEquals(25, ItalianResortCatalog.ALL_PRESETS.count { it.liveFeedTarget != null })
 
         for (p in intermapsPresets) {
             val target = p.liveFeedTarget as BuiltInLiveFeedTarget.IntermapsResort
             assertEquals("it", target.countryPrefix, "Expected countryPrefix='it' for ${p.id}")
             assertTrue(target.cacheKeySlug.startsWith("it_intermaps_"))
+        }
+
+        for (p in nativePresets) {
+            val target = p.liveFeedTarget as BuiltInLiveFeedTarget.ItalianNativeResort
+            assertEquals(p.nativeResortSlug, target.key.slug, "Slug mismatch for ${p.id}")
+            assertTrue(target.cacheKeySlug.startsWith("it_native_"))
         }
 
         var totalWebcams = 0

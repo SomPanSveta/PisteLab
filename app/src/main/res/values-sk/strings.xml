@@ -1446,4 +1446,18 @@
     <string name="webcams_attribution_roundshot_feratel">Webkamery: Roundshot · Feratel</string>
     <string name="webcams_attribution_roundshot_panomax">Webkamery: Roundshot · Panomax</string>
     <string name="webcams_attribution_foto_webcam_roundshot">Webkamery: www.foto-webcam.eu · Roundshot</string>
+
+    <!-- Italy Live Pack -->
+    <string name="regional_country_filter_it">Taliansko</string>
+    <string name="it_weather_section_title">Talianske horské stanice (Live)</string>
+    <string name="it_weather_source_attribution">Aktuálne alpské dáta · ODH / MeteoTrentino / ARPA / VdA</string>
+    <string name="it_weather_source_attribution_dolomites">Aktuálne alpské dáta · ODH Južné Tirolsko &amp; MeteoTrentino</string>
+    <string name="it_weather_source_attribution_lombardy">Aktuálne alpské dáta · ARPA Lombardia</string>
+    <string name="it_weather_source_attribution_vda">Aktuálne alpské dáta · Centro Funzionale Valle d\'Aosta</string>
+    <string name="it_weather_source_attribution_piedmont">Aktuálne alpské dáta · ARPA Piemonte</string>
+    <string name="it_avalanche_section_title">Talianska lavínová výstraha</string>
+    <string name="it_avalanche_source_attribution">Oficiálny denný bulletin · Euregio / AINEVA (EAWS)</string>
+    <string name="it_avalanche_expand_details">Zobraziť oficiálne detaily Euregio / AINEVA</string>
+    <string name="it_avalanche_open_portal_action">Otvoriť oficiálny lavínový portál</string>
+    <string name="it_avalanche_compact_badge">EAWS %1$d/5</string>
 </resources>

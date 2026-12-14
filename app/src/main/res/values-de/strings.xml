@@ -1420,4 +1420,18 @@
     <string name="webcams_attribution_roundshot_feratel">Webcams: Roundshot · Feratel</string>
     <string name="webcams_attribution_roundshot_panomax">Webcams: Roundshot · Panomax</string>
     <string name="webcams_attribution_foto_webcam_roundshot">Webcams: www.foto-webcam.eu · Roundshot</string>
+
+    <!-- Italy Live Pack -->
+    <string name="regional_country_filter_it">Italien</string>
+    <string name="it_weather_section_title">Italienische Bergstationen (Live)</string>
+    <string name="it_weather_source_attribution">Echtzeit-Alpindaten · ODH / MeteoTrentino / ARPA / VdA</string>
+    <string name="it_weather_source_attribution_dolomites">Echtzeit-Alpindaten · ODH Südtirol &amp; MeteoTrentino</string>
+    <string name="it_weather_source_attribution_lombardy">Echtzeit-Alpindaten · ARPA Lombardia</string>
+    <string name="it_weather_source_attribution_vda">Echtzeit-Alpindaten · Centro Funzionale Valle d\'Aosta</string>
+    <string name="it_weather_source_attribution_piedmont">Echtzeit-Alpindaten · ARPA Piemonte</string>
+    <string name="it_avalanche_section_title">Italienischer Lawinenbericht</string>
+    <string name="it_avalanche_source_attribution">Offizieller Tagesbericht · Euregio / AINEVA (EAWS)</string>
+    <string name="it_avalanche_expand_details">Offizielle Euregio-/AINEVA-Details anzeigen</string>
+    <string name="it_avalanche_open_portal_action">Offizielles Lawinenportal öffnen</string>
+    <string name="it_avalanche_compact_badge">EAWS %1$d/5</string>
 </resources>
