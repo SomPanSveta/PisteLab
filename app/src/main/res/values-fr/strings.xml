@@ -1505,7 +1505,7 @@
     <string name="map_layers_3d_terrain_title">Inclinaison 3D du relief</string>
     <string name="map_layers_3d_terrain_subtitle">Perspective 3D inclinée pour les pistes et sommets</string>
     <string name="map_layers_live_status_title">Remontées, pistes et files en direct</string>
-    <string name="map_layers_live_status_subtitle">Statut ouvert/fermé et badges d'attente aux remontées</string>
+    <string name="map_layers_live_status_subtitle">Statut ouvert/fermé et badges d\'attente aux remontées</string>
     <string name="map_layers_radar_title">Radar de précipitations</string>
     <string name="map_layers_radar_subtitle">Couche radar animée de neige et pluie en direct</string>
     <string name="resort_search_placeholder">Rechercher parmi 114 stations…</string>
