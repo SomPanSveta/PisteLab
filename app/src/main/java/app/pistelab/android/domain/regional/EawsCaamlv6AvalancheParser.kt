@@ -122,15 +122,21 @@ object EawsCaamlv6AvalancheParser {
 
             val ratings = parseDangerRatings(bObj["dangerRatings"] as? JsonArray)
             val maxDanger = ratings.maxOfOrNull { it.dangerLevel }?.coerceIn(0, 5) ?: 0
-            val problems = parseProblems(bObj["avalancheProblems"] as? JsonArray)
+            val problemsArr = bObj["avalancheProblems"] as? JsonArray
+            val problems = parseProblems(problemsArr)
 
             val activityObj = bObj["avalancheActivity"] as? JsonObject
             val snowpackObj = bObj["snowpackStructure"] as? JsonObject
 
+            val slfFallbackHighlights = extractFirstProblemCoreZoneText(problemsArr)
+            val slfFallbackActivityComment = extractFirstProblemComment(problemsArr)
+
             val highlights = bObj.stringField("highlights")?.cleanText()
                 ?: activityObj?.stringField("highlights")?.cleanText()
                 ?: snowpackObj?.stringField("highlights")?.cleanText()
+                ?: slfFallbackHighlights
             val activityComment = activityObj?.stringField("comment")?.cleanText()
+                ?: slfFallbackActivityComment
             val snowpackComment = snowpackObj?.stringField("comment")?.cleanText()
 
             val (tendency, rawTendencyComment) = parseCaamlTendency(bObj["tendency"])
@@ -400,9 +406,38 @@ object EawsCaamlv6AvalancheParser {
     private fun JsonObject.stringField(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
 
+    private fun extractFirstProblemCoreZoneText(problemsArr: JsonArray?): String? {
+        if (problemsArr == null || problemsArr.isEmpty()) return null
+        for (elem in problemsArr) {
+            val obj = elem as? JsonObject ?: continue
+            val chCustom = (obj["customData"] as? JsonObject)?.get("CH") as? JsonObject ?: continue
+            val text = chCustom.stringField("coreZoneText")?.cleanText()
+            if (text != null) return text
+        }
+        return null
+    }
+
+    private fun extractFirstProblemComment(problemsArr: JsonArray?): String? {
+        if (problemsArr == null || problemsArr.isEmpty()) return null
+        for (elem in problemsArr) {
+            val obj = elem as? JsonObject ?: continue
+            val text = obj.stringField("comment")?.cleanText()
+            if (text != null) return text
+        }
+        return null
+    }
+
     private fun String.cleanText(): String? =
         BR_TAG_REGEX.replace(this, " ")
+            .replace(HTML_TAG_REGEX, " ")
+            .replace("&nbsp;", " ", ignoreCase = true)
+            .replace("&amp;", "&", ignoreCase = true)
+            .replace("&lt;", "<", ignoreCase = true)
+            .replace("&gt;", ">", ignoreCase = true)
+            .replace("&quot;", "\"", ignoreCase = true)
             .trim()
             .replace(WHITESPACE_REGEX, " ")
             .takeIf { it.isNotEmpty() }
+
+    private val HTML_TAG_REGEX = Regex("<[^>]+>")
 }
