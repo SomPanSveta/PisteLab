@@ -163,7 +163,7 @@ class ResortLiveStatusViewModel @Inject constructor(
             )
         }
         ResortLiveStatusUiState(
-            resortName = local.resortName,
+            resortName = local.snapshot?.resortName?.ifBlank { local.resortName } ?: local.resortName,
             isLoading = local.isLoading,
             snapshot = local.snapshot,
             showStatusOverlayOnMap = statusPrefs.showStatusOverlayOnMap,

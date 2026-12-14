@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import app.pistelab.android.R
+import app.pistelab.android.data.backup.AutoBackupWorkScheduler
 import app.pistelab.android.data.health.HealthConnectManager
 import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.data.remote.SessionEnrichmentCoordinator
@@ -157,7 +158,8 @@ class TrackingSessionController @Inject constructor(
     private val voiceAnnouncer: VoiceAnnouncer,
     private val groupLocationRepository: HttpGroupLocationRepository,
     private val healthConnectManager: HealthConnectManager,
-    private val wearDataLayerBridge: WearDataLayerBridge
+    private val wearDataLayerBridge: WearDataLayerBridge,
+    private val autoBackupWorkScheduler: AutoBackupWorkScheduler
 ) {
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -435,6 +437,7 @@ class TrackingSessionController @Inject constructor(
                         updatedPoints = processed.smoothedAllPoints,
                         segments = processed.segments
                     )
+                    autoBackupWorkScheduler.markDataDirtyAndSchedule()
                     launchWeatherAndOsmEnrichment(
                         sessionId = processed.session.id,
                         classifiedPoints = processed.classifiedPoints,
@@ -1356,6 +1359,7 @@ class TrackingSessionController @Inject constructor(
             updatedPoints = processed.smoothedAllPoints,
             segments = segmentsWithTurns
         )
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
 
         resetPipelineState()
 

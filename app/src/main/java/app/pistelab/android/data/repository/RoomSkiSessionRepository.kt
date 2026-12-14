@@ -1,6 +1,7 @@
 package app.pistelab.android.data.repository
 
 import androidx.room.withTransaction
+import app.pistelab.android.data.backup.AutoBackupWorkScheduler
 import app.pistelab.android.data.local.PisteLabDatabase
 import app.pistelab.android.data.local.dao.SessionSegmentDao
 import app.pistelab.android.data.local.dao.SkiSessionDao
@@ -34,7 +35,8 @@ class RoomSkiSessionRepository @Inject constructor(
     private val trackPointDao: TrackPointDao,
     private val sessionSegmentDao: SessionSegmentDao,
     private val sessionPhotoRepository: SessionPhotoRepository,
-    private val terrariumDemSampler: TerrariumDemElevationSampler
+    private val terrariumDemSampler: TerrariumDemElevationSampler,
+    private val autoBackupWorkScheduler: AutoBackupWorkScheduler
 ) : SkiSessionRepository {
 
     override fun observeAllSessions(): Flow<List<SkiSession>> =
@@ -60,6 +62,7 @@ class RoomSkiSessionRepository @Inject constructor(
         val sanitized = newTitle.trim()
         if (sanitized.isEmpty()) return
         skiSessionDao.updateSessionTitle(sessionId = sessionId, title = sanitized)
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
     private val silhouetteCache = ConcurrentHashMap<String, List<SessionSilhouetteSample>>()
@@ -154,6 +157,7 @@ class RoomSkiSessionRepository @Inject constructor(
 
     override suspend fun updateSnowCondition(sessionId: String, snowCondition: SnowCondition?) {
         skiSessionDao.updateSnowConditionTag(sessionId, snowCondition?.dbValue)
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
     override suspend fun updateWeatherContext(
@@ -212,6 +216,7 @@ class RoomSkiSessionRepository @Inject constructor(
             sessionId = sessionId,
             gearId = gearId
         )
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
     override suspend fun updateSessionResortName(
@@ -223,6 +228,7 @@ class RoomSkiSessionRepository @Inject constructor(
             sessionId = sessionId,
             resortName = sanitized
         )
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
     override suspend fun updateSessionMode(
@@ -233,6 +239,7 @@ class RoomSkiSessionRepository @Inject constructor(
             sessionId = sessionId,
             mode = mode.dbValue
         )
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
     override suspend fun deleteTrackPointsFrom(
@@ -307,11 +314,13 @@ class RoomSkiSessionRepository @Inject constructor(
             )
         }
 
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
         mergedSessionId
     }
 
     override suspend fun deleteSession(sessionId: String) {
         skiSessionDao.deleteSessionById(sessionId)
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
     override suspend fun insertTrackPoint(point: TrackPoint): Long =
@@ -361,6 +370,7 @@ class RoomSkiSessionRepository @Inject constructor(
             skiSessionDao.upsertSession(session.toEntity())
             replaceSegmentsInternal(session.id, segments)
         }
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
     override suspend fun saveRecalculatedSession(
@@ -378,6 +388,7 @@ class RoomSkiSessionRepository @Inject constructor(
                 }
             replaceSegmentsInternal(session.id, segments)
         }
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
     override suspend fun saveImportedSession(

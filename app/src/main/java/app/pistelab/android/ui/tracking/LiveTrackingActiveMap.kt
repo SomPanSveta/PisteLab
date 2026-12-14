@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Terrain
@@ -505,7 +507,9 @@ internal fun ActiveLiveMapBody(
     onFollowMeClick: () -> Unit,
     onUserMapGesture: () -> Unit,
     onOpenFullscreenMap: () -> Unit,
-    onOpenGroupClick: () -> Unit = {}
+    onOpenGroupClick: () -> Unit = {},
+    onOpenForecastClick: () -> Unit = {},
+    onOpenLiveStatusClick: () -> Unit = {}
 ) {
     val dash = stringResource(R.string.value_placeholder_dash)
     val telemetryType = LocalTelemetryTypography.current
@@ -639,6 +643,16 @@ internal fun ActiveLiveMapBody(
             )
             MapPitchToggleButton()
             MapBasemapPickerButton()
+            FloatingMapCircleButton(
+                icon = Icons.Outlined.Sensors,
+                contentDescription = stringResource(R.string.live_status_sheet_title),
+                onClick = onOpenLiveStatusClick
+            )
+            FloatingMapCircleButton(
+                icon = Icons.Outlined.AcUnit,
+                contentDescription = stringResource(R.string.snow_forecast_title),
+                onClick = onOpenForecastClick
+            )
             FloatingMapCircleButton(
                 icon = Icons.Outlined.Fullscreen,
                 contentDescription = stringResource(R.string.map_action_fullscreen),

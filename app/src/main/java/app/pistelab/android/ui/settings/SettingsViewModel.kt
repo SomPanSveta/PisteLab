@@ -9,6 +9,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
+import app.pistelab.android.data.backup.AutoBackupWorkScheduler
 import app.pistelab.android.data.export.SeasonBackupManager
 import app.pistelab.android.data.health.HealthConnectAvailability
 import app.pistelab.android.data.health.HealthConnectManager
@@ -212,7 +213,8 @@ class SettingsViewModel @Inject constructor(
     private val appUpdateChecker: AppUpdateChecker,
     private val appUpdateDownloader: AppUpdateDownloader,
     val updateInstaller: AppUpdateInstaller,
-    private val healthConnectManager: HealthConnectManager
+    private val healthConnectManager: HealthConnectManager,
+    private val autoBackupWorkScheduler: AutoBackupWorkScheduler
 ) : ViewModel() {
 
     private val selectedLanguageTagFlow = MutableStateFlow(readCurrentAppLanguageTag())
@@ -646,12 +648,14 @@ class SettingsViewModel @Inject constructor(
                 serviceIntervalMeters = intervalMeters,
                 isDefault = isDefault
             )
+            autoBackupWorkScheduler.markDataDirtyAndSchedule()
         }
     }
 
     fun onRecordGearServiced(gearId: String) {
         viewModelScope.launch {
             gearRepository.recordGearServicedNow(gearId)
+            autoBackupWorkScheduler.markDataDirtyAndSchedule()
         }
     }
 
@@ -659,6 +663,7 @@ class SettingsViewModel @Inject constructor(
         editingGearDraftFlow.value = null
         viewModelScope.launch {
             gearRepository.deleteGear(gearId)
+            autoBackupWorkScheduler.markDataDirtyAndSchedule()
         }
     }
 

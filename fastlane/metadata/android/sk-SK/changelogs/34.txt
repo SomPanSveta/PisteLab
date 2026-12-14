@@ -1,0 +1,2 @@
+- Interaktívna diagnostika GPS a signálu priamo z obrazovky Záznam: živé satelity podľa konštelácií (GPS, Galileo, GLONASS, BeiDou, QZSS), indikátor L1+L5, sila signálu v dB-Hz, tlak barometra a stav senzorov.
+- Automatické vydávanie podpísaných APK pre telefón aj Wear OS hodinky a sprísnený filter vstavaného aktualizátora.

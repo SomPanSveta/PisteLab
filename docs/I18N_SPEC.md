@@ -90,6 +90,7 @@ Všetky čísla sa formátujú cez `NumberFormat.getNumberInstance(activeLocale)
 | **Nadmorská výška / Prevýšenie** | `m` | `m` | `m * 3.28084` (`ft`) | 0 desatinných miest (celé čísla) |
 | **Rýchlosť (Live / Detail)** | `m/s` | `mps * 3.6` (`km/h`) | `mps * 2.23694` (`mph`) | Live veľké číslo: 0 des. miest; Detail/Max: 1 des. miesto |
 | **Teplota** | `°C` | `°C` | `c * 9f / 5f + 32f` (`°F`) | 0 desatinných miest |
+| **Sneženie / Výška snehu** | `cm` / `m` | `cm` (`unit_cm`) | `cm / 2.54` (`in`, `unit_in`) | 0 desatinných miest (1 des. miesto pri `< 10` pre sneženie) |
 | **Dátum a čas** | `epochMs` | `DateTimeFormatter.ofLocalizedDate(...)` + 24h/12h podľa `DateFormat.is24HourFormat(context)` | rovnako lokalizované | podľa `Locale` |
 
 ---
@@ -178,6 +179,7 @@ V UI a na MapLibre mape sa farba aj tvar značky mapujú cez `PisteDifficultyMap
 
 ---
 
-## 8. Automatické overovanie lokalizácie a UI regresné testy
-- **`LocalizationIntegrityTest`:** Beží pri každom `./gradlew testDebugUnitTest` a prísne kontroluje 100 % paritu kľúčov `<string>` a `<plurals>`, zhodu pozičných placeholderov (`%1$d`, `%2$s`), správne escapovanie apostrofov (`\'`) a zachovanie názvov značiek (`PisteLab`, `Strava`, `SOS`, `GPX`, `OSM`) vo všetkých 10 jazykových balíkoch.
+## 8. Automatické overovanie lokalizácie, Wear OS (`:wear`) a UI regresné testy
+- **`LocalizationIntegrityTest`:** Beží pri každom `./gradlew testDebugUnitTest` a prísne kontroluje 100 % paritu kľúčov `<string>` a `<plurals>`, zhodu pozičných placeholderov (`%1$d`, `%2$s`), správne escapovanie apostrofov (`\'`), presné CLDR plural kategórie (`sk`/`cs`/`pl`: `one/few/many/other`, `fr`/`it`/`es`: `one/many/other`, `en`/`de`: `one/other`, `ja`/`zh-CN`: `other`) a zachovanie názvov značiek (`PisteLab`, `Strava`, `SOS`, `GPX`, `OSM`) vo všetkých 10 jazykových balíkoch v `:app`.
+- **Wear OS modul (`:wear`):** Udržiava plnú 100 % EN/SK paritu v `wear/src/main/res/values/strings.xml` a `wear/src/main/res/values-sk/strings.xml` vrátane `<plurals>` pre počet čakajúcich samostatných záznamov na synchronizáciu (`wear_pending_sync_count`) a preberá aktívny systém jednotiek (`METRIC`/`IMPERIAL`) a zimnú disciplínu z telefónu alebo systémovej lokalizácie hodiniek (`WearUnitFormatter`).
 - **`PisteLabComposeUiTest` (Robolectric Compose UI):** Overuje kľúčové komponenty v **Svetlom aj OLED Tmavom režime** a v dlhých lokalizáciách (`sk`, `de`) — vrátane celodenného *Výškového profilu* bez checkboxov, *Profilu jazdy* s prepínačom `Tep`, dlhých nemeckých/slovenských názvov zjazdoviek bez orezania KPI metrík, *Top zjazdoviek a lanoviek*, *5 HR zón* a *Osobných rekordov*.

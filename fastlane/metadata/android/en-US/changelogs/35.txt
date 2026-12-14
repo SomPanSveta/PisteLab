@@ -1,0 +1,5 @@
+- 6 winter disciplines: Alpine, Snowboard, Telemark, Ski Touring, Cross-Country, and Snowshoeing.
+- 10-day Open-Meteo Mountain Snow Forecast with overnight powder alerts & freezing level.
+- Resort Explorer piste completion % + Live Open/Closed Lift & Piste Status overlay.
+- Standalone Wear OS watch GPS recording with automatic phone sync.
+- Zero-SDK Automatic Cloud Backup (SAF Drive/Folder & HTTPS WebDAV) + Obtainium phone APK regex fix.

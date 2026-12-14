@@ -47,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Terrain
@@ -277,6 +279,7 @@ internal fun LiveCompactTopBar(
     showLockButton: Boolean,
     onLockPocketClick: () -> Unit,
     onOpenGroupClick: () -> Unit,
+    onOpenForecastClick: () -> Unit = {},
     onSensorPillClick: () -> Unit
 ) {
     val isIdle = state.lifecycleStatus == RecordingLifecycleStatus.IDLE_READY
@@ -384,6 +387,25 @@ internal fun LiveCompactTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (isIdle) {
+                Surface(
+                    onClick = onOpenForecastClick,
+                    modifier = Modifier.size(34.dp),
+                    shape = CircleShape,
+                    color = SurfaceCard,
+                    border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.55f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.AcUnit,
+                            contentDescription = stringResource(R.string.snow_forecast_title),
+                            tint = GlacierCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
             val isInGroup = !state.activeGroupRoomCode.isNullOrBlank()
             val peerCount = state.groupPeerCount
             Surface(
@@ -504,7 +526,9 @@ internal fun PreStartMapAndSensorBody(
     onMapCameraCenterChanged: (Double, Double) -> Unit,
     onRequestLocationForMap: () -> Unit,
     onOpenAppSettings: () -> Unit,
-    onOpenGroupClick: () -> Unit = {}
+    onOpenGroupClick: () -> Unit = {},
+    onOpenForecastClick: () -> Unit = {},
+    onOpenLiveStatusClick: () -> Unit = {}
 ) {
     val dash = stringResource(R.string.value_placeholder_dash)
     val telemetryType = LocalTelemetryTypography.current
@@ -593,14 +617,77 @@ internal fun PreStartMapAndSensorBody(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Top-start floating One-Tap Offline Resort download pill
-                OfflineResortDownloadPill(
-                    ui = state.offlineResortUi,
-                    onClick = onDownloadOfflineClick,
+                // Top-start floating One-Tap Offline Resort download pill + Forecast & Live Status pills
+                Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(10.dp)
-                )
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OfflineResortDownloadPill(
+                        ui = state.offlineResortUi,
+                        onClick = onDownloadOfflineClick
+                    )
+                    ForceDarkPalette {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = onOpenForecastClick,
+                                shape = RoundedCornerShape(20.dp),
+                                color = OledBlack.copy(alpha = 0.80f),
+                                border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.65f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AcUnit,
+                                        contentDescription = null,
+                                        tint = GlacierCyan,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.resort_explorer_open_forecast),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = onOpenLiveStatusClick,
+                                shape = RoundedCornerShape(20.dp),
+                                color = OledBlack.copy(alpha = 0.80f),
+                                border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.65f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Sensors,
+                                        contentDescription = null,
+                                        tint = AlpineGreen,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.resort_explorer_open_live_status),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // Bottom-start discreet map attribution icon (ⓘ)
                 MapAttributionButton(

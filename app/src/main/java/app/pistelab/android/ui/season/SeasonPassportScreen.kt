@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CenterFocusStrong
@@ -113,6 +114,8 @@ import java.util.Locale
 fun SeasonPassportScreen(
     onNavigateBack: () -> Unit,
     onOpenSessionDetail: (String) -> Unit,
+    onOpenResortExplorer: (resortName: String, latitude: Double?, longitude: Double?) -> Unit = { _, _, _ -> },
+    onOpenForecast: (resortName: String, latitude: Double?, longitude: Double?) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
     viewModel: SeasonPassportViewModel = hiltViewModel()
 ) {
@@ -280,7 +283,9 @@ fun SeasonPassportScreen(
                         focusedResortCoord = lat to lon
                         focusResortTrigger += 1
                     },
-                    onOpenSessionDetail = onOpenSessionDetail
+                    onOpenSessionDetail = onOpenSessionDetail,
+                    onOpenResortExplorer = onOpenResortExplorer,
+                    onOpenForecast = onOpenForecast
                 )
             }
 
@@ -663,7 +668,9 @@ private fun ResortPassportMapAndListCard(
     fitAllTrigger: Int,
     onFitAllClick: () -> Unit,
     onFocusResort: (Double, Double) -> Unit,
-    onOpenSessionDetail: (String) -> Unit
+    onOpenSessionDetail: (String) -> Unit,
+    onOpenResortExplorer: (String, Double?, Double?) -> Unit,
+    onOpenForecast: (String, Double?, Double?) -> Unit
 ) {
     BentoCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -752,9 +759,12 @@ private fun ResortPassportMapAndListCard(
                                 val c = resort.centroid
                                 if (c != null) {
                                     onFocusResort(c.latitude, c.longitude)
-                                } else {
-                                    onOpenSessionDetail(resort.latestSessionId)
                                 }
+                                onOpenResortExplorer(
+                                    resort.resortName,
+                                    c?.latitude,
+                                    c?.longitude
+                                )
                             },
                             shape = RoundedCornerShape(12.dp),
                             color = SurfaceElevated,
@@ -763,7 +773,7 @@ private fun ResortPassportMapAndListCard(
                         ) {
                             Column(
                                 modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -794,6 +804,27 @@ private fun ResortPassportMapAndListCard(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
+                                        resort.quickCompletionBadge?.let { badge ->
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = AlpineGreen.copy(alpha = 0.16f),
+                                                border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.55f))
+                                            ) {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.resort_explorer_badge_compact_format,
+                                                        badge.completedPistesCount,
+                                                        badge.totalPistesCount,
+                                                        badge.pisteCompletionPct
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = AlpineGreen,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
                                             color = GlacierCyan.copy(alpha = 0.16f)
@@ -822,23 +853,59 @@ private fun ResortPassportMapAndListCard(
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = resort.cleanDistance.toUiText().asString(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "${resort.maxSpeed.toUiText().asString()} • ${resort.lastVisitedText}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = resort.cleanDistance.toUiText().asString(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${resort.maxSpeed.toUiText().asString()} • ${resort.lastVisitedText}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    Surface(
+                                        onClick = {
+                                            onOpenForecast(
+                                                resort.resortName,
+                                                resort.centroid?.latitude,
+                                                resort.centroid?.longitude
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = SurfaceCard,
+                                        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.55f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.AcUnit,
+                                                contentDescription = null,
+                                                tint = GlacierCyan,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.resort_explorer_open_forecast),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = GlacierCyan,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

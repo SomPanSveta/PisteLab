@@ -1,0 +1,2 @@
+- Interactive GPS & Signal diagnostics sheet on the Track screen: live GNSS satellites, per-constellation breakdown (GPS, Galileo, GLONASS, BeiDou, QZSS), dual-band L1+L5 badge, dB-Hz signal strength, barometer pressure, and sensor status.
+- Dual-APK release pipeline publishing matching signed Phone and Wear OS APKs, plus hardened updater filtering so phone updates never pick the Wear APK.

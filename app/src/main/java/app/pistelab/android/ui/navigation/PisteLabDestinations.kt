@@ -60,6 +60,29 @@ data class GroupRoute(
 data object SeasonPassportRoute
 
 @Serializable
+data class SnowForecastRoute(
+    val initialResortName: String = "",
+    val initialLat: Double = Double.NaN,
+    val initialLon: Double = Double.NaN,
+    val initialElevationM: Int = 0
+) {
+    companion object {
+        const val DEEP_LINK_URI = "pistelab://forecast"
+    }
+}
+
+@Serializable
+data class ResortExplorerRoute(
+    val resortName: String = "",
+    val latitude: Double = Double.NaN,
+    val longitude: Double = Double.NaN
+) {
+    companion object {
+        const val DEEP_LINK_URI = "pistelab://resort"
+    }
+}
+
+@Serializable
 data class OnboardingRoute(
     val initialStep: Int = 0,
     val isRevisit: Boolean = false

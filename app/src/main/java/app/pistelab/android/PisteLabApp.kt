@@ -1,6 +1,7 @@
 package app.pistelab.android
 
 import android.app.Application
+import app.pistelab.android.data.backup.AutoBackupWorkScheduler
 import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.update.AppUpdateChecker
@@ -24,6 +25,9 @@ class PisteLabApp : Application() {
     @Inject
     lateinit var appUpdateChecker: AppUpdateChecker
 
+    @Inject
+    lateinit var autoBackupWorkScheduler: AutoBackupWorkScheduler
+
     override fun onCreate() {
         super.onCreate()
         MapLibreInitializer.ensureInitialized(this)
@@ -34,6 +38,8 @@ class PisteLabApp : Application() {
         // enrichment (weather + DEM + OSM) that survives app/process exit.
         osmPisteMatchingService.startAutoSync()
         sessionEnrichmentWorkScheduler.enqueuePendingSweep()
+        // Reconcile 24h Automatic Cloud Backup periodic WorkManager schedule from persisted config.
+        autoBackupWorkScheduler.syncPeriodicScheduleOnStartup()
         // Silently checks GitHub Releases (throttled to 6h) and notifies when a newer APK is ready.
         appUpdateChecker.checkOnStartupIfDue()
     }

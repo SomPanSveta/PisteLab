@@ -8,7 +8,7 @@
 
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/sompansveta)
 
-**PisteLab** is a native Android alpine skiing and ski-touring telemetry application built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow in direct sunlight (both Light Mode and pure `#000000` OLED Dark Mode) and glove-friendly operation in freezing temperatures, PisteLab delivers barometric + DEM sensor fusion, automatic run/lift/queue/skinning segmentation, interactive 2D/3D vector ski maps, turn-technique IMU analytics, BLE heart-rate zones, zero-config end-to-end encrypted live ski groups, and free Strava / GPX / FIT import & export.
+**PisteLab** is a native Android winter sports telemetry application (**Alpine Skiing, Snowboard, Telemark, Ski Touring, Cross-Country, and Snowshoeing**) built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow in direct sunlight (both Light Mode and pure `#000000` OLED Dark Mode) and glove-friendly operation in freezing temperatures, PisteLab delivers barometric + DEM sensor fusion, automatic 5-state segmentation, interactive 2D/3D vector ski maps, 10-day mountain snow forecast, Resort Explorer piste completion, live lift/piste status overlays, turn-technique IMU analytics, BLE heart-rate zones, standalone Wear OS GPS recording, zero-SDK automatic cloud backup (SAF/WebDAV), zero-config end-to-end encrypted live ski groups, and free Strava / GPX / FIT import & export.
 
 - **Website & 2-Step Install Guide:** [sompansveta.github.io/PisteLab](https://sompansveta.github.io/PisteLab/)
 - **Download Latest APK:** [GitHub Releases](https://github.com/SomPanSveta/PisteLab/releases/latest) *(built & published automatically by [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) on every `v*` tag)*
@@ -37,10 +37,12 @@
 
 ### Telemetry, Sensor Fusion & Analytics (`domain/engine/`)
 - **Precision Elevation & Cliff Protection (`ElevationFilter`, `GeoidModel`, `TerrariumDemElevationSampler`):** Complementary fusion of barometric pressure (`TYPE_PRESSURE`), EGM96 geoid-corrected GPS altitude, and ground-contact-only AWS Terrarium DEM anchoring (`SKIING` / `QUEUE` / `IDLE`; never applied on `LIFT`), with causal vertical cliff rejection and 3D speed guards against valley-floor GPS glitches.
-- **Automatic 5-State Segmentation (`SegmentationEngine`):** Real-time sliding-window state machine with hysteresis and IMU-assisted ZUPT distinguishing **Skiing**, **Lift**, **Lift Queue**, **Break / Idle**, and **Skinning** (ski touring with live VAM `m/h` & avalanche slope tiers). Merges mid-lift stops (`< 120 s`), excludes short mid-run pauses (`< 45 s`), filters transfers (`< 25 m` drop / `< 150 m`), and flags forgotten car drives (`> 65 km/h` on flat ground).
+- **6 Winter Sports Disciplines & Automatic 5-State Segmentation (`SkiMode`, `SegmentationEngine`):** Supports **Alpine Skiing**, **Snowboard**, **Telemark**, **Ski Touring**, **Cross-Country (Nordic)**, and **Snowshoeing** with discipline-aware state transitions (lift-served Mode A, human-powered Mode B with live VAM `m/h` & avalanche slope tiers, and continuous endurance active-travel tracking for Cross-Country/Snowshoe). Merges mid-lift stops (`< 120 s`), excludes short mid-run pauses (`< 45 s`), filters transfers (`< 25 m` drop / `< 150 m`), and flags forgotten car drives (`LiveCarDriveDetector`).
 - **Live Piste & Lift HUD + Current-Run Metrics (`LivePisteMatcher`, `LiveCurrentRunTracker`, `LivePisteHudCard`):** Real-time offline-first OSM spatial matching with anti-flicker hysteresis showing the active piste or lift name, regional EU/US/JP difficulty badge, live current-run vertical/distance/max-speed with `DAY BEST` badge, lock-screen notification updates, and Wear OS sync.
+- **Interactive GPS & Signal Diagnostics (`GpsSignalDetailSheet`, `GpsDiagnosticsFormatter`):** Tap the live GPS pill anytime to inspect horizontal/vertical accuracy, satellites used/visible, mean `dB-Hz` signal strength, dual-band `L1 + L5` carrier status, per-constellation breakdown (`GPS`, `Galileo`, `GLONASS`, `BeiDou`, `QZSS`), live altitude source, barometer `hPa`, and BLE/Wear/Group connection health.
 - **Top Pistes & Lifts + Per-Lift Queue Attribution (`DayPisteAndLiftSummaryCalculator`):** Groups repeated runs per OSM piste (count, distance, max speed) and rides per lift with automatic `QUEUE -> LIFT` total & average wait-time attribution.
-- **Personal Bests & Season Stats (`SeasonStatsCalculator`):** All-time records card in History (top speed, longest single run, biggest vertical day, steepest slope, favorite resort) with 1-tap jump to the record day.
+- **Resort Explorer / Piste Completion % (`ResortExplorerCalculator`, `ResortExplorerScreen`):** Tracks seasonal and All-Time piste & lift completion percentage per resort by deduplicating fragmented OSM ways into logical runs/lifts, with per-difficulty progress bars, interactive completed-vs-unskied map overlay, and cached badges on **Season Passport** resort cards.
+- **Season Passport, Personal Bests & By-Discipline Breakdown (`SeasonPassportScreen`, `SeasonStatsCalculator`):** Interactive visited-resorts map, monthly clean-distance chart, winter ski calendar, CSV export, multi-discipline breakdown in History, and all-time Personal Bests.
 - **Turn Technique Analytics (`TurnAnalyzer` & `ImuDataSource`):** In-memory rotation-vector + linear-acceleration processing (active exclusively while `SKIING`, zero raw 50 Hz SQLite storage) computing carved turn count, L/R symmetry %, average turn duration, and peak lateral G-force.
 - **Native BLE Heart-Rate Strap & 5 HR Zones (`BleHeartRateDataSource`, `HeartRateZoneCalculator`):** Scans, pairs, and auto-reconnects standard BLE HR straps (`0x180D` / `0x2A37`), displaying live `♥ BPM`, optional HR curve overlay in individual run profiles, and 5-zone (Z1–Z5) analytics comparing skiing vs. lift recovery HR.
 - **Ghost Overlay Run Comparison (`GhostComparator`):** Elevation-normalized (5 m grid) speed & split-time comparison between any two runs, plus a sector-colored speed-advantage map overlay.
@@ -51,12 +53,15 @@
 - **Relief & 2D/3D Pitch Toggle:** Native AWS Terrain Tiles (`Mapzen Terrarium`) `raster-dem` hillshade relief and smooth `2D / 3D` (`0°` ↔ `52°`) camera pitch toggle with 2-finger tilt & rotate gestures.
 - **Ski Pistes & Lifts:** Self-hosted `OpenSkiData` PMTiles v3 HTTP `Range` reader (`PmTilesClient` + 64 MB disk LRU cache) with automatic zero-backend fallback to OpenSnowMap Pistes / Waymarked Trails + interactive local Overpass OSM GeoJSON (`OsmAreaCache`) supporting full piste names (`name` / `piste:name` + parent `route=piste` relations).
 - **Alpine OpenTopoMap Thumbnails (`HistoryMapThumbnailRepository`):** Fast 2-tier cached static thumbnails for History cards and Ghost Compare using **OpenTopoMap** (contour lines, hillshade, summits; OSM fallback) + local offline OSM piste vectors or **OpenSnowMap** ski overlay, rendered cleanly on a crisp light alpine basemap in both Light and Dark Mode.
+- **10-Day Mountain Snow Forecast (`SnowForecastScreen`, `SnowForecastCalculator`, `OpenMeteoApi`):** Dedicated alpine forecast screen (`pistelab://forecast`) with overnight (`16:00–08:00`) vs. daytime snowfall, powder alerts, snow depth, summit freezing level (`0 °C`), summit wind-hold risk, worldwide mountain resort search & pinned favorites, and 2-hour offline cache (zero API keys).
+- **Live Open/Closed Lift & Piste Status Overlay (`ResortLiveStatusRepository`, `ResortLiveStatusSheet`, `SkiMapView`):** Color-coded MapLibre overlay (`OPEN` green solid, `WIND_HOLD` amber dashed, `CLOSED` red dashed), tap-to-inspect operational pills, filterable status sheet, custom Liftie / open resort JSON endpoint support, OSM operational tag fallback, and Open-Meteo summit wind advisories — never fabricating statuses.
 - **One-Tap Offline Resort Packs & Deferred Enrichment (`ResortOfflineManager`, `SessionEnrichmentWorker`):** Caches valley maps, Terrarium DEM tiles (z13–14), and OSM pistes/lifts offline; `WorkManager` automatically completes historical weather, DEM re-fusion, and OSM matching once connectivity returns.
 
 ### Live Group Sharing, Photos, Safety & Integrations
 - **Zero-Config E2EE Live Ski Groups — "Where are you?" (`GroupRoomCrypto`, `HttpGroupLocationRepository`, `GroupScreen`):** Temporary 24-hour ski group rooms with 6-character codes, scannable ISO/IEC 18004 QR codes, `pistelab://group/{code}` deep links, live interactive Group Map + main map member pins, tap-member-to-focus camera, and foreground/background adaptive GPS publishing. Uses **AES-256-GCM end-to-end encryption** over a zero-config serverless HTTPS relay (`ntfy.sh`) by default (with optional custom `GROUP_SYNC_URL` override).
 - **EXIF Geo-Tagged Day Photos (`SessionPhotoMatcher`, `SessionPhotoRepository`):** Attach gallery photos to any ski day — EXIF GPS (`<= 2.5 km`) or capture timestamp (`<= 15 min`) pins them onto the ski map and allows 1-tap use as **Ski Card** background.
-- **Wear OS Companion App & Glanceable Tile (`:wear`, `WearDataLayerBridge`, `PisteLabWearTileService`):** Pure `#000000` OLED Wear OS companion showing giant live speed, active piste/lift name, vertical drop, runs, max speed, and wrist heart rate (`BODY_SENSORS` automatic fallback when no BLE chest strap is paired), with remote Start/Pause/Resume/Stop controls and a ProtoLayout Tile — wrapped safely so non-GMS phones never crash.
+- **Standalone Wear OS Watch Recording, Companion & Tile (`:wear`, `WearStandaloneTrackingService`, `WearStandaloneSessionIngester`, `WearDataLayerBridge`, `PisteLabWearTileService`):** `standalone="true"` pure `#000000` OLED Wear OS app supporting both phone-companion control (giant speed, piste/lift HUD, remote Start/Pause/Stop, wrist HR fallback) AND phone-free standalone 1 Hz GPS + barometer + wrist HR recording with crash-safe local storage, 6-discipline selection, automatic GZIP sync over Wearable Data Layer into PisteLab's full phone Physics v2 pipeline, and a glanceable ProtoLayout Tile — wrapped safely so non-GMS phones never crash.
+- **Automatic Cloud Backup (`AutoCloudBackupManager`, `AutoBackupWorker`, `SettingsAutoCloudBackupSection`):** Zero-SDK, zero-account background WorkManager backup (24h periodic + 30s debounced on mutations) supporting **SAF Google Drive / Cloud File**, **SAF Synced Folder** (3-snapshot rotation), and **HTTPS WebDAV** (Nextcloud/ownCloud/Synology with Android Keystore AES-256-GCM password encryption), Wi-Fi-only constraint, empty-history clobber guard, and merge restore.
 - **First-Launch Onboarding, OEM Battery Protection & Android 12+ Splash (`OnboardingScreen`, `BatteryOptimizationAdvisor`, `Theme.PisteLab.Starting`):** Glove-friendly 3-step setup guide (units/piste style, privacy & permissions, live battery exemption check with Xiaomi/Samsung/Huawei/OnePlus/vivo guidance), Android 12+ Splash Screen, and Material You monochrome adaptive icon.
 - **Home Screen Widget & Quick Settings Tile (`PisteLabWidgetProvider`, `TrackingQuickSettingsTileService`):** Glanceable 4×2 home widget with live status / latest ski day KPIs + 1-tap Tracking & SOS shortcuts, plus an Android Quick Settings Tile for glove-friendly start/pause/resume.
 - **Glove-Ready UI, Endurance Mode & Live GNSS (`EnduranceMonitor`, `LocationDataSource`):** Light & pure `#000000` OLED Dark themes, tabular numerals (`tnum`), `>= 64 dp` primary buttons, Long-Press Stop, Pocket Touch Lock, double-press volume pause/resume, `S` / `M` / `L` display scaling, live GNSS satellite / L1+L5 carrier diagnostics, and Cold-Weather Endurance Mode for all-day sub-zero battery life.
@@ -73,42 +78,65 @@ PisteLab follows Clean Architecture + MVI with strict separation of concerns (Ro
 ```text
 app/src/main/java/app/pistelab/android/
 ├── data/
-│   ├── backup/         # Portable full-season .zip backup & merge restore (SeasonBackupManager)
-│   ├── export/         # Batch GPX/FIT importer, PublicGpxExporter, SkiCardGenerator
+│   ├── backup/         # Automatic Cloud Backup (SAF File, SAF Folder 3-snapshot rotation, HTTPS WebDAV, WorkManager)
+│   ├── export/         # Batch GPX/FIT importer, SeasonBackupManager, PublicGpxExporter, SkiCardGenerator, ReplayVideoExporter
+│   ├── health/         # Android Health Connect write & auto-sync (6 winter disciplines)
 │   ├── local/          # Room DB (v1), DAOs, Entities, Mappers, DataStore Preferences
 │   ├── map/            # PMTiles v3 Range reader, Terrarium DEM sampler, OpenTopoMap thumbnail stitcher
 │   ├── remote/
 │   │   ├── group/      # Zero-config E2EE live group relay & optional REST client
 │   │   ├── offline/    # One-tap offline resort packs (tiles + DEM + OSM)
-│   │   ├── osm/        # Overpass API multi-mirror client & piste matching service
+│   │   ├── osm/        # Overpass API multi-mirror client, piste matching & ResortExplorerRepository
+│   │   ├── status/     # Live lift/piste status (Liftie/JSON, OSM tags, Open-Meteo summit wind)
 │   │   ├── strava/     # Assisted Strava Web Upload & optional OAuth 2.0 direct upload
-│   │   └── weather/    # Open-Meteo historical peak/valley weather client
+│   │   ├── update/     # In-app 1-tap GitHub Releases APK downloader & SHA-256 verifier
+│   │   └── weather/    # Open-Meteo historical weather, 10-day SnowForecastRepository & geocoding
 │   ├── repository/     # Room, DataStore & JSON sidecar (session_photos/) repositories
-│   └── sensor/         # FusedLocation + GNSS L1/L5, Barometer, IMU, BLE HR, EnduranceMonitor, FGS, TTS
+│   ├── sensor/         # FusedLocation + GNSS L1/L5, Barometer, IMU, BLE HR, EnduranceMonitor, FGS, TTS
+│   └── wear/           # GMS-safe WearDataLayerBridge, WearPhoneListenerService & WearStandaloneSessionIngester
 ├── domain/
+│   ├── backup/         # Pure Kotlin Automatic Cloud Backup models, policy & WebDAV URL validation
 │   ├── engine/         # Pure Kotlin (0 android.* imports, SI units only): ElevationFilter,
-│   │                   # SegmentationEngine, MetricsCalculator, TrimProcessor, TurnAnalyzer,
-│   │                   # OsmPisteMatcher, GhostComparator, DayPisteAndLiftSummaryCalculator,
+│   │                   # SegmentationEngine (6 disciplines), MetricsCalculator, TrimProcessor,
+│   │                   # SessionMerger, LiveCarDriveDetector, LivePisteMatcher, LiveCurrentRunTracker,
+│   │                   # TurnAnalyzer, OsmPisteMatcher, GhostComparator, DayPisteAndLiftSummaryCalculator,
 │   │                   # HeartRateZoneCalculator, SeasonStatsCalculator, SessionPhotoMatcher,
 │   │                   # GroupRoomCrypto, QrMatrixGenerator, EmergencyResolver, GeoidModel
-│   ├── export/         # Pure Kotlin GPX 1.1 generator, streaming SAX GpxParser & binary FitParser
-│   ├── model/          # Canonical SI domain models
-│   └── repository/     # Repository interfaces
+│   ├── export/         # Pure Kotlin GPX 1.1 & binary FIT generators/parsers, SeasonBackupArchiveCodec
+│   ├── health/         # Pure Kotlin Health Connect record & MET mapper (6 disciplines)
+│   ├── model/          # Canonical SI domain models (6 SkiMode disciplines, 8 GearCategory values)
+│   ├── repository/     # Repository interfaces
+│   ├── resort/         # Pure Kotlin ResortExplorerCalculator & completion models
+│   ├── season/         # Pure Kotlin SeasonPassportCalculator & RFC 4180 CSV exporter
+│   ├── status/         # Pure Kotlin Liftie/JSON/OSM live status parsers & feature matcher
+│   ├── wear/           # Pure Kotlin WearSyncCodec & WearStandaloneSessionCodec (NDJSON+CSV+GZIP)
+│   └── weather/        # Pure Kotlin 10-day SnowForecastCalculator & powder/wind-hold models
 ├── ui/
 │   ├── compare/        # Ghost Overlay run comparison + sector-colored map
-│   ├── detail/         # Session detail, elevation/speed/HR chart, Top Pistes & Lifts, HR Zones,
-│   │                   # EXIF Day Photos, Ski Cards, SessionExportDelegate, SessionStravaDelegate
-│   ├── group/          # "Where are you?" live E2EE ski group map, QR invite & member list
-│   ├── history/        # Season stats, Personal Bests, OpenTopoMap thumbnails, batch GPX/FIT import
-│   ├── i18n/           # UiText, UnitFormatter, PisteDifficultyMapper (EU/US/JP)
-│   ├── map/            # MapLibre Native view, API-key-free vector styles, Tap-to-Inspect, pins
-│   ├── navigation/     # Type-safe Compose Navigation routes & pistelab:// deep links
-│   ├── settings/       # Per-app language, theme, units, BLE HR, Endurance Mode, Strava, Gear, .zip backup
+│   ├── detail/         # Session detail, elevation/speed/HR chart, Top Pistes & Lifts, HR Zones, EXIF Photos, Ski Cards
+│   ├── forecast/       # 10-day Mountain Snow Forecast screen, Canvas chart & worldwide resort search
+│   ├── group/          # 4th bottom tab: "Where are you?" E2EE ski group map, Meet-up pin, statuses, leaderboard
+│   ├── history/        # Season stats, By-discipline breakdown, Personal Bests, OpenTopoMap thumbnails, batch GPX/FIT
+│   ├── i18n/           # UiText, UnitFormatter (incl. cm/in snowfall), PisteDifficultyMapper, SkiModeUiMapper
+│   ├── map/            # MapLibre Native view, API-key-free vector styles, Live Status & Completion overlays, Tap-to-Inspect
+│   ├── navigation/     # Type-safe Compose Navigation routes & pistelab:// deep links (incl. forecast & resort)
+│   ├── onboarding/     # First-launch 3-step onboarding & OEM battery protection check
+│   ├── replay/         # Animated 2D/3D Replay Flyover & 9:16 MP4 export
+│   ├── resort/         # Resort Explorer piste/lift completion screen & map
+│   ├── season/         # Season Passport map, completion badges, calendar & CSV export
+│   ├── settings/       # Language, theme, units, BLE HR, Wear OS sync, Cloud Backup, Live Status feed, Strava, Gear
 │   ├── sos/            # High-contrast offline Mountain Rescue SOS card
+│   ├── status/         # Filterable ResortLiveStatusSheet bottom sheet
 │   ├── theme/          # Light & OLED Dark palettes + adaptive telemetry typography
-│   ├── tracking/       # Live HUD / Map screen, Pocket Lock, Debug 10x Ski Simulator
+│   ├── tracking/       # Live HUD / Map screen, 6-discipline bar, GPS Diagnostics sheet, Pocket Lock, 10x Simulator
 │   └── trim/           # Non-destructive RangeSlider trim screen
 └── widget/             # Home Screen 4x2 summary widget & Quick Settings Tile
+
+wear/src/main/java/app/pistelab/wear/
+├── data/               # Lockstep WearSyncCodec, WearStandaloneSessionCodec, WearStandaloneStore, WearStandaloneMetricsTracker
+├── service/            # WearStandaloneTrackingService (1 Hz GPS FGS + barometer + HR) & WearWatchListenerService
+├── tile/               # Glanceable ProtoLayout Wear OS Tile
+└── ui/                 # Pure #000000 OLED WearMainScreen (Companion + Standalone Watch Recording)
 ```
 
 See also:

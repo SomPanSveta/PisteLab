@@ -23,8 +23,6 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,11 +68,13 @@ import app.pistelab.android.ui.components.formatDownloadProgressText
 import app.pistelab.android.ui.components.rememberApkInstallTrigger
 import app.pistelab.android.ui.components.updateErrorMessageRes
 import app.pistelab.android.ui.detail.SessionDetailScreen
+import app.pistelab.android.ui.forecast.SnowForecastScreen
 import app.pistelab.android.ui.group.GroupScreen
 import app.pistelab.android.ui.history.HistoryScreen
 import app.pistelab.android.ui.onboarding.OnboardingScreen
 import app.pistelab.android.ui.onboarding.OnboardingUiState
 import app.pistelab.android.ui.replay.RunReplayScreen
+import app.pistelab.android.ui.resort.ResortExplorerScreen
 import app.pistelab.android.ui.season.SeasonPassportScreen
 import app.pistelab.android.ui.settings.SettingsScreen
 import app.pistelab.android.ui.sos.SosScreen
@@ -124,6 +124,8 @@ fun PisteLabAppScaffold(
         currentDestination?.hasRoute(RunCompareRoute::class) == true ||
         currentDestination?.hasRoute(RunReplayRoute::class) == true ||
         currentDestination?.hasRoute(SeasonPassportRoute::class) == true ||
+        currentDestination?.hasRoute(SnowForecastRoute::class) == true ||
+        currentDestination?.hasRoute(ResortExplorerRoute::class) == true ||
         currentDestination?.hasRoute(OnboardingRoute::class) == true
     val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
         currentDestination?.hasRoute(RunReplayRoute::class) == true
@@ -305,6 +307,25 @@ fun PisteLabAppScaffold(
                                 openSkiCard = openSkiCard
                             )
                         )
+                    },
+                    onOpenForecast = { lat, lon ->
+                        navController.navigate(
+                            SnowForecastRoute(
+                                initialLat = lat ?: Double.NaN,
+                                initialLon = lon ?: Double.NaN
+                            )
+                        ) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenLiveStatusSettings = {
+                        navController.navigate(SettingsRoute) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 )
             }
@@ -333,6 +354,20 @@ fun PisteLabAppScaffold(
                         navController.navigate(SeasonPassportRoute) {
                             launchSingleTop = true
                         }
+                    },
+                    onOpenForecast = { resortName ->
+                        navController.navigate(
+                            SnowForecastRoute(initialResortName = resortName.orEmpty())
+                        ) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenResortExplorer = { resortName ->
+                        navController.navigate(
+                            ResortExplorerRoute(resortName = resortName)
+                        ) {
+                            launchSingleTop = true
+                        }
                     }
                 )
             }
@@ -344,6 +379,87 @@ fun PisteLabAppScaffold(
                     },
                     onOpenSessionDetail = { sessionId ->
                         navController.navigate(SessionDetailRoute(sessionId))
+                    },
+                    onOpenResortExplorer = { resortName, lat, lon ->
+                        navController.navigate(
+                            ResortExplorerRoute(
+                                resortName = resortName,
+                                latitude = lat ?: Double.NaN,
+                                longitude = lon ?: Double.NaN
+                            )
+                        ) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenForecast = { resortName, lat, lon ->
+                        navController.navigate(
+                            SnowForecastRoute(
+                                initialResortName = resortName,
+                                initialLat = lat ?: Double.NaN,
+                                initialLon = lon ?: Double.NaN
+                            )
+                        ) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+
+            composable<SnowForecastRoute>(
+                deepLinks = listOf(
+                    navDeepLink<SnowForecastRoute>(
+                        basePath = SnowForecastRoute.DEEP_LINK_URI
+                    )
+                )
+            ) { backStackEntry ->
+                val route = runCatching { backStackEntry.toRoute<SnowForecastRoute>() }
+                    .getOrDefault(SnowForecastRoute())
+                SnowForecastScreen(
+                    onNavigateBack = {
+                        navController.popBackStack()
+                    },
+                    initialResortName = route.initialResortName.takeIf { it.isNotBlank() },
+                    initialLatitude = route.initialLat.takeIf { it.isFinite() },
+                    initialLongitude = route.initialLon.takeIf { it.isFinite() },
+                    initialElevationMeters = route.initialElevationM.takeIf { it > 0 }
+                )
+            }
+
+            composable<ResortExplorerRoute>(
+                deepLinks = listOf(
+                    navDeepLink<ResortExplorerRoute>(
+                        basePath = ResortExplorerRoute.DEEP_LINK_URI
+                    )
+                )
+            ) { backStackEntry ->
+                val route = runCatching { backStackEntry.toRoute<ResortExplorerRoute>() }
+                    .getOrDefault(ResortExplorerRoute())
+                ResortExplorerScreen(
+                    resortName = route.resortName,
+                    latitude = route.latitude.takeIf { it.isFinite() },
+                    longitude = route.longitude.takeIf { it.isFinite() },
+                    onNavigateBack = {
+                        navController.popBackStack()
+                    },
+                    onOpenForecast = { resortName, lat, lon ->
+                        navController.navigate(
+                            SnowForecastRoute(
+                                initialResortName = resortName,
+                                initialLat = lat,
+                                initialLon = lon
+                            )
+                        ) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenLiveStatusSettings = {
+                        navController.navigate(SettingsRoute) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 )
             }

@@ -1,30 +1,32 @@
-PisteLab is a free, ad-free, privacy-first Android telemetry tracker for alpine skiing and ski touring. Built for sunlight readability on snow (Light Mode and pure #000000 OLED Dark Mode) and glove-friendly operation in freezing temperatures, PisteLab works 100% out of the box with zero API keys, zero ads, and no account required.
+PisteLab is a free, ad-free, privacy-first Android telemetry tracker for 6 winter disciplines: Alpine Skiing, Snowboard, Telemark, Ski Touring, Cross-Country (Nordic), and Snowshoeing. Built for sunlight readability on snow (Light Mode and pure #000000 OLED Dark Mode) and glove-friendly operation in freezing temperatures, PisteLab works 100% out of the box with zero API keys, zero ads, and no account required.
 
 KEY FEATURES
 
-Precision Telemetry & Automatic 5-State Segmentation
-- Barometric pressure + EGM96 GPS + AWS Terrarium DEM elevation fusion with cliff protection.
-- Automatic segmentation into Skiing, Skinning (with live VAM & 30+ deg avalanche slope tiers), Lift, Lift Queue, and Break/Idle.
-- Top Pistes & Lifts breakdown with per-lift queue wait attribution, Season Stats & Personal Bests, and non-destructive track trimming.
-- Pocket IMU Turn Technique Analytics: carved turn count, left/right symmetry %, average turn duration, and peak lateral G-force (processed in memory, no raw 50 Hz storage).
-- Ghost Run Comparison: overlay any two runs on the same piste on a 5 m elevation grid with sector speed advantage map.
+6 Winter Disciplines & Precision Telemetry
+- Alpine Skiing, Snowboard, Telemark, Ski Touring (live VAM & 30+ deg avalanche slope tiers), Cross-Country (Nordic), and Snowshoeing with discipline-aware segmentation and post-recording editing.
+- Barometric pressure + EGM96 GPS + AWS Terrarium DEM elevation fusion with cliff protection and live Car-Drive Guard.
+- Interactive GPS & GNSS Signal diagnostics (per-constellation satellites, dual-band L1+L5, dB-Hz strength, barometer hPa).
+- Live Piste & Lift HUD, Top Pistes & Lifts breakdown, Season Passport with CSV export, and non-destructive Trim & Session Merge.
+- Pocket IMU Turn Technique Analytics (carved turn count, L/R symmetry %, turn duration, peak lateral G) and Ghost Run Comparison on a 5 m elevation grid.
 
-100% API-Key-Free Offline 2D/3D Ski Maps
-- OpenFreeMap winter vector maps (Light & OLED Dark), 3D terrain relief & pitch toggle, Satellite & OSM basemaps, plus OpenSkiData / OpenSnowMap ski pistes and lifts.
-- One-tap Offline Resort Packs cache map tiles, DEM elevation data, and OSM piste geometries for zero-signal alpine days, with automatic background enrichment once back online.
+Offline 2D/3D Ski Maps, Snow Forecast & Resort Explorer
+- API-key-free OpenFreeMap winter vector maps (Light & OLED Dark), 3D terrain relief, Satellite & OSM basemaps, and one-tap Offline Resort Packs.
+- 7–10 Day Mountain Snow Forecast powered by Open-Meteo: overnight vs. daytime snowfall, powder alerts, snow depth, summit freezing level, and wind-hold risk.
+- Resort Explorer tracks your piste & lift completion percentage per season or all-time with an interactive completed-vs-unskied map overlay.
+- Live Open/Closed/Wind-Hold Lift & Piste Status map overlay supporting custom Liftie/resort JSON feeds, OSM status tags, and summit wind advisories.
+- Animated 2D/3D Replay Flyover with 9:16 vertical MP4 video export and customizable Ski Card Studio.
 
-Safety, Live Groups & Winter Ergonomics
-- Zero-config End-to-End Encrypted (AES-256-GCM) 24-hour Live Ski Groups ("Where are you?") with QR code and link invites — no registration or server required.
-- Offline Global Mountain Rescue SOS card with local alpine rescue numbers by GPS country (SK 18300, CZ 1210, AT 140, IT 118, CH 1414, PL 985, US/CA 911, JP 110, fallback 112), DD + DMS coordinates, and altitude in meters.
-- Glove-ready 64 dp controls, Long-Press Stop, Pocket Touch Lock, double-press volume pause/resume, Cold-Weather Endurance Mode, 4x2 Home Widget, Quick Settings Tile, and per-app-language TTS run summaries.
+Wear OS Standalone Watch, Live Groups & Safety
+- Standalone Wear OS watch app records 1 Hz GPS, wrist HR, and barometer without carrying your phone and syncs automatically to your phone for full DEM/OSM enrichment, plus companion remote controls & Tile.
+- Dedicated Group tab for zero-config End-to-End Encrypted (AES-256-GCM) 24-hour Live Ski Groups with Meet-up Pin, glove status pings, QR invites, and daily leaderboard.
+- Offline Global Mountain Rescue SOS card with local alpine rescue numbers by GPS country, DD + DMS coordinates, and altitude.
+- Glove-ready 64 dp controls, Long-Press Stop, Pocket Touch Lock, volume pause/resume, Cold-Weather Endurance Mode, 4x2 Widget, Quick Settings Tile, and TTS run summaries.
 
-Sensors, Photos, Import/Export & Updates
-- Native Bluetooth LE heart-rate strap (0x180D) with live BPM, run HR curve, and 5 HR zones (skiing vs. lift recovery).
-- EXIF geo-tagged Day Photos pinned on your map and usable in shareable Ski Cards.
-- Batch import of GPX 1.1 and binary Garmin/Wahoo FIT files, lossless GPX export, 1-tap assisted Strava upload, and full-season portable ZIP backup & merge restore.
-- Built-in 1-tap in-app APK updater with SHA-256 integrity verification.
-- 10 languages (EN, SK, CS, PL, DE, FR, IT, ES, JA, ZH-CN) with Metric/Imperial units and EU/US/JP piste difficulty schemes.
+Automatic Cloud Backup, Sensors & Export
+- Zero-SDK Automatic Cloud Backup to Google Drive/Cloud File (SAF), Synced Folder (SAF 3-snapshot rotation), or HTTPS WebDAV (Nextcloud/Synology) with Android Keystore AES-256-GCM encryption.
+- Native BLE heart-rate strap (0x180D), 5 HR zones, Android Health Connect sync, EXIF Day Photos, and Gear Locker maintenance alerts.
+- Batch GPX 1.1 & binary Garmin/Wahoo FIT import/export, 1-tap assisted Strava upload, built-in SHA-256 APK updater, and 10 languages (EN, SK, CS, PL, DE, FR, IT, ES, JA, ZH-CN) with Metric/Imperial & EU/US/JP schemes.
 
 PRIVACY & FREEDOM
 - 100% free, open source (MIT), no ads, no analytics trackers, no paywalls, and no account required.
-- All ski sessions stay locally on your device in SQLite/Room; network access is only used for optional map tiles, weather, OSM piste names, E2EE group sync, Strava upload, and release update checks.
+- All ski sessions stay locally on your device in SQLite/Room; network access is only used for optional maps, Open-Meteo weather/snow forecast, OSM piste names, live resort status feeds, E2EE groups, user-configured SAF/WebDAV backups, Strava upload, and update checks.

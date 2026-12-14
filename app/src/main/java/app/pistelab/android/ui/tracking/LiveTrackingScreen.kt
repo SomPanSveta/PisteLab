@@ -64,7 +64,6 @@ import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -135,6 +134,7 @@ import app.pistelab.android.ui.map.MapBasemapPickerButton
 import app.pistelab.android.ui.map.MapPitchToggleButton
 import app.pistelab.android.ui.map.SkiMapFullscreenDialog
 import app.pistelab.android.ui.map.SkiMapView
+import app.pistelab.android.ui.status.ResortLiveStatusSheet
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
@@ -170,6 +170,8 @@ fun LiveTrackingScreen(
     onOpenSos: () -> Unit = {},
     onOpenGroup: () -> Unit = {},
     onOpenSessionDetail: (String, Boolean) -> Unit = { _, _ -> },
+    onOpenForecast: (Double?, Double?) -> Unit = { _, _ -> },
+    onOpenLiveStatusSettings: () -> Unit = {},
     viewModel: LiveTrackingViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -177,6 +179,7 @@ fun LiveTrackingScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var showPreStartGearSheet by rememberSaveable { mutableStateOf(false) }
     var showGpsDetailSheet by rememberSaveable { mutableStateOf(false) }
+    var showLiveStatusSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(showGpsDetailSheet) {
         viewModel.onGpsDetailSheetVisibilityChanged(showGpsDetailSheet)
@@ -333,6 +336,15 @@ fun LiveTrackingScreen(
             },
             onSosClick = onOpenSos,
             onOpenGroupClick = onOpenGroup,
+            onOpenForecastClick = {
+                GloveHapticsHelper.tickAction(context)
+                val target = viewModel.currentMapOrGpsCoordinates()
+                onOpenForecast(target?.first, target?.second)
+            },
+            onOpenLiveStatusClick = {
+                GloveHapticsHelper.tickAction(context)
+                showLiveStatusSheet = true
+            },
             onSensorPillClick = {
                 GloveHapticsHelper.tickAction(context)
                 showGpsDetailSheet = true
@@ -369,6 +381,20 @@ fun LiveTrackingScreen(
                 }
             )
         }
+    }
+
+    if (showLiveStatusSheet) {
+        val targetCoords = viewModel.currentMapOrGpsCoordinates()
+        ResortLiveStatusSheet(
+            resortName = "",
+            latitude = targetCoords?.first,
+            longitude = targetCoords?.second,
+            onDismiss = { showLiveStatusSheet = false },
+            onConfigureCustomFeed = {
+                showLiveStatusSheet = false
+                onOpenLiveStatusSettings()
+            }
+        )
     }
 
     if (showGpsDetailSheet) {
@@ -478,6 +504,8 @@ internal fun LiveTrackingContent(
     onDismissCarDriveAlertKeepRecording: () -> Unit = {},
     onSosClick: () -> Unit,
     onOpenGroupClick: () -> Unit,
+    onOpenForecastClick: () -> Unit = {},
+    onOpenLiveStatusClick: () -> Unit = {},
     onSensorPillClick: () -> Unit,
     onOpenSavedSessionDetail: (String) -> Unit,
     onDismissSavedSessionBanner: () -> Unit,
@@ -508,6 +536,7 @@ internal fun LiveTrackingContent(
             showLockButton = isActiveOrPaused,
             onLockPocketClick = onLockPocketClick,
             onOpenGroupClick = onOpenGroupClick,
+            onOpenForecastClick = onOpenForecastClick,
             onSensorPillClick = onSensorPillClick
         )
 
@@ -600,7 +629,9 @@ internal fun LiveTrackingContent(
                         onMapCameraCenterChanged = onMapCameraCenterChanged,
                         onRequestLocationForMap = onRequestLocationForMap,
                         onOpenAppSettings = onOpenAppSettings,
-                        onOpenGroupClick = onOpenGroupClick
+                        onOpenGroupClick = onOpenGroupClick,
+                        onOpenForecastClick = onOpenForecastClick,
+                        onOpenLiveStatusClick = onOpenLiveStatusClick
                     )
                 }
 
@@ -615,7 +646,9 @@ internal fun LiveTrackingContent(
                         },
                         onUserMapGesture = { isFollowingUser = false },
                         onOpenFullscreenMap = { isFullscreenMapOpen = true },
-                        onOpenGroupClick = onOpenGroupClick
+                        onOpenGroupClick = onOpenGroupClick,
+                        onOpenForecastClick = onOpenForecastClick,
+                        onOpenLiveStatusClick = onOpenLiveStatusClick
                     )
                 }
 

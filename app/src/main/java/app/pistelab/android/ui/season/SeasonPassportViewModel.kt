@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
 import app.pistelab.android.data.export.GpxShareHelper
+import app.pistelab.android.data.remote.osm.ResortExplorerRepository
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.export.EncodedGpxPayload
 import app.pistelab.android.domain.model.MeasurementSystem
@@ -16,6 +17,7 @@ import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.resort.ResortQuickCompletionBadge
 import app.pistelab.android.domain.season.GeoCentroid
 import app.pistelab.android.domain.season.SeasonComparison
 import app.pistelab.android.domain.season.SeasonCsvExporter
@@ -42,8 +44,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -97,7 +101,8 @@ data class ResortPassportItemUi(
     val cleanDistance: FormattedQuantity,
     val maxSpeed: FormattedQuantity,
     val lastVisitedText: String,
-    val latestSessionId: String
+    val latestSessionId: String,
+    val quickCompletionBadge: ResortQuickCompletionBadge? = null
 )
 
 @Immutable
@@ -159,25 +164,88 @@ class SeasonPassportViewModel @Inject constructor(
     private val gearRepository: GearRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val gpxShareHelper: GpxShareHelper,
+    private val resortExplorerRepository: ResortExplorerRepository,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
     private val controlsFlow = MutableStateFlow(LocalPassportControls())
+    private val quickCompletionBadgesFlow = MutableStateFlow<Map<String, ResortQuickCompletionBadge>>(emptyMap())
 
     private val eventChannel = Channel<SeasonPassportEvent>(capacity = Channel.BUFFERED)
     val events: Flow<SeasonPassportEvent> = eventChannel.receiveAsFlow()
+
+    init {
+        viewModelScope.launch(defaultDispatcher) {
+            combine(
+                skiSessionRepository.observeAllSessions(),
+                skiSessionRepository.observeAllSessionSilhouettePoints(),
+                controlsFlow.map { it.seasonSelection }.distinctUntilChanged()
+            ) { allSessions, silhouettes, seasonSelection ->
+                val completed = allSessions.filter { !it.isRecording }
+                val availableSeasons = SeasonPassportCalculator.availableSeasons(
+                    sessions = completed,
+                    fallbackEpochMs = System.currentTimeMillis()
+                )
+                val resolvedSeason = resolveSelectedSeason(seasonSelection, availableSeasons)
+                val centroidsBySession = HashMap<String, GeoCentroid>(silhouettes.size)
+                for ((sessionId, samples) in silhouettes) {
+                    if (samples.isEmpty()) continue
+                    val centroid = SeasonPassportCalculator.computeCentroid(
+                        samples.map { it.latitude to it.longitude }
+                    )
+                    if (centroid != null) {
+                        centroidsBySession[sessionId] = centroid
+                    }
+                }
+                val report = SeasonPassportCalculator.compute(
+                    sessions = completed,
+                    selectedSeason = resolvedSeason,
+                    sessionCentroids = centroidsBySession,
+                    fallbackEpochMs = System.currentTimeMillis()
+                )
+                resolvedSeason to report.resortPassports.map { it.resortName to it.centroid }
+            }.distinctUntilChanged().collect { (resolvedSeason, resorts) ->
+                if (resorts.isEmpty()) return@collect
+                val updated = LinkedHashMap<String, ResortQuickCompletionBadge>(quickCompletionBadgesFlow.value)
+                var changed = false
+                for ((resortName, centroid) in resorts) {
+                    val badge = runCatching {
+                        resortExplorerRepository.computeQuickCompletionForResort(
+                            resortName = resortName,
+                            centroid = centroid,
+                            selectedSeason = resolvedSeason
+                        )
+                    }.getOrNull()
+                    val cacheKey = quickCompletionKey(resolvedSeason, resortName)
+                    if (badge != null) {
+                        if (updated[cacheKey] != badge) {
+                            updated[cacheKey] = badge
+                            changed = true
+                        }
+                    } else if (updated.remove(cacheKey) != null) {
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    quickCompletionBadgesFlow.value = updated
+                }
+            }
+        }
+    }
 
     val uiState: StateFlow<SeasonPassportUiState> = combine(
         skiSessionRepository.observeAllSessions(),
         skiSessionRepository.observeAllSessionSilhouettePoints(),
         userPreferencesRepository.userPreferences,
-        controlsFlow
-    ) { allSessions, silhouettes, prefs, controls ->
+        controlsFlow,
+        quickCompletionBadgesFlow
+    ) { allSessions, silhouettes, prefs, controls, quickBadges ->
         buildUiState(
             allSessions = allSessions,
             silhouettesBySession = silhouettes,
             measurement = prefs.measurementSystem,
-            controls = controls
+            controls = controls,
+            quickCompletionBadges = quickBadges
         )
     }
         .flowOn(defaultDispatcher)
@@ -266,7 +334,8 @@ class SeasonPassportViewModel @Inject constructor(
         allSessions: List<SkiSession>,
         silhouettesBySession: Map<String, List<SessionSilhouetteSample>>,
         measurement: MeasurementSystem,
-        controls: LocalPassportControls
+        controls: LocalPassportControls,
+        quickCompletionBadges: Map<String, ResortQuickCompletionBadge>
     ): SeasonPassportUiState {
         val locale = Locale.getDefault()
         val completed = allSessions.filter { !it.isRecording }
@@ -359,7 +428,8 @@ class SeasonPassportViewModel @Inject constructor(
                 cleanDistance = UnitFormatter.formatDistance(entry.totalCleanDistanceMeters, measurement, locale),
                 maxSpeed = UnitFormatter.formatDetailSpeed(entry.maxSpeedMps, measurement, locale),
                 lastVisitedText = UnitFormatter.formatDate(entry.lastVisitedEpochMs, locale),
-                latestSessionId = entry.latestSessionId
+                latestSessionId = entry.latestSessionId,
+                quickCompletionBadge = quickCompletionBadges[quickCompletionKey(resolvedSeason, entry.resortName)]
             )
         }
 
@@ -510,6 +580,9 @@ class SeasonPassportViewModel @Inject constructor(
             )
         )
     }
+
+    private fun quickCompletionKey(season: SkiSeasonKey?, resortName: String): String =
+        "${season?.startYear ?: "all"}::${resortName.trim().lowercase(Locale.ROOT)}"
 
     private fun resolveSelectedSeason(
         selection: PassportSeasonSelection,

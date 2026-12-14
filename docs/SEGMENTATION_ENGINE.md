@@ -1,4 +1,4 @@
-# Špecifikácia jadra: Fúzia senzorov, segmentácia a analytika (PisteLab `v0.10.0`)
+# Špecifikácia jadra: Fúzia senzorov, segmentácia a analytika (PisteLab `v0.14.0`)
 
 Toto je kľúčová doménová logika aplikácie. Je napísaná v čistom Kotline (`domain/engine/` a `domain/export/`) bez závislosti od Android Frameworku (žiadne `android.*` importy, 100 % pokrytá lokálnymi JUnit 5 testami) a pracuje výhradne v **SI jednotkách** (`m`, `m/s`, `degrees`, `hPa`).
 
@@ -17,22 +17,29 @@ Samotná GPS výška v horách kolíše o ±10 až ±20 m a občas môže krátk
 
 ---
 
-## 2. Kĺzavé okno a 5-stavový automat (`SegmentationEngine`)
-Stav sa vyhodnocuje z kĺzavého okna posledných **10 sekúnd** (min. 5 bodov) s hysteréziou **5–10 sekúnd** a podporou IMU ZUPT (Zero-Velocity Update pre potlačenie „pavučiny“ GPS driftu pri státí):
+## 2. Kĺzavé okno, 6 zimných disciplín a 5-stavový automat (`SegmentationEngine`)
+Stav sa vyhodnocuje z kĺzavého okna posledných **10 sekúnd** (min. 5 bodov) s hysteréziou **5–10 sekúnd**, podporou IMU ZUPT (Zero-Velocity Update pre potlačenie „pavučiny“ GPS driftu pri státí) a vetvením podľa zvolenej zimnej disciplíny (`SkiMode`):
+
+- **Režim A (strediskové disciplíny s lanovkami):** `ALPINE`, `SNOWBOARD`, `TELEMARK` – plná detekcia `SKIING`, `LIFT`, `QUEUE`, `IDLE`.
+- **Režim B (ľudskou silou poháňané disciplíny):**
+  - `SKITOUR`: rozlišuje výšľap `SKINNING` (`vSpeed > +0.08 m/s`, VAM `m/h`) a zjazd `SKIING`, potláča falošné lanovky.
+  - `CROSS_COUNTRY` (Bežky, aktívny pohyb `>= 0.90 m/s`) & `SNOWSHOE` (Snežnice, aktívny pohyb `>= 0.45 m/s`): kontinuálny vytrvalostný režim so sledovaním trvalého stúpania `SKINNING` (`>= 0.07 m/s`), potlačením falošných `LIFT`/`QUEUE` segmentov, miernejším Stage 5 prahom (`>= 100 m` bez nutnosti 25 m klesania) a agregáciou aktívnej vzdialenosti (stúpanie + rovina + klesanie).
 
 | Cieľový stav | Podmienky prechodu | Poznámka |
 | :--- | :--- | :--- |
 | **IDLE (Prestávka)** | `hSpeed < 0.8 m/s` AND `abs(vSpeed) < 0.15 m/s` počas min. 10 s (alebo IMU ZUPT) | Chata, oddych na svahu, státie mimo nástupu lanovky. |
-| **LIFT (Lanovka/Vlek)** | `vSpeed > +0.35 m/s` AND `hSpeed` v rozsahu `1.2 – 8.5 m/s` AND `deltaAlt > +5 m` počas min. 8 s | Pomy, sedačky aj rýchle kabínky (režim `ALPINE`). |
-| **SKINNING (Výšľap)** | Pomalé stúpanie v režime `SKITOUR` (`vSpeed > +0.08 m/s`, nízka horizontálna rýchlosť) | Výpočet výstupovej rýchlosti **VAM (`m/h`)** a nastúpaných metrov. |
-| **SKIING (Zjazd)** | (`vSpeed < -0.40 m/s` AND `hSpeed > 1.8 m/s`) OR (`hSpeed > 4.5 m/s` AND `vSpeed <= +0.15 m/s`) počas min. 5 s | Pokrýva aj ploché traverzy a dojazdy k lanovke. |
-| **QUEUE (Rad na lanovku)** | `IDLE` bezprostredne pred `LIFT` v okruhu `<= 100 m` od nástupu lanovky (20 s – 40 min) | Rozlišuje čakanie pri turnikete od prestávky v chate. |
+| **LIFT (Lanovka/Vlek)** | `vSpeed > +0.35 m/s` AND `hSpeed` v rozsahu `1.2 – 8.5 m/s` AND `deltaAlt > +5 m` počas min. 8 s | Pomy, sedačky aj rýchle kabínky (len `ALPINE` / `SNOWBOARD` / `TELEMARK`). |
+| **SKINNING (Výšľap)** | Pomalé stúpanie v režimoch `SKITOUR` (`+0.08 m/s`) / `CROSS_COUNTRY` & `SNOWSHOE` (`+0.07 m/s`) | Výpočet výstupovej rýchlosti **VAM (`m/h`)** a nastúpaných metrov. |
+| **SKIING (Zjazd / Aktívna jazda)** | (`vSpeed < -0.40 m/s` AND `hSpeed > 1.8 m/s`) OR (`hSpeed > 4.5 m/s` AND `vSpeed <= +0.15 m/s`), resp. vytrvalostný pohyb pri `CROSS_COUNTRY`/`SNOWSHOE` | Pokrýva zjazdy, ploché traverzy aj kontinuálny pohyb na bežkách/snežniciach. |
+| **QUEUE (Rad na lanovku)** | `IDLE` bezprostredne pred `LIFT` v okruhu `<= 100 m` od nástupu lanovky (20 s – 40 min) | Rozlišuje čakanie pri turnikete od prestávky v chate (len disciplíny s lanovkami). |
 
-### Hraničné prípady v post-processingu
+### Hraničné prípady v post-processingu a živá ochrana
 - **Zastavenie lanovky uprostred jazdy:** `LIFT -> IDLE (< 120 s) -> LIFT` sa zlúči do jednej súvislej jazdy lanovkou.
 - **Mikro-pauza počas zjazdu:** `SKIING -> IDLE (< 45 s) -> SKIING` zostáva jedným zjazdom (`runNumber`), ale čas státia sa nezapočítava do čistého času ani priemernej rýchlosti.
-- **Minimálne kritérium platného zjazdu:** Celkové klesanie **>= 25 m** A dĺžka **>= 150 m**.
-- **Detekcia jazdy autom:** Dlhé úseky s `hSpeed > 18 m/s` (65 km/h) pri `abs(slopeDeg) < 4°` (> 60 s) nastavia odporúčaný bod orezania `suggestedTrimEndTimeMs`.
+- **Minimálne kritérium platného zjazdu:** Pre zjazdové disciplíny celkové klesanie **>= 25 m** A dĺžka **>= 150 m**; pre vytrvalostné disciplíny (`CROSS_COUNTRY`, `SNOWSHOE`) dĺžka **>= 100 m**.
+- **Živá aj post-processing detekcia jazdy autom (`LiveCarDriveDetector`):** Dlhé úseky `> 55 km/h` (live `>= 90 s` pri `< 4 %` sklone) / `> 65 km/h` (post-processing `> 60 s`) spätne označia začiatok jazdy autom (`suggestedTrimEndTimeMs`) a spustia živé upozornenie „Zastaviť a orezať“.
+- **Live Piste & Lift HUD (`LivePisteMatcher` + `LiveCurrentRunTracker`):** Real-time priradenie najbližšej OSM zjazdovky (`<= 45 m`) alebo lanovky (`<= 55 m`) s anti-flicker hysterézou a priebežným meraním aktuálneho zjazdu (prevýšenie, dĺžka, max. rýchlosť, `DAY BEST`).
+- **Samostatný záznam z hodiniek Wear OS (`WearStandaloneSessionIngester`):** Hodinky ukladajú surový 1 Hz GPS + barometer + tep v odolnom NDJSON/CSV formáte a po GZIP prenose cez Wearable Data Layer telefón aplikuje kompletnú Physics v2 pipeline (`GeoidModel` + AWS Terrarium DEM + `TrimProcessor` + OSM/počasie).
 
 ---
 
@@ -49,13 +56,13 @@ Stav sa vyhodnocuje z kĺzavého okna posledných **10 sekúnd** (min. 5 bodov) 
 
 ## 4. Export a Import: GPX 1.1 & Binárny `.fit`
 - **GPX 1.1 export (`GpxGenerator`):**
-  - Zapisuje `<ele>` (`fusedAltitudeMeters`), `<time>` (ISO-8601 UTC), natívne PisteLab rozšírenia (`<pistelab:segmentType>`, `<pistelab:speed>`, `<pistelab:accuracy>`, `<pistelab:pressure>`) a Garmin `TrackPointExtension v2` (`<gpxtpx:hr>`, `<gpxtpx:speed>`) pre 100 % bezstratový round-trip aj kompatibilitu so Stravou.
+  - Zapisuje `<ele>` (`fusedAltitudeMeters`), `<time>` (ISO-8601 UTC), natívne PisteLab rozšírenia (`<pistelab:mode>`, `<pistelab:segmentType>`, `<pistelab:speed>`, `<pistelab:accuracy>`, `<pistelab:pressure>`) a Garmin `TrackPointExtension v2` (`<gpxtpx:hr>`, `<gpxtpx:speed>`) vrátane Strava `<type>` pre všetkých 6 disciplín.
   - Režimy *Celý deň* alebo *Len čisté zjazdy* (samostatný `<trkseg>` pre každý zjazd).
 - **GPX import (`GpxParser`):**
-  - Uprednostňuje natívne `<pistelab:speed>` / `<gpxtpx:speed>` a bránu presnosti `<pistelab:accuracy> <= 25 m`.
+  - Uprednostňuje natívne `<pistelab:speed>` / `<gpxtpx:speed>`, obnovuje `<pistelab:mode>` a aplikuje bránu presnosti `<pistelab:accuracy> <= 25 m`.
   - Pri chýbajúcej rýchlosti používa 2D Haversine okno s minimálnym rozostupom **`>= 1.0 s`** na potlačenie subsekundového GPS šumu a následný priechod cez celý `TrimProcessor` + Terrarium DEM + odložené `WorkManager` obohatenie.
-- **Natívny binárny `.fit` import (`FitParser`):**
-  - Čistý Kotlin dekodér Garmin/Wahoo FIT 1.0/2.0 (little/big-endian, developer polia, komprimované timestampy, enhanced altitude/speed, HR, detekcia skialpu), podporovaný aj v dávkovom (multi-file) importe s 60 s detekciou duplicít.
+- **Natívny binárny `.fit` import a export (`FitParser` / `FitGenerator`):**
+  - Čistý Kotlin kodér a dekodér Garmin/Wahoo FIT 1.0/2.0 (little/big-endian, developer polia, komprimované timestampy, enhanced altitude/speed, HR, mapovanie `sport` 13/14/12/35 + `sub_sport` 0/37 pre všetkých 6 disciplín), podporovaný aj v dávkovom (multi-file) importe s 60 s detekciou duplicít.
 
 ---
 

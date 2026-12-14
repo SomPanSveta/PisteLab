@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import app.pistelab.android.MainActivity
 import app.pistelab.android.R
+import app.pistelab.android.data.backup.AutoBackupWorkScheduler
 import app.pistelab.android.data.health.HealthConnectManager
 import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
@@ -91,6 +92,7 @@ class WearStandaloneSessionIngester @Inject constructor(
     private val sessionEnrichmentWorkScheduler: SessionEnrichmentWorkScheduler,
     private val healthConnectManager: HealthConnectManager,
     private val wearDataLayerBridge: WearDataLayerBridge,
+    private val autoBackupWorkScheduler: AutoBackupWorkScheduler,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
@@ -444,6 +446,7 @@ class WearStandaloneSessionIngester @Inject constructor(
 
         // Post-import background enrichment, Health Connect auto-sync & home-screen widget update
         runCatching { sessionEnrichmentWorkScheduler.enqueueForSession(finalSession.id) }
+        runCatching { autoBackupWorkScheduler.markDataDirtyAndSchedule() }
         runCatching { healthConnectManager.autoSyncSessionIfEnabled(finalSession.id) }
         PisteLabWidgetProvider.requestUpdate(appContext)
 

@@ -117,6 +117,8 @@ fun HistoryScreen(
     onOpenSessionDetail: (String) -> Unit = {},
     onOpenGhostCompare: () -> Unit = {},
     onOpenSeasonPassport: () -> Unit = {},
+    onOpenForecast: (String?) -> Unit = {},
+    onOpenResortExplorer: (String) -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -200,42 +202,74 @@ fun HistoryScreen(
                         )
                     }
 
-                    Surface(
-                        onClick = launchGpxPicker,
-                        shape = RoundedCornerShape(18.dp),
-                        color = SurfaceElevated,
-                        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.7f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            onClick = { onOpenForecast(state.selectedResortFilter) },
+                            shape = RoundedCornerShape(18.dp),
+                            color = SurfaceElevated,
+                            border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.65f))
                         ) {
-                            if (state.isImportingGpx) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(15.dp),
-                                    strokeWidth = 2.dp,
-                                    color = GlacierCyan
-                                )
-                            } else {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.FileOpen,
-                                    contentDescription = null,
+                                    imageVector = Icons.Outlined.AcUnit,
+                                    contentDescription = stringResource(R.string.snow_forecast_title),
                                     tint = GlacierCyan,
                                     modifier = Modifier.size(16.dp)
                                 )
+                                Text(
+                                    text = stringResource(R.string.resort_explorer_open_forecast),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = GlacierCyan,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Text(
-                                text = if (state.isImportingGpx) {
-                                    state.importProgressText?.asString()
-                                        ?: stringResource(R.string.gpx_import_in_progress)
+                        }
+
+                        Surface(
+                            onClick = launchGpxPicker,
+                            shape = RoundedCornerShape(18.dp),
+                            color = SurfaceElevated,
+                            border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.7f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (state.isImportingGpx) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(15.dp),
+                                        strokeWidth = 2.dp,
+                                        color = GlacierCyan
+                                    )
                                 } else {
-                                    stringResource(R.string.gpx_import_action)
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = GlacierCyan,
-                                maxLines = 1
-                            )
+                                    Icon(
+                                        imageVector = Icons.Outlined.FileOpen,
+                                        contentDescription = null,
+                                        tint = GlacierCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = if (state.isImportingGpx) {
+                                        state.importProgressText?.asString()
+                                            ?: stringResource(R.string.gpx_import_in_progress)
+                                    } else {
+                                        stringResource(R.string.gpx_import_action)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = GlacierCyan,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -282,7 +316,8 @@ fun HistoryScreen(
                         canOpenGhostCompare = state.canOpenGhostCompare,
                         onSelectMode = viewModel::onSelectModeFilter,
                         onSelectResort = viewModel::onSelectResortFilter,
-                        onOpenGhostCompare = onOpenGhostCompare
+                        onOpenGhostCompare = onOpenGhostCompare,
+                        onOpenResortExplorer = onOpenResortExplorer
                     )
                 }
             }
@@ -1447,7 +1482,8 @@ private fun HistoryFiltersAndCompareRow(
     canOpenGhostCompare: Boolean,
     onSelectMode: (SkiMode?) -> Unit,
     onSelectResort: (String?) -> Unit,
-    onOpenGhostCompare: () -> Unit
+    onOpenGhostCompare: () -> Unit,
+    onOpenResortExplorer: (String) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1557,35 +1593,71 @@ private fun HistoryFiltersAndCompareRow(
             }
         }
 
-        if (availableResorts.size >= 2) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        if (availableResorts.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(availableResorts, key = { it }) { resort ->
-                    val isSelected = selectedResort != null && selectedResort.equals(resort, ignoreCase = true)
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelectResort(resort) },
-                        label = {
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(availableResorts, key = { it }) { resort ->
+                        val isSelected = selectedResort != null && selectedResort.equals(resort, ignoreCase = true)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onSelectResort(resort) },
+                            label = {
+                                Text(
+                                    text = resort,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = SurfaceElevated,
+                                labelColor = TextSecondary,
+                                selectedContainerColor = AlpineGreen.copy(alpha = 0.22f),
+                                selectedLabelColor = AlpineGreen
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = BorderSubtle,
+                                selectedBorderColor = AlpineGreen
+                            )
+                        )
+                    }
+                }
+
+                if (!selectedResort.isNullOrBlank()) {
+                    Surface(
+                        onClick = { onOpenResortExplorer(selectedResort) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = AlpineGreen.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.75f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Terrain,
+                                contentDescription = null,
+                                tint = AlpineGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Text(
-                                text = resort,
+                                text = stringResource(R.string.resort_explorer_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AlpineGreen,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = SurfaceElevated,
-                            labelColor = TextSecondary,
-                            selectedContainerColor = AlpineGreen.copy(alpha = 0.22f),
-                            selectedLabelColor = AlpineGreen
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = BorderSubtle,
-                            selectedBorderColor = AlpineGreen
-                        )
-                    )
+                        }
+                    }
                 }
             }
         }

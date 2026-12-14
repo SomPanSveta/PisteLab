@@ -204,7 +204,10 @@ class SnowForecastViewModel @Inject constructor(
 
     private var forecastLoadJob: Job? = null
     private var searchJob: Job? = null
+    private var pendingInitialGeocodeJob: Job? = null
     private var appliedInitialKey: String? = null
+    private var pendingInitialResortName: String? = null
+    private var hasReceivedAvailableResorts = false
     private var hasAttemptedAutoSelect = false
 
     val uiState: StateFlow<SnowForecastUiState> = combine(
@@ -231,8 +234,22 @@ class SnowForecastViewModel @Inject constructor(
         snowForecastRepository.refreshOfflinePacks()
         viewModelScope.launch {
             snowForecastRepository.observeAvailableResorts().collect { resorts ->
+                hasReceivedAvailableResorts = true
                 availableResortsFlow.value = resorts
                 syncSelectedResortMetadata(resorts)
+
+                val pendingName = pendingInitialResortName
+                if (pendingName != null) {
+                    pendingInitialResortName = null
+                    hasAttemptedAutoSelect = true
+                    val matchedByName = findResortByName(resorts, pendingName)
+                    if (matchedByName != null) {
+                        selectResortAndFetch(matchedByName, forceRefresh = false)
+                    } else {
+                        resolveInitialResortByNameFallback(pendingName, resorts)
+                    }
+                    return@collect
+                }
 
                 if (!hasAttemptedAutoSelect &&
                     appliedInitialKey == null &&
@@ -260,29 +277,56 @@ class SnowForecastViewModel @Inject constructor(
         lon: Double?,
         elevationM: Int? = null
     ) {
-        if (lat == null || lon == null || !lat.isFinite() || !lon.isFinite()) return
-        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return
-        if (lat == 0.0 && lon == 0.0) return
+        val cleanName = name?.trim()?.takeIf { it.isNotEmpty() }
+        val hasValidCoords = lat != null && lon != null &&
+            lat.isFinite() && lon.isFinite() &&
+            lat in -90.0..90.0 && lon in -180.0..180.0 &&
+            !(lat == 0.0 && lon == 0.0)
 
-        val key = "${name.orEmpty().trim()}:$lat:$lon:$elevationM"
+        if (!hasValidCoords) {
+            if (cleanName == null) return
+            val nameKey = "name:$cleanName"
+            if (appliedInitialKey == nameKey) return
+            appliedInitialKey = nameKey
+            pendingInitialGeocodeJob?.cancel()
+            val currentResorts = availableResortsFlow.value
+            val matchedByName = findResortByName(currentResorts, cleanName)
+            if (matchedByName != null) {
+                pendingInitialResortName = null
+                hasAttemptedAutoSelect = true
+                selectResortAndFetch(matchedByName, forceRefresh = false)
+            } else if (hasReceivedAvailableResorts) {
+                pendingInitialResortName = null
+                hasAttemptedAutoSelect = true
+                resolveInitialResortByNameFallback(cleanName, currentResorts)
+            } else {
+                pendingInitialResortName = cleanName
+            }
+            return
+        }
+
+        val safeLat = lat!!
+        val safeLon = lon!!
+        val key = "${cleanName.orEmpty()}:$safeLat:$safeLon:$elevationM"
         if (appliedInitialKey == key) return
         appliedInitialKey = key
+        pendingInitialResortName = null
+        pendingInitialGeocodeJob?.cancel()
         hasAttemptedAutoSelect = true
 
-        val trimmedName = name?.trim()?.takeIf { it.isNotEmpty() }
-            ?: String.format(Locale.US, "%.2f°, %.2f°", lat, lon)
+        val trimmedName = cleanName ?: String.format(Locale.US, "%.2f°, %.2f°", safeLat, safeLon)
         val candidate = FavoriteResort(
             id = "initial_${SnowForecastRepository.buildSafeCacheId(
                 FavoriteResort(
                     id = "",
                     name = trimmedName,
-                    latitude = lat,
-                    longitude = lon
+                    latitude = safeLat,
+                    longitude = safeLon
                 )
             )}",
             name = trimmedName,
-            latitude = lat,
-            longitude = lon,
+            latitude = safeLat,
+            longitude = safeLon,
             summitElevationMeters = elevationM?.takeIf { it > 0 },
             isPinned = false,
             source = ResortSource.SEARCH
@@ -300,6 +344,7 @@ class SnowForecastViewModel @Inject constructor(
     }
 
     fun onSelectResort(resort: FavoriteResort) {
+        pendingInitialGeocodeJob?.cancel()
         if (resort.source == ResortSource.CURRENT_LOCATION) {
             onUseCurrentLocation()
             return
@@ -310,7 +355,58 @@ class SnowForecastViewModel @Inject constructor(
     }
 
     fun onUseCurrentLocation() {
+        pendingInitialGeocodeJob?.cancel()
         loadCurrentLocationForecast(silent = false)
+    }
+
+    private fun findResortByName(
+        resorts: List<FavoriteResort>,
+        targetName: String
+    ): FavoriteResort? {
+        val exact = resorts.firstOrNull { it.name.equals(targetName, ignoreCase = true) }
+        if (exact != null) return exact
+        val normalizedTarget = SnowForecastRepository.normalizeResortName(targetName)
+        if (normalizedTarget.isEmpty()) return null
+        return resorts.firstOrNull {
+            SnowForecastRepository.normalizeResortName(it.name) == normalizedTarget
+        }
+    }
+
+    private fun resolveInitialResortByNameFallback(
+        targetName: String,
+        currentResorts: List<FavoriteResort>
+    ) {
+        pendingInitialGeocodeJob?.cancel()
+        pendingInitialGeocodeJob = viewModelScope.launch {
+            controlsFlow.update { it.copy(isLoadingForecast = true, hasLoadError = false) }
+            val geocoded = runCatching {
+                snowForecastRepository.searchResorts(targetName).getOrNull()
+            }.getOrNull().orEmpty()
+
+            if (controlsFlow.value.selectedResort != null) return@launch
+
+            val bestGeocoded = findResortByName(geocoded, targetName) ?: geocoded.firstOrNull()
+            if (bestGeocoded != null) {
+                val existing = availableResortsFlow.value.firstOrNull {
+                    SnowForecastRepository.areSameResort(it, bestGeocoded)
+                }
+                if (existing != null) {
+                    selectResortAndFetch(existing, forceRefresh = false)
+                } else {
+                    controlsFlow.update { it.copy(transientResort = bestGeocoded) }
+                    selectResortAndFetch(bestGeocoded, forceRefresh = false)
+                }
+                return@launch
+            }
+
+            val fallback = availableResortsFlow.value.firstOrNull() ?: currentResorts.firstOrNull()
+            if (fallback != null) {
+                selectResortAndFetch(fallback, forceRefresh = false)
+            } else {
+                controlsFlow.update { it.copy(isLoadingForecast = false) }
+                loadCurrentLocationForecast(silent = true)
+            }
+        }
     }
 
     fun onRefresh() {

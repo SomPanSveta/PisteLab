@@ -139,7 +139,7 @@ fun SnowForecastScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(initialResortName, initialLatitude, initialLongitude, initialElevationMeters) {
-        if (initialLatitude != null && initialLongitude != null) {
+        if ((initialLatitude != null && initialLongitude != null) || !initialResortName.isNullOrBlank()) {
             viewModel.selectOrLoadInitial(
                 name = initialResortName,
                 lat = initialLatitude,

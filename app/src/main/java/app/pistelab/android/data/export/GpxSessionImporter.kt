@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import app.pistelab.android.R
+import app.pistelab.android.data.backup.AutoBackupWorkScheduler
 import app.pistelab.android.data.map.TerrariumDemElevationSampler
 import app.pistelab.android.data.remote.SessionEnrichmentWorkScheduler
 import app.pistelab.android.di.DefaultDispatcher
@@ -57,6 +58,7 @@ class GpxSessionImporter @Inject constructor(
     private val gearRepository: GearRepository,
     private val terrariumDemSampler: TerrariumDemElevationSampler,
     private val sessionEnrichmentWorkScheduler: SessionEnrichmentWorkScheduler,
+    private val autoBackupWorkScheduler: AutoBackupWorkScheduler,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
@@ -217,6 +219,7 @@ class GpxSessionImporter @Inject constructor(
         )
 
         sessionEnrichmentWorkScheduler.enqueueForSession(finalSession.id)
+        autoBackupWorkScheduler.markDataDirtyAndSchedule()
 
         GpxImportOutcome.Success(
             sessionId = finalSession.id,

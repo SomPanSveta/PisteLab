@@ -3,6 +3,32 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.14.0] - 2026-12-14
+
+### Added
+- **Expanded Winter Sports Disciplines (`SkiMode`, `SegmentationEngine`, `MetricsCalculator`, `SkiModeUiMapper`, `FitGenerator`, `FitParser`, `GpxGenerator`, `GpxParser`, `HealthConnectRecordMapper`, `StravaUploadManager`):**
+  - Expanded `SkiMode` from 2 to **6 winter disciplines**: **Alpine Skiing**, **Snowboard**, **Telemark**, **Ski Touring**, **Cross-Country (Nordic)**, and **Snowshoeing** — with zero Room schema migration (`version = 1`).
+  - Added discipline-aware segmentation & metrics (lift-served Mode A for Alpine/Snowboard/Telemark; human-powered Mode B for Ski Touring; continuous endurance active-travel tracking for Cross-Country `>= 0.90 m/s` and Snowshoe `>= 0.45 m/s` with suppressed false lift/queue segments and active climb+flat aggregation).
+  - Updated GPX 1.1 (`<pistelab:mode>` + Strava `<type>`), binary FIT (`sport`/`sub_sport`), Health Connect exercise types & METs, Strava sport types, Gear Locker categories, scrollable 6-discipline pre-start selector, History **By discipline** breakdown & filter chips, post-recording discipline editor (with segment recalculation), and Wear OS discipline sync.
+- **Automatic Cloud Backup (`AutoBackupModels`, `SeasonBackupArchiveCodec`, `AutoCloudBackupManager`, `AutoBackupWorker`, `SettingsAutoCloudBackupSection`):**
+  - Added zero-SDK, zero-account Automatic Cloud Backup supporting **SAF Google Drive / Cloud File** (in-place `.zip`), **SAF Synced Folder** (timestamped `.zip` with 3-snapshot rotation and newest-snapshot restore), and **HTTPS WebDAV** (Nextcloud, ownCloud, Synology) with Android Keystore AES-256-GCM password encryption.
+  - Added WorkManager 24h periodic sync + 30s debounced backup scheduling automatically triggered after session finalization, GPX/FIT import, standalone watch sync, trim, merge, delete, discipline edit, and gear updates, with Wi-Fi-only constraint and empty-history clobber protection.
+- **7–10 Day Mountain Snow Forecast (`SnowForecastModels`, `SnowForecastCalculator`, `OpenMeteoApi`, `OpenMeteoGeocodingApi`, `SnowForecastRepository`, `SnowForecastScreen`, `SnowForecastViewModel`):**
+  - Added a dedicated **Snow Forecast** screen (`pistelab://forecast`) powered by Open-Meteo (zero API keys) showing 10-day overnight (`16:00–08:00`) vs. daytime snowfall, powder alerts, snow depth, summit freezing level (`0 °C`), summit wind & wind-hold risk, and interactive Canvas stacked snowfall + freezing-level chart.
+  - Added worldwide mountain resort search & pinned favorites merged with visited resorts, downloaded offline packs, and Current GPS, backed by a 2-hour JSON offline cache with stale-cache fallback and metric/imperial snowfall units (`cm`/`in`), reachable from Track, History, Season Passport, and Resort Explorer.
+- **Resort Explorer / Piste Completion % (`ResortExplorerModels`, `ResortExplorerCalculator`, `ResortExplorerRepository`, `ResortExplorerScreen`, `ResortExplorerViewModel`):**
+  - Added a dedicated **Resort Explorer** screen (`pistelab://resort`) tracking piste & lift completion percentage across the selected season or All-Time, deduplicating fragmented OSM ways into logical pistes/lifts and matching rides via hybrid OSM feature IDs and spatial proximity (`<= 35 m` / `<= 25 m`).
+  - Added per-difficulty completion bars, interactive completed-vs-unskied MapLibre piste overlay, 1-tap ~6 km Overpass trail refresh, cached-only `"completed/total · %%"` badges on Season Passport resort cards, and 1-tap Resort Explorer shortcuts from History and Season Passport.
+- **Live Open/Closed Lift & Piste Status Overlay (`LiveStatusModels`, `LiftieAndResortStatusParser`, `LiveStatusFeatureMatcher`, `ResortLiveStatusRepository`, `ResortLiveStatusSheet`, `SettingsLiveStatusFeedSection`, `SkiMapView`):**
+  - Added real-time open/closed/wind-hold lift and piste status overlays rendered on MapLibre (`OPEN` green solid, `WIND_HOLD` amber dashed, `CLOSED` red dashed) plus operational status pills in Tap-to-Inspect (`SkiFeatureInspector`) and a filterable `ResortLiveStatusSheet` reachable from Live Tracking and Resort Explorer.
+  - Supports custom Liftie / open resort JSON endpoints (with `{resort}` slug substitution and Settings test button), cached OSM operational tags (`piste:status`, `aerialway:status`, `disused:*`), honest no-feed fallback (never fabricates status), and Open-Meteo summit wind advisories (`>= 18 m/s`).
+- **Standalone Wear OS Watch GPS Recording & Automatic Phone Ingestion (`:wear` `WearStandaloneTrackingService`, `WearStandaloneStore`, `WearStandaloneMetricsTracker`, `WearStandaloneSessionCodec`, `:app` `WearStandaloneSessionIngester`, `WearPhoneListenerService`, `SettingsWearOsSection`):**
+  - Upgraded `:wear` to `standalone="true"` so skiers can leave their phone in the cabin or car and record directly on the watch with 1 Hz GPS (`FusedLocationProviderClient` + `LocationManager.GPS_PROVIDER` fallback), optional barometer, wrist heart rate, 6-discipline selector, crash-safe incremental NDJSON storage, and pure `#000000` OLED live HUD.
+  - Added GZIP `Asset` transfer over Wearable Data Layer (`/pistelab/standalone_session/<id>`) with automatic phone ingestion through PisteLab's full Physics v2 pipeline (`GeoidModel` + AWS Terrarium DEM + `TrimProcessor` + OSM/weather enrichment + Health Connect + cloud backup), idempotent duplicate protection, localized sync notification, `/pistelab/standalone_ack` cleanup, and manual **Check watch sync** in Settings.
+- **Full 10-Language Localization & Packaging Fixes:**
+  - Consolidated all 241 new strings and 6 CLDR plural sets across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and added `:wear` EN/SK standalone strings.
+  - Updated `docs/obtainium-pistelab.json` regex to `^PisteLab-v.*-release\.apk$` so Obtainium strictly selects the phone APK and ignores the Wear OS APK, and prepended Google's Maven Central mirror in `settings.gradle.kts` for resilient Gradle builds.
+
 ## [0.13.3] - 2026-12-14
 
 ### Added

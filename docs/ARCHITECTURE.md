@@ -1,10 +1,10 @@
-# Architektúra aplikácie PisteLab (`v0.10.0`)
+# Architektúra aplikácie PisteLab (`v0.14.0`)
 
 ## 1. Architektonické princípy
-- **Clean Architecture + MVI:** Prísne oddelenie čistej Kotlin doménovej vrstvy (`domain/` bez akýchkoľvek `android.*` importov), dátovej vrstvy (`data/`) a Jetpack Compose prezentačnej vrstvy (`ui/`).
-- **SI jednotky v jadre, lokalizácia v UI:** Všetky výpočty a Room entity pracujú výlučne v SI (`m`, `m/s`, `°C`, `degrees`, `hPa`) a surových OSM tagoch; konverzie do metrických/imperiálnych jednotiek a EU/US/JP farieb prebiehajú cez `UnitFormatter` a `PisteDifficultyMapper`.
-- **Stabilita schémy Room DB (`version = 1`):** Schéma databázy sa udržiava spätne kompatibilná vo verzii `1` bez deštruktívnych migrácií; doplnkové metadáta (napr. pripnuté EXIF fotky dňa v `filesDir/session_photos/<sessionId>.json`, preferencie výbavy v DataStore, aktívna 24h skupina v `SharedPreferences`) sú uložené oddelene.
-- **100 % bez API kľúčov out-of-the-box:** Všetky mapové podklady (OpenFreeMap, OpenTopoMap, OpenStreetMap, Esri Satellite, AWS Terrarium DEM, OpenSnowMap / Waymarked Trails), počasie (Open-Meteo), Overpass OSM, Strava Web Upload aj E2EE živé skupiny (`ntfy.sh` + AES-256-GCM) fungujú ihneď bez nastavovania kľúčov.
+- **Clean Architecture + MVI + 2 moduly (`:app` a `:wear`):** Prísne oddelenie čistej Kotlin doménovej vrstvy (`domain/` bez akýchkoľvek `android.*` importov), dátovej vrstvy (`data/`) a Jetpack Compose prezentačnej vrstvy (`ui/`), doplnené o samostatný Wear OS modul `:wear` zdieľajúci rovnaký `applicationId` (`app.pistelab.android`) pre Wearable Data Layer.
+- **SI jednotky v jadre, lokalizácia v UI:** Všetky výpočty a Room entity pracujú výlučne v SI (`m`, `m/s`, `°C`, `degrees`, `hPa`) a surových OSM tagoch; konverzie do metrických/imperiálnych jednotiek (vrátane `cm`/`in` pre sneženie) a EU/US/JP farieb prebiehajú cez `UnitFormatter` a `PisteDifficultyMapper`.
+- **Stabilita schémy Room DB (`version = 1`):** Schéma databázy sa udržiava spätne kompatibilná vo verzii `1` bez deštruktívnych migrácií (6 zimných disciplín využíva textový stĺpec `mode`, doplnkové metadáta ako fotky dňa, pripnuté strediská predpovede, cloud backup DataStore a live status DataStore sú uložené oddelene).
+- **100 % bez API kľúčov out-of-the-box:** Všetky mapové podklady (OpenFreeMap, OpenTopoMap, OpenStreetMap, Esri Satellite, AWS Terrarium DEM, OpenSnowMap / Waymarked Trails), počasie & 10-dňová predpoveď snehu (Open-Meteo), Overpass OSM, automatická cloudová záloha (SAF/WebDAV bez proprietárnych SDK), Strava Web Upload aj E2EE živé skupiny (`ntfy.sh` + AES-256-GCM) fungujú ihneď bez nastavovania kľúčov.
 
 ---
 
@@ -14,81 +14,81 @@
 app.pistelab.android/
 ├── data/
 │   ├── backup/
-│   │   └── SeasonBackupManager.kt        # Prenosný export celej sezóny do .zip a bezstratový merge import
+│   │   ├── AutoBackupWorker.kt           # WorkManager (24h periodický + 30s debounced) cloud backup scheduler
+│   │   ├── AutoCloudBackupManager.kt     # SAF File, SAF Folder (3-snapshot rotácia) & HTTPS WebDAV prenos/obnova
+│   │   └── AutoCloudBackupRepository.kt  # Izolovaný DataStore + Keystore AES-256-GCM heslo pre WebDAV
 │   ├── export/
 │   │   ├── GpxSessionImporter.kt         # Dávkový (batch) import .gpx & binárnych .fit s detekciou duplicít
 │   │   ├── PublicGpxExporter.kt          # Ukladanie do Downloads/PisteLab/ a zdieľanie cez FileProvider
+│   │   ├── ReplayVideoExporter.kt        # Čistý Android SDK (MediaCodec + MediaMuxer) 9:16 MP4 export
+│   │   ├── SeasonBackupManager.kt        # Streamovaný export celej sezóny do .zip a bezstratový merge import
 │   │   └── SkiCardGenerator.kt           # Renderovanie zdieľateľných Ski Kariet (9:16 Story & 4:5 Post)
+│   ├── health/
+│   │   └── HealthConnectManager.kt       # Idempotentný zápis & auto-sync pre 6 disciplín do Health Connect
 │   ├── local/                            # Room DB v1 (Sessions, TrackPoints, Segments, OsmAreaCache), DataStore
 │   ├── map/
 │   │   ├── HistoryMapThumbnailRepository.kt # OpenTopoMap + OSM + OpenSnowMap/lokálne OSM náhľady (2-tier cache v3)
 │   │   ├── PmTilesClient.kt / PmTilesInterceptor.kt # HTTP Range čítačka pre voliteľné OpenSkiData PMTiles v3
 │   │   └── TerrariumDemElevationSampler.kt  # Perzistentná offline cache AWS Terrarium DEM dlaždíc (z13–14)
 │   ├── remote/
-│   │   ├── group/
-│   │   │   └── HttpGroupLocationRepository.kt # Zero-config AES-256-GCM E2EE relay (ntfy.sh) + voliteľný REST backend
-│   │   ├── offline/
-│   │   │   └── ResortOfflineManager.kt   # 1-klik offline sťahovanie strediska (MapLibre + DEM + Overpass OSM)
-│   │   ├── osm/
-│   │   │   ├── OverpassApiClient.kt      # Multi-mirror Overpass klient + parent route=piste relácie
-│   │   │   └── OsmPisteMatchingService.kt
+│   │   ├── group/                        # Zero-config AES-256-GCM E2EE relay (ntfy.sh) + Meet-up/statusy/rebríček
+│   │   ├── offline/                      # 1-klik offline sťahovanie strediska (MapLibre + DEM + Overpass OSM)
+│   │   ├── osm/                          # Multi-mirror Overpass klient, OsmPisteMatchingService, ResortExplorerRepository
+│   │   ├── status/                       # ResortLiveStatusRepository (Liftie/JSON, OSM tagy, Open-Meteo vietor)
 │   │   ├── strava/                       # Asistovaný Strava Web Upload + voliteľný Strava OAuth2 Direct API
-│   │   ├── weather/                      # Open-Meteo hodinové historické počasie (vrchol/dolina, bez API kľúča)
+│   │   ├── update/                       # 1-klik In-App APK Self-Updater (SHA-256 overenie + FileProvider install)
+│   │   ├── weather/                      # Open-Meteo historické počasie, 10-dňová SnowForecastRepository & geocoding
 │   │   ├── SessionEnrichmentCoordinator.kt # Serializované obohatenie (mutex per sessionId)
 │   │   └── SessionEnrichmentWorker.kt    # WorkManager (NetworkType.CONNECTED) pre odložené obohatenie po offline dni
 │   ├── repository/                       # Room, DataStore & SessionPhotoRepository (filesDir/session_photos/)
-│   └── sensor/
-│       ├── LocationDataSource.kt         # FusedLocation + živá GNSS L1/L5 diagnostika + foreground preview
-│       ├── BarometerDataSource.kt        # TYPE_PRESSURE barometrický výškomer
-│       ├── ImuDataSource.kt              # Akcelerometer + Rotačný vektor (aktívny len pri SKIING) + ZUPT
-│       ├── BleHeartRateDataSource.kt     # Natívny Bluetooth LE HR pás (0x180D / 0x2A37)
-│       ├── EnduranceMonitor.kt           # Cold-Weather Endurance Mode pre celodennú výdrž v mraze
-│       ├── TrackingForegroundService.kt  # Perzistentná foreground služba s adaptívnym vzorkovaním
-│       ├── TrackingSessionController.kt  # Centrálny koordinátor živého záznamu, widgetu, QS dlaždice a skupiny
-│       └── VoiceAnnouncer.kt             # Android TTS (dynamický jazyk aplikácie) s AudioFocus duckingom
-├── domain/
-│   ├── engine/                           # Čistý Kotlin (0 android.* importov, iba SI jednotky)
-│   │   ├── AvalancheSlopeClassifier.kt   # Lavínové sklonové pásma (30°+) a skialp VAM (m/h)
-│   │   ├── DayEfficiencyCalculator.kt    # Rozpad efektivity dňa (Skiing / Lift / Queue / Break)
-│   │   ├── DayPisteAndLiftSummaryCalculator.kt # Top zjazdovky & lanovky + priradenie QUEUE -> LIFT čakania
-│   │   ├── ElevationFilter.kt            # Baro+GPS+DEM fúzia, cliff rejection a 3D speed guard
-│   │   ├── EmergencyResolver.kt          # Offline GPS -> lokálne číslo Horskej služby
-│   │   ├── GeoidModel.kt                 # EGM96 korekcia elipsoidálnej GPS výšky na nadmorskú výšku MSL
-│   │   ├── GhostComparator.kt            # Normalizácia 2 jázd podľa výšky (5 m mriežka) + sektorové GPS body
-│   │   ├── GroupRoomCrypto.kt            # AES-256-GCM E2EE šifrovanie a SHA-256 téma pre 24h skupiny
-│   │   ├── HeartRateZoneCalculator.kt    # 5 tepových zón (Z1–Z5) + priemer lyžovanie vs. lanovka
-│   │   ├── MetricsCalculator.kt          # Peak-to-Trough hysterézia, 3s vyhladené maximum, čisté priemery
-│   │   ├── OsmPisteMatcher.kt            # Map-matching segmentov na OSM zjazdovky a lanovky
-│   │   ├── QrMatrixGenerator.kt          # Čistý Kotlin ISO/IEC 18004 QR generátor pre pozvánky do skupiny
-│   │   ├── SeasonStatsCalculator.kt      # Sezónne agregácie + Personal Bests (rekordy)
-│   │   ├── SegmentationEngine.kt         # 5-stavový automat (SKIING, SKINNING, LIFT, QUEUE, IDLE)
-│   │   ├── SessionPhotoMatcher.kt        # Párovanie fotiek podľa EXIF GPS (<= 2.5 km) alebo času (<= 15 min)
-│   │   ├── TrackDecimator.kt             # RDP a LTTB decimácia pre plynulé grafy a mapy
-│   │   ├── TrimProcessor.kt              # Nedeštruktívny orez záznamu s kompletným prepočtom
-│   │   └── TurnAnalyzer.kt               # Spracovanie IMU okna -> oblúky, G-force, L/P symetria
-│   ├── export/
-│   │   ├── FitParser.kt                  # Binárny Garmin/Wahoo .fit parser (FIT 1.0/2.0, dev fields, HR)
-│   │   ├── GpxGenerator.kt               # GPX 1.1 export + PisteLab extensions + Garmin TrackPointExtension v2
-│   │   └── GpxParser.kt                  # Streamovací SAX GPX parser + sub-sekundový filter šumu
-│   ├── model/                            # Kanonické doménové modely (SI)
-│   └── repository/                       # Rozhrania repozitárov
+│   ├── sensor/                           # FusedLocation + GNSS L1/L5, Barometer, IMU, BLE HR, NetworkStatus, Endurance, FGS, TTS
+│   └── wear/
+│       ├── WearDataLayerBridge.kt        # GMS-safe bridge live telemetrie, 6 disciplín & HR z hodiniek
+│       ├── WearPhoneListenerService.kt   # Prijíma príkazy, tep a /pistelab/standalone_session/* Asset z hodiniek
+│       └── WearStandaloneSessionIngester.kt # Dekódovanie GZIP + Geoid/DEM/TrimProcessor Physics v2 + ACK
+├── domain/                               # Čistý Kotlin (0 android.* importov, iba SI jednotky)
+│   ├── backup/                           # AutoBackupModels, AutoBackupPolicy & WebDAV URL validácia
+│   ├── engine/                           # ElevationFilter, SegmentationEngine (6 disciplín), MetricsCalculator,
+│   │                                     # TrimProcessor, SessionMerger, LiveCarDriveDetector, LivePisteMatcher,
+│   │                                     # LiveCurrentRunTracker, TurnAnalyzer, OsmPisteMatcher, GhostComparator,
+│   │                                     # DayPisteAndLiftSummaryCalculator, HeartRateZoneCalculator,
+│   │                                     # SeasonStatsCalculator, SessionPhotoMatcher, GroupRoomCrypto,
+│   │                                     # QrMatrixGenerator, EmergencyResolver, GeoidModel, BatteryOptimizationAdvisor
+│   ├── export/                           # GpxGenerator/GpxParser, FitGenerator/FitParser, SeasonBackupArchiveCodec
+│   ├── health/                           # HealthConnectRecordMapper (6 disciplín & MET tabuľka)
+│   ├── model/                            # Kanonické doménové modely (SI, 6 SkiMode, 8 GearCategory)
+│   ├── repository/                       # Rozhrania repozitárov
+│   ├── resort/                           # ResortExplorerCalculator & modely dokončenia zjazdoviek/lanoviek
+│   ├── season/                           # SeasonPassportCalculator & RFC 4180 SeasonCsvExporter
+│   ├── status/                           # LiftieAndResortStatusParser & LiveStatusFeatureMatcher
+│   ├── wear/                             # WearSyncCodec & WearStandaloneSessionCodec (NDJSON+CSV+GZIP)
+│   └── weather/                          # SnowForecastCalculator (10 dní, nočný/denný sneh, 0 °C, vietor)
 ├── ui/
 │   ├── compare/                          # Ghost Overlay porovnanie 2 jázd + sektorová mapa
-│   ├── detail/                           # Detail dňa, SessionExportDelegate, SessionStravaDelegate,
-│   │                                     # profil výšky/rýchlosti/tepu, Top zjazdovky & lanovky, HR zóny, EXIF fotky
-│   ├── group/                            # „Kde ste?“ živá mapa skupiny, QR kód, pozvánky a zoznam členov
-│   ├── history/                          # História dní, sezónne štatistiky, Personal Bests, OpenTopoMap náhľady
-│   ├── i18n/                             # UiText, UnitFormatter, PisteDifficultyMapper (EU/US/JP)
-│   ├── map/                              # MapLibre Native, API-key-free štýly, Tap-to-Inspect, piny (fotky/skupina)
+│   ├── detail/                           # Detail dňa, profil výšky/rýchlosti/tepu, Top zjazdovky & lanovky, HR zóny, EXIF fotky
+│   ├── forecast/                         # 10-dňová horská predpoveď snehu + Canvas graf + celosvetové vyhľadávanie
+│   ├── group/                            # 4. karta navigácie: „Kde ste?“ živá mapa, Meet-up Pin, statusy, rebríček
+│   ├── history/                          # História dní, rozpad podľa disciplín, Personal Bests, OpenTopoMap náhľady
+│   ├── i18n/                             # UiText, UnitFormatter (vrátane cm/in), PisteDifficultyMapper, SkiModeUiMapper
+│   ├── map/                              # MapLibre Native, API-key-free štýly, Live Status & Completion vrstvy, Tap-to-Inspect
 │   ├── navigation/                       # Typovo bezpečná Compose Navigation + pistelab:// deep linky
-│   ├── settings/                         # Jazyk, téma, jednotky, BLE HR, Endurance, Strava, výbava, .zip záloha
+│   ├── onboarding/                       # Úvodný 3-krokový sprievodca & OEM ochrana batérie/GPS
+│   ├── replay/                           # Animovaný 2D/3D Replay Flyover & 9:16 MP4 export
+│   ├── resort/                           # Prieskumník strediska (% dokončenia zjazdoviek/lanoviek + mapa)
+│   ├── season/                           # Sezónny pas, mapa stredísk s % odznakmi, zimný kalendár & CSV export
+│   ├── settings/                         # Jazyk, téma, jednotky, BLE HR, Wear sync, Cloud Backup, Live Status feed, Strava, výbava
 │   ├── sos/                              # Vysoko-kontrastná offline SOS karta Horskej služby
+│   ├── status/                           # Filtrovateľný spodný hárok ResortLiveStatusSheet
 │   ├── theme/                            # Svetlý aj čistý OLED tmavý režim + adaptívna typografia
-│   ├── tracking/                         # Live HUD / Mapa, Pocket Lock, 10x simulátor zjazdu
+│   ├── tracking/                         # Live HUD / Mapa, 6-disciplínová lišta, GPS diagnostika, Pocket Lock, 10x simulátor
 │   └── trim/                             # Nedeštruktívne orezanie záznamu
-└── widget/
-    ├── PisteLabWidgetProvider.kt         # 4x2 widget na plochu (live stav / posledný deň + Štart & SOS)
-    └── TrackingQuickSettingsTileService.kt # Dlaždica v hornej lište Androidu (Quick Settings)
+└── widget/                               # 4x2 widget na plochu & Quick Settings dlaždica
+
+wear/src/main/java/app/pistelab/wear/     # Samostatná Wear OS aplikácia (minSdk = 30, standalone="true")
+├── data/                                 # WearSyncCodec, WearStandaloneSessionCodec, WearStandaloneStore, WearStandaloneMetricsTracker
+├── service/                              # WearStandaloneTrackingService (1 Hz GPS FGS + barometer + HR) & WearWatchListenerService
+├── tile/                                 # PisteLabWearTileService (ProtoLayout Tile)
+└── ui/                                   # WearMainScreen (OLED #000000: Companion + Samostatný GPS záznam na hodinkách)
 ```
 
 ---
@@ -102,7 +102,7 @@ data class SkiSessionEntity(
     @PrimaryKey val id: String,
     val title: String,
     val resortName: String? = null,
-    val mode: String = "ALPINE",          // "ALPINE" | "SKITOUR"
+    val mode: String = "ALPINE",          // "ALPINE" | "SNOWBOARD" | "TELEMARK" | "SKITOUR" | "CROSS_COUNTRY" | "SNOWSHOE"
     val startTimeEpochMs: Long,
     val endTimeEpochMs: Long?,
     val isRecording: Boolean,
@@ -245,6 +245,10 @@ data class OsmAreaCacheEntity(
 
 ### Doplnkové lokálne úložiská mimo Room DB
 - **EXIF fotky dňa:** JSON sidecar súbory v `filesDir/session_photos/<sessionId>.json` (`SessionPhotoPin`).
+- **Pripnuté strediská & cache predpovede snehu:** `filesDir/favorite_resorts.json` + 2-hodinová JSON cache v `cacheDir/snow_forecast_cache/`.
+- **Živý stav lanoviek a zjazdoviek:** 10-minútová pamäťová + disková cache v `cacheDir/live_status_cache/` a izolovaný DataStore `pistelab_live_status_prefs` (vylúčený z Android Auto Backup).
+- **Automatická cloudová záloha:** Izolovaný DataStore `pistelab_cloud_backup_prefs` (vylúčený z Android Auto Backup) s AES-256-GCM šifrovaným heslom WebDAV v Android Keystore.
+- **Samostatné záznamy z hodiniek (`:wear`):** Odolné inkrementálne NDJSON súbory v `filesDir/standalone_sessions/<sessionId>.ndjson` na hodinkách a GZIP `Asset` prenos cez `/pistelab/standalone_session/<id>` s ACK potvrdením `/pistelab/standalone_ack`.
 - **Offline DEM reliéf:** Perzistentné AWS Terrarium PNG dlaždice v `noBackupFilesDir/terrarium_dem_tiles/`.
 - **Náhľady máp v Histórii & Ghost Compare:** 2-úrovňová pamäťová `LruCache` + disková cache v `cacheDir/history_map_thumbs_v3/` a `cacheDir/history_map_tiles_v3/`.
 - **Aktívna 24h skupina:** Perzistencia kódu miestnosti, mena a stabilného ID člena v `SharedPreferences` (`pistelab_group_room_prefs`).

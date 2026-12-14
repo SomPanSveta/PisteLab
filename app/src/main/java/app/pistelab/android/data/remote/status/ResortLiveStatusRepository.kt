@@ -91,8 +91,22 @@ class ResortLiveStatusRepository @Inject constructor(
     ): ResortLiveStatusSnapshot = withContext(ioDispatcher) {
         val nowMs = System.currentTimeMillis()
         val prefs = liveStatusPreferencesRepository.preferences.first()
+        val trimmedInputName = resortName.trim()
+        var preloadedOverlappingCaches: List<OsmAreaCache>? = null
+        val effectiveResortName = if (
+            trimmedInputName.isEmpty() &&
+            latitude != null && longitude != null &&
+            latitude.isFinite() && longitude.isFinite()
+        ) {
+            val geoCaches = loadOverlappingCaches("", latitude, longitude, nowMs)
+            preloadedOverlappingCaches = geoCaches
+            resolveResortNameFromCaches(geoCaches).orEmpty()
+        } else {
+            trimmedInputName
+        }
+
         val cacheKey = buildCacheKey(
-            resortName = resortName,
+            resortName = effectiveResortName,
             latitude = latitude,
             longitude = longitude,
             customFeedUrl = prefs.customFeedUrl
@@ -101,14 +115,14 @@ class ResortLiveStatusRepository @Inject constructor(
         if (!forceRefresh) {
             val freshMem = memoryCache[cacheKey]?.takeIf { nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
             if (freshMem != null) {
-                publishSnapshot(freshMem, latitude, longitude)
+                publishSnapshot(freshMem, latitude, longitude, preloadedOverlappingCaches)
                 return@withContext freshMem
             }
 
             val freshDisk = readDiskCache(cacheKey)?.takeIf { nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
             if (freshDisk != null) {
                 memoryCache[cacheKey] = freshDisk
-                publishSnapshot(freshDisk, latitude, longitude)
+                publishSnapshot(freshDisk, latitude, longitude, preloadedOverlappingCaches)
                 return@withContext freshDisk
             }
         }
@@ -126,31 +140,32 @@ class ResortLiveStatusRepository @Inject constructor(
         if (prefs.customFeedUrl.isNotBlank()) {
             val customResult = fetchCustomFeedSnapshot(
                 rawUrlTemplate = prefs.customFeedUrl,
-                resortName = resortName,
+                resortName = effectiveResortName,
                 nowMs = nowMs
             )
             if (customResult.isSuccess) {
                 val snapshot = customResult.getOrThrow().copy(
                     summitWindAdvisoryMps = summitWindMps
                 )
-                persistAndPublish(cacheKey, snapshot, latitude, longitude)
+                persistAndPublish(cacheKey, snapshot, latitude, longitude, preloadedOverlappingCaches)
                 return@withContext snapshot
             } else if (staleFallback != null && staleFallback.isLiveOperatorFeed) {
                 val offlineStale = staleFallback.copy(
                     isStaleFromCache = true,
                     summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps
                 )
-                publishSnapshot(offlineStale, latitude, longitude)
+                publishSnapshot(offlineStale, latitude, longitude, preloadedOverlappingCaches)
                 return@withContext offlineStale
             }
         }
 
         // 2. OSM operational tags from cached OsmAreaDataset
-        val overlappingCaches = loadOverlappingCaches(resortName, latitude, longitude, nowMs)
+        val overlappingCaches = preloadedOverlappingCaches
+            ?: loadOverlappingCaches(effectiveResortName, latitude, longitude, nowMs)
         val osmStatuses = extractMergedOsmStatuses(overlappingCaches)
         if (osmStatuses.isNotEmpty()) {
             val osmSnapshot = LiftieAndResortStatusParser.buildSnapshot(
-                resortName = resortName,
+                resortName = effectiveResortName,
                 fetchedAtEpochMs = nowMs,
                 providerName = "OpenStreetMap",
                 isLiveOperatorFeed = false,
@@ -169,7 +184,7 @@ class ResortLiveStatusRepository @Inject constructor(
             )
         } else {
             ResortLiveStatusSnapshot(
-                resortName = resortName,
+                resortName = effectiveResortName,
                 fetchedAtEpochMs = nowMs,
                 providerName = null,
                 isLiveOperatorFeed = false,
@@ -184,6 +199,16 @@ class ResortLiveStatusRepository @Inject constructor(
         }
         persistAndPublish(cacheKey, honestFallback, latitude, longitude, overlappingCaches)
         honestFallback
+    }
+
+    private fun resolveResortNameFromCaches(caches: List<OsmAreaCache>): String? {
+        for (cache in caches) {
+            val decodedName = runCatching {
+                overpassApiClient.decodeDatasetFromGeoJson(cache.geoJsonPayload).resortName
+            }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+            if (decodedName != null) return decodedName
+        }
+        return null
     }
 
     /**
@@ -342,6 +367,7 @@ class ResortLiveStatusRepository @Inject constructor(
         }.getOrDefault(emptyList())
         if (valid.isEmpty()) return emptyList()
 
+        val hasCoords = latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()
         if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
             val box = buildPointBoundingBox(latitude, longitude, OSM_MATCH_RADIUS_METERS)
             val geoMatched = valid.filter { cache ->
@@ -354,7 +380,9 @@ class ResortLiveStatusRepository @Inject constructor(
         }
 
         val cleanResort = resortName.trim().lowercase(Locale.ROOT)
-        if (cleanResort.isEmpty()) return valid
+        if (cleanResort.isEmpty()) {
+            return if (hasCoords) emptyList() else valid
+        }
         return valid.filter { cache ->
             val decodedResort = runCatching {
                 overpassApiClient.decodeDatasetFromGeoJson(cache.geoJsonPayload).resortName

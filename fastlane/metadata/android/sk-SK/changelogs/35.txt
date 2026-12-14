@@ -1,0 +1,5 @@
+- 6 zimných disciplín: Alpské lyžovanie, Snowboard, Telemark, Skialp, Bežky a Snežnice.
+- 10-dňová horská predpoveď sneženia (Open-Meteo) s prašanovým alertom a hranicou mrazu.
+- Prieskumník strediska (% zdolaných zjazdoviek) + živý stav otvorených/uzavretých lanoviek a tratí.
+- Samostatný GPS záznam na Wear OS hodinkách bez telefónu s automatickou synchronizáciou.
+- Automatická cloudová záloha bez SDK (SAF Disk/priečinok a HTTPS WebDAV) + oprava Obtainium filtra.

@@ -1,10 +1,10 @@
-# PRD: PisteLab – Lyžiarska telemetrická Android aplikácia (`v0.13.0`)
+# PRD: PisteLab – Zimná telemetrická Android aplikácia (`v0.14.0`)
 
 ## 1. Cieľ, identita a vízia
 - **Názov aplikácie:** `PisteLab`
 - **Package ID / Namespace:** `app.pistelab.android` (debug verzia: `app.pistelab.android.debug`)
-- **Deep-link schéma a doména:** `pistelab://` (`pistelab://tracking`, `pistelab://history`, `pistelab://settings`, `pistelab://sos`, `pistelab://group/{code}`) / `pistelab.app`
-- **Vízia:** Natívna Android aplikácia pre alpských lyžiarov aj skialpinistov, ktorá poskytuje výrazne detailnejšiu telemetriu než Strava a modernejšie UX než Ski Tracks. Kľúčovou hodnotou je presné automatické rozlíšenie čistého lyžovania, výšľapu na pásoch, lanoviek, čakania v radoch a prestávok, 100 % bezplatné lyžiarske mapy bez API kľúčov, hands-free komfort v mraze, end-to-end šifrované zdieľanie polohy skupiny a bezproblémový import/export GPX, FIT a Strava.
+- **Deep-link schéma a doména:** `pistelab://` (`pistelab://tracking`, `pistelab://history`, `pistelab://settings`, `pistelab://sos`, `pistelab://group/{code}`, `pistelab://forecast`, `pistelab://resort`) / `pistelab.app`
+- **Vízia:** Natívna Android & Wear OS aplikácia pre 6 zimných disciplín (Alpské lyžovanie, Snowboard, Telemark, Skialp, Bežky, Snežnice), ktorá poskytuje výrazne detailnejšiu telemetriu než Strava a modernejšie UX než Ski Tracks. Kľúčovou hodnotou je presné automatické rozlíšenie čistého lyžovania/jazdy, výšľapu, lanoviek, čakania v radoch a prestávok, 100 % bezplatné lyžiarske mapy bez API kľúčov, 10-dňová horská predpoveď snehu, Prieskumník strediska a živý stav lanoviek/zjazdoviek, samostatný GPS záznam na hodinkách Wear OS, automatická cloudová záloha bez účtu (SAF/WebDAV), end-to-end šifrované zdieľanie polohy skupiny a bezproblémový import/export GPX, FIT a Strava.
 - **Stratégia trhu:** Lokálny štart v strednej Európe (SK, CZ, PL) s plnou globálnou podporou 10 svetových lyžiarskych jazykov.
 
 ---
@@ -64,28 +64,33 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 
 ---
 
-## 5. Stav dodávky (`v0.13.0`)
+## 5. Stav dodávky (`v0.14.0`)
 
 | Fáza / Modul | Stav | Poznámka |
 | :--- | :---: | :--- |
 | **Fáza 1 (MVP jadro, senzory, mapa, TTS, SOS, GPX, Strava)** | **Hotové** | Vrátane bezplatného asistovaného Strava Web Uploadu |
 | **Fáza 1.5 (OSM Matching, Ghost Compare, IMU oblúky, 10 jazykov)** | **Hotové** | Vrátane sektorovej mapy a `LocalizationIntegrityTest` |
-| **Skialp režim (`SKINNING`, VAM, sklon 30°+)** | **Hotové** | Prepínač `Alpské / Skialp` na úvodnej obrazovke |
+| **6 zimných disciplín (`SkiMode`)** | **Hotové** | Alpské, Snowboard, Telemark, Skialp, Bežky, Snežnice (engine, GPX, FIT, Strava, Health Connect, UI) |
 | **BLE hrudný pás (`0x180D`), HR krivka a 5 HR zón** | **Hotové** | Natívny skener, auto-reconnect, live `♥ BPM`, Z1–Z5 |
 | **Offline mapy strediska + offline DEM + WorkManager sync** | **Hotové** | 1-klik balík strediska + odložené obohatenie |
-| **Správa výbavy (Gear Locker) & servisné pripomienky** | **Hotové** | Evidencia km a voskovania/brúsenia hrán |
+| **Správa výbavy (Gear Locker) & servisné pripomienky** | **Hotové** | Evidencia km a voskovania/brúsenia hrán pre 8 kategórií výbavy |
 | **EXIF fotky na mape a v Ski Karte** | **Hotové** | Pripnutie podľa EXIF GPS alebo času |
-| **Natívny `.fit` import, batch import & `.zip` záloha sezóny** | **Hotové** | Garmin/Wahoo `.fit` + bezstratový merge restore |
+| **Natívny `.fit` import/export, batch import & `.zip` záloha sezóny** | **Hotové** | Garmin/Wahoo `.fit` + bezstratový merge restore |
+| **Automatická cloudová záloha (SAF / WebDAV + WorkManager)** | **Hotové** | Google Drive súbor, synchronizovaný priečinok (3 kópie), šifrovaný HTTPS WebDAV, Wi-Fi-only |
+| **10-dňová horská predpoveď snehu (Open-Meteo)** | **Hotové** | Nočné vs. denné sneženie (`cm`/`in`), prašanový alert, hranica 0 °C, vietor na vrchole, 2h offline cache |
+| **Prieskumník strediska (`Resort Explorer` – dokončenie zjazdoviek %)** | **Hotové** | Sezónne aj celkové % zjazdených tratí/lanoviek, mapa dokončenia, odznaky v Sezónnom pase |
+| **Živý stav lanoviek a zjazdoviek (`Live Status` overlay + sheet)** | **Hotové** | Otvorené/Zatvorené/Vietor na mape a v inšpektore, vlastný Liftie/JSON zdroj, OSM tagy, Open-Meteo vietor |
 | **Home Screen Widget (4×2) & Quick Settings dlaždica** | **Hotové** | Ovládanie v rukaviciach priamo z plochy/lišty |
-| **Živé E2EE skupiny v2 („Kde ste?“)** | **Hotové** | AES-256-GCM sync, Meet-up Pin s kompasom, 1-klik statusy, denný rebríček |
-| **In-App 1-Tap APK Self-Updater & IzzyOnDroid pripravenosť** | **Hotové** | SHA-256 overenie, inštalátor v aplikácii, Fastlane metadáta bez `dependenciesInfo` |
-| **Zlučovanie rozdelených dní & post-recording úprava strediska/výbavy** | **Hotové** | Atomická Room transakcia, prepočet metrík, úprava v Histórii aj Detaile |
+| **Živé E2EE skupiny v2 („Kde ste?“) – 4. karta navigácie** | **Hotové** | AES-256-GCM sync, Meet-up Pin s kompasom, 1-klik statusy, denný rebríček, odznak aktívnej miestnosti |
+| **Interaktívna diagnostika GPS a signálu (`GpsSignalDetailSheet`)** | **Hotové** | GNSS satelity, L1+L5, `dB-Hz`, konštelácie, zdroj výšky, barometer, BLE/Wear/Group stav |
+| **In-App 1-Tap APK Self-Updater & IzzyOnDroid pripravenosť** | **Hotové** | SHA-256 overenie, inštalátor v aplikácii, duálny phone+wear CI pipeline, Fastlane bez `dependenciesInfo` |
+| **Zlučovanie rozdelených dní & post-recording úprava strediska/výbavy/disciplíny** | **Hotové** | Atomická Room transakcia, prepočet metrík, úprava v Histórii aj Detaile |
 | **Živá detekcia jazdy autom (Auto-Stop / Auto-Trim)** | **Hotové** | Reálny detektor, notifikácia a banner „Zastaviť a orezať“ / „Pokračovať“ |
 | **Animovaný 2D/3D Replay Flyover & 9:16 MP4 export videa** | **Hotové** | Interaktívny 2D/3D prelet dňa aj zjazdu + `MediaCodec`/`MediaMuxer` MP4 export |
-| **Sezónny pas (Season Passport), mapa stredísk, kalendár & CSV export** | **Hotové** | Mesačné grafy, mapa stredísk, zimný kalendár a RFC 4180 CSV |
-| **Android Health Connect Sync** | **Hotové** | Idempotentný zápis tréningov, vzdialenosti, kalórií, výšky a HR + Auto-sync |
+| **Sezónny pas (Season Passport), mapa stredísk, kalendár & CSV export** | **Hotové** | Mesačné grafy čistých km, mapa stredísk s % dokončenia, zimný kalendár a RFC 4180 CSV |
+| **Android Health Connect Sync** | **Hotové** | Idempotentný zápis tréningov pre 6 disciplín, vzdialenosti, kalórií, výšky a HR + Auto-sync |
 | **Živý Piste & Lift HUD + metriky aktuálnej jazdy** | **Hotové** | Real-time OSM priradenie s hysterézou, denný rekord (`DAY BEST`), notifikácia aj Wear OS |
 | **Úvodný Onboarding & OEM ochrana batérie/GPS** | **Hotové** | 3-krokový sprievodca, stav optimalizácie batérie a návody pre Xiaomi/Samsung/Huawei/OnePlus/vivo |
 | **Android 12+ Splash Screen & Material You monochromatická ikona** | **Hotové** | `core-splashscreen` (Svetlý `#F8FAFC` / OLED `#000000`) + `ic_launcher_monochrome` |
-| **Wear OS Companion aplikácia (`:wear`), dlaždica & tep z hodiniek** | **Hotové** | OLED Wear Compose UI, diaľkové ovládanie, ProtoLayout Tile, fallback tep z hodiniek, GMS-safe Data Layer |
+| **Wear OS samostatný GPS záznam (`:wear`), Companion, dlaždica & tep** | **Hotové** | `standalone="true"`, 1 Hz GPS + barometer + tep bez telefónu, GZIP auto-ingest cez Data Layer, OLED UI + Tile |
 | **Pasívna detekcia tvrdého pádu (Fall Detection)** | **Mimo rozsahu** | Zámerne vylúčené na želanie používateľa |

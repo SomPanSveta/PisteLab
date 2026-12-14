@@ -368,6 +368,8 @@ fun SettingsScreen(
             onDeletePack = viewModel::onDeleteOfflinePack
         )
 
+        SettingsLiveStatusFeedSection()
+
         Text(
             text = stringResource(R.string.settings_section_audio_integrations),
             style = MaterialTheme.typography.labelLarge,
@@ -731,6 +733,8 @@ fun SettingsScreen(
                 }
             }
         )
+
+        SettingsAutoCloudBackupSection()
 
         SettingsAppUpdatesSection(
             state = state,

@@ -1272,6 +1272,12 @@ class LiveTrackingViewModel @Inject constructor(
         mapCameraCenterFlow.value = latitude to longitude
     }
 
+    fun currentMapOrGpsCoordinates(): Pair<Double, Double>? {
+        val loc = uiState.value.liveUserLocation
+        return mapCameraCenterFlow.value
+            ?: loc?.let { it.latitude to it.longitude }
+    }
+
     fun onDownloadOfflineAreaClicked() {
         val target = mapCameraCenterFlow.value
             ?: uiState.value.liveUserLocation?.let { it.latitude to it.longitude }
