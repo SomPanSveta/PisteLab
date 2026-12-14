@@ -9,7 +9,7 @@ import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.season.SeasonPassportCalculator
-import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.weather.FavoriteResort
 import app.pistelab.android.domain.weather.HourlySnowForecastInput
 import app.pistelab.android.domain.weather.ResortSnowForecast
@@ -87,7 +87,9 @@ class SnowForecastRepository @Inject constructor(
         ) { pinned, sessions, silhouettes, offlinePacks ->
             val visited = extractVisitedResorts(sessions, silhouettes)
             val offline = extractOfflinePackResorts(offlinePacks)
-            val presets = SlovakResortCatalog.ALL_PRESETS.map { it.toFavoriteResort() }
+            val presets = RegionalResortCatalog.orderedPresetsForLocale(
+                Locale.getDefault().toLanguageTag()
+            ).map { it.toFavoriteResort() }
             mergeAndDeduplicateResorts(
                 pinned = pinned,
                 visited = visited,
@@ -166,7 +168,7 @@ class SnowForecastRepository @Inject constructor(
         val pinned = pinnedFavoritesState.value
         val normalizedLang = language.lowercase(Locale.ROOT).take(2).ifBlank { "en" }
 
-        val localPresetMatches = SlovakResortCatalog.searchPresets(trimmed).map { preset ->
+        val localPresetMatches = RegionalResortCatalog.searchPresets(trimmed).map { preset ->
             val candidate = preset.toFavoriteResort()
             val alreadyPinned = pinned.any { existing ->
                 existing.id == candidate.id || areSameResort(existing, candidate)
@@ -515,15 +517,15 @@ class SnowForecastRepository @Inject constructor(
             val normB = normalizeResortName(b.name)
             if (normA.isNotEmpty() && normA == normB) return true
 
-            val presetA = SlovakResortCatalog.findById(a.id)
-                ?: SlovakResortCatalog.matchPreset(resortName = a.name, latitude = a.latitude, longitude = a.longitude)
-            val presetB = SlovakResortCatalog.findById(b.id)
-                ?: SlovakResortCatalog.matchPreset(resortName = b.name, latitude = b.latitude, longitude = b.longitude)
+            val presetA = RegionalResortCatalog.findById(a.id)
+                ?: RegionalResortCatalog.matchPreset(resortName = a.name, latitude = a.latitude, longitude = a.longitude)
+            val presetB = RegionalResortCatalog.findById(b.id)
+                ?: RegionalResortCatalog.matchPreset(resortName = b.name, latitude = b.latitude, longitude = b.longitude)
             if (presetA != null && presetB != null && presetA.id == presetB.id) {
                 val aNameMatched = a.source == ResortSource.PRESET ||
-                    SlovakResortCatalog.matchPreset(resortName = a.name)?.id == presetA.id
+                    RegionalResortCatalog.matchPreset(resortName = a.name)?.id == presetA.id
                 val bNameMatched = b.source == ResortSource.PRESET ||
-                    SlovakResortCatalog.matchPreset(resortName = b.name)?.id == presetB.id
+                    RegionalResortCatalog.matchPreset(resortName = b.name)?.id == presetB.id
                 if (aNameMatched || bNameMatched) return true
             }
 

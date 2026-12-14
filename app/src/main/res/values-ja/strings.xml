@@ -1284,7 +1284,7 @@
     <string name="live_status_wait_range">待ち %1$d–%2$d 分</string>
     <string name="live_status_snow_summary_label">積雪</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">ヤスナー、タトランスカー・ロムニツァ、シュトルブスケー・プレソ、スタリー・スモコヴェツ（TMR）のライブ運行情報を設定不要で内蔵しています。</string>
+    <string name="live_status_settings_sk_builtin_note">スロバキア（Jasná、高タトラ）およびチェコ（Špindlerův Mlýn、SkiResort Černá hora – Pec、Klínovec、Dolní Morava、Ještěd、Lipno、Tanvaldský Špičák、Bílá）のライブ運行情報を設定不要で内蔵しています。</string>
     <string name="sk_live_status_card_title">リフト・コース・積雪ライブ</string>
     <string name="sk_live_status_view_all_action">全リフト・コース</string>
     <string name="sk_live_status_explore_resort_action">スキー場探索</string>
@@ -1345,4 +1345,22 @@
     <string name="webcams_tap_for_live_hint">タップでライブ映像</string>
     <string name="webcams_refresh_desc">カメラプレビューを更新</string>
     <string name="webcams_unavailable_preview">オフライン</string>
+
+    <!-- Czechia Live Pack & SK+CZ Regional Integration (v0.16.0) -->
+    <string name="regional_country_filter_all">すべて</string>
+    <string name="regional_country_filter_sk">スロバキア</string>
+    <string name="regional_country_filter_cz">チェコ</string>
+    <string name="chmu_section_title">ČHMÚ 山岳観測所（ライブ）</string>
+    <string name="chmu_source_attribution">10分間隔の実測データ · ČHMÚ Open Data (CC BY 4.0)</string>
+    <string name="hscz_section_title">HS ČR 雪崩情報</string>
+    <string name="hscz_source_attribution">公式日次雪崩情報 · HS ČR (horskasluzba.cz)</string>
+    <string name="hscz_expand_details">HS ČR の公式詳細を表示</string>
+    <string name="hscz_open_portal_action">horskasluzba.cz を開く</string>
+    <string name="hscz_compact_badge_format">HS ČR %1$d/5</string>
+    <string name="hscz_region_cz_04">クルコノシェ山地</string>
+    <string name="hscz_region_cz_06">イェセニーキ山地</string>
+    <string name="hscz_region_cz_07">ベスキディ山地</string>
+    <string name="webcams_attribution_chmu">ライブカメラ: ČHMÚ Open Data (CC BY 4.0)</string>
+    <string name="webcams_attribution_holidayinfo">ライブカメラ: www.holidayinfo.cz, © Sitour CZ</string>
+    <string name="webcams_attribution_holidayinfo_chmu">ライブカメラ: www.holidayinfo.cz (© Sitour CZ) · ČHMÚ (CC BY 4.0)</string>
 </resources>

@@ -16,7 +16,7 @@ import app.pistelab.android.domain.resort.ResortSessionInput
 import app.pistelab.android.domain.season.GeoCentroid
 import app.pistelab.android.domain.season.SeasonPassportCalculator
 import app.pistelab.android.domain.season.SkiSeasonKey
-import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.regional.RegionalResortCatalog
 import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
@@ -290,13 +290,13 @@ class ResortExplorerRepository @Inject constructor(
     ): List<SkiSession> {
         val target = resortName.trim().lowercase(Locale.ROOT)
         if (target.isEmpty()) return emptyList()
-        val targetPresetId = SlovakResortCatalog.matchPreset(resortName = resortName)?.id
+        val targetPresetId = RegionalResortCatalog.matchPreset(resortName = resortName)?.id
         return allSessions.filter { session ->
             if (session.isRecording) return@filter false
             val sessionResort = session.resortName?.trim() ?: return@filter false
             if (sessionResort.lowercase(Locale.ROOT) == target) return@filter true
             targetPresetId != null &&
-                SlovakResortCatalog.matchPreset(resortName = sessionResort)?.id == targetPresetId
+                RegionalResortCatalog.matchPreset(resortName = sessionResort)?.id == targetPresetId
         }.sortedByDescending { it.startTimeEpochMs }
     }
 
@@ -316,7 +316,7 @@ class ResortExplorerRepository @Inject constructor(
                     ?.let { return it }
             }
         }
-        return SlovakResortCatalog.matchPreset(resortName = resortName)?.let { preset ->
+        return RegionalResortCatalog.matchPreset(resortName = resortName)?.let { preset ->
             GeoCentroid(preset.latitude, preset.longitude)
         }
     }
