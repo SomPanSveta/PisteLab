@@ -9,6 +9,8 @@ import app.pistelab.android.data.remote.regional.RegionalAvalancheResult
 import app.pistelab.android.data.remote.regional.RegionalMountainDataCoordinator
 import app.pistelab.android.data.remote.regional.RegionalWeatherResult
 import app.pistelab.android.data.remote.slovakia.WebcamPreviewRepository
+import app.pistelab.android.data.remote.status.LiveStatusPreferences
+import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.data.remote.weather.SnowForecastRepository
 import app.pistelab.android.data.sensor.LocationDataSource
@@ -172,6 +174,8 @@ data class ResortSearchResultUi(
 @Immutable
 data class SnowForecastUiState(
     val selectedCountryFilter: ResortCountry? = null,
+    val localSearchQuery: String = "",
+    val hasPrioritizedResorts: Boolean = false,
     val resortChips: List<ResortChipUi> = emptyList(),
     val selectedResortId: String? = null,
     val selectedResort: FavoriteResort? = null,
@@ -214,6 +218,7 @@ private data class RegionalLivePanelState(
 
 private data class ForecastScreenControls(
     val selectedCountryFilter: ResortCountry? = null,
+    val localSearchQuery: String = "",
     val selectedResort: FavoriteResort? = null,
     val transientResort: FavoriteResort? = null,
     val forecast: ResortSnowForecast? = null,
@@ -236,6 +241,7 @@ private data class SearchSheetControls(
 class SnowForecastViewModel @Inject constructor(
     private val snowForecastRepository: SnowForecastRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
+    private val liveStatusPreferencesRepository: LiveStatusPreferencesRepository,
     private val locationDataSource: LocationDataSource,
     private val resortLiveStatusRepository: ResortLiveStatusRepository,
     private val regionalMountainDataCoordinator: RegionalMountainDataCoordinator,
@@ -266,14 +272,19 @@ class SnowForecastViewModel @Inject constructor(
         controlsFlow,
         searchFlow,
         regionalLiveFlow,
-        userPreferencesRepository.userPreferences
-    ) { available, controls, search, regionalLive, prefs ->
+        combine(
+            userPreferencesRepository.userPreferences,
+            liveStatusPreferencesRepository.preferences,
+            ::Pair
+        )
+    ) { available, controls, search, regionalLive, (prefs, liveStatusPrefs) ->
         buildUiState(
             availableResorts = available,
             controls = controls,
             search = search,
             regionalLive = regionalLive,
-            prefs = prefs
+            prefs = prefs,
+            liveStatusPrefs = liveStatusPrefs
         )
     }
         .flowOn(defaultDispatcher)
@@ -400,15 +411,35 @@ class SnowForecastViewModel @Inject constructor(
         controlsFlow.update { it.copy(selectedCountryFilter = country) }
     }
 
+    fun onLocalSearchQueryChange(query: String) {
+        controlsFlow.update { it.copy(localSearchQuery = query) }
+    }
+
     fun onSelectResort(resort: FavoriteResort) {
         pendingInitialGeocodeJob?.cancel()
         if (resort.source == ResortSource.CURRENT_LOCATION) {
             onUseCurrentLocation()
             return
         }
+        recordRecentPresetIfMatched(resort)
         val currentId = controlsFlow.value.selectedResort?.id
         if (currentId == resort.id && controlsFlow.value.forecast != null) return
         selectResortAndFetch(resort, forceRefresh = false)
+    }
+
+    private fun resolveMatchedPresetId(resort: FavoriteResort): String? =
+        RegionalResortCatalog.findById(resort.id)?.id
+            ?: RegionalResortCatalog.matchPreset(
+                resortName = resort.name,
+                latitude = resort.latitude,
+                longitude = resort.longitude
+            )?.id
+
+    private fun recordRecentPresetIfMatched(resort: FavoriteResort) {
+        val presetId = resolveMatchedPresetId(resort) ?: return
+        viewModelScope.launch {
+            liveStatusPreferencesRepository.recordRecentPreset(presetId)
+        }
     }
 
     fun onUseCurrentLocation() {
@@ -511,9 +542,13 @@ class SnowForecastViewModel @Inject constructor(
 
     fun onTogglePinResort(resort: FavoriteResort) {
         if (resort.source == ResortSource.CURRENT_LOCATION) return
+        val matchedPresetId = resolveMatchedPresetId(resort)
         viewModelScope.launch {
             if (resort.isPinned) {
                 snowForecastRepository.unpinFavoriteResort(resort.id)
+                if (matchedPresetId != null) {
+                    liveStatusPreferencesRepository.setPinnedPreset(matchedPresetId, pinned = false)
+                }
                 controlsFlow.update { state ->
                     val updatedSelected = if (state.selectedResort?.id == resort.id) {
                         state.selectedResort.copy(isPinned = false)
@@ -532,6 +567,9 @@ class SnowForecastViewModel @Inject constructor(
                 )
             } else {
                 snowForecastRepository.pinFavoriteResort(resort)
+                if (matchedPresetId != null) {
+                    liveStatusPreferencesRepository.setPinnedPreset(matchedPresetId, pinned = true)
+                }
                 val pinned = resort.copy(isPinned = true, source = ResortSource.PINNED)
                 controlsFlow.update { state ->
                     val updatedSelected = if (state.selectedResort?.id == resort.id) {
@@ -599,6 +637,7 @@ class SnowForecastViewModel @Inject constructor(
 
     fun onSelectSearchResult(resort: FavoriteResort, pinToFavorites: Boolean = true) {
         searchFlow.update { it.copy(isOpen = false) }
+        recordRecentPresetIfMatched(resort)
         viewModelScope.launch {
             val target = if (pinToFavorites) {
                 snowForecastRepository.pinFavoriteResort(resort)
@@ -923,7 +962,8 @@ class SnowForecastViewModel @Inject constructor(
         controls: ForecastScreenControls,
         search: SearchSheetControls,
         regionalLive: RegionalLivePanelState,
-        prefs: app.pistelab.android.domain.model.UserPreferences
+        prefs: app.pistelab.android.domain.model.UserPreferences,
+        liveStatusPrefs: LiveStatusPreferences
     ): SnowForecastUiState {
         val measurementSystem = prefs.measurementSystem
         val locale = UnitFormatter.activeAppLocale()
@@ -937,6 +977,17 @@ class SnowForecastViewModel @Inject constructor(
             .withIndex()
             .associate { it.value.id to it.index }
 
+        val pinnedPresetIdSet = liveStatusPrefs.pinnedPresetIds.toSet()
+        val pinnedOrderMap = liveStatusPrefs.pinnedPresetIds
+            .withIndex()
+            .associate { it.value to it.index }
+        val recentOrderMap = liveStatusPrefs.recentPresetIds
+            .withIndex()
+            .associate { it.value to it.index }
+
+        val localQuery = controls.localSearchQuery.trim()
+        val isLocalSearching = localQuery.length >= 2
+
         val chips = buildList {
             val transient = controls.transientResort
             val mergedResorts = if (transient != null &&
@@ -949,45 +1000,93 @@ class SnowForecastViewModel @Inject constructor(
                 availableResorts
             }
 
-            val (presetEntries, nonPresetEntries) = mergedResorts.partition {
-                it.source == ResortSource.PRESET
-            }
-            val orderedPresets = presetEntries.sortedBy { localePresetOrder[it.id] ?: Int.MAX_VALUE }
-            val combinedOrdered = nonPresetEntries + orderedPresets
-
-            val countryFilter = controls.selectedCountryFilter
-            val filteredResorts = if (countryFilter == null) {
-                combinedOrdered
-            } else {
-                combinedOrdered.filter { resort ->
-                    val resortCountry = ResortCountry.fromIsoCode(resort.countryCode)
-                        ?: RegionalResortCatalog.findById(resort.id)?.country
-                        ?: RegionalResortCatalog.matchPreset(
-                            resortName = resort.name,
-                            latitude = resort.latitude,
-                            longitude = resort.longitude
-                        )?.country
-                    resortCountry == countryFilter
+            val candidateResorts = if (isLocalSearching) {
+                val availableById = mergedResorts.associateBy { it.id }
+                val catalogMatches = RegionalResortCatalog.searchPresets(
+                    query = localQuery,
+                    countryFilter = null
+                ).map { preset ->
+                    availableById[preset.id] ?: preset.toFavoriteResort()
                 }
+                val catalogMatchIds = catalogMatches.mapTo(HashSet()) { it.id }
+                val normQuery = RegionalResortCatalog.normalize(localQuery)
+                val extraMatches = mergedResorts.filter { resort ->
+                    resort.id !in catalogMatchIds &&
+                        RegionalResortCatalog.normalize(resort.name).contains(normQuery)
+                }
+                val allMatches = catalogMatches + extraMatches
+                val pinnedMatches = allMatches
+                    .filter { it.isPinned || it.id in pinnedPresetIdSet }
+                    .sortedBy { pinnedOrderMap[it.id] ?: Int.MAX_VALUE }
+                val pinnedMatchIds = pinnedMatches.mapTo(HashSet()) { it.id }
+                val recentMatches = allMatches
+                    .filter { it.id !in pinnedMatchIds && it.id in recentOrderMap }
+                    .sortedBy { recentOrderMap[it.id] ?: Int.MAX_VALUE }
+                val prioritizedIds = pinnedMatchIds + recentMatches.map { it.id }
+                val remainingMatches = allMatches.filterNot { it.id in prioritizedIds }
+                pinnedMatches + recentMatches + remainingMatches
+            } else {
+                val (presetEntries, nonPresetEntries) = mergedResorts.partition {
+                    it.source == ResortSource.PRESET
+                }
+                val orderedPresets = presetEntries.sortedBy { localePresetOrder[it.id] ?: Int.MAX_VALUE }
+                val combinedOrdered = nonPresetEntries + orderedPresets
+
+                val countryFilter = controls.selectedCountryFilter
+                val filteredResorts = if (countryFilter == null) {
+                    combinedOrdered
+                } else {
+                    combinedOrdered.filter { resort ->
+                        val resortCountry = ResortCountry.fromIsoCode(resort.countryCode)
+                            ?: RegionalResortCatalog.findById(resort.id)?.country
+                            ?: RegionalResortCatalog.matchPreset(
+                                resortName = resort.name,
+                                latitude = resort.latitude,
+                                longitude = resort.longitude
+                            )?.country
+                        resortCountry == countryFilter
+                    }
+                }
+
+                val pinnedEntries = filteredResorts
+                    .filter { it.isPinned || it.id in pinnedPresetIdSet }
+                    .sortedBy { pinnedOrderMap[it.id] ?: Int.MAX_VALUE }
+                val pinnedEntryIds = pinnedEntries.mapTo(HashSet()) { it.id }
+                val recentEntries = filteredResorts
+                    .filter { it.id !in pinnedEntryIds && it.id in recentOrderMap }
+                    .sortedBy { recentOrderMap[it.id] ?: Int.MAX_VALUE }
+                val prioritizedIds = pinnedEntryIds + recentEntries.map { it.id }
+                val remainingEntries = filteredResorts.filterNot { it.id in prioritizedIds }
+                pinnedEntries + recentEntries + remainingEntries
             }
 
-            filteredResorts.forEach { resort ->
+            candidateResorts.forEach { resort ->
+                val effectivePinned = resort.isPinned || resort.id in pinnedPresetIdSet
                 add(
                     ResortChipUi(
-                        resort = resort,
+                        resort = resort.copy(isPinned = effectivePinned),
                         label = UiText.DynamicString(resort.name),
                         isSelected = !isGpsSelected && selected?.id == resort.id,
-                        isPinned = resort.isPinned,
+                        isPinned = effectivePinned,
                         isCurrentLocation = false
                     )
                 )
             }
         }
 
+        val hasPrioritizedResorts = !isLocalSearching && chips.any {
+            it.isPinned || it.resort.id in recentOrderMap
+        }
+
         val forecast = controls.forecast
         val heroUi = if (forecast != null && selected != null) {
+            val effectiveSelected = if (selected.id in pinnedPresetIdSet && !selected.isPinned) {
+                selected.copy(isPinned = true)
+            } else {
+                selected
+            }
             buildHeroUi(
-                selectedResort = selected,
+                selectedResort = effectiveSelected,
                 forecast = forecast,
                 measurementSystem = measurementSystem,
                 resolvedSystem = resolvedSystem,
@@ -1067,6 +1166,8 @@ class SnowForecastViewModel @Inject constructor(
 
         return SnowForecastUiState(
             selectedCountryFilter = controls.selectedCountryFilter,
+            localSearchQuery = controls.localSearchQuery,
+            hasPrioritizedResorts = hasPrioritizedResorts,
             resortChips = chips,
             selectedResortId = selected?.id,
             selectedResort = selected,
