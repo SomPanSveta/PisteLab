@@ -1310,7 +1310,7 @@
     <string name="live_status_wait_range">Attente %1$d–%2$d min</string>
     <string name="live_status_snow_summary_label">Neige</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Statut en direct intégré sans configuration pour la Slovaquie (Jasná, Hautes Tatras), la Tchéquie (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) et l\'Autriche (24 stations alpines dont Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
+    <string name="live_status_settings_sk_builtin_note">Statut en direct intégré sans configuration pour la Slovaquie (14 stations : Jasná, Hautes Tatras, Donovaly, Roháče, Bachledka, Kubínska hoľa, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt), la Tchéquie (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) et l\'Autriche (24 stations alpines dont Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
     <string name="sk_live_status_card_title">Remontées, pistes et neige en direct</string>
     <string name="sk_live_status_view_all_action">Toutes remontées &amp; pistes</string>
     <string name="sk_live_status_explore_resort_action">Explorer la station</string>

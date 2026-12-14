@@ -3,6 +3,8 @@ package app.pistelab.android.domain.regional
 import app.pistelab.android.domain.austria.AustrianResortCatalog
 import app.pistelab.android.domain.czechia.CzechResortCatalog
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
+import app.pistelab.android.domain.status.SlovakHtmlResortKey
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -11,16 +13,30 @@ import org.junit.jupiter.api.Test
 class RegionalResortCatalogTest {
 
     @Test
-    fun `combines all 9 SK 12 CZ and 24 AT presets with unified live feed targets and country filters`() {
-        assertEquals(45, RegionalResortCatalog.ALL_PRESETS.size)
-        assertEquals(9, RegionalResortCatalog.presetsForCountry(ResortCountry.SK).size)
+    fun `combines all 15 SK 12 CZ and 24 AT presets with unified live feed targets and country filters`() {
+        assertEquals(51, RegionalResortCatalog.ALL_PRESETS.size)
+        assertEquals(15, RegionalResortCatalog.presetsForCountry(ResortCountry.SK).size)
         assertEquals(12, RegionalResortCatalog.presetsForCountry(ResortCountry.CZ).size)
         assertEquals(24, RegionalResortCatalog.presetsForCountry(ResortCountry.AT).size)
-        assertEquals(45, RegionalResortCatalog.presetsForCountry(null).size)
-        assertEquals(39, RegionalResortCatalog.LIVE_FEED_PRESETS.size)
+        assertEquals(51, RegionalResortCatalog.presetsForCountry(null).size)
+        assertEquals(49, RegionalResortCatalog.LIVE_FEED_PRESETS.size)
 
         val uniqueIds = RegionalResortCatalog.ALL_PRESETS.map { it.id }.toSet()
-        assertEquals(45, uniqueIds.size)
+        assertEquals(51, uniqueIds.size)
+
+        assertEquals(
+            BuiltInLiveFeedTarget.SlovakHtmlResort(SlovakHtmlResortKey.DONOVALY),
+            RegionalResortCatalog.findById("sk_donovaly")?.liveFeedTarget
+        )
+        assertEquals(
+            BuiltInLiveFeedTarget.SlovakHtmlResort(SlovakHtmlResortKey.VELKA_RACA),
+            RegionalResortCatalog.findById("sk_velka_raca")?.liveFeedTarget
+        )
+        assertEquals(
+            BuiltInLiveFeedTarget.SlovakHtmlResort(SlovakHtmlResortKey.TELGART),
+            RegionalResortCatalog.findById("sk_telgart")?.liveFeedTarget
+        )
+        assertNull(RegionalResortCatalog.findById("sk_vratna")?.liveFeedTarget)
     }
 
     @Test
@@ -64,7 +80,8 @@ class RegionalResortCatalogTest {
         // Explicit country filter overrides locale ordering
         val csFilteredSk = RegionalResortCatalog.orderedPresetsForLocale("cs", ResortCountry.SK)
         assertTrue(csFilteredSk.all { it.country == ResortCountry.SK })
-        assertEquals(9, csFilteredSk.size)
+        assertEquals(15, csFilteredSk.size)
+        assertEquals(49, RegionalResortCatalog.orderedLiveFeedPresetsForLocale("sk-SK").size)
 
         val skFilteredCz = RegionalResortCatalog.orderedPresetsForLocale("sk", ResortCountry.CZ)
         assertTrue(skFilteredCz.all { it.country == ResortCountry.CZ })

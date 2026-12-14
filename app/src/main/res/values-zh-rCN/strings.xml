@@ -1284,7 +1284,7 @@
     <string name="live_status_wait_range">排队 %1$d–%2$d 分钟</string>
     <string name="live_status_snow_summary_label">积雪</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">已内置斯洛伐克（Jasná、高塔特拉山）、捷克（Špindlerův Mlýn、SkiResort Černá hora – Pec、Klínovec、Dolní Morava、Ještěd、Lipno、Tanvaldský Špičák、Bílá）与奥地利（含 Sölden、Ischgl、KitzSki、Ski Arlberg、Saalbach、Schladming、Obertauern、Stuhleck、Mölltaler 等 24 座阿尔卑斯雪场）免配置实时状态。</string>
+    <string name="live_status_settings_sk_builtin_note">已内置斯洛伐克（14 座雪场：Jasná、高塔特拉山、Donovaly、Roháče、Bachledka、Kubínska hoľa、Veľká Rača、Malinô Brdo、Martinky、Orava Snow、Valčianska、Telgárt）、捷克（Špindlerův Mlýn、SkiResort Černá hora – Pec、Klínovec、Dolní Morava、Ještěd、Lipno、Tanvaldský Špičák、Bílá）与奥地利（含 Sölden、Ischgl、KitzSki、Ski Arlberg、Saalbach、Schladming、Obertauern、Stuhleck、Mölltaler 等 24 座阿尔卑斯雪场）免配置实时状态。</string>
     <string name="sk_live_status_card_title">实时缆车、雪道与积雪</string>
     <string name="sk_live_status_view_all_action">全部缆车与雪道</string>
     <string name="sk_live_status_explore_resort_action">探索雪场</string>

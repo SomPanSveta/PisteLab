@@ -1,4 +1,3 @@
-- Austria Live Pack: 24 Austrian resorts – all 24 with live lift & slope status (21 Intermaps Live + 3 TMR AT: Mölltaler, Ankogel, Muttereralm), zero API keys.
-- Official alpine weather: 31 GeoSphere Austria TAWES stations + 266 LWD Tirol snow & wind stations (HS & 24h HSD24).
-- Official 7-state Austrian EAWS/ALBINA avalanche bulletins (AT-02..AT-08, 141 micro-regions) & 35+ live webcams.
-- Unified All / SK / CZ / AT filter across 45 resorts & 39 live feeds.
+- Austria Live Pack: 24 resorts with live status (21 Intermaps + 3 TMR AT), 31 GeoSphere + 266 LWD Tirol stations, 7-state EAWS/ALBINA avalanche bulletins & 35+ webcams.
+- Slovakia Live Pack v2: 15 presets, 14 live SK feeds (4 TMR + Donovaly, Roháče, Bachledka, Kubínska, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt), 20 SHMÚ stations & 36 webcams.
+- All / SK / CZ / AT filter (51 presets, 49 live feeds), History discipline dropdown & every-launch update check.

@@ -1284,7 +1284,7 @@
     <string name="live_status_wait_range">待ち %1$d–%2$d 分</string>
     <string name="live_status_snow_summary_label">積雪</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">スロバキア（Jasná、高タトラ）、チェコ（Špindlerův Mlýn、SkiResort Černá hora – Pec、Klínovec、Dolní Morava、Ještěd、Lipno、Tanvaldský Špičák、Bílá）、オーストリア（Sölden、Ischgl、KitzSki、Ski Arlberg、Saalbach、Schladming、Obertauern、Stuhleck、Mölltaler ほか全24スキー場）のライブ運行情報を設定不要で内蔵しています。</string>
+    <string name="live_status_settings_sk_builtin_note">スロバキア（14スキー場：Jasná、高タトラ、Donovaly、Roháče、Bachledka、Kubínska hoľa、Veľká Rača、Malinô Brdo、Martinky、Orava Snow、Valčianska、Telgárt）、チェコ（Špindlerův Mlýn、SkiResort Černá hora – Pec、Klínovec、Dolní Morava、Ještěd、Lipno、Tanvaldský Špičák、Bílá）、オーストリア（Sölden、Ischgl、KitzSki、Ski Arlberg、Saalbach、Schladming、Obertauern、Stuhleck、Mölltaler ほか全24スキー場）のライブ運行情報を設定不要で内蔵しています。</string>
     <string name="sk_live_status_card_title">リフト・コース・積雪ライブ</string>
     <string name="sk_live_status_view_all_action">全リフト・コース</string>
     <string name="sk_live_status_explore_resort_action">スキー場探索</string>

@@ -88,7 +88,7 @@ data class RegionalSkiResortPreset(
                 summitElevationMeters = preset.summitElevationMeters,
                 baseElevationMeters = preset.baseElevationMeters,
                 matchRadiusMeters = preset.matchRadiusMeters,
-                liveFeedTarget = preset.tmrResortKey?.let(BuiltInLiveFeedTarget.TmrSite::fromSlovakKey),
+                liveFeedTarget = preset.resolvedLiveFeedTarget(),
                 webcams = preset.webcams,
                 aliases = preset.aliases,
                 slovakPreset = preset,

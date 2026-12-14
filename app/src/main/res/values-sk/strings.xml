@@ -1323,7 +1323,7 @@
     <string name="live_status_wait_range">Čakanie %1$d–%2$d min</string>
     <string name="live_status_snow_summary_label">Sneh</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Zabudovaný živý stav bez nastavovania pre Slovensko (Jasná, Vysoké Tatry), Česko (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) a Rakúsko (24 alpských stredísk vrátane Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
+    <string name="live_status_settings_sk_builtin_note">Zabudovaný živý stav bez nastavovania pre Slovensko (14 stredísk: Jasná, Vysoké Tatry, Donovaly, Roháče, Bachledka, Kubínska hoľa, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt), Česko (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) a Rakúsko (24 alpských stredísk vrátane Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
     <string name="sk_live_status_card_title">Živé lanovky, zjazdovky a sneh</string>
     <string name="sk_live_status_view_all_action">Všetky lanovky a trate</string>
     <string name="sk_live_status_explore_resort_action">Prieskumník strediska</string>

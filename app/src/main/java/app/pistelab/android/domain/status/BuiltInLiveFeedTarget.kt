@@ -52,6 +52,84 @@ enum class CzechHtmlResortKey(
 }
 
 /**
+ * Slovak ski resorts served via pure-Kotlin HTML/JSON status page parsers.
+ * Pure Kotlin domain enum (zero `android.*` imports).
+ */
+enum class SlovakHtmlResortKey(
+    val slug: String,
+    val canonicalName: String,
+    val providerName: String,
+    val statusUrl: String,
+    val snowUrl: String? = null,
+    val liftsUrl: String? = null
+) {
+    DONOVALY(
+        slug = "donovaly",
+        canonicalName = "Donovaly",
+        providerName = "PARK SNOW Donovaly (parksnow.sk)",
+        statusUrl = "https://www.parksnow.sk/files/getSlopes.php",
+        liftsUrl = "https://www.parksnow.sk/files/getCables.php"
+    ),
+    ROHACE_SPALENA(
+        slug = "rohace_spalena",
+        canonicalName = "Roháče – Spálená",
+        providerName = "Roháče – Spálená (rohacespalena.sk)",
+        statusUrl = "https://rohacespalena.sk/zima/ski-areal/lanovky-a-zjazdovky/",
+        snowUrl = "https://rohacespalena.sk/zima/ski-areal/snehove-podmienky/"
+    ),
+    BACHLEDKA(
+        slug = "bachledka",
+        canonicalName = "Bachledka",
+        providerName = "Bachledka (bachledka.sk)",
+        statusUrl = "https://bachledka.sk/zjazdovky-a-trate"
+    ),
+    KUBINSKA_HOLA(
+        slug = "kubinska_hola",
+        canonicalName = "Kubínska hoľa",
+        providerName = "Kubínska hoľa (kubinska.sk)",
+        statusUrl = "https://www.kubinska.sk/stredisko/trate-a-zjazdovky/",
+        liftsUrl = "https://www.kubinska.sk/stredisko/lanovky/"
+    ),
+    VELKA_RACA(
+        slug = "velka_raca",
+        canonicalName = "Snowparadise Veľká Rača",
+        providerName = "Snowparadise Veľká Rača (snowparadise.sk)",
+        statusUrl = "https://snowparadise.sk/zima/lyzovanie/lanovky-a-zjazdovky/"
+    ),
+    MALINO_BRDO(
+        slug = "malino_brdo",
+        canonicalName = "Malinô Brdo – Ružomberok",
+        providerName = "Malinô Brdo (skipark.sk)",
+        statusUrl = "https://www.skipark.sk/stredisko/skipark/zjazdovky/",
+        snowUrl = "https://www.skipark.sk/"
+    ),
+    MARTINKY(
+        slug = "martinky",
+        canonicalName = "Winter Park Martinky",
+        providerName = "Winter Park Martinky (martinky.com)",
+        statusUrl = "https://www.martinky.com/"
+    ),
+    ORAVA_SNOW(
+        slug = "orava_snow",
+        canonicalName = "Orava Snow",
+        providerName = "Orava Snow (oravasnow.sk)",
+        statusUrl = "https://www.oravasnow.sk/lanovky-a-zjazdovky/"
+    ),
+    VALCIANSKA(
+        slug = "valcianska",
+        canonicalName = "Snowland Valčianska dolina",
+        providerName = "Snowland Valčianska dolina (snowland.sk)",
+        statusUrl = "https://www.snowland.sk/zoznam-vlekov-a-zjazdoviek/"
+    ),
+    TELGART(
+        slug = "telgart",
+        canonicalName = "Ski Telgárt",
+        providerName = "Ski Telgárt (telgartresort.sk)",
+        statusUrl = "https://www.telgartresort.sk/zjazdovky-a-vleky"
+    );
+}
+
+/**
  * Built-in live lift/slope/snow operational feed target supported natively by PisteLab.
  * Pure Kotlin domain contract (zero `android.*` imports).
  */
@@ -195,6 +273,17 @@ sealed interface BuiltInLiveFeedTarget {
         val key: CzechHtmlResortKey
     ) : BuiltInLiveFeedTarget {
         override val cacheKeySlug: String = "cz_html_${key.slug}"
+        override val canonicalName: String = key.canonicalName
+        override val providerName: String = key.providerName
+    }
+
+    /**
+     * Slovak resort live status page/endpoint parsed directly from official HTML or JSON.
+     */
+    data class SlovakHtmlResort(
+        val key: SlovakHtmlResortKey
+    ) : BuiltInLiveFeedTarget {
+        override val cacheKeySlug: String = "sk_html_${key.slug}"
         override val canonicalName: String = key.canonicalName
         override val providerName: String = key.providerName
     }

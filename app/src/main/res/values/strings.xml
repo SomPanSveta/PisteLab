@@ -1320,7 +1320,7 @@
     <string name="live_status_wait_range">Wait %1$d–%2$d min</string>
     <string name="live_status_snow_summary_label">Snow</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Built-in zero-config live status for Slovakia (Jasná, Vysoké Tatry), Czechia (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) &amp; Austria (24 Alpine resorts including Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
+    <string name="live_status_settings_sk_builtin_note">Built-in zero-config live status for Slovakia (14 resorts: Jasná, Vysoké Tatry, Donovaly, Roháče, Bachledka, Kubínska hoľa, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt), Czechia (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) &amp; Austria (24 Alpine resorts including Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
     <string name="sk_live_status_card_title">Live Lifts, Slopes &amp; Snow</string>
     <string name="sk_live_status_view_all_action">All lifts &amp; slopes</string>
     <string name="sk_live_status_explore_resort_action">Explore resort</string>

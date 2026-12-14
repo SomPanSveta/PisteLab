@@ -22,6 +22,7 @@ import app.pistelab.android.domain.status.MatchedOsmStatusFeature
 import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.status.SkiResortDataHubParser
+import app.pistelab.android.domain.status.SlovakHtmlResortStatusParser
 import app.pistelab.android.domain.status.SnowConditionGrade
 import app.pistelab.android.domain.status.TmrResortStatusParser
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -438,6 +439,7 @@ class ResortLiveStatusRepository @Inject constructor(
         is BuiltInLiveFeedTarget.TmrSite -> fetchTmrSiteSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.SkiResortDataHub -> fetchSkiResortDataHubSnapshot(target, nowMs, forceRefresh)
         is BuiltInLiveFeedTarget.CzechHtmlResort -> fetchCzechHtmlResortSnapshot(target, nowMs)
+        is BuiltInLiveFeedTarget.SlovakHtmlResort -> fetchSlovakHtmlResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.IntermapsResort -> fetchIntermapsResortSnapshot(target, nowMs, forceRefresh)
     }
 
@@ -552,6 +554,39 @@ class ResortLiveStatusRepository @Inject constructor(
             key = target.key,
             statusHtml = statusHtml,
             snowHtml = snowHtml,
+            fetchedAtEpochMs = nowMs
+        )
+    }
+
+    private suspend fun fetchSlovakHtmlResortSnapshot(
+        target: BuiltInLiveFeedTarget.SlovakHtmlResort,
+        nowMs: Long
+    ): Result<ResortLiveStatusSnapshot> = coroutineScope {
+        val key = target.key
+        val statusDeferred = async(ioDispatcher) { fetchHtmlTable(key.statusUrl) }
+        val snowDeferred = key.snowUrl?.let { snowUrl ->
+            async(ioDispatcher) { fetchHtmlTable(snowUrl) }
+        }
+        val liftsDeferred = key.liftsUrl?.let { liftsUrl ->
+            async(ioDispatcher) { fetchHtmlTable(liftsUrl) }
+        }
+
+        val statusPayload = statusDeferred.await()
+        val snowPayload = snowDeferred?.await()
+        val liftsPayload = liftsDeferred?.await()
+
+        if (statusPayload.isNullOrBlank() && liftsPayload.isNullOrBlank()) {
+            return@coroutineScope Result.failure(
+                IllegalStateException("Slovak resort status page unreachable for ${target.canonicalName}")
+            )
+        }
+
+        SlovakHtmlResortStatusParser.parseResort(
+            key = key,
+            statusPayload = statusPayload.orEmpty(),
+            snowPayload = snowPayload,
+            liftsPayload = liftsPayload,
+            sourceName = key.providerName,
             fetchedAtEpochMs = nowMs
         )
     }
