@@ -3,11 +3,19 @@ package app.pistelab.android.ui.map
 import androidx.compose.runtime.Immutable
 import app.pistelab.android.R
 import app.pistelab.android.domain.engine.GeoMath
+import app.pistelab.android.domain.engine.OsmFeature
+import app.pistelab.android.domain.engine.OsmFeatureKind
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
 import app.pistelab.android.domain.model.ResolvedPisteColorScheme
 import app.pistelab.android.domain.model.SegmentType
 import app.pistelab.android.domain.model.SessionSegment
+import app.pistelab.android.domain.status.LiftieAndResortStatusParser
+import app.pistelab.android.domain.status.LiveFacilityStatus
+import app.pistelab.android.domain.status.LiveStatusFeatureMatcher
+import app.pistelab.android.domain.status.MatchedOsmStatusFeature
+import app.pistelab.android.domain.status.OperationalStatus
+import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.OsmPisteDifficulty
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
@@ -30,6 +38,14 @@ import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
 
 @Immutable
+data class InspectedOperationalStatus(
+    val status: OperationalStatus,
+    val reasonMessage: String? = null,
+    val sourceName: String? = null,
+    val updatedAtEpochMs: Long? = null
+)
+
+@Immutable
 sealed interface InspectedSkiFeature {
 
     @Immutable
@@ -42,7 +58,8 @@ sealed interface InspectedSkiFeature {
         val lengthText: UiText?,
         val hasSessionContext: Boolean,
         val dayRunCount: Int,
-        val dayMaxSpeed: FormattedQuantity?
+        val dayMaxSpeed: FormattedQuantity?,
+        val liveStatus: InspectedOperationalStatus? = null
     ) : InspectedSkiFeature
 
     @Immutable
@@ -54,13 +71,25 @@ sealed interface InspectedSkiFeature {
         val lengthText: UiText?,
         val capacityText: UiText?,
         val hasSessionContext: Boolean,
-        val dayRideCount: Int
+        val dayRideCount: Int,
+        val liveStatus: InspectedOperationalStatus? = null
     ) : InspectedSkiFeature
 }
 
 data class LocalOsmOverlayCollections(
     val runsCollection: FeatureCollection,
     val liftsCollection: FeatureCollection
+)
+
+data class LiveStatusOverlayCollections(
+    val openCollection: FeatureCollection,
+    val windHoldCollection: FeatureCollection,
+    val closedCollection: FeatureCollection
+)
+
+data class PisteCompletionOverlayCollections(
+    val completedCollection: FeatureCollection,
+    val unskiedCollection: FeatureCollection
 )
 
 /**
@@ -139,6 +168,10 @@ object SkiFeatureInspector {
                 val pisteType = props["piste:type"]?.jsonPrimitive?.content
                 val occupancy = props["aerialway:occupancy"]?.jsonPrimitive?.intOrNull
                 val capacity = props["aerialway:capacity"]?.jsonPrimitive?.intOrNull
+                val pisteStatus = props["piste:status"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+                val aerialwayStatus = props["aerialway:status"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+                val disusedAerialway = props["disused:aerialway"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+                val disusedPisteType = props["disused:piste:type"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
                 val explicitLength = props["lengthMeters"]?.jsonPrimitive?.doubleOrNull
                 val computedLength = explicitLength ?: computePointsLengthMeters(points)
 
@@ -147,6 +180,10 @@ object SkiFeatureInspector {
                     addStringProperty("featureKind", if (isLift) "AERIALWAY" else "PISTE")
                     if (name != null) addStringProperty("name", name)
                     if (ref != null) addStringProperty("ref", ref)
+                    if (pisteStatus != null) addStringProperty("piste:status", pisteStatus)
+                    if (aerialwayStatus != null) addStringProperty("aerialway:status", aerialwayStatus)
+                    if (disusedAerialway != null) addStringProperty("disused:aerialway", disusedAerialway)
+                    if (disusedPisteType != null) addStringProperty("disused:piste:type", disusedPisteType)
                     if (computedLength > 0.0) addNumberProperty("lengthMeters", computedLength)
 
                     if (isLift) {
@@ -202,6 +239,132 @@ object SkiFeatureInspector {
         )
     }
 
+    /**
+     * Partitions matched live operational status features into 3 constant-paint GeoJSON
+     * collections (`OPEN`, `WIND_HOLD`, `CLOSED`) so MapLibre C++ can render distinct solid vs
+     * dashed line patterns without data-driven `line-dasharray` expressions.
+     */
+    fun buildLiveStatusOverlayCollections(
+        matchedFeatures: List<MatchedOsmStatusFeature>
+    ): LiveStatusOverlayCollections {
+        if (matchedFeatures.isEmpty()) {
+            val empty = FeatureCollection.fromFeatures(emptyList())
+            return LiveStatusOverlayCollections(empty, empty, empty)
+        }
+
+        val openFeatures = ArrayList<Feature>()
+        val windHoldFeatures = ArrayList<Feature>()
+        val closedFeatures = ArrayList<Feature>()
+        val seenIds = HashSet<String>(matchedFeatures.size)
+
+        for (matched in matchedFeatures) {
+            val osm = matched.osmFeature
+            if (osm.polyline.size < 2 || !seenIds.add(osm.osmFeatureId)) continue
+            val pts = osm.polyline.map { Point.fromLngLat(it.longitude, it.latitude) }
+            val mlFeature = Feature.fromGeometry(LineString.fromLngLats(pts), null, osm.osmFeatureId).apply {
+                addStringProperty("osmFeatureId", osm.osmFeatureId)
+                addStringProperty("featureKind", osm.kind.name)
+                addStringProperty("operationalStatus", matched.facilityStatus.status.name)
+            }
+            when (matched.facilityStatus.status) {
+                OperationalStatus.OPEN -> openFeatures.add(mlFeature)
+                OperationalStatus.WIND_HOLD -> windHoldFeatures.add(mlFeature)
+                OperationalStatus.CLOSED -> closedFeatures.add(mlFeature)
+                OperationalStatus.SCHEDULED, OperationalStatus.UNKNOWN -> Unit
+            }
+        }
+
+        return LiveStatusOverlayCollections(
+            openCollection = FeatureCollection.fromFeatures(openFeatures),
+            windHoldCollection = FeatureCollection.fromFeatures(windHoldFeatures),
+            closedCollection = FeatureCollection.fromFeatures(closedFeatures)
+        )
+    }
+
+    /**
+     * Partitions resort pistes into separate constant-paint `completed` vs `unskied` GeoJSON
+     * collections for the Resort Explorer completion map preview.
+     */
+    fun buildPisteCompletionOverlayCollections(
+        completedPisteFeatureIds: Set<String>,
+        cachedGeoJsonPayloads: List<String>,
+        explicitPisteFeatures: List<OsmFeature> = emptyList()
+    ): PisteCompletionOverlayCollections {
+        if (completedPisteFeatureIds.isEmpty() && explicitPisteFeatures.isEmpty()) {
+            val empty = FeatureCollection.fromFeatures(emptyList())
+            return PisteCompletionOverlayCollections(empty, empty)
+        }
+
+        val completedFeatures = ArrayList<Feature>()
+        val unskiedFeatures = ArrayList<Feature>()
+        val seenIds = HashSet<String>()
+
+        if (explicitPisteFeatures.isNotEmpty()) {
+            for (feature in explicitPisteFeatures) {
+                if (feature.kind != OsmFeatureKind.PISTE || feature.polyline.size < 2) continue
+                if (!seenIds.add(feature.osmFeatureId)) continue
+                val pts = feature.polyline.map { Point.fromLngLat(it.longitude, it.latitude) }
+                val mlFeature = Feature.fromGeometry(LineString.fromLngLats(pts), null, feature.osmFeatureId).apply {
+                    addStringProperty("osmFeatureId", feature.osmFeatureId)
+                    addStringProperty("featureKind", "PISTE")
+                }
+                if (feature.osmFeatureId in completedPisteFeatureIds) {
+                    completedFeatures.add(mlFeature)
+                } else {
+                    unskiedFeatures.add(mlFeature)
+                }
+            }
+        } else {
+            for (payload in cachedGeoJsonPayloads) {
+                if (payload.isBlank()) continue
+                val root = runCatching { lenientJson.parseToJsonElement(payload).jsonObject }.getOrNull()
+                    ?: continue
+                val featuresArr = root["features"]?.jsonArray ?: JsonArray(emptyList())
+                for (elem in featuresArr) {
+                    val obj = runCatching { elem.jsonObject }.getOrNull() ?: continue
+                    val props = obj["properties"]?.jsonObject ?: continue
+                    val geom = obj["geometry"]?.jsonObject ?: continue
+                    if (geom["type"]?.jsonPrimitive?.content != "LineString") continue
+                    val kindRaw = props["featureKind"]?.jsonPrimitive?.content.orEmpty()
+                    val aerialway = props["aerialway"]?.jsonPrimitive?.content
+                    if (kindRaw.equals("AERIALWAY", ignoreCase = true) || !aerialway.isNullOrBlank()) continue
+
+                    val osmId = props["osmFeatureId"]?.jsonPrimitive?.content
+                        ?: obj["id"]?.jsonPrimitive?.content
+                        ?: continue
+                    if (!seenIds.add(osmId)) continue
+
+                    val coordsJson = geom["coordinates"]?.jsonArray ?: continue
+                    val pts = ArrayList<Point>(coordsJson.size)
+                    for (c in coordsJson) {
+                        val pair = runCatching { c.jsonArray }.getOrNull() ?: continue
+                        if (pair.size >= 2) {
+                            val lon = pair[0].jsonPrimitive.doubleOrNull ?: continue
+                            val lat = pair[1].jsonPrimitive.doubleOrNull ?: continue
+                            pts.add(Point.fromLngLat(lon, lat))
+                        }
+                    }
+                    if (pts.size < 2) continue
+
+                    val mlFeature = Feature.fromGeometry(LineString.fromLngLats(pts), null, osmId).apply {
+                        addStringProperty("osmFeatureId", osmId)
+                        addStringProperty("featureKind", "PISTE")
+                    }
+                    if (osmId in completedPisteFeatureIds) {
+                        completedFeatures.add(mlFeature)
+                    } else {
+                        unskiedFeatures.add(mlFeature)
+                    }
+                }
+            }
+        }
+
+        return PisteCompletionOverlayCollections(
+            completedCollection = FeatureCollection.fromFeatures(completedFeatures),
+            unskiedCollection = FeatureCollection.fromFeatures(unskiedFeatures)
+        )
+    }
+
     fun inspectFeature(
         feature: Feature,
         layerIdHint: String? = null,
@@ -211,7 +374,9 @@ object SkiFeatureInspector {
         referenceLatitude: Double? = null,
         referenceLongitude: Double? = null,
         countryCodeHint: String? = null,
-        locale: Locale = Locale.getDefault()
+        locale: Locale = Locale.getDefault(),
+        liveStatusSnapshot: ResortLiveStatusSnapshot? = null,
+        matchedStatusFeatures: List<MatchedOsmStatusFeature> = emptyList()
     ): InspectedSkiFeature? {
         val kindProp = feature.optString("featureKind")
         val liftTypeRaw = feature.optString("liftType")
@@ -248,6 +413,16 @@ object SkiFeatureInspector {
             null
         }
 
+        val resolvedLiveStatus = resolveInspectedOperationalStatus(
+            feature = feature,
+            osmId = osmId,
+            kind = if (isLift) OsmFeatureKind.AERIALWAY else OsmFeatureKind.PISTE,
+            rawName = rawName,
+            rawRef = rawRef,
+            liveStatusSnapshot = liveStatusSnapshot,
+            matchedStatusFeatures = matchedStatusFeatures
+        )
+
         return if (isLift) {
             buildInspectedLift(
                 osmId = osmId,
@@ -256,7 +431,8 @@ object SkiFeatureInspector {
                 liftTypeRaw = liftTypeRaw,
                 lengthText = lengthText,
                 capacityRaw = feature.optInt("aerialway:capacity") ?: feature.optInt("capacity"),
-                segments = segments
+                segments = segments,
+                liveStatus = resolvedLiveStatus
             )
         } else {
             val rawDiff = feature.optString("difficulty")
@@ -276,9 +452,66 @@ object SkiFeatureInspector {
                 latitude = effectiveLat,
                 longitude = effectiveLon,
                 countryCodeHint = countryCodeHint,
-                locale = locale
+                locale = locale,
+                liveStatus = resolvedLiveStatus
             )
         }
+    }
+
+    private fun resolveInspectedOperationalStatus(
+        feature: Feature,
+        osmId: String?,
+        kind: OsmFeatureKind,
+        rawName: String?,
+        rawRef: String?,
+        liveStatusSnapshot: ResortLiveStatusSnapshot?,
+        matchedStatusFeatures: List<MatchedOsmStatusFeature>
+    ): InspectedOperationalStatus? {
+        val targetIdNorm = normalizeOsmId(osmId)
+        val matchedById = if (osmId != null || targetIdNorm != null) {
+            matchedStatusFeatures.firstOrNull { item ->
+                item.osmFeature.kind == kind &&
+                    (item.osmFeature.osmFeatureId == osmId ||
+                        (targetIdNorm != null && normalizeOsmId(item.osmFeature.osmFeatureId) == targetIdNorm))
+            }?.facilityStatus
+        } else {
+            null
+        }
+
+        val facility = matchedById ?: liveStatusSnapshot?.let { snapshot ->
+            LiveStatusFeatureMatcher.findBestStatusMatch(
+                kind = kind,
+                rawName = rawName,
+                rawRef = rawRef,
+                facilities = snapshot.facilities
+            )
+        }
+
+        if (facility != null && facility.status != OperationalStatus.UNKNOWN) {
+            return InspectedOperationalStatus(
+                status = facility.status,
+                reasonMessage = facility.reasonMessage,
+                sourceName = facility.sourceName ?: liveStatusSnapshot?.providerName,
+                updatedAtEpochMs = facility.updatedAtEpochMs ?: liveStatusSnapshot?.fetchedAtEpochMs
+            )
+        }
+
+        val osmTagStatus = LiftieAndResortStatusParser.parseOsmOperationalTags(
+            pisteStatus = feature.optString("piste:status"),
+            aerialwayStatus = feature.optString("aerialway:status"),
+            disusedAerialway = feature.optString("disused:aerialway"),
+            disusedPisteType = feature.optString("disused:piste:type")
+        )
+        if (osmTagStatus != OperationalStatus.UNKNOWN) {
+            return InspectedOperationalStatus(
+                status = osmTagStatus,
+                reasonMessage = null,
+                sourceName = "OpenStreetMap",
+                updatedAtEpochMs = null
+            )
+        }
+
+        return null
     }
 
     private fun buildInspectedPiste(
@@ -294,7 +527,8 @@ object SkiFeatureInspector {
         latitude: Double?,
         longitude: Double?,
         countryCodeHint: String?,
-        locale: Locale
+        locale: Locale,
+        liveStatus: InspectedOperationalStatus?
     ): InspectedSkiFeature.Piste {
         val (cleanTitle, resolvedRef) = splitRefAndTitle(rawName = rawName, rawRef = rawRef)
         val titleUiText = if (cleanTitle != null) {
@@ -366,7 +600,8 @@ object SkiFeatureInspector {
             lengthText = lengthText,
             hasSessionContext = segments.isNotEmpty(),
             dayRunCount = matchingRuns.size,
-            dayMaxSpeed = formattedTopSpeed
+            dayMaxSpeed = formattedTopSpeed,
+            liveStatus = liveStatus
         )
     }
 
@@ -377,7 +612,8 @@ object SkiFeatureInspector {
         liftTypeRaw: String?,
         lengthText: UiText?,
         capacityRaw: Int?,
-        segments: List<SessionSegment>
+        segments: List<SessionSegment>,
+        liveStatus: InspectedOperationalStatus?
     ): InspectedSkiFeature.Lift {
         val (cleanTitle, resolvedRef) = splitRefAndTitle(rawName = rawName, rawRef = rawRef)
         val titleUiText = if (cleanTitle != null) {
@@ -430,7 +666,8 @@ object SkiFeatureInspector {
             lengthText = lengthText,
             capacityText = capacityText,
             hasSessionContext = segments.isNotEmpty(),
-            dayRideCount = matchingLifts
+            dayRideCount = matchingLifts,
+            liveStatus = liveStatus
         )
     }
 

@@ -1,0 +1,800 @@
+package app.pistelab.android.ui.status
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Air
+import androidx.compose.material.icons.outlined.DownhillSkiing
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terrain
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import app.pistelab.android.R
+import app.pistelab.android.data.remote.status.LiveStatusPreferences
+import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
+import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
+import app.pistelab.android.domain.engine.OsmFeatureKind
+import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.model.UserPreferences
+import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.status.LiveFacilityStatus
+import app.pistelab.android.domain.status.OperationalStatus
+import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import app.pistelab.android.ui.components.BentoHairlineDivider
+import app.pistelab.android.ui.components.PisteLabSwitch
+import app.pistelab.android.ui.i18n.FormattedQuantity
+import app.pistelab.android.ui.i18n.UnitFormatter
+import app.pistelab.android.ui.theme.AlpineGreen
+import app.pistelab.android.ui.theme.BorderSubtle
+import app.pistelab.android.ui.theme.GlacierCyan
+import app.pistelab.android.ui.theme.LocalTelemetryTypography
+import app.pistelab.android.ui.theme.OnGlacierCyan
+import app.pistelab.android.ui.theme.RescueRed
+import app.pistelab.android.ui.theme.SignalAmber
+import app.pistelab.android.ui.theme.SurfaceCard
+import app.pistelab.android.ui.theme.SurfaceElevated
+import app.pistelab.android.ui.theme.TextPrimary
+import app.pistelab.android.ui.theme.TextSecondary
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class LiveStatusKindFilter {
+    ALL,
+    LIFTS,
+    PISTES
+}
+
+enum class LiveStatusStateFilter {
+    ALL,
+    OPEN_ONLY,
+    ISSUES_ONLY
+}
+
+@Immutable
+data class ResortLiveStatusUiState(
+    val resortName: String = "",
+    val isLoading: Boolean = false,
+    val snapshot: ResortLiveStatusSnapshot? = null,
+    val showStatusOverlayOnMap: Boolean = true,
+    val kindFilter: LiveStatusKindFilter = LiveStatusKindFilter.ALL,
+    val stateFilter: LiveStatusStateFilter = LiveStatusStateFilter.ALL,
+    val formattedWindSpeed: FormattedQuantity? = null
+) {
+    val filteredFacilities: List<LiveFacilityStatus>
+        get() {
+            val all = snapshot?.facilities.orEmpty()
+            return all.filter { item ->
+                val matchesKind = when (kindFilter) {
+                    LiveStatusKindFilter.ALL -> true
+                    LiveStatusKindFilter.LIFTS -> item.kind == OsmFeatureKind.AERIALWAY
+                    LiveStatusKindFilter.PISTES -> item.kind == OsmFeatureKind.PISTE
+                }
+                val matchesState = when (stateFilter) {
+                    LiveStatusStateFilter.ALL -> true
+                    LiveStatusStateFilter.OPEN_ONLY -> item.status == OperationalStatus.OPEN
+                    LiveStatusStateFilter.ISSUES_ONLY ->
+                        item.status == OperationalStatus.CLOSED || item.status == OperationalStatus.WIND_HOLD
+                }
+                matchesKind && matchesState
+            }
+        }
+}
+
+@HiltViewModel
+class ResortLiveStatusViewModel @Inject constructor(
+    private val resortLiveStatusRepository: ResortLiveStatusRepository,
+    private val liveStatusPreferencesRepository: LiveStatusPreferencesRepository,
+    private val userPreferencesRepository: UserPreferencesRepository
+) : ViewModel() {
+
+    private data class SheetLocalState(
+        val resortName: String = "",
+        val latitude: Double? = null,
+        val longitude: Double? = null,
+        val isLoading: Boolean = false,
+        val snapshot: ResortLiveStatusSnapshot? = null,
+        val kindFilter: LiveStatusKindFilter = LiveStatusKindFilter.ALL,
+        val stateFilter: LiveStatusStateFilter = LiveStatusStateFilter.ALL
+    )
+
+    private val localState = MutableStateFlow(SheetLocalState())
+
+    val uiState: StateFlow<ResortLiveStatusUiState> = combine(
+        localState,
+        liveStatusPreferencesRepository.preferences,
+        userPreferencesRepository.userPreferences
+    ) { local, statusPrefs, userPrefs ->
+        val windFormatted = local.snapshot?.summitWindAdvisoryMps?.let { mps ->
+            UnitFormatter.formatLiveSpeed(
+                speedMps = mps,
+                preference = userPrefs.measurementSystem,
+                locale = Locale.getDefault()
+            )
+        }
+        ResortLiveStatusUiState(
+            resortName = local.resortName,
+            isLoading = local.isLoading,
+            snapshot = local.snapshot,
+            showStatusOverlayOnMap = statusPrefs.showStatusOverlayOnMap,
+            kindFilter = local.kindFilter,
+            stateFilter = local.stateFilter,
+            formattedWindSpeed = windFormatted
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = ResortLiveStatusUiState()
+    )
+
+    fun load(
+        resortName: String,
+        latitude: Double?,
+        longitude: Double?,
+        forceRefresh: Boolean = false
+    ) {
+        val cleanName = resortName.trim()
+        val safeLat = latitude?.takeIf { it.isFinite() }
+        val safeLon = longitude?.takeIf { it.isFinite() }
+
+        localState.update {
+            it.copy(
+                resortName = cleanName,
+                latitude = safeLat,
+                longitude = safeLon,
+                isLoading = true
+            )
+        }
+
+        viewModelScope.launch {
+            val snap = runCatching {
+                resortLiveStatusRepository.getLiveStatus(
+                    resortName = cleanName,
+                    latitude = safeLat,
+                    longitude = safeLon,
+                    forceRefresh = forceRefresh
+                )
+            }.getOrNull()
+
+            localState.update {
+                it.copy(
+                    isLoading = false,
+                    snapshot = snap ?: it.snapshot
+                )
+            }
+        }
+    }
+
+    fun refresh() {
+        val cur = localState.value
+        load(
+            resortName = cur.resortName,
+            latitude = cur.latitude,
+            longitude = cur.longitude,
+            forceRefresh = true
+        )
+    }
+
+    fun onToggleOverlay(enabled: Boolean) {
+        viewModelScope.launch {
+            liveStatusPreferencesRepository.setShowStatusOverlayOnMap(enabled)
+        }
+    }
+
+    fun onSelectKindFilter(filter: LiveStatusKindFilter) {
+        localState.update { it.copy(kindFilter = filter) }
+    }
+
+    fun onSelectStateFilter(filter: LiveStatusStateFilter) {
+        localState.update { it.copy(stateFilter = filter) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ResortLiveStatusSheet(
+    resortName: String,
+    latitude: Double?,
+    longitude: Double?,
+    onDismiss: () -> Unit,
+    onConfigureCustomFeed: (() -> Unit)? = null,
+    viewModel: ResortLiveStatusViewModel = hiltViewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    LaunchedEffect(resortName, latitude, longitude) {
+        viewModel.load(
+            resortName = resortName,
+            latitude = latitude,
+            longitude = longitude,
+            forceRefresh = false
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SurfaceElevated,
+        contentColor = TextPrimary
+    ) {
+        ResortLiveStatusSheetContent(
+            state = state,
+            onRefreshClick = viewModel::refresh,
+            onToggleOverlay = viewModel::onToggleOverlay,
+            onSelectKindFilter = viewModel::onSelectKindFilter,
+            onSelectStateFilter = viewModel::onSelectStateFilter,
+            onConfigureCustomFeed = onConfigureCustomFeed
+        )
+    }
+}
+
+@Composable
+fun ResortLiveStatusSheetContent(
+    state: ResortLiveStatusUiState,
+    onRefreshClick: () -> Unit,
+    onToggleOverlay: (Boolean) -> Unit,
+    onSelectKindFilter: (LiveStatusKindFilter) -> Unit,
+    onSelectStateFilter: (LiveStatusStateFilter) -> Unit,
+    onConfigureCustomFeed: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val snapshot = state.snapshot
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = state.resortName.ifBlank { stringResource(R.string.live_status_sheet_title) },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val subtitle = snapshot?.let { snap ->
+                    val ageMin = ((System.currentTimeMillis() - snap.fetchedAtEpochMs).coerceAtLeast(0L) / 60_000L).toInt()
+                    val ageStr = when {
+                        ageMin < 1 -> stringResource(R.string.live_status_age_just_now)
+                        ageMin < 60 -> stringResource(R.string.live_status_age_minutes, ageMin)
+                        else -> stringResource(R.string.live_status_age_hours, (ageMin / 60).coerceAtLeast(1))
+                    }
+                    if (!snap.providerName.isNullOrBlank()) {
+                        stringResource(R.string.live_status_source_updated_format, snap.providerName, ageStr)
+                    } else {
+                        ageStr
+                    }
+                } ?: stringResource(R.string.live_status_sheet_title)
+
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(
+                onClick = onRefreshClick,
+                enabled = !state.isLoading
+            ) {
+                if (state.isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = GlacierCyan
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = stringResource(R.string.live_status_refresh_desc),
+                        tint = GlacierCyan
+                    )
+                }
+            }
+        }
+
+        // Map overlay toggle
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = SurfaceCard,
+            border = BorderStroke(1.dp, BorderSubtle)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.live_status_map_overlay_toggle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp)
+                )
+                PisteLabSwitch(
+                    checked = state.showStatusOverlayOnMap,
+                    onCheckedChange = onToggleOverlay
+                )
+            }
+        }
+
+        if (snapshot?.isStaleFromCache == true) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = SignalAmber.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.55f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = SignalAmber,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.live_status_stale_cache_banner),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SignalAmber,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Open-Meteo Summit Wind Advisory
+        if (snapshot != null && state.formattedWindSpeed != null) {
+            val windDisplay = "${state.formattedWindSpeed.numericText} ${stringResource(state.formattedWindSpeed.unitResId)}"
+            if (snapshot.hasHighWindAdvisory) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = SignalAmber.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, SignalAmber)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WarningAmber,
+                            contentDescription = null,
+                            tint = SignalAmber,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = stringResource(R.string.live_status_wind_advisory_high_title, windDisplay),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = SignalAmber
+                            )
+                            Text(
+                                text = stringResource(R.string.live_status_wind_advisory_high_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Air,
+                        contentDescription = null,
+                        tint = GlacierCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.live_status_wind_advisory_normal, windDisplay),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Summary counts strip when facilities exist
+        if (snapshot != null && snapshot.facilities.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatusSummaryTile(
+                    label = stringResource(R.string.live_status_summary_open_lifts),
+                    value = "${snapshot.openLiftsCount}/${snapshot.totalLiftsCount}",
+                    accent = AlpineGreen,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusSummaryTile(
+                    label = stringResource(R.string.live_status_summary_wind_hold),
+                    value = snapshot.windHoldCount.toString(),
+                    accent = SignalAmber,
+                    modifier = Modifier.weight(0.8f)
+                )
+                StatusSummaryTile(
+                    label = stringResource(R.string.live_status_summary_closed),
+                    value = snapshot.closedCount.toString(),
+                    accent = RescueRed,
+                    modifier = Modifier.weight(0.8f)
+                )
+            }
+        }
+
+        // Honest coverage banner when not backed by a live operator feed
+        if (snapshot != null && !snapshot.isLiveOperatorFeed) {
+            val hasOsmTags = snapshot.facilities.isNotEmpty()
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = SurfaceCard,
+                border = BorderStroke(1.dp, BorderSubtle)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = GlacierCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(
+                                if (hasOsmTags) {
+                                    R.string.live_status_osm_tags_only_title
+                                } else {
+                                    R.string.live_status_no_operator_feed_title
+                                }
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            if (hasOsmTags) {
+                                R.string.live_status_osm_tags_only_body
+                            } else {
+                                R.string.live_status_no_operator_feed_body
+                            }
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    if (onConfigureCustomFeed != null) {
+                        OutlinedButton(
+                            onClick = onConfigureCustomFeed,
+                            modifier = Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.65f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = null,
+                                tint = GlacierCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.live_status_configure_feed_action),
+                                color = GlacierCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Filterable list of facilities
+        if (snapshot != null && snapshot.facilities.isNotEmpty()) {
+            BentoHairlineDivider()
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val kindOptions = listOf(
+                    LiveStatusKindFilter.ALL to R.string.live_status_filter_all,
+                    LiveStatusKindFilter.LIFTS to R.string.live_status_filter_lifts,
+                    LiveStatusKindFilter.PISTES to R.string.live_status_filter_pistes
+                )
+                items(kindOptions) { (kindOpt, resId) ->
+                    val selected = state.kindFilter == kindOpt
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectKindFilter(kindOpt) },
+                        label = {
+                            Text(
+                                text = stringResource(resId),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = SurfaceCard,
+                            labelColor = TextSecondary,
+                            selectedContainerColor = GlacierCyan,
+                            selectedLabelColor = OnGlacierCyan
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = BorderSubtle,
+                            selectedBorderColor = GlacierCyan
+                        )
+                    )
+                }
+
+                val stateOptions = listOf(
+                    LiveStatusStateFilter.ALL to R.string.live_status_filter_status_all,
+                    LiveStatusStateFilter.OPEN_ONLY to R.string.live_status_filter_status_open,
+                    LiveStatusStateFilter.ISSUES_ONLY to R.string.live_status_filter_status_issues
+                )
+                items(stateOptions) { (stOpt, resId) ->
+                    val selected = state.stateFilter == stOpt
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectStateFilter(stOpt) },
+                        label = {
+                            Text(
+                                text = stringResource(resId),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = SurfaceCard,
+                            labelColor = TextSecondary,
+                            selectedContainerColor = GlacierCyan.copy(alpha = 0.22f),
+                            selectedLabelColor = GlacierCyan
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = BorderSubtle,
+                            selectedBorderColor = GlacierCyan
+                        )
+                    )
+                }
+            }
+
+            val rows = state.filteredFacilities
+            if (rows.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.live_status_empty_filtered),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(
+                        items = rows,
+                        key = { "${it.kind.name}_${it.name}_${it.ref.orEmpty()}" }
+                    ) { facility ->
+                        LiveFacilityStatusRow(facility = facility)
+                    }
+                }
+            }
+        } else if (state.isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(96.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = GlacierCyan)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusSummaryTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val telemetryType = LocalTelemetryTypography.current
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                style = telemetryType.bentoKpiValue,
+                color = accent,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveFacilityStatusRow(facility: LiveFacilityStatus) {
+    val (statusLabelRes, accent) = when (facility.status) {
+        OperationalStatus.OPEN -> R.string.live_status_state_open to AlpineGreen
+        OperationalStatus.CLOSED -> R.string.live_status_state_closed to RescueRed
+        OperationalStatus.WIND_HOLD -> R.string.live_status_state_wind_hold to SignalAmber
+        OperationalStatus.SCHEDULED -> R.string.live_status_state_scheduled to GlacierCyan
+        OperationalStatus.UNKNOWN -> R.string.live_status_state_unknown to TextSecondary
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = if (facility.kind == OsmFeatureKind.AERIALWAY) {
+                    Icons.Outlined.Terrain
+                } else {
+                    Icons.Outlined.DownhillSkiing
+                },
+                contentDescription = null,
+                tint = if (facility.kind == OsmFeatureKind.AERIALWAY) SignalAmber else GlacierCyan,
+                modifier = Modifier.size(18.dp)
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = facility.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!facility.reasonMessage.isNullOrBlank()) {
+                    Text(
+                        text = facility.reasonMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = accent.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.75f))
+            ) {
+                Text(
+                    text = stringResource(statusLabelRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}

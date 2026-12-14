@@ -1,0 +1,557 @@
+package app.pistelab.android.data.remote.status
+
+import android.content.Context
+import app.pistelab.android.data.remote.osm.OverpassApiClient
+import app.pistelab.android.data.remote.weather.OpenMeteoApi
+import app.pistelab.android.di.DefaultDispatcher
+import app.pistelab.android.di.IoDispatcher
+import app.pistelab.android.domain.engine.GeoBoundingBox
+import app.pistelab.android.domain.engine.OsmAreaDataset
+import app.pistelab.android.domain.engine.OsmFeature
+import app.pistelab.android.domain.engine.OsmFeatureKind
+import app.pistelab.android.domain.model.OsmAreaCache
+import app.pistelab.android.domain.repository.OsmAreaCacheRepository
+import app.pistelab.android.domain.status.LiftieAndResortStatusParser
+import app.pistelab.android.domain.status.LiveFacilityStatus
+import app.pistelab.android.domain.status.LiveStatusFeatureMatcher
+import app.pistelab.android.domain.status.MatchedOsmStatusFeature
+import app.pistelab.android.domain.status.OperationalStatus
+import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.text.Normalizer
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.cos
+import kotlin.math.max
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+
+/**
+ * Fetches, caches (10-minute memory + disk cache), and maps resort lift & piste operational status
+ * onto cached OSM geometries.
+ *
+ * Provider chain (100% honest — NEVER fabricates fake open/closed states):
+ * 1. User-configured custom Liftie / Resort JSON feed URL (with `{resort}` slug substitution),
+ * 2. Explicit OSM operational tags (`piste:status`, `aerialway:status`, `disused:*`) from local
+ *    `OsmAreaCache`,
+ * 3. Honest "No live operator feed for this resort" snapshot enriched with Open-Meteo summit wind
+ *    speed / gusts advisory (`>= 18 m/s`).
+ */
+@Singleton
+class ResortLiveStatusRepository @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    baseOkHttpClient: OkHttpClient,
+    private val osmAreaCacheRepository: OsmAreaCacheRepository,
+    private val overpassApiClient: OverpassApiClient,
+    private val liveStatusPreferencesRepository: LiveStatusPreferencesRepository,
+    private val json: Json,
+    @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+) {
+
+    private val statusHttpClient: OkHttpClient = baseOkHttpClient.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .build()
+
+    private val cacheDir: File by lazy {
+        File(context.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }
+    }
+
+    private val memoryCache = ConcurrentHashMap<String, ResortLiveStatusSnapshot>()
+
+    private val _latestSnapshot = MutableStateFlow<ResortLiveStatusSnapshot?>(null)
+    val latestSnapshot: StateFlow<ResortLiveStatusSnapshot?> = _latestSnapshot.asStateFlow()
+
+    private val _matchedStatusFeatures = MutableStateFlow<List<MatchedOsmStatusFeature>>(emptyList())
+    val matchedStatusFeatures: StateFlow<List<MatchedOsmStatusFeature>> = _matchedStatusFeatures.asStateFlow()
+
+    suspend fun getLiveStatus(
+        resortName: String,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        forceRefresh: Boolean = false
+    ): ResortLiveStatusSnapshot = withContext(ioDispatcher) {
+        val nowMs = System.currentTimeMillis()
+        val prefs = liveStatusPreferencesRepository.preferences.first()
+        val cacheKey = buildCacheKey(
+            resortName = resortName,
+            latitude = latitude,
+            longitude = longitude,
+            customFeedUrl = prefs.customFeedUrl
+        )
+
+        if (!forceRefresh) {
+            val freshMem = memoryCache[cacheKey]?.takeIf { nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
+            if (freshMem != null) {
+                publishSnapshot(freshMem, latitude, longitude)
+                return@withContext freshMem
+            }
+
+            val freshDisk = readDiskCache(cacheKey)?.takeIf { nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
+            if (freshDisk != null) {
+                memoryCache[cacheKey] = freshDisk
+                publishSnapshot(freshDisk, latitude, longitude)
+                return@withContext freshDisk
+            }
+        }
+
+        val staleFallback = memoryCache[cacheKey] ?: readDiskCache(cacheKey)
+
+        // Best-effort summit wind advisory from Open-Meteo (m/s)
+        val summitWindMps = if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
+            fetchSummitWindAdvisoryMps(latitude, longitude)
+        } else {
+            null
+        }
+
+        // 1. User-configured custom Liftie / Resort JSON feed URL
+        if (prefs.customFeedUrl.isNotBlank()) {
+            val customResult = fetchCustomFeedSnapshot(
+                rawUrlTemplate = prefs.customFeedUrl,
+                resortName = resortName,
+                nowMs = nowMs
+            )
+            if (customResult.isSuccess) {
+                val snapshot = customResult.getOrThrow().copy(
+                    summitWindAdvisoryMps = summitWindMps
+                )
+                persistAndPublish(cacheKey, snapshot, latitude, longitude)
+                return@withContext snapshot
+            } else if (staleFallback != null && staleFallback.isLiveOperatorFeed) {
+                val offlineStale = staleFallback.copy(
+                    isStaleFromCache = true,
+                    summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps
+                )
+                publishSnapshot(offlineStale, latitude, longitude)
+                return@withContext offlineStale
+            }
+        }
+
+        // 2. OSM operational tags from cached OsmAreaDataset
+        val overlappingCaches = loadOverlappingCaches(resortName, latitude, longitude, nowMs)
+        val osmStatuses = extractMergedOsmStatuses(overlappingCaches)
+        if (osmStatuses.isNotEmpty()) {
+            val osmSnapshot = LiftieAndResortStatusParser.buildSnapshot(
+                resortName = resortName,
+                fetchedAtEpochMs = nowMs,
+                providerName = "OpenStreetMap",
+                isLiveOperatorFeed = false,
+                facilities = osmStatuses,
+                summitWindAdvisoryMps = summitWindMps
+            )
+            persistAndPublish(cacheKey, osmSnapshot, latitude, longitude, overlappingCaches)
+            return@withContext osmSnapshot
+        }
+
+        // 3. Honest fallback: no live operator feed available (enriched with summit wind advisory)
+        val honestFallback = if (staleFallback != null && staleFallback.facilities.isNotEmpty()) {
+            staleFallback.copy(
+                isStaleFromCache = true,
+                summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps
+            )
+        } else {
+            ResortLiveStatusSnapshot(
+                resortName = resortName,
+                fetchedAtEpochMs = nowMs,
+                providerName = null,
+                isLiveOperatorFeed = false,
+                openLiftsCount = 0,
+                totalLiftsCount = 0,
+                openPistesCount = 0,
+                totalPistesCount = 0,
+                summitWindAdvisoryMps = summitWindMps,
+                facilities = emptyList(),
+                isStaleFromCache = false
+            )
+        }
+        persistAndPublish(cacheKey, honestFallback, latitude, longitude, overlappingCaches)
+        honestFallback
+    }
+
+    /**
+     * Validates and tests a user-supplied custom Liftie / Resort JSON feed URL right from Settings.
+     */
+    suspend fun testCustomFeedUrl(
+        rawUrlTemplate: String,
+        sampleResortName: String = "jasna"
+    ): Result<ResortLiveStatusSnapshot> = withContext(ioDispatcher) {
+        fetchCustomFeedSnapshot(
+            rawUrlTemplate = rawUrlTemplate,
+            resortName = sampleResortName,
+            nowMs = System.currentTimeMillis()
+        )
+    }
+
+    /**
+     * Re-computes matched OSM features when cached OSM areas update while a live status snapshot
+     * is already loaded.
+     */
+    suspend fun rematchCurrentSnapshotWithCaches(
+        latitude: Double? = null,
+        longitude: Double? = null
+    ) = withContext(ioDispatcher) {
+        val current = _latestSnapshot.value ?: return@withContext
+        publishSnapshot(current, latitude, longitude)
+    }
+
+    private suspend fun persistAndPublish(
+        cacheKey: String,
+        snapshot: ResortLiveStatusSnapshot,
+        latitude: Double?,
+        longitude: Double?,
+        preloadedCaches: List<OsmAreaCache>? = null
+    ) {
+        memoryCache[cacheKey] = snapshot
+        writeDiskCache(cacheKey, snapshot)
+        publishSnapshot(snapshot, latitude, longitude, preloadedCaches)
+    }
+
+    private suspend fun publishSnapshot(
+        snapshot: ResortLiveStatusSnapshot,
+        latitude: Double?,
+        longitude: Double?,
+        preloadedCaches: List<OsmAreaCache>? = null
+    ) {
+        _latestSnapshot.value = snapshot
+        if (snapshot.facilities.isEmpty()) {
+            _matchedStatusFeatures.value = emptyList()
+            return
+        }
+        val caches = preloadedCaches
+            ?: loadOverlappingCaches(snapshot.resortName, latitude, longitude, System.currentTimeMillis())
+        val mergedDataset = decodeMergedDataset(caches, snapshot.resortName)
+        if (mergedDataset == null) {
+            _matchedStatusFeatures.value = emptyList()
+            return
+        }
+        val matched = withContext(defaultDispatcher) {
+            LiveStatusFeatureMatcher.matchDataset(
+                dataset = mergedDataset,
+                facilities = snapshot.facilities
+            )
+        }
+        _matchedStatusFeatures.value = matched
+    }
+
+    private fun fetchCustomFeedSnapshot(
+        rawUrlTemplate: String,
+        resortName: String,
+        nowMs: Long
+    ): Result<ResortLiveStatusSnapshot> {
+        val resolvedUrl = resolveFeedUrl(rawUrlTemplate, resortName)
+            ?: return Result.failure(IllegalArgumentException("Invalid HTTP/HTTPS feed URL"))
+
+        val parsedHttpUrl = resolvedUrl.toHttpUrlOrNull()
+            ?: return Result.failure(IllegalArgumentException("Malformed feed URL"))
+        if (parsedHttpUrl.scheme != "https" && parsedHttpUrl.scheme != "http") {
+            return Result.failure(IllegalArgumentException("Only HTTP(S) feed URLs are supported"))
+        }
+
+        return try {
+            val request = Request.Builder()
+                .url(parsedHttpUrl)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+
+            statusHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return Result.failure(IllegalStateException("HTTP ${response.code}"))
+                }
+                val body = response.body?.string()
+                if (body.isNullOrBlank()) {
+                    return Result.failure(IllegalStateException("Empty feed response"))
+                }
+                if (body.length > MAX_FEED_BODY_CHARS) {
+                    return Result.failure(IllegalStateException("Feed payload exceeds size limit"))
+                }
+                LiftieAndResortStatusParser.parse(
+                    rawJson = body,
+                    fallbackResortName = resortName,
+                    providerNameHint = parsedHttpUrl.host,
+                    fetchedAtEpochMs = nowMs
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    private fun fetchSummitWindAdvisoryMps(latitude: Double, longitude: Double): Float? {
+        val url = String.format(
+            Locale.US,
+            "%sv1/forecast?latitude=%.5f&longitude=%.5f&current=wind_speed_10m,wind_gusts_10m&wind_speed_unit=ms",
+            OpenMeteoApi.BASE_URL,
+            latitude,
+            longitude
+        )
+        return try {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            statusHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val raw = response.body?.string() ?: return null
+                val root = json.parseToJsonElement(raw).jsonObject
+                val current = root["current"]?.jsonObject ?: return null
+                val wind = current["wind_speed_10m"]?.jsonPrimitive?.floatOrNull
+                val gusts = current["wind_gusts_10m"]?.jsonPrimitive?.floatOrNull
+                when {
+                    wind != null && gusts != null -> max(wind, gusts)
+                    gusts != null -> gusts
+                    else -> wind
+                }?.takeIf { it.isFinite() && it >= 0f }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private suspend fun loadOverlappingCaches(
+        resortName: String,
+        latitude: Double?,
+        longitude: Double?,
+        nowMs: Long
+    ): List<OsmAreaCache> {
+        val valid = runCatching {
+            osmAreaCacheRepository.observeValidCaches(nowMs).first()
+        }.getOrDefault(emptyList())
+        if (valid.isEmpty()) return emptyList()
+
+        if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
+            val box = buildPointBoundingBox(latitude, longitude, OSM_MATCH_RADIUS_METERS)
+            val geoMatched = valid.filter { cache ->
+                cache.maxLat >= box.minLat &&
+                    cache.minLat <= box.maxLat &&
+                    cache.maxLon >= box.minLon &&
+                    cache.minLon <= box.maxLon
+            }
+            if (geoMatched.isNotEmpty()) return geoMatched
+        }
+
+        val cleanResort = resortName.trim().lowercase(Locale.ROOT)
+        if (cleanResort.isEmpty()) return valid
+        return valid.filter { cache ->
+            val decodedResort = runCatching {
+                overpassApiClient.decodeDatasetFromGeoJson(cache.geoJsonPayload).resortName
+            }.getOrNull()?.trim()?.lowercase(Locale.ROOT)
+            decodedResort != null &&
+                (decodedResort.contains(cleanResort) || cleanResort.contains(decodedResort))
+        }.ifEmpty { valid }
+    }
+
+    private fun extractMergedOsmStatuses(caches: List<OsmAreaCache>): List<LiveFacilityStatus> {
+        if (caches.isEmpty()) return emptyList()
+        val seen = HashSet<String>()
+        val result = ArrayList<LiveFacilityStatus>()
+        for (cache in caches) {
+            val extracted = overpassApiClient.extractOperationalStatusesFromGeoJson(cache.geoJsonPayload)
+            for (item in extracted) {
+                val key = "${item.kind.name}|${item.name.lowercase(Locale.ROOT)}"
+                if (seen.add(key)) {
+                    result.add(item)
+                }
+            }
+        }
+        return result
+    }
+
+    private fun decodeMergedDataset(
+        caches: List<OsmAreaCache>,
+        resortName: String
+    ): OsmAreaDataset? {
+        if (caches.isEmpty()) return null
+        val features = ArrayList<OsmFeature>()
+        val seenIds = HashSet<String>()
+        for (cache in caches) {
+            val decoded = runCatching {
+                overpassApiClient.decodeDatasetFromGeoJson(cache.geoJsonPayload)
+            }.getOrNull() ?: continue
+            for (feature in decoded.features) {
+                if (seenIds.add(feature.osmFeatureId)) {
+                    features.add(feature)
+                }
+            }
+        }
+        if (features.isEmpty()) return null
+        return OsmAreaDataset(resortName = resortName.ifBlank { null }, features = features)
+    }
+
+    private fun readDiskCache(cacheKey: String): ResortLiveStatusSnapshot? {
+        val file = File(cacheDir, "$cacheKey.json")
+        if (!file.isFile) return null
+        return runCatching {
+            val dto = json.decodeFromString(CachedStatusSnapshotDto.serializer(), file.readText())
+            dto.toDomain()
+        }.getOrNull()
+    }
+
+    private fun writeDiskCache(cacheKey: String, snapshot: ResortLiveStatusSnapshot) {
+        runCatching {
+            val file = File(cacheDir, "$cacheKey.json")
+            file.writeText(
+                json.encodeToString(
+                    CachedStatusSnapshotDto.serializer(),
+                    snapshot.toCacheDto()
+                )
+            )
+        }
+    }
+
+    private fun buildCacheKey(
+        resortName: String,
+        latitude: Double?,
+        longitude: Double?,
+        customFeedUrl: String
+    ): String {
+        val slug = toResortSlug(resortName).ifEmpty { "area" }
+        val coordPart = if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
+            String.format(Locale.US, "%.2f_%.2f", latitude, longitude).replace('.', 'p').replace('-', 'm')
+        } else {
+            "nocoord"
+        }
+        val feedHash = customFeedUrl.trim().hashCode().toUInt().toString(16)
+        return "status_${slug}_${coordPart}_$feedHash".take(96)
+    }
+
+    private fun buildPointBoundingBox(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Double
+    ): GeoBoundingBox {
+        val deltaLat = radiusMeters / METERS_PER_DEGREE_LAT
+        val cosLat = cos(Math.toRadians(latitude)).coerceAtLeast(0.1)
+        val deltaLon = radiusMeters / (METERS_PER_DEGREE_LAT * cosLat)
+        return GeoBoundingBox(
+            minLat = (latitude - deltaLat).coerceIn(-90.0, 90.0),
+            maxLat = (latitude + deltaLat).coerceIn(-90.0, 90.0),
+            minLon = (longitude - deltaLon).coerceIn(-180.0, 180.0),
+            maxLon = (longitude + deltaLon).coerceIn(-180.0, 180.0)
+        )
+    }
+
+    @Serializable
+    private data class CachedFacilityDto(
+        val name: String,
+        val ref: String? = null,
+        val kind: String,
+        val status: String,
+        val reasonMessage: String? = null,
+        val updatedAtEpochMs: Long? = null,
+        val sourceName: String? = null
+    )
+
+    @Serializable
+    private data class CachedStatusSnapshotDto(
+        val resortName: String,
+        val fetchedAtEpochMs: Long,
+        val providerName: String? = null,
+        val isLiveOperatorFeed: Boolean,
+        val openLiftsCount: Int,
+        val totalLiftsCount: Int,
+        val openPistesCount: Int,
+        val totalPistesCount: Int,
+        val summitWindAdvisoryMps: Float? = null,
+        val facilities: List<CachedFacilityDto> = emptyList()
+    ) {
+        fun toDomain(): ResortLiveStatusSnapshot = ResortLiveStatusSnapshot(
+            resortName = resortName,
+            fetchedAtEpochMs = fetchedAtEpochMs,
+            providerName = providerName,
+            isLiveOperatorFeed = isLiveOperatorFeed,
+            openLiftsCount = openLiftsCount,
+            totalLiftsCount = totalLiftsCount,
+            openPistesCount = openPistesCount,
+            totalPistesCount = totalPistesCount,
+            summitWindAdvisoryMps = summitWindAdvisoryMps,
+            facilities = facilities.mapNotNull { dto ->
+                val kind = runCatching { OsmFeatureKind.valueOf(dto.kind) }.getOrNull() ?: return@mapNotNull null
+                val status = runCatching { OperationalStatus.valueOf(dto.status) }.getOrNull()
+                    ?: OperationalStatus.UNKNOWN
+                LiveFacilityStatus(
+                    name = dto.name,
+                    ref = dto.ref,
+                    kind = kind,
+                    status = status,
+                    reasonMessage = dto.reasonMessage,
+                    updatedAtEpochMs = dto.updatedAtEpochMs,
+                    sourceName = dto.sourceName
+                )
+            }
+        )
+    }
+
+    private fun ResortLiveStatusSnapshot.toCacheDto(): CachedStatusSnapshotDto = CachedStatusSnapshotDto(
+        resortName = resortName,
+        fetchedAtEpochMs = fetchedAtEpochMs,
+        providerName = providerName,
+        isLiveOperatorFeed = isLiveOperatorFeed,
+        openLiftsCount = openLiftsCount,
+        totalLiftsCount = totalLiftsCount,
+        openPistesCount = openPistesCount,
+        totalPistesCount = totalPistesCount,
+        summitWindAdvisoryMps = summitWindAdvisoryMps,
+        facilities = facilities.map { f ->
+            CachedFacilityDto(
+                name = f.name,
+                ref = f.ref,
+                kind = f.kind.name,
+                status = f.status.name,
+                reasonMessage = f.reasonMessage,
+                updatedAtEpochMs = f.updatedAtEpochMs,
+                sourceName = f.sourceName
+            )
+        }
+    )
+
+    companion object {
+        const val CACHE_TTL_MS: Long = 10L * 60L * 1_000L
+        private const val CACHE_DIR_NAME = "live_status_cache"
+        private const val OSM_MATCH_RADIUS_METERS = 8_000.0
+        private const val METERS_PER_DEGREE_LAT = 111_194.9266
+        private const val MAX_FEED_BODY_CHARS = 2 * 1024 * 1024
+        private val DIACRITICS_REGEX = Regex("""\p{InCombiningDiacriticalMarks}+""")
+        private val SLUG_SEP_REGEX = Regex("""[^a-z0-9]+""")
+
+        /**
+         * Substitutes `{resort}` in [rawUrlTemplate] with a URL-safe ASCII slug of [resortName].
+         */
+        fun resolveFeedUrl(rawUrlTemplate: String, resortName: String): String? {
+            val trimmed = rawUrlTemplate.trim()
+            if (trimmed.isEmpty()) return null
+            val slug = toResortSlug(resortName).ifEmpty { "resort" }
+            val substituted = trimmed.replace("{resort}", slug, ignoreCase = true)
+            return substituted.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+        }
+
+        fun toResortSlug(resortName: String): String {
+            val decomposed = Normalizer.normalize(resortName.trim(), Normalizer.Form.NFD)
+            val ascii = DIACRITICS_REGEX.replace(decomposed, "").lowercase(Locale.ROOT)
+            return SLUG_SEP_REGEX.replace(ascii, "-").trim('-')
+        }
+    }
+}

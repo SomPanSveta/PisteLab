@@ -7,6 +7,9 @@ import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.OsmAreaDataset
 import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.engine.OsmFeatureKind
+import app.pistelab.android.domain.status.LiftieAndResortStatusParser
+import app.pistelab.android.domain.status.LiveFacilityStatus
+import app.pistelab.android.domain.status.OperationalStatus
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -122,7 +125,11 @@ class OverpassApiClient(
         val rawName: String?,
         val pisteType: String?,
         val occupancy: Int?,
-        val capacityPerHour: Int?
+        val capacityPerHour: Int?,
+        val pisteStatus: String? = null,
+        val aerialwayStatus: String? = null,
+        val disusedAerialway: String? = null,
+        val disusedPisteType: String? = null
     )
 
     private data class ParentRelationMeta(
@@ -140,6 +147,10 @@ class OverpassApiClient(
         val pisteType: String?,
         val occupancy: Int?,
         val capacityPerHour: Int?,
+        val pisteStatus: String?,
+        val aerialwayStatus: String?,
+        val disusedAerialway: String?,
+        val disusedPisteType: String?,
         val polyline: List<GeoCoordinate>
     )
 
@@ -344,6 +355,18 @@ class OverpassApiClient(
                                         if (extras?.capacityPerHour != null && extras.capacityPerHour > 0) {
                                             put("aerialway:capacity", JsonPrimitive(extras.capacityPerHour))
                                         }
+                                        if (!extras?.pisteStatus.isNullOrBlank()) {
+                                            put("piste:status", JsonPrimitive(extras!!.pisteStatus))
+                                        }
+                                        if (!extras?.aerialwayStatus.isNullOrBlank()) {
+                                            put("aerialway:status", JsonPrimitive(extras!!.aerialwayStatus))
+                                        }
+                                        if (!extras?.disusedAerialway.isNullOrBlank()) {
+                                            put("disused:aerialway", JsonPrimitive(extras!!.disusedAerialway))
+                                        }
+                                        if (!extras?.disusedPisteType.isNullOrBlank()) {
+                                            put("disused:piste:type", JsonPrimitive(extras!!.disusedPisteType))
+                                        }
                                         if (polylineLengthMeters > 0.0) {
                                             put("lengthMeters", JsonPrimitive(polylineLengthMeters))
                                         }
@@ -430,6 +453,30 @@ class OverpassApiClient(
             val displayName = combineRefAndName(ref = rawRef, name = bestName)
 
             val difficulty = props["piste:difficulty"]?.jsonPrimitive?.content
+            val pisteStatus = props["piste:status"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val aerialwayStatus = props["aerialway:status"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val disusedAerialway = props["disused:aerialway"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val disusedPisteType = props["disused:piste:type"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val pisteTypeProp = props["piste:type"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val occupancyProp = props["aerialway:occupancy"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
+            val capacityProp = props["aerialway:capacity"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
+
+            if (pisteStatus != null || aerialwayStatus != null || disusedAerialway != null || disusedPisteType != null) {
+                synchronized(richTagExtrasLock) {
+                    val existing = richTagExtrasCache[osmId]
+                    richTagExtrasCache[osmId] = RichOsmTagExtras(
+                        ref = rawRef ?: existing?.ref,
+                        rawName = bestName ?: existing?.rawName,
+                        pisteType = pisteTypeProp ?: existing?.pisteType,
+                        occupancy = occupancyProp ?: existing?.occupancy,
+                        capacityPerHour = capacityProp ?: existing?.capacityPerHour,
+                        pisteStatus = pisteStatus ?: existing?.pisteStatus,
+                        aerialwayStatus = aerialwayStatus ?: existing?.aerialwayStatus,
+                        disusedAerialway = disusedAerialway ?: existing?.disusedAerialway,
+                        disusedPisteType = disusedPisteType ?: existing?.disusedPisteType
+                    )
+                }
+            }
 
             features.add(
                 OsmFeature(
@@ -448,6 +495,77 @@ class OverpassApiClient(
             resortName = resortName,
             features = features
         )
+    }
+
+    /**
+     * Extracts explicit OSM operational status tags (`piste:status`, `aerialway:status`,
+     * `disused:aerialway`, `disused:piste:type`) stored inside cached GeoJSON payloads without
+     * fabricating statuses for untagged features.
+     */
+    fun extractOperationalStatusesFromGeoJson(
+        geoJsonPayload: String,
+        sourceName: String = "OpenStreetMap"
+    ): List<LiveFacilityStatus> {
+        if (geoJsonPayload.isBlank()) return emptyList()
+        val root = runCatching { json.parseToJsonElement(geoJsonPayload).jsonObject }.getOrNull()
+            ?: return emptyList()
+        val featuresArray = root["features"]?.jsonArray ?: return emptyList()
+
+        val statuses = ArrayList<LiveFacilityStatus>()
+        val seenKeys = HashSet<String>()
+
+        for (elem in featuresArray) {
+            val obj = runCatching { elem.jsonObject }.getOrNull() ?: continue
+            val props = obj["properties"]?.jsonObject ?: continue
+
+            val pisteStatus = props["piste:status"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val aerialwayStatus = props["aerialway:status"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val disusedAerialway = props["disused:aerialway"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val disusedPisteType = props["disused:piste:type"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+
+            val parsedStatus = LiftieAndResortStatusParser.parseOsmOperationalTags(
+                pisteStatus = pisteStatus,
+                aerialwayStatus = aerialwayStatus,
+                disusedAerialway = disusedAerialway,
+                disusedPisteType = disusedPisteType
+            )
+            if (parsedStatus == OperationalStatus.UNKNOWN) continue
+
+            val kindRaw = props["featureKind"]?.jsonPrimitive?.content
+            val aerialwayTag = props["aerialway"]?.jsonPrimitive?.content
+            val kind = when {
+                kindRaw == OsmFeatureKind.AERIALWAY.name -> OsmFeatureKind.AERIALWAY
+                kindRaw == OsmFeatureKind.PISTE.name -> OsmFeatureKind.PISTE
+                !aerialwayTag.isNullOrBlank() || !disusedAerialway.isNullOrBlank() -> OsmFeatureKind.AERIALWAY
+                else -> OsmFeatureKind.PISTE
+            }
+
+            val rawRef = props["ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+                ?: props["piste:ref"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val rawName = props["name"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+                ?: props["piste:name"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val displayName = combineRefAndName(ref = rawRef, name = rawName) ?: continue
+
+            val dedupKey = "${kind.name}|${displayName.lowercase(Locale.ROOT)}"
+            if (!seenKeys.add(dedupKey)) continue
+
+            val reason = when {
+                disusedAerialway != null || disusedPisteType != null -> "OSM disused tag"
+                else -> null
+            }
+            statuses.add(
+                LiveFacilityStatus(
+                    name = displayName,
+                    ref = rawRef,
+                    kind = kind,
+                    status = parsedStatus,
+                    reasonMessage = reason,
+                    updatedAtEpochMs = null,
+                    sourceName = sourceName
+                )
+            )
+        }
+        return statuses
     }
 
     internal fun parseOverpassResponse(
@@ -599,6 +717,10 @@ class OverpassApiClient(
             val osmFeatureId = "way/$elemId"
             val occupancyTag = tags["aerialway:occupancy"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
             val capacityTag = tags["aerialway:capacity"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
+            val pisteStatusTag = tags["piste:status"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val aerialwayStatusTag = tags["aerialway:status"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val disusedAerialwayTag = tags["disused:aerialway"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val disusedPisteTypeTag = tags["disused:piste:type"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
 
             drafts.add(
                 ParsedWayDraft(
@@ -611,6 +733,10 @@ class OverpassApiClient(
                     pisteType = pisteType,
                     occupancy = occupancyTag,
                     capacityPerHour = capacityTag,
+                    pisteStatus = pisteStatusTag,
+                    aerialwayStatus = aerialwayStatusTag,
+                    disusedAerialway = disusedAerialwayTag,
+                    disusedPisteType = disusedPisteTypeTag,
                     polyline = simplified
                 )
             )
@@ -646,7 +772,11 @@ class OverpassApiClient(
                     rawName = resolvedName,
                     pisteType = draft.pisteType,
                     occupancy = draft.occupancy,
-                    capacityPerHour = draft.capacityPerHour
+                    capacityPerHour = draft.capacityPerHour,
+                    pisteStatus = draft.pisteStatus,
+                    aerialwayStatus = draft.aerialwayStatus,
+                    disusedAerialway = draft.disusedAerialway,
+                    disusedPisteType = draft.disusedPisteType
                 )
             }
 
