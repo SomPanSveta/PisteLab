@@ -8,6 +8,8 @@ import app.pistelab.android.data.remote.germany.GermanyAvalancheRepository
 import app.pistelab.android.data.remote.germany.GermanyWeatherRepository
 import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
 import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
+import app.pistelab.android.data.remote.switzerland.SwitzerlandAvalancheRepository
+import app.pistelab.android.data.remote.switzerland.SwitzerlandWeatherRepository
 import app.pistelab.android.domain.austria.AustriaStationsSnapshot
 import app.pistelab.android.domain.austria.AustrianAvalancheCatalog
 import app.pistelab.android.domain.austria.AustrianFederalState
@@ -23,6 +25,10 @@ import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.slovakia.RegionalAvalancheBulletin
 import app.pistelab.android.domain.slovakia.ShmuStationsSnapshot
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.switzerland.SwissAvalancheCatalog
+import app.pistelab.android.domain.switzerland.SwissAvalancheRegion
+import app.pistelab.android.domain.switzerland.SwissStationsAndWebcams
+import app.pistelab.android.domain.switzerland.SwitzerlandStationsSnapshot
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -54,24 +60,31 @@ sealed interface RegionalWeatherResult {
         override val country: ResortCountry = ResortCountry.DE
         override val isStale: Boolean get() = snapshot.isStale
     }
+
+    data class Switzerland(val snapshot: SwitzerlandStationsSnapshot) : RegionalWeatherResult {
+        override val country: ResortCountry = ResortCountry.CH
+        override val isStale: Boolean get() = snapshot.isStale
+    }
 }
 
 /**
  * Country-tagged official EAWS avalanche bulletin across Slovakia (HZS), Czechia (HS ČR),
- * Austria (ALBINA / EAWS across `AT-02`..`AT-08`), and Germany (Lawinenwarndienst Bayern `DE-BY`).
+ * Austria (ALBINA / EAWS across `AT-02`..`AT-08`), Germany (Lawinenwarndienst Bayern `DE-BY`),
+ * and Switzerland (WSL/SLF `CH-*`).
  */
 data class RegionalAvalancheResult(
     val country: ResortCountry,
     val bulletin: RegionalAvalancheBulletin,
     val isStale: Boolean,
     val austrianState: AustrianFederalState? = null,
-    val germanRegion: GermanAvalancheRegion? = null
+    val germanRegion: GermanAvalancheRegion? = null,
+    val swissRegion: SwissAvalancheRegion? = null
 )
 
 /**
- * Thin facade unifying SK + CZ + AT + DE official mountain weather station and EAWS avalanche
+ * Thin facade unifying SK + CZ + AT + DE + CH official mountain weather station and EAWS avalanche
  * repositories so ViewModels (`SnowForecastViewModel`, `ResortExplorerViewModel`,
- * `ResortLiveStatusViewModel`) inject a single regional coordinator instead of 8 repositories.
+ * `ResortLiveStatusViewModel`) inject a single regional coordinator instead of 10 repositories.
  */
 @Singleton
 class RegionalMountainDataCoordinator @Inject constructor(
@@ -79,10 +92,12 @@ class RegionalMountainDataCoordinator @Inject constructor(
     private val chmuWeatherRepository: ChmuWeatherRepository,
     private val austriaWeatherRepository: AustriaWeatherRepository,
     private val germanyWeatherRepository: GermanyWeatherRepository,
+    private val switzerlandWeatherRepository: SwitzerlandWeatherRepository,
     private val hzsAvalancheRepository: HzsAvalancheRepository,
     private val hsCzAvalancheRepository: HsCzAvalancheRepository,
     private val austriaAvalancheRepository: AustriaAvalancheRepository,
-    private val germanyAvalancheRepository: GermanyAvalancheRepository
+    private val germanyAvalancheRepository: GermanyAvalancheRepository,
+    private val switzerlandAvalancheRepository: SwitzerlandAvalancheRepository
 ) {
 
     /**
@@ -194,6 +209,26 @@ class RegionalMountainDataCoordinator @Inject constructor(
                     ?.takeIf { it.readings.isNotEmpty() }
                     ?.let(RegionalWeatherResult::Germany)
             }
+
+            ResortCountry.CH -> {
+                val chPreset = preset?.swissPreset
+                val preferredMeteoSwiss = chPreset?.meteoSwissStationIds.orEmpty()
+                val preferredImis = chPreset?.slfImisStationCodes.orEmpty()
+                val hasCoverage = preferredMeteoSwiss.isNotEmpty() ||
+                    preferredImis.isNotEmpty() ||
+                    SwissStationsAndWebcams.isInSwissMountains(effectiveLat, effectiveLon)
+                if (!hasCoverage) return null
+                switzerlandWeatherRepository.getStationsForLocation(
+                    preferredMeteoSwissIds = preferredMeteoSwiss,
+                    preferredImisCodes = preferredImis,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = maxCount,
+                    forceRefresh = forceRefresh
+                ).getOrNull()
+                    ?.takeIf { it.readings.isNotEmpty() }
+                    ?.let(RegionalWeatherResult::Switzerland)
+            }
         }
     }
 
@@ -287,6 +322,25 @@ class RegionalMountainDataCoordinator @Inject constructor(
                         bulletin = res.bulletin,
                         isStale = res.isStale,
                         germanRegion = res.region
+                    )
+                }
+            }
+
+            ResortCountry.CH -> {
+                val chPreset = preset?.swissPreset
+                val regionCode = chPreset?.slfAvalancheRegionCode
+                    ?: SwissAvalancheCatalog.resolveRegionForCoordinate(effectiveLat, effectiveLon)?.code
+                    ?: return null
+                switzerlandAvalancheRepository.getBulletinForRegion(
+                    preferredRegionCode = regionCode,
+                    appLanguageTag = languageTag,
+                    forceRefresh = forceRefresh
+                ).getOrNull()?.let { res ->
+                    RegionalAvalancheResult(
+                        country = ResortCountry.CH,
+                        bulletin = res.bulletin,
+                        isStale = res.isStale,
+                        swissRegion = res.region
                     )
                 }
             }

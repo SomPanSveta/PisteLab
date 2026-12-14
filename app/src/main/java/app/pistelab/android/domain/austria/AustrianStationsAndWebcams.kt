@@ -15,6 +15,7 @@ enum class WebcamSourceProvider {
     FOTO_WEBCAM_EU,
     FERATEL,
     PANOMAX,
+    ROUNDSHOT,
     RESORT_OFFICIAL
 }
 
@@ -39,6 +40,7 @@ object AustrianStationsAndWebcams {
     const val FOTO_WEBCAM_EU_ATTRIBUTION = "www.foto-webcam.eu"
     const val FERATEL_ATTRIBUTION = "Feratel"
     const val PANOMAX_ATTRIBUTION = "Panomax"
+    const val ROUNDSHOT_ATTRIBUTION = "Roundshot"
 
     // -------------------------------------------------------------------------
     // Official GeoSphere Austria TAWES Alpine Stations (31 verified stations across AT-02..AT-08)
@@ -415,6 +417,8 @@ object AustrianStationsAndWebcams {
             isFotoWebcamEu(webcam) -> WebcamSourceProvider.FOTO_WEBCAM_EU
             url.contains("feratel.com", ignoreCase = true) -> WebcamSourceProvider.FERATEL
             url.contains("panomax.com", ignoreCase = true) -> WebcamSourceProvider.PANOMAX
+            url.contains("roundshot.com", ignoreCase = true) ||
+                page.contains("roundshot.com", ignoreCase = true) -> WebcamSourceProvider.ROUNDSHOT
             url.contains("holidayinfo.cz", ignoreCase = true) -> WebcamSourceProvider.HOLIDAYINFO
             url.contains("chmi.cz", ignoreCase = true) -> WebcamSourceProvider.CHMU
             url.contains("meteo.tmr.sk", ignoreCase = true) ||

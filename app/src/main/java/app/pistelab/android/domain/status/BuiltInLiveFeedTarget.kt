@@ -300,7 +300,18 @@ sealed interface BuiltInLiveFeedTarget {
     }
 
     /**
-     * Intermaps live resort status JSON API (`/data?lang=en`) for Austria and Germany.
+     * Tier-1 Swiss ski resort served via pure-Kotlin native JSON/HTML status parser.
+     */
+    data class SwissNativeResort(
+        val key: SwissNativeResortKey
+    ) : BuiltInLiveFeedTarget {
+        override val cacheKeySlug: String = "ch_native_${key.slug}"
+        override val canonicalName: String = key.canonicalName
+        override val providerName: String = key.providerName
+    }
+
+    /**
+     * Intermaps live resort status JSON API (`/data?lang=en`) for Austria, Germany, and Switzerland.
      */
     data class IntermapsResort(
         val slug: String,

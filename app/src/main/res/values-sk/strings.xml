@@ -1445,4 +1445,20 @@
     <string name="settings_show_avalanche_info">Lavínové informácie</string>
     <string name="settings_show_lift_status">Otvorenosť lanoviek</string>
     <string name="settings_show_piste_status">Otvorenosť zjazdoviek</string>
+
+    <!-- Switzerland Live Pack -->
+    <string name="regional_country_filter_ch">Švajčiarsko</string>
+    <string name="ch_stations_section_title">Švajčiarske horské stanice (Live)</string>
+    <string name="ch_stations_source_attribution_slf">30-min alpské dáta snehu a vetra · WSL/SLF IMIS</string>
+    <string name="ch_stations_source_attribution_meteoswiss">10-min dáta z vrcholov · MeteoSwiss</string>
+    <string name="ch_stations_source_attribution_combined">Aktuálne dáta · WSL/SLF IMIS &amp; MeteoSwiss</string>
+    <string name="ch_avalanche_section_title">Švajčiarska lavínová výstraha</string>
+    <string name="ch_avalanche_source_attribution">Oficiálny denný bulletin · WSL/SLF (EAWS)</string>
+    <string name="ch_avalanche_expand_details">Zobraziť oficiálne detaily WSL/SLF</string>
+    <string name="ch_avalanche_open_portal_action">Otvoriť portál WSL/SLF</string>
+    <string name="ch_avalanche_compact_badge_format">SLF %1$d/5</string>
+    <string name="webcams_attribution_roundshot">Webkamery: Roundshot</string>
+    <string name="webcams_attribution_roundshot_feratel">Webkamery: Roundshot · Feratel</string>
+    <string name="webcams_attribution_roundshot_panomax">Webkamery: Roundshot · Panomax</string>
+    <string name="webcams_attribution_foto_webcam_roundshot">Webkamery: www.foto-webcam.eu · Roundshot</string>
 </resources>

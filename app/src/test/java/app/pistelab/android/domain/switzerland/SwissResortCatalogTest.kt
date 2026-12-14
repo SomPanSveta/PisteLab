@@ -31,7 +31,9 @@ class SwissResortCatalogTest {
             SwissResortCatalog.NATIVE_FEED_PRESETS.mapNotNull { it.nativeFeedSlug }.toSet()
         )
         for (preset in SwissResortCatalog.NATIVE_FEED_PRESETS) {
-            assertNull("Native resort ${preset.id} keeps null liveFeedTarget until Wave 2", preset.liveFeedTarget)
+            val target = preset.liveFeedTarget as? BuiltInLiveFeedTarget.SwissNativeResort
+            assertNotNull("Expected SwissNativeResort for ${preset.id}", target)
+            assertEquals("ch_native_${preset.nativeFeedSlug}", target!!.cacheKeySlug)
             assertTrue(preset.isNativeLiveFeed)
         }
     }

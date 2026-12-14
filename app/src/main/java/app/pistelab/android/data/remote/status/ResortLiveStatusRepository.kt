@@ -25,6 +25,8 @@ import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.status.SkiResortDataHubParser
 import app.pistelab.android.domain.status.SlovakHtmlResortStatusParser
 import app.pistelab.android.domain.status.SnowConditionGrade
+import app.pistelab.android.domain.status.SwissNativeResortKey
+import app.pistelab.android.domain.status.SwissNativeResortStatusParser
 import app.pistelab.android.domain.status.TmrResortStatusParser
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -442,6 +444,7 @@ class ResortLiveStatusRepository @Inject constructor(
         is BuiltInLiveFeedTarget.CzechHtmlResort -> fetchCzechHtmlResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.SlovakHtmlResort -> fetchSlovakHtmlResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.GermanHtmlResort -> fetchGermanHtmlResortSnapshot(target, nowMs)
+        is BuiltInLiveFeedTarget.SwissNativeResort -> fetchSwissNativeResortSnapshot(target, nowMs, forceRefresh)
         is BuiltInLiveFeedTarget.IntermapsResort -> fetchIntermapsResortSnapshot(target, nowMs, forceRefresh)
     }
 
@@ -615,6 +618,69 @@ class ResortLiveStatusRepository @Inject constructor(
             key = key,
             statusHtml = statusHtml,
             snowHtml = snowHtml,
+            sourceName = key.providerName,
+            fetchedAtEpochMs = nowMs
+        )
+    }
+
+    private suspend fun fetchSwissNativeResortSnapshot(
+        target: BuiltInLiveFeedTarget.SwissNativeResort,
+        nowMs: Long,
+        forceRefresh: Boolean
+    ): Result<ResortLiveStatusSnapshot> = coroutineScope {
+        val key = target.key
+        val payloads: List<String> = when (key) {
+            SwissNativeResortKey.ZERMATT -> {
+                key.feedUrls.map { url ->
+                    async(ioDispatcher) { fetchHtmlTable(url) }
+                }.mapNotNull { deferred ->
+                    deferred.await()?.takeIf { it.isNotBlank() }
+                }
+            }
+            SwissNativeResortKey.LAAX -> {
+                val opsDeferred = async(ioDispatcher) {
+                    fetchCachedJsonPayload(
+                        cacheKey = "${target.cacheKeySlug}_ops",
+                        url = key.feedUrls.first(),
+                        ttlMs = CACHE_TTL_MS,
+                        nowMs = nowMs,
+                        forceRefresh = forceRefresh,
+                        persistToDisk = false
+                    )
+                }
+                val pubDeferred = async(ioDispatcher) {
+                    fetchCachedJsonPayload(
+                        cacheKey = "${target.cacheKeySlug}_pub",
+                        url = SwissNativeResortStatusParser.LAAX_PUBLICATION_URL,
+                        ttlMs = METADATA_CACHE_TTL_MS,
+                        nowMs = nowMs,
+                        forceRefresh = false,
+                        persistToDisk = true
+                    )
+                }
+                val opsJson = opsDeferred.await()
+                val pubJson = pubDeferred.await()
+                if (opsJson.isNullOrBlank()) {
+                    emptyList()
+                } else {
+                    listOfNotNull(opsJson, pubJson?.takeIf { it.isNotBlank() })
+                }
+            }
+            SwissNativeResortKey.ADELBODEN_LENK,
+            SwissNativeResortKey.FLUMSERBERG -> {
+                listOfNotNull(fetchHtmlTable(key.feedUrls.first())?.takeIf { it.isNotBlank() })
+            }
+        }
+
+        if (payloads.isEmpty()) {
+            return@coroutineScope Result.failure(
+                IllegalStateException("Swiss native resort status feed unreachable for ${target.canonicalName}")
+            )
+        }
+
+        SwissNativeResortStatusParser.parseResort(
+            key = key,
+            payloads = payloads,
             sourceName = key.providerName,
             fetchedAtEpochMs = nowMs
         )

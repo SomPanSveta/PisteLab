@@ -1445,4 +1445,20 @@
     <string name="settings_show_avalanche_info">Informacje lawinowe</string>
     <string name="settings_show_lift_status">Otwarte wyciągi</string>
     <string name="settings_show_piste_status">Otwarte trasy</string>
+
+    <!-- Switzerland Live Pack -->
+    <string name="regional_country_filter_ch">Szwajcaria</string>
+    <string name="ch_stations_section_title">Szwajcarskie stacje górskie (Live)</string>
+    <string name="ch_stations_source_attribution_slf">Dane alpejskie co 30 min · WSL/SLF IMIS</string>
+    <string name="ch_stations_source_attribution_meteoswiss">Dane szczytowe co 10 min · MeteoSwiss</string>
+    <string name="ch_stations_source_attribution_combined">Dane na żywo · WSL/SLF IMIS &amp; MeteoSwiss</string>
+    <string name="ch_avalanche_section_title">Szwajcarski komunikat lawinowy</string>
+    <string name="ch_avalanche_source_attribution">Oficjalny biuletyn dzienny · WSL/SLF (EAWS)</string>
+    <string name="ch_avalanche_expand_details">Pokaż oficjalne szczegóły WSL/SLF</string>
+    <string name="ch_avalanche_open_portal_action">Otwórz portal WSL/SLF</string>
+    <string name="ch_avalanche_compact_badge_format">SLF %1$d/5</string>
+    <string name="webcams_attribution_roundshot">Kamery: Roundshot</string>
+    <string name="webcams_attribution_roundshot_feratel">Kamery: Roundshot · Feratel</string>
+    <string name="webcams_attribution_roundshot_panomax">Kamery: Roundshot · Panomax</string>
+    <string name="webcams_attribution_foto_webcam_roundshot">Kamery: www.foto-webcam.eu · Roundshot</string>
 </resources>

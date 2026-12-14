@@ -42,6 +42,11 @@ import app.pistelab.android.domain.slovakia.ShmuStationsSnapshot
 import app.pistelab.android.domain.status.LiveFacilityStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.status.SnowConditionGrade
+import app.pistelab.android.domain.switzerland.SwissAvalancheCatalog
+import app.pistelab.android.domain.switzerland.SwissAvalancheRegion
+import app.pistelab.android.domain.switzerland.SwitzerlandStationReading
+import app.pistelab.android.domain.switzerland.SwitzerlandStationsSnapshot
+import app.pistelab.android.domain.switzerland.SwitzerlandWeatherSource
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
@@ -540,6 +545,68 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapSwitzerlandStations(
+        snapshot: SwitzerlandStationsSnapshot,
+        measurementSystem: MeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): ShmuStationsCardUi? {
+        if (snapshot.readings.isEmpty()) return null
+        val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, locale)
+
+        val items = snapshot.readings.map { r: SwitzerlandStationReading ->
+            ShmuStationItemUi(
+                stationId = r.stationId.hashCode(),
+                stationName = r.stationName,
+                elevation = UnitFormatter.formatAltitude(
+                    meters = r.elevationMeters.toDouble(),
+                    preference = measurementSystem,
+                    locale = locale
+                ),
+                observedAtEpochMs = r.observedAtEpochMs,
+                temperature = r.temperatureC?.let {
+                    UnitFormatter.formatTemperature(it, measurementSystem, locale)
+                },
+                windSpeed = r.windSpeedMps?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windGust = r.windGustMps?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windDirectionResId = r.windDirectionDeg?.let(UnitFormatter::compassDirectionResId),
+                isWindHoldRisk = r.isWindHoldRisk,
+                pressure = r.pressureHpa?.let { UnitFormatter.formatPressureHpa(it, locale) },
+                humidityPct = r.relativeHumidityPct,
+                snowDepth = r.snowDepthMeters?.takeIf { it >= 0.005f }?.let {
+                    UnitFormatter.formatSnowDepthMeters(it.toDouble(), resolvedSystem, locale)
+                },
+                visibility = null,
+                newSnow24h = r.newSnow24hMeters?.takeIf { it >= 0.005f }?.let {
+                    UnitFormatter.formatSnowfall(it.toDouble() * 100.0, resolvedSystem, locale)
+                },
+                sourceTag = when (r.source) {
+                    SwitzerlandWeatherSource.SLF_IMIS -> "SLF IMIS"
+                    SwitzerlandWeatherSource.METEOSWISS -> "MeteoSwiss"
+                }
+            )
+        }
+
+        val hasSlf = snapshot.readings.any { it.source == SwitzerlandWeatherSource.SLF_IMIS }
+        val hasMeteoSwiss = snapshot.readings.any { it.source == SwitzerlandWeatherSource.METEOSWISS }
+        val attributionRes = when {
+            hasSlf && hasMeteoSwiss -> R.string.ch_stations_source_attribution_combined
+            hasSlf -> R.string.ch_stations_source_attribution_slf
+            else -> R.string.ch_stations_source_attribution_meteoswiss
+        }
+
+        return ShmuStationsCardUi(
+            fetchedAtEpochMs = snapshot.fetchedAtEpochMs,
+            isStale = snapshot.isStale,
+            stations = items,
+            title = UiText.StringResource(R.string.ch_stations_section_title),
+            sourceAttribution = UiText.StringResource(attributionRes)
+        )
+    }
+
     fun mapRegionalStations(
         result: RegionalWeatherResult,
         measurementSystem: MeasurementSystem,
@@ -549,6 +616,7 @@ object SlovakiaLiveUiMappers {
         is RegionalWeatherResult.Czechia -> mapChmuStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Austria -> mapAustriaStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Germany -> mapGermanyStations(result.snapshot, measurementSystem, locale)
+        is RegionalWeatherResult.Switzerland -> mapSwitzerlandStations(result.snapshot, measurementSystem, locale)
     }
 
     fun mapHzsBulletin(
@@ -807,6 +875,60 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapSwitzerlandAvalancheBulletin(
+        bulletin: RegionalAvalancheBulletin,
+        region: SwissAvalancheRegion?,
+        measurementSystem: MeasurementSystem,
+        isStale: Boolean,
+        locale: Locale = Locale.getDefault()
+    ): HzsAvalancheCardUi {
+        val resolvedRegion = region ?: SwissAvalancheCatalog.findByCode(bulletin.regionCode)
+        val regionLabel = when {
+            !bulletin.regionName.isNullOrBlank() -> UiText.DynamicString(bulletin.regionName)
+            resolvedRegion != null -> UiText.DynamicString(
+                if (locale.language.equals("de", ignoreCase = true)) {
+                    resolvedRegion.nameDe
+                } else {
+                    resolvedRegion.nameEn
+                }
+            )
+            else -> UiText.DynamicString(bulletin.regionCode)
+        }
+
+        val ratingUis = mapElevationRatings(
+            ratings = bulletin.ratings,
+            measurementSystem = measurementSystem,
+            locale = locale
+        )
+        val problemUis = bulletin.problems
+            .map { it.type }
+            .distinct()
+            .map { UiText.StringResource(avalancheProblemLabelRes(it)) }
+
+        return HzsAvalancheCardUi(
+            regionCode = bulletin.regionCode,
+            regionLabel = regionLabel,
+            maxDangerLevel = bulletin.maxDangerLevel,
+            dangerLabel = UiText.StringResource(eawsDangerLabelRes(bulletin.maxDangerLevel)),
+            ratings = ratingUis,
+            problemLabels = problemUis,
+            dangerousAspects = bulletin.allDangerousAspects,
+            tendency = bulletin.tendency,
+            tendencyLabel = tendencyLabelRes(bulletin.tendency)?.let { UiText.StringResource(it) },
+            tendencyComment = bulletin.tendencyComment,
+            highlights = bulletin.highlights,
+            activityComment = bulletin.activityComment,
+            snowpackComment = bulletin.snowpackComment,
+            validUntilEpochMs = bulletin.validUntilEpochMs,
+            isStale = isStale,
+            sectionTitle = UiText.StringResource(R.string.ch_avalanche_section_title),
+            sourceAttribution = UiText.StringResource(R.string.ch_avalanche_source_attribution),
+            expandDetailsLabel = UiText.StringResource(R.string.ch_avalanche_expand_details),
+            openPortalLabel = UiText.StringResource(R.string.ch_avalanche_open_portal_action),
+            portalUrl = SwissAvalancheCatalog.PORTAL_URL
+        )
+    }
+
     fun mapRegionalAvalanche(
         result: RegionalAvalancheResult,
         measurementSystem: MeasurementSystem,
@@ -843,6 +965,13 @@ object SlovakiaLiveUiMappers {
         ResortCountry.DE -> mapGermanyAvalancheBulletin(
             bulletin = result.bulletin,
             region = result.germanRegion,
+            measurementSystem = measurementSystem,
+            isStale = result.isStale,
+            locale = locale
+        )
+        ResortCountry.CH -> mapSwitzerlandAvalancheBulletin(
+            bulletin = result.bulletin,
+            region = result.swissRegion,
             measurementSystem = measurementSystem,
             isStale = result.isStale,
             locale = locale
@@ -889,13 +1018,18 @@ object SlovakiaLiveUiMappers {
         val hasFotoWebcam = WebcamSourceProvider.FOTO_WEBCAM_EU in providers
         val hasFeratel = WebcamSourceProvider.FERATEL in providers
         val hasPanomax = WebcamSourceProvider.PANOMAX in providers
+        val hasRoundshot = WebcamSourceProvider.ROUNDSHOT in providers
         return when {
             hasHolidayinfo && hasChmu -> UiText.StringResource(R.string.webcams_attribution_holidayinfo_chmu)
             hasHolidayinfo -> UiText.StringResource(R.string.webcams_attribution_holidayinfo)
             hasChmu -> UiText.StringResource(R.string.webcams_attribution_chmu)
             hasFotoWebcam && hasFeratel -> UiText.StringResource(R.string.webcams_attribution_foto_webcam_feratel)
             hasFotoWebcam && hasPanomax -> UiText.StringResource(R.string.webcams_attribution_foto_webcam_panomax)
+            hasFotoWebcam && hasRoundshot -> UiText.StringResource(R.string.webcams_attribution_foto_webcam_roundshot)
             hasFotoWebcam -> UiText.StringResource(R.string.webcams_attribution_foto_webcam_eu)
+            hasRoundshot && hasFeratel -> UiText.StringResource(R.string.webcams_attribution_roundshot_feratel)
+            hasRoundshot && hasPanomax -> UiText.StringResource(R.string.webcams_attribution_roundshot_panomax)
+            hasRoundshot -> UiText.StringResource(R.string.webcams_attribution_roundshot)
             hasFeratel && hasPanomax -> UiText.StringResource(R.string.webcams_attribution_feratel_panomax)
             hasFeratel -> UiText.StringResource(R.string.webcams_attribution_feratel)
             hasPanomax -> UiText.StringResource(R.string.webcams_attribution_panomax)

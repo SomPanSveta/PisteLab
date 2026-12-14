@@ -3,6 +3,7 @@ package app.pistelab.android.domain.switzerland
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.slovakia.ResortWebcam
 import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
+import app.pistelab.android.domain.status.SwissNativeResortKey
 import app.pistelab.android.domain.weather.FavoriteResort
 import app.pistelab.android.domain.weather.ResortSource
 import java.text.Normalizer
@@ -645,7 +646,6 @@ object SwissResortCatalog {
 
     // -------------------------------------------------------------------------
     // 4 Tier-1 Native Live Feed Swiss Resorts
-    // (liveFeedTarget = null placeholder until Wave 2 wires BuiltInLiveFeedTarget.SwissNativeResort)
     // -------------------------------------------------------------------------
 
     val ZERMATT = SwissSkiResortPreset(
@@ -671,7 +671,7 @@ object SwissResortCatalog {
         summitElevationMeters = 3883,
         baseElevationMeters = 1620,
         matchRadiusMeters = 9_500.0,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.SwissNativeResort(SwissNativeResortKey.ZERMATT),
         nativeFeedSlug = "zermatt",
         slfAvalancheRegionCode = "CH-4222",
         meteoSwissStationIds = listOf("GOR", "ZER"),
@@ -702,7 +702,7 @@ object SwissResortCatalog {
         summitElevationMeters = 3018,
         baseElevationMeters = 1100,
         matchRadiusMeters = 9_000.0,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.SwissNativeResort(SwissNativeResortKey.LAAX),
         nativeFeedSlug = "laax",
         slfAvalancheRegionCode = "CH-5124",
         meteoSwissStationIds = listOf("CMA", "DIS"),
@@ -734,7 +734,7 @@ object SwissResortCatalog {
         summitElevationMeters = 2362,
         baseElevationMeters = 1068,
         matchRadiusMeters = 9_000.0,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.SwissNativeResort(SwissNativeResortKey.ADELBODEN_LENK),
         nativeFeedSlug = "adelboden_lenk",
         slfAvalancheRegionCode = "CH-1226",
         meteoSwissStationIds = listOf("ABO"),
@@ -763,7 +763,7 @@ object SwissResortCatalog {
         summitElevationMeters = 2222,
         baseElevationMeters = 1220,
         matchRadiusMeters = 6_500.0,
-        liveFeedTarget = null,
+        liveFeedTarget = BuiltInLiveFeedTarget.SwissNativeResort(SwissNativeResortKey.FLUMSERBERG),
         nativeFeedSlug = "flumserberg",
         slfAvalancheRegionCode = "CH-3223",
         meteoSwissStationIds = listOf("SAE"),

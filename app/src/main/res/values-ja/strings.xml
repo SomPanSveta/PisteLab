@@ -1406,4 +1406,20 @@
     <string name="settings_show_avalanche_info">雪崩情報</string>
     <string name="settings_show_lift_status">リフト運行状況</string>
     <string name="settings_show_piste_status">コース営業状況</string>
+
+    <!-- Switzerland Live Pack -->
+    <string name="regional_country_filter_ch">スイス</string>
+    <string name="ch_stations_section_title">スイス山岳観測所 (ライブ)</string>
+    <string name="ch_stations_source_attribution_slf">30分ごとの積雪・風速データ · WSL/SLF IMIS</string>
+    <string name="ch_stations_source_attribution_meteoswiss">10分ごとの山頂データ · MeteoSwiss</string>
+    <string name="ch_stations_source_attribution_combined">リアルタイム · WSL/SLF IMIS &amp; MeteoSwiss</string>
+    <string name="ch_avalanche_section_title">スイス雪崩情報</string>
+    <string name="ch_avalanche_source_attribution">公式デイリー雪崩速報 · WSL/SLF (EAWS)</string>
+    <string name="ch_avalanche_expand_details">WSL/SLF公式詳細を表示</string>
+    <string name="ch_avalanche_open_portal_action">WSL/SLFポータルを開く</string>
+    <string name="ch_avalanche_compact_badge_format">SLF %1$d/5</string>
+    <string name="webcams_attribution_roundshot">ライブカメラ: Roundshot</string>
+    <string name="webcams_attribution_roundshot_feratel">ライブカメラ: Roundshot · Feratel</string>
+    <string name="webcams_attribution_roundshot_panomax">ライブカメラ: Roundshot · Panomax</string>
+    <string name="webcams_attribution_foto_webcam_roundshot">ライブカメラ: www.foto-webcam.eu · Roundshot</string>
 </resources>

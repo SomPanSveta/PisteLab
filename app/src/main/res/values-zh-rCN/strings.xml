@@ -1406,4 +1406,20 @@
     <string name="settings_show_avalanche_info">雪崩信息</string>
     <string name="settings_show_lift_status">缆车开放状态</string>
     <string name="settings_show_piste_status">雪道开放状态</string>
+
+    <!-- Switzerland Live Pack -->
+    <string name="regional_country_filter_ch">瑞士</string>
+    <string name="ch_stations_section_title">瑞士高山气象站 (实时)</string>
+    <string name="ch_stations_source_attribution_slf">每30分钟高山雪深与风速 · WSL/SLF IMIS</string>
+    <string name="ch_stations_source_attribution_meteoswiss">每10分钟山顶数据 · MeteoSwiss</string>
+    <string name="ch_stations_source_attribution_combined">实时数据 · WSL/SLF IMIS &amp; MeteoSwiss</string>
+    <string name="ch_avalanche_section_title">瑞士雪崩预警公报</string>
+    <string name="ch_avalanche_source_attribution">官方每日公报 · WSL/SLF (EAWS)</string>
+    <string name="ch_avalanche_expand_details">查看 WSL/SLF 官方详情</string>
+    <string name="ch_avalanche_open_portal_action">打开 WSL/SLF 门户</string>
+    <string name="ch_avalanche_compact_badge_format">SLF %1$d/5</string>
+    <string name="webcams_attribution_roundshot">实时摄像头: Roundshot</string>
+    <string name="webcams_attribution_roundshot_feratel">实时摄像头: Roundshot · Feratel</string>
+    <string name="webcams_attribution_roundshot_panomax">实时摄像头: Roundshot · Panomax</string>
+    <string name="webcams_attribution_foto_webcam_roundshot">实时摄像头: www.foto-webcam.eu · Roundshot</string>
 </resources>

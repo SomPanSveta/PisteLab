@@ -1432,4 +1432,20 @@
     <string name="settings_show_avalanche_info">Informazioni valanghe</string>
     <string name="settings_show_lift_status">Impianti aperti</string>
     <string name="settings_show_piste_status">Piste aperte</string>
+
+    <!-- Switzerland Live Pack -->
+    <string name="regional_country_filter_ch">Svizzera</string>
+    <string name="ch_stations_section_title">Stazioni alpine svizzere (Live)</string>
+    <string name="ch_stations_source_attribution_slf">Dati neve e vento 30 min · WSL/SLF IMIS</string>
+    <string name="ch_stations_source_attribution_meteoswiss">Dati in quota 10 min · MeteoSvizzera</string>
+    <string name="ch_stations_source_attribution_combined">Tempo reale · WSL/SLF IMIS &amp; MeteoSvizzera</string>
+    <string name="ch_avalanche_section_title">Bollettino valanghe svizzero</string>
+    <string name="ch_avalanche_source_attribution">Bollettino giornaliero ufficiale · WSL/SLF (EAWS)</string>
+    <string name="ch_avalanche_expand_details">Mostra dettagli ufficiali WSL/SLF</string>
+    <string name="ch_avalanche_open_portal_action">Apri portale WSL/SLF</string>
+    <string name="ch_avalanche_compact_badge_format">SLF %1$d/5</string>
+    <string name="webcams_attribution_roundshot">Webcam: Roundshot</string>
+    <string name="webcams_attribution_roundshot_feratel">Webcam: Roundshot · Feratel</string>
+    <string name="webcams_attribution_roundshot_panomax">Webcam: Roundshot · Panomax</string>
+    <string name="webcams_attribution_foto_webcam_roundshot">Webcam: www.foto-webcam.eu · Roundshot</string>
 </resources>
