@@ -74,4 +74,32 @@ class WearSyncCodecTest {
         assertEquals("track_gzip", WearSyncCodec.DATA_KEY_TRACK_ASSET)
         assertEquals("session_id", WearSyncCodec.DATA_KEY_SESSION_ID)
     }
+
+    @Test
+    fun `round-trips safetyAlertText and safetyAlertCritical with backward compatibility`() {
+        val critical = WearLiveTelemetrySnapshot(
+            isRecording = true,
+            safetyAlertText = "Chopok A2 wind hold",
+            safetyAlertCritical = true
+        )
+        val encodedCritical = WearSyncCodec.encodeSnapshot(critical)
+        val decodedCritical = WearSyncCodec.decodeSnapshot(encodedCritical)
+        assertEquals("Chopok A2 wind hold", decodedCritical?.safetyAlertText)
+        assertEquals(true, decodedCritical?.safetyAlertCritical)
+
+        val warning = WearLiveTelemetrySnapshot(
+            isRecording = true,
+            safetyAlertText = "Last lift in 20 min",
+            safetyAlertCritical = false
+        )
+        val encodedWarning = WearSyncCodec.encodeSnapshot(warning)
+        assertEquals(false, encodedWarning.contains("safetyAlertCritical"))
+        val decodedWarning = WearSyncCodec.decodeSnapshot(encodedWarning)
+        assertEquals("Last lift in 20 min", decodedWarning?.safetyAlertText)
+        assertEquals(false, decodedWarning?.safetyAlertCritical)
+
+        val legacy = WearSyncCodec.decodeSnapshot("""{"isRecording":true}""")
+        assertNull(legacy?.safetyAlertText)
+        assertEquals(false, legacy?.safetyAlertCritical)
+    }
 }

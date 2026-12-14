@@ -435,6 +435,34 @@ private fun WearCompanionLiveTelemetryView(
         horizontalAlignment = Alignment.CenterHorizontally,
         autoCentering = AutoCenteringParams(itemIndex = 0)
     ) {
+        val alertText = snapshot.safetyAlertText?.trim()?.takeIf { it.isNotEmpty() }
+        if (alertText != null) {
+            item {
+                val cardBg = if (snapshot.safetyAlertCritical) WearRescueRed else WearSignalAmber
+                val cardFg = if (snapshot.safetyAlertCritical) WearTextPrimary else WearOnAmber
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(cardBg)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = alertText,
+                        color = cardFg,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
         item {
             Column(
                 modifier = Modifier.fillMaxWidth(),
