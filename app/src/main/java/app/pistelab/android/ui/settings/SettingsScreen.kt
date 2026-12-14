@@ -10,12 +10,18 @@ import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,9 +43,13 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownhillSkiing
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.AlertDialog
@@ -72,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -196,6 +207,8 @@ fun SettingsScreen(
         viewModel.onHealthConnectPermissionsResult(granted)
     }
 
+    var expandedGroup by rememberSaveable { mutableStateOf<Int?>(0) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -215,481 +228,663 @@ fun SettingsScreen(
             overflow = TextOverflow.Ellipsis
         )
 
-        Text(
-            text = stringResource(R.string.settings_section_language_units),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-
-        SettingsSectionCard(title = stringResource(R.string.settings_app_language)) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                state.availableLanguages.forEach { option ->
-                    FilterChip(
-                        selected = state.selectedLanguageTag == option.languageTag,
-                        onClick = { viewModel.onSelectLanguage(option.languageTag) },
-                        label = {
-                            Text(
-                                text = option.label.asString(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = GlacierCyan,
-                            selectedLabelColor = OnGlacierCyan
-                        )
-                    )
-                }
-            }
-        }
-
-        SettingsSectionCard(title = stringResource(R.string.settings_measurement_system)) {
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_units_system_default),
-                selected = state.measurementSystem == MeasurementSystem.SYSTEM_DEFAULT,
-                onClick = { viewModel.onSelectMeasurementSystem(MeasurementSystem.SYSTEM_DEFAULT) }
-            )
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_units_metric),
-                selected = state.measurementSystem == MeasurementSystem.METRIC,
-                onClick = { viewModel.onSelectMeasurementSystem(MeasurementSystem.METRIC) }
-            )
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_units_imperial),
-                selected = state.measurementSystem == MeasurementSystem.IMPERIAL,
-                onClick = { viewModel.onSelectMeasurementSystem(MeasurementSystem.IMPERIAL) }
-            )
-        }
-
-        // Appearance: System | Dark | Light
-        SettingsSectionCard(title = stringResource(R.string.settings_theme_title)) {
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_theme_system),
-                selected = state.themeMode == ThemeMode.SYSTEM,
-                onClick = { viewModel.onSelectThemeMode(ThemeMode.SYSTEM) }
-            )
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_theme_dark),
-                selected = state.themeMode == ThemeMode.DARK,
-                onClick = { viewModel.onSelectThemeMode(ThemeMode.DARK) }
-            )
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_theme_light),
-                selected = state.themeMode == ThemeMode.LIGHT,
-                onClick = { viewModel.onSelectThemeMode(ThemeMode.LIGHT) }
-            )
+        // Group 1 — Map & Display (expanded by default)
+        SettingsCategoryGroupCard(
+            icon = Icons.Outlined.Map,
+            title = stringResource(R.string.settings_group_map_display_title),
+            subtitle = stringResource(R.string.settings_group_map_display_subtitle),
+            expanded = expandedGroup == 0,
+            onToggle = { expandedGroup = if (expandedGroup == 0) null else 0 }
+        ) {
             Text(
-                text = stringResource(R.string.settings_theme_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        // Display Font & Telemetry Size (S / M / L) with Live Bento Preview
-        DisplayFontScaleCard(
-            selectedScale = state.displayFontScale,
-            previewSpeed = state.previewSpeed,
-            previewDistance = state.previewDistance,
-            previewDrop = state.previewDrop,
-            onSelectScale = viewModel::onSelectDisplayFontScale
-        )
-
-        SettingsSectionCard(title = stringResource(R.string.settings_slope_unit)) {
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_slope_degrees),
-                selected = state.slopeUnit == SlopeUnit.DEGREES,
-                onClick = { viewModel.onSelectSlopeUnit(SlopeUnit.DEGREES) }
-            )
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_slope_percent),
-                selected = state.slopeUnit == SlopeUnit.PERCENT,
-                onClick = { viewModel.onSelectSlopeUnit(SlopeUnit.PERCENT) }
-            )
-        }
-
-        SettingsSectionCard(title = stringResource(R.string.settings_piste_color_scheme)) {
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_piste_scheme_auto),
-                selected = state.pisteColorScheme == PisteColorScheme.AUTO_BY_GPS,
-                onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.AUTO_BY_GPS) }
-            )
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_piste_scheme_europe),
-                selected = state.pisteColorScheme == PisteColorScheme.EUROPE,
-                onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.EUROPE) }
-            )
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_piste_scheme_north_america),
-                selected = state.pisteColorScheme == PisteColorScheme.NORTH_AMERICA,
-                onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.NORTH_AMERICA) }
-            )
-            SettingsRadioRow(
-                label = stringResource(R.string.settings_piste_scheme_japan),
-                selected = state.pisteColorScheme == PisteColorScheme.JAPAN,
-                onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.JAPAN) }
-            )
-        }
-
-        // Gear Locker (Ski Equipment & Customizable 600 km Wax/Edge Service Interval)
-        Text(
-            text = stringResource(R.string.gear_section_title),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-
-        GearLockerSectionCard(
-            gearItems = state.gearItemsUi,
-            onAddGearClick = viewModel::onOpenAddGearDialog,
-            onEditGearClick = viewModel::onOpenEditGearDialog,
-            onRecordServicedClick = viewModel::onRecordGearServiced
-        )
-
-        // Offline Resort Maps & Cached Pistes
-        Text(
-            text = stringResource(R.string.offline_section_title),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-
-        OfflineResortPacksSectionCard(
-            packs = state.offlinePacksUi,
-            onDeletePack = viewModel::onDeleteOfflinePack
-        )
-
-        // Mountain Data Visibility toggles (Weather, Avalanche, Lifts, Pistes)
-        Text(
-            text = stringResource(R.string.settings_section_mountain_display),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-
-        SettingsSectionCard {
-            Text(
-                text = stringResource(R.string.settings_mountain_display_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
-            SettingsSwitchRow(
-                label = stringResource(R.string.live_status_map_overlay_toggle),
-                checked = state.showStatusOverlayOnMap,
-                onCheckedChange = viewModel::onToggleShowStatusOverlayOnMap
-            )
-            BentoHairlineDivider()
-            SettingsSwitchRow(
-                label = stringResource(R.string.settings_show_weather_info),
-                checked = state.showWeatherInfo,
-                onCheckedChange = viewModel::onToggleShowWeatherInfo
-            )
-            BentoHairlineDivider()
-            SettingsSwitchRow(
-                label = stringResource(R.string.settings_show_avalanche_info),
-                checked = state.showAvalancheInfo,
-                onCheckedChange = viewModel::onToggleShowAvalancheInfo
-            )
-            BentoHairlineDivider()
-            SettingsSwitchRow(
-                label = stringResource(R.string.settings_show_lift_status),
-                checked = state.showLiftStatus,
-                onCheckedChange = viewModel::onToggleShowLiftStatus
-            )
-            BentoHairlineDivider()
-            SettingsSwitchRow(
-                label = stringResource(R.string.settings_show_piste_status),
-                checked = state.showPisteStatus,
-                onCheckedChange = viewModel::onToggleShowPisteStatus
-            )
-        }
-
-        Text(
-            text = stringResource(R.string.settings_section_audio_integrations),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-
-        SettingsSectionCard {
-            SettingsSwitchRow(
-                label = stringResource(R.string.settings_tts_summary),
-                checked = state.ttsEnabled,
-                onCheckedChange = viewModel::onToggleTts
+                text = stringResource(R.string.settings_section_language_units),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)
             )
 
-            if (state.isTtsVoiceDataMissing) {
-                Text(
-                    text = stringResource(R.string.settings_tts_missing_voice_warning),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SignalAmber
-                )
-                OutlinedButton(
-                    onClick = {
-                        val installIntent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        runCatching { context.startActivity(installIntent) }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
-                    border = BorderStroke(1.dp, SignalAmber)
+            SettingsSectionCard(title = stringResource(R.string.settings_app_language)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_tts_install_voice_button),
-                        color = SignalAmber,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            SettingsSwitchRow(
-                label = stringResource(R.string.settings_tts_fallback_english),
-                checked = state.ttsFallbackToEnglish,
-                onCheckedChange = viewModel::onToggleTtsFallbackToEnglish
-            )
-
-            BentoHairlineDivider()
-
-            SettingsSwitchRow(
-                label = stringResource(R.string.settings_volume_keys_pause_resume),
-                checked = state.volumeKeysPauseResume,
-                onCheckedChange = viewModel::onToggleVolumeKeysPauseResume
-            )
-            Text(
-                text = stringResource(R.string.settings_volume_keys_pause_resume_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
-
-            SettingsCarDriveProtectionRow(
-                enabled = state.liveCarDriveProtectionEnabled,
-                onCheckedChange = viewModel::onToggleLiveCarDriveProtection
-            )
-        }
-
-        Text(
-            text = stringResource(R.string.settings_section_strava),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-
-        SettingsSectionCard {
-            // 1. Free Web Upload mode explanation (works out-of-the-box without API keys)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.CheckCircle,
-                    contentDescription = null,
-                    tint = AlpineGreen,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = stringResource(R.string.settings_strava_web_mode_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = AlpineGreen,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = stringResource(R.string.settings_strava_web_mode_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
-
-            OutlinedButton(
-                onClick = viewModel::onConnectStravaClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
-                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
-                border = BorderStroke(1.dp, GlacierCyan)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                    contentDescription = null,
-                    tint = GlacierCyan,
-                    modifier = Modifier.size(17.dp)
-                )
-                Text(
-                    text = stringResource(R.string.settings_strava_connect_action),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = GlacierCyan,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-            }
-
-            BentoHairlineDivider()
-
-            // 2. Direct Strava OAuth API mode (requires paid Strava developer keys since June 2026)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(if (state.isStravaConnected) AlpineGreen else IdleSlate)
-                    )
-                    Column {
-                        Text(
-                            text = stringResource(R.string.settings_strava_api_mode_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = state.stravaStatusText.asString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (state.isStravaConnected) {
-                                AlpineGreen
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                    state.availableLanguages.forEach { option ->
+                        FilterChip(
+                            selected = state.selectedLanguageTag == option.languageTag,
+                            onClick = { viewModel.onSelectLanguage(option.languageTag) },
+                            label = {
+                                Text(
+                                    text = option.label.asString(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = GlacierCyan,
+                                selectedLabelColor = OnGlacierCyan
+                            )
+                        )
+                    }
+                }
+            }
+
+            SettingsSectionCard(title = stringResource(R.string.settings_measurement_system)) {
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_units_system_default),
+                    selected = state.measurementSystem == MeasurementSystem.SYSTEM_DEFAULT,
+                    onClick = { viewModel.onSelectMeasurementSystem(MeasurementSystem.SYSTEM_DEFAULT) }
+                )
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_units_metric),
+                    selected = state.measurementSystem == MeasurementSystem.METRIC,
+                    onClick = { viewModel.onSelectMeasurementSystem(MeasurementSystem.METRIC) }
+                )
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_units_imperial),
+                    selected = state.measurementSystem == MeasurementSystem.IMPERIAL,
+                    onClick = { viewModel.onSelectMeasurementSystem(MeasurementSystem.IMPERIAL) }
+                )
+            }
+
+            // Appearance: System | Dark | Light
+            SettingsSectionCard(title = stringResource(R.string.settings_theme_title)) {
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_theme_system),
+                    selected = state.themeMode == ThemeMode.SYSTEM,
+                    onClick = { viewModel.onSelectThemeMode(ThemeMode.SYSTEM) }
+                )
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_theme_dark),
+                    selected = state.themeMode == ThemeMode.DARK,
+                    onClick = { viewModel.onSelectThemeMode(ThemeMode.DARK) }
+                )
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_theme_light),
+                    selected = state.themeMode == ThemeMode.LIGHT,
+                    onClick = { viewModel.onSelectThemeMode(ThemeMode.LIGHT) }
+                )
+                Text(
+                    text = stringResource(R.string.settings_theme_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Display Font & Telemetry Size (S / M / L) with Live Bento Preview
+            DisplayFontScaleCard(
+                selectedScale = state.displayFontScale,
+                previewSpeed = state.previewSpeed,
+                previewDistance = state.previewDistance,
+                previewDrop = state.previewDrop,
+                onSelectScale = viewModel::onSelectDisplayFontScale
+            )
+
+            SettingsSectionCard(title = stringResource(R.string.settings_slope_unit)) {
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_slope_degrees),
+                    selected = state.slopeUnit == SlopeUnit.DEGREES,
+                    onClick = { viewModel.onSelectSlopeUnit(SlopeUnit.DEGREES) }
+                )
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_slope_percent),
+                    selected = state.slopeUnit == SlopeUnit.PERCENT,
+                    onClick = { viewModel.onSelectSlopeUnit(SlopeUnit.PERCENT) }
+                )
+            }
+
+            SettingsSectionCard(title = stringResource(R.string.settings_piste_color_scheme)) {
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_piste_scheme_auto),
+                    selected = state.pisteColorScheme == PisteColorScheme.AUTO_BY_GPS,
+                    onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.AUTO_BY_GPS) }
+                )
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_piste_scheme_europe),
+                    selected = state.pisteColorScheme == PisteColorScheme.EUROPE,
+                    onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.EUROPE) }
+                )
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_piste_scheme_north_america),
+                    selected = state.pisteColorScheme == PisteColorScheme.NORTH_AMERICA,
+                    onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.NORTH_AMERICA) }
+                )
+                SettingsRadioRow(
+                    label = stringResource(R.string.settings_piste_scheme_japan),
+                    selected = state.pisteColorScheme == PisteColorScheme.JAPAN,
+                    onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.JAPAN) }
+                )
+            }
+
+            // Mountain Data Visibility toggles (Weather, Avalanche, Lifts, Pistes)
+            Text(
+                text = stringResource(R.string.settings_section_mountain_display),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            SettingsSectionCard {
+                Text(
+                    text = stringResource(R.string.settings_mountain_display_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                SettingsSwitchRow(
+                    label = stringResource(R.string.live_status_map_overlay_toggle),
+                    checked = state.showStatusOverlayOnMap,
+                    onCheckedChange = viewModel::onToggleShowStatusOverlayOnMap
+                )
+                BentoHairlineDivider()
+                SettingsSwitchRow(
+                    label = stringResource(R.string.settings_show_weather_info),
+                    checked = state.showWeatherInfo,
+                    onCheckedChange = viewModel::onToggleShowWeatherInfo
+                )
+                BentoHairlineDivider()
+                SettingsSwitchRow(
+                    label = stringResource(R.string.settings_show_avalanche_info),
+                    checked = state.showAvalancheInfo,
+                    onCheckedChange = viewModel::onToggleShowAvalancheInfo
+                )
+                BentoHairlineDivider()
+                SettingsSwitchRow(
+                    label = stringResource(R.string.settings_show_lift_status),
+                    checked = state.showLiftStatus,
+                    onCheckedChange = viewModel::onToggleShowLiftStatus
+                )
+                BentoHairlineDivider()
+                SettingsSwitchRow(
+                    label = stringResource(R.string.settings_show_piste_status),
+                    checked = state.showPisteStatus,
+                    onCheckedChange = viewModel::onToggleShowPisteStatus
+                )
+            }
+        }
+
+        // Group 2 — Tracking, Watch & Safety
+        SettingsCategoryGroupCard(
+            icon = Icons.Outlined.DownhillSkiing,
+            title = stringResource(R.string.settings_group_tracking_safety_title),
+            subtitle = stringResource(R.string.settings_group_tracking_safety_subtitle),
+            expanded = expandedGroup == 1,
+            onToggle = { expandedGroup = if (expandedGroup == 1) null else 1 }
+        ) {
+            // Gear Locker (Ski Equipment & Customizable 600 km Wax/Edge Service Interval)
+            Text(
+                text = stringResource(R.string.gear_section_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            GearLockerSectionCard(
+                gearItems = state.gearItemsUi,
+                onAddGearClick = viewModel::onOpenAddGearDialog,
+                onEditGearClick = viewModel::onOpenEditGearDialog,
+                onRecordServicedClick = viewModel::onRecordGearServiced
+            )
+
+            Text(
+                text = stringResource(R.string.settings_section_audio_integrations),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            SettingsSectionCard {
+                SettingsSwitchRow(
+                    label = stringResource(R.string.settings_tts_summary),
+                    checked = state.ttsEnabled,
+                    onCheckedChange = viewModel::onToggleTts
+                )
+
+                if (state.isTtsVoiceDataMissing) {
+                    Text(
+                        text = stringResource(R.string.settings_tts_missing_voice_warning),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SignalAmber
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val installIntent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(installIntent) }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                        border = BorderStroke(1.dp, SignalAmber)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_tts_install_voice_button),
+                            color = SignalAmber,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                TextButton(
-                    onClick = viewModel::onOpenStravaCredentialsDialog
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Key,
-                        contentDescription = null,
-                        tint = GlacierCyan,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.strava_action_edit_api_keys),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = GlacierCyan,
-                        maxLines = 1,
-                        modifier = Modifier.padding(start = 5.dp)
-                    )
-                }
-            }
+                SettingsSwitchRow(
+                    label = stringResource(R.string.settings_tts_fallback_english),
+                    checked = state.ttsFallbackToEnglish,
+                    onCheckedChange = viewModel::onToggleTtsFallbackToEnglish
+                )
 
-            Text(
-                text = stringResource(R.string.settings_strava_api_mode_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
+                BentoHairlineDivider()
 
-            if (state.isStravaBusy && state.stravaBusyStatusText != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = GlacierCyan
-                    )
-                    Text(
-                        text = state.stravaBusyStatusText!!.asString(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = GlacierCyan,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            if (state.stravaErrorText != null) {
+                SettingsSwitchRow(
+                    label = stringResource(R.string.settings_volume_keys_pause_resume),
+                    checked = state.volumeKeysPauseResume,
+                    onCheckedChange = viewModel::onToggleVolumeKeysPauseResume
+                )
                 Text(
-                    text = state.stravaErrorText!!.asString(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = RescueRed
+                    text = stringResource(R.string.settings_volume_keys_pause_resume_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+
+                SettingsCarDriveProtectionRow(
+                    enabled = state.liveCarDriveProtectionEnabled,
+                    onCheckedChange = viewModel::onToggleLiveCarDriveProtection
                 )
             }
 
-            if (state.isStravaConnected) {
-                OutlinedButton(
-                    onClick = viewModel::onDisconnectStravaClick,
-                    enabled = !state.isStravaBusy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
-                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
-                    border = BorderStroke(1.dp, RescueRed)
+            SettingsWearOsSection()
+
+            SettingsSensorsAndBatterySection(
+                state = state,
+                onToggleEnduranceMode = viewModel::onToggleEnduranceMode,
+                onScanBleHrClick = {
+                    val requiredPerms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        arrayOf(
+                            Manifest.permission.BLUETOOTH_SCAN,
+                            Manifest.permission.BLUETOOTH_CONNECT
+                        )
+                    } else {
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                    }
+                    val allGranted = requiredPerms.all { perm ->
+                        context.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+                    }
+                    if (allGranted) {
+                        viewModel.onStartBleHrScan()
+                    } else {
+                        blePermissionsLauncher.launch(requiredPerms)
+                    }
+                },
+                onStopBleHrScanClick = viewModel::onStopBleHrScan,
+                onConnectDiscoveredHrClick = viewModel::onPairAndConnectHrDevice,
+                onReconnectPairedHrClick = viewModel::onReconnectPairedHrDevice,
+                onForgetPairedHrClick = viewModel::onDisconnectAndForgetHrDevice
+            )
+
+            SettingsBatteryProtectionCard(
+                onOpenBatteryCheck = onOpenBatteryCheck,
+                onOpenSetupGuide = onOpenSetupGuide
+            )
+        }
+
+        // Group 3 — Backup, Offline & Integrations
+        SettingsCategoryGroupCard(
+            icon = Icons.Outlined.CloudSync,
+            title = stringResource(R.string.settings_group_backup_integrations_title),
+            subtitle = stringResource(R.string.settings_group_backup_integrations_subtitle),
+            expanded = expandedGroup == 2,
+            onToggle = { expandedGroup = if (expandedGroup == 2) null else 2 }
+        ) {
+            // Offline Resort Maps & Cached Pistes
+            Text(
+                text = stringResource(R.string.offline_section_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            OfflineResortPacksSectionCard(
+                packs = state.offlinePacksUi,
+                onDeletePack = viewModel::onDeleteOfflinePack
+            )
+
+            SettingsAutoCloudBackupSection()
+
+            SettingsSeasonBackupSection(
+                state = state,
+                onExportBackupClick = {
+                    runCatching { exportBackupLauncher.launch(viewModel.suggestedBackupFileName()) }
+                },
+                onRestoreBackupClick = {
+                    runCatching {
+                        restoreBackupLauncher.launch(
+                            arrayOf("application/zip", "application/octet-stream")
+                        )
+                    }
+                }
+            )
+
+            Text(
+                text = stringResource(R.string.settings_section_strava),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            SettingsSectionCard {
+                // 1. Free Web Upload mode explanation (works out-of-the-box without API keys)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = AlpineGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Text(
-                        text = stringResource(R.string.settings_strava_disconnect_action),
-                        color = RescueRed,
+                        text = stringResource(R.string.settings_strava_web_mode_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = AlpineGreen,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            } else if (state.isStravaConfigured) {
-                Button(
-                    onClick = viewModel::onConnectStravaDirectApiClick,
-                    enabled = !state.isStravaBusy,
+                Text(
+                    text = stringResource(R.string.settings_strava_web_mode_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+
+                OutlinedButton(
+                    onClick = viewModel::onConnectStravaClick,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
                     shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = GlacierCyan,
-                        contentColor = OnGlacierCyan
-                    )
+                    border = BorderStroke(1.dp, GlacierCyan)
                 ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentDescription = null,
+                        tint = GlacierCyan,
+                        modifier = Modifier.size(17.dp)
+                    )
                     Text(
-                        text = stringResource(R.string.settings_strava_api_authorize_action),
+                        text = stringResource(R.string.settings_strava_connect_action),
                         style = MaterialTheme.typography.labelLarge,
+                        color = GlacierCyan,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+
+                BentoHairlineDivider()
+
+                // 2. Direct Strava OAuth API mode (requires paid Strava developer keys since June 2026)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(if (state.isStravaConnected) AlpineGreen else IdleSlate)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.settings_strava_api_mode_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = state.stravaStatusText.asString(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.isStravaConnected) {
+                                    AlpineGreen
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    TextButton(
+                        onClick = viewModel::onOpenStravaCredentialsDialog
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Key,
+                            contentDescription = null,
+                            tint = GlacierCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.strava_action_edit_api_keys),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GlacierCyan,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 5.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.settings_strava_api_mode_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+
+                if (state.isStravaBusy && state.stravaBusyStatusText != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = GlacierCyan
+                        )
+                        Text(
+                            text = state.stravaBusyStatusText!!.asString(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GlacierCyan,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (state.stravaErrorText != null) {
+                    Text(
+                        text = state.stravaErrorText!!.asString(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = RescueRed
+                    )
+                }
+
+                if (state.isStravaConnected) {
+                    OutlinedButton(
+                        onClick = viewModel::onDisconnectStravaClick,
+                        enabled = !state.isStravaBusy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                        shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                        border = BorderStroke(1.dp, RescueRed)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_strava_disconnect_action),
+                            color = RescueRed,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else if (state.isStravaConfigured) {
+                    Button(
+                        onClick = viewModel::onConnectStravaDirectApiClick,
+                        enabled = !state.isStravaBusy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                        shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GlacierCyan,
+                            contentColor = OnGlacierCyan
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_strava_api_authorize_action),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                BentoHairlineDivider()
+
+                SettingsSwitchRow(
+                    label = stringResource(R.string.settings_strava_always_english),
+                    checked = state.stravaAlwaysEnglish,
+                    onCheckedChange = viewModel::onToggleStravaAlwaysEnglish
+                )
+
+                SettingsSwitchRow(
+                    label = stringResource(R.string.settings_strava_web_skip_guide),
+                    checked = state.stravaWebSkipGuide,
+                    onCheckedChange = viewModel::onToggleStravaWebSkipGuide
+                )
+            }
+
+            HealthConnectSettingsSectionCard(
+                availability = state.healthConnectAvailability,
+                hasWritePermissions = state.hasHealthConnectPermissions,
+                autoSyncEnabled = state.healthConnectAutoSync,
+                onRequestPermissionsClick = {
+                    runCatching {
+                        healthConnectPermissionLauncher.launch(HealthConnectManager.REQUIRED_WRITE_PERMISSIONS)
+                    }
+                },
+                onOpenHealthConnectOrStoreClick = {
+                    val intent = viewModel.buildHealthConnectInstallOrSettingsIntent().apply {
+                        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { context.startActivity(intent) }
+                },
+                onToggleAutoSync = viewModel::onToggleHealthConnectAutoSync
+            )
+        }
+
+        // Group 4 — App, Updates & Support
+        SettingsCategoryGroupCard(
+            icon = Icons.Outlined.Info,
+            title = stringResource(R.string.settings_group_app_support_title),
+            subtitle = stringResource(R.string.settings_group_app_support_subtitle),
+            expanded = expandedGroup == 3,
+            onToggle = { expandedGroup = if (expandedGroup == 3) null else 3 }
+        ) {
+            SettingsAppUpdatesSection(
+                state = state,
+                showInstallPermissionHint = showInstallPermissionHint,
+                installLaunchFailed = installLaunchFailed,
+                onCheckForUpdatesClick = viewModel::onCheckForUpdatesClick,
+                onDownloadUpdateClick = { update ->
+                    installLaunchFailed = false
+                    showInstallPermissionHint = false
+                    if (update.hasDirectApkAsset) {
+                        viewModel.onStartInAppUpdateDownload(update)
+                    } else {
+                        viewModel.updateInstaller.openInBrowser(context, update.directApkUrl)
+                    }
+                },
+                onCancelDownloadClick = {
+                    installLaunchFailed = false
+                    showInstallPermissionHint = false
+                    viewModel.onCancelUpdateDownload()
+                },
+                onInstallUpdateClick = { apkFile, fallbackUrl ->
+                    installLaunchFailed = false
+                    launchApkInstall(apkFile, fallbackUrl)
+                },
+                onOpenInBrowserClick = { url ->
+                    viewModel.updateInstaller.openInBrowser(context, url)
+                },
+                onOpenReleaseNotesClick = { url ->
+                    viewModel.updateInstaller.openInBrowser(context, url)
+                }
+            )
+
+            SettingsSupportDevelopmentSection(
+                onOpenSupportUrl = { url ->
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                    }
+                }
+            )
+
+            if (BuildConfig.DEBUG && state.isDebugSimulatorSupported) {
+                Text(
+                    text = stringResource(R.string.settings_section_developer_debug),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+
+                SettingsSectionCard {
+                    SettingsSwitchRow(
+                        label = stringResource(R.string.settings_debug_simulate_ski_day),
+                        checked = state.isDebugSimulationRunning,
+                        onCheckedChange = { wantEnabled ->
+                            if (!wantEnabled) {
+                                viewModel.onSetDebugSimulationEnabled(false)
+                            } else if (viewModel.hasLocationPermission()) {
+                                viewModel.onSetDebugSimulationEnabled(true)
+                            } else {
+                                val perms = buildList {
+                                    add(Manifest.permission.ACCESS_FINE_LOCATION)
+                                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        add(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                }
+                                simulatorPermissionsLauncher.launch(perms.toTypedArray())
+                            }
+                        }
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_debug_simulate_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-
-            BentoHairlineDivider()
-
-            SettingsSwitchRow(
-                label = stringResource(R.string.settings_strava_always_english),
-                checked = state.stravaAlwaysEnglish,
-                onCheckedChange = viewModel::onToggleStravaAlwaysEnglish
-            )
-
-            SettingsSwitchRow(
-                label = stringResource(R.string.settings_strava_web_skip_guide),
-                checked = state.stravaWebSkipGuide,
-                onCheckedChange = viewModel::onToggleStravaWebSkipGuide
-            )
         }
 
         if (state.showStravaCredentialsDialog) {
@@ -702,24 +897,6 @@ fun SettingsScreen(
             )
         }
 
-        HealthConnectSettingsSectionCard(
-            availability = state.healthConnectAvailability,
-            hasWritePermissions = state.hasHealthConnectPermissions,
-            autoSyncEnabled = state.healthConnectAutoSync,
-            onRequestPermissionsClick = {
-                runCatching {
-                    healthConnectPermissionLauncher.launch(HealthConnectManager.REQUIRED_WRITE_PERMISSIONS)
-                }
-            },
-            onOpenHealthConnectOrStoreClick = {
-                val intent = viewModel.buildHealthConnectInstallOrSettingsIntent().apply {
-                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                runCatching { context.startActivity(intent) }
-            },
-            onToggleAutoSync = viewModel::onToggleHealthConnectAutoSync
-        )
-
         val editingGear = state.editingGearDraft
         if (editingGear != null) {
             GearEditorDialog(
@@ -730,132 +907,98 @@ fun SettingsScreen(
                 onDismiss = viewModel::onDismissGearDialog
             )
         }
+    }
+}
 
-        SettingsSensorsAndBatterySection(
-            state = state,
-            onToggleEnduranceMode = viewModel::onToggleEnduranceMode,
-            onScanBleHrClick = {
-                val requiredPerms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    arrayOf(
-                        Manifest.permission.BLUETOOTH_SCAN,
-                        Manifest.permission.BLUETOOTH_CONNECT
+@Composable
+private fun SettingsCategoryGroupCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(PisteLabDimens.BentoCardCornerRadius)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = if (expanded) SurfaceElevated else SurfaceCard,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (expanded) GlacierCyan.copy(alpha = 0.45f) else BorderSubtle
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight)
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (expanded) GlacierCyan.copy(alpha = 0.16f) else SurfaceElevated
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (expanded) GlacierCyan else TextSecondary,
+                        modifier = Modifier.size(20.dp)
                     )
-                } else {
-                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
                 }
-                val allGranted = requiredPerms.all { perm ->
-                    context.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
-                }
-                if (allGranted) {
-                    viewModel.onStartBleHrScan()
-                } else {
-                    blePermissionsLauncher.launch(requiredPerms)
-                }
-            },
-            onStopBleHrScanClick = viewModel::onStopBleHrScan,
-            onConnectDiscoveredHrClick = viewModel::onPairAndConnectHrDevice,
-            onReconnectPairedHrClick = viewModel::onReconnectPairedHrDevice,
-            onForgetPairedHrClick = viewModel::onDisconnectAndForgetHrDevice
-        )
 
-        SettingsBatteryProtectionCard(
-            onOpenBatteryCheck = onOpenBatteryCheck,
-            onOpenSetupGuide = onOpenSetupGuide
-        )
-
-        SettingsWearOsSection()
-
-        SettingsSeasonBackupSection(
-            state = state,
-            onExportBackupClick = {
-                runCatching { exportBackupLauncher.launch(viewModel.suggestedBackupFileName()) }
-            },
-            onRestoreBackupClick = {
-                runCatching {
-                    restoreBackupLauncher.launch(
-                        arrayOf("application/zip", "application/octet-stream")
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-        )
 
-        SettingsAutoCloudBackupSection()
-
-        SettingsAppUpdatesSection(
-            state = state,
-            showInstallPermissionHint = showInstallPermissionHint,
-            installLaunchFailed = installLaunchFailed,
-            onCheckForUpdatesClick = viewModel::onCheckForUpdatesClick,
-            onDownloadUpdateClick = { update ->
-                installLaunchFailed = false
-                showInstallPermissionHint = false
-                if (update.hasDirectApkAsset) {
-                    viewModel.onStartInAppUpdateDownload(update)
-                } else {
-                    viewModel.updateInstaller.openInBrowser(context, update.directApkUrl)
-                }
-            },
-            onCancelDownloadClick = {
-                installLaunchFailed = false
-                showInstallPermissionHint = false
-                viewModel.onCancelUpdateDownload()
-            },
-            onInstallUpdateClick = { apkFile, fallbackUrl ->
-                installLaunchFailed = false
-                launchApkInstall(apkFile, fallbackUrl)
-            },
-            onOpenInBrowserClick = { url ->
-                viewModel.updateInstaller.openInBrowser(context, url)
-            },
-            onOpenReleaseNotesClick = { url ->
-                viewModel.updateInstaller.openInBrowser(context, url)
-            }
-        )
-
-        SettingsSupportDevelopmentSection(
-            onOpenSupportUrl = { url ->
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                }
-            }
-        )
-
-        if (BuildConfig.DEBUG && state.isDebugSimulatorSupported) {
-            Text(
-                text = stringResource(R.string.settings_section_developer_debug),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-
-            SettingsSectionCard {
-                SettingsSwitchRow(
-                    label = stringResource(R.string.settings_debug_simulate_ski_day),
-                    checked = state.isDebugSimulationRunning,
-                    onCheckedChange = { wantEnabled ->
-                        if (!wantEnabled) {
-                            viewModel.onSetDebugSimulationEnabled(false)
-                        } else if (viewModel.hasLocationPermission()) {
-                            viewModel.onSetDebugSimulationEnabled(true)
-                        } else {
-                            val perms = buildList {
-                                add(Manifest.permission.ACCESS_FINE_LOCATION)
-                                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    add(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            }
-                            simulatorPermissionsLauncher.launch(perms.toTypedArray())
-                        }
-                    }
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = if (expanded) GlacierCyan else TextSecondary,
+                    modifier = Modifier.size(24.dp)
                 )
-                Text(
-                    text = stringResource(R.string.settings_debug_simulate_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(PisteLabDimens.CardSpacing)
+                ) {
+                    BentoHairlineDivider()
+                    content()
+                }
             }
         }
     }
