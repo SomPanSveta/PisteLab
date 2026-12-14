@@ -1,4 +1,4 @@
-# PRD: PisteLab – Zimná telemetrická Android aplikácia (`v0.21.0`)
+# PRD: PisteLab – Zimná telemetrická Android aplikácia (`v0.22.0`)
 
 ## 1. Cieľ, identita a vízia
 - **Názov aplikácie:** `PisteLab`
@@ -64,10 +64,11 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 
 ---
 
-## 5. Stav dodávky (`v0.21.0`)
+## 5. Stav dodávky (`v0.22.0`)
 
 | Fáza / Modul | Stav | Poznámka |
 | :--- | :---: | :--- |
+| **UX & Glove-Ergonomics zjednodušenie (`v0.22.0`, `A1`–`A4`)** | **Hotové** | 4 rozbaľovacie skupiny Nastavení (*Mapa a zobrazenie*, *Záznam, hodinky a bezpečnosť*, *Záloha, offline a integrácie*, *Aplikácia, aktualizácie a podpora*), jednotný spodný hárok **Vrstvy mapy** (iba 3 tlačidlá v rukaviciach na mape: *Vycentrovať, Vrstvy, Celá obrazovka*), okamžité vyhľadávanie v 114 strediskách s pripnutými obľúbenými a naposledy zobrazenými na začiatku (Live Status aj Predpoveď snehu), a 1-klik Pre-Start obrazovka s kompaktným pilom *Disciplína a výbava* |
 | **Fáza 1 (MVP jadro, senzory, mapa, TTS, SOS, GPX, Strava)** | **Hotové** | Vrátane bezplatného asistovaného Strava Web Uploadu |
 | **Fáza 1.5 (OSM Matching, Ghost Compare, IMU oblúky, 10 jazykov)** | **Hotové** | Vrátane sektorovej mapy a `LocalizationIntegrityTest` |
 | **6 zimných disciplín (`SkiMode`)** | **Hotové** | Alpské, Snowboard, Telemark, Skialp, Bežky, Snežnice (engine, GPX, FIT, Strava, Health Connect, UI) |
