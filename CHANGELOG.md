@@ -22,6 +22,9 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
   - Extended `RegionalMountainDataCoordinator`, `SlovakiaLiveUiMappers`, and `ResortLiveStatusSheet` with `ResortCountry.DE` while keeping Room database schema unchanged at `version = 1` and pure-Kotlin `domain/germany/` strictly in SI units.
   - Localized all new Germany & `SK + CZ + AT + DE` regional strings across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and updated the 10-language landing page, Fastlane changelogs, Obtainium manifest, and GitHub Wiki.
 
+### Changed
+- **Landing Page Copy & Formatting Overhaul (`docs/index.html`, `docs/i18n.js`):** Simplified all website text across all 10 languages to focus on clear user benefits instead of internal technical jargon, streamlined feature cards to a balanced 8-card grid, balanced both spotlight sections, and added structured bullet/numbered-step formatting to FAQ answers (supported resorts and Wear OS setup).
+
 ## [0.17.0] - 2026-12-14
 
 ### Added
