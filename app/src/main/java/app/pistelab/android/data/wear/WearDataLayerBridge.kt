@@ -2,6 +2,7 @@ package app.pistelab.android.data.wear
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.core.content.edit
 import app.pistelab.android.data.sensor.LiveTelemetrySnapshot
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.domain.model.ActivityState
@@ -30,6 +31,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /**
+ * Summary of the most recently synced standalone watch ski session.
+ */
+data class SyncedWatchSessionSummary(
+    val sessionId: String,
+    val title: String,
+    val syncedAtEpochMs: Long,
+    val runsCount: Int = 0,
+    val verticalDropMeters: Double = 0.0
+)
+
+/**
+ * Result of a manual "Check watch sync" action triggered from Settings.
+ */
+enum class WatchSyncCheckStatus {
+    SYNCED_NEW,
+    UP_TO_DATE,
+    UNAVAILABLE,
+    FAILED
+}
+
+/**
  * Observable status of the paired Wear OS companion watch on the phone side.
  */
 data class WearWatchConnectionState(
@@ -38,7 +60,11 @@ data class WearWatchConnectionState(
     val connectedNodeName: String? = null,
     val connectedNodeCount: Int = 0,
     val watchHeartRateBpm: Int? = null,
-    val watchHeartRateUpdatedAtMs: Long? = null
+    val watchHeartRateUpdatedAtMs: Long? = null,
+    val lastSyncedWatchSession: SyncedWatchSessionSummary? = null,
+    val syncedWatchSessionCount: Int = 0,
+    val isCheckingWatchSync: Boolean = false,
+    val lastWatchSyncCheckStatus: WatchSyncCheckStatus? = null
 )
 
 /**
@@ -55,7 +81,11 @@ class WearDataLayerBridge @Inject constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val _connectionState = MutableStateFlow(WearWatchConnectionState())
+    private val prefs by lazy {
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    private val _connectionState = MutableStateFlow(loadInitialConnectionState())
     val connectionState: StateFlow<WearWatchConnectionState> = _connectionState.asStateFlow()
 
     @Volatile
@@ -70,8 +100,8 @@ class WearDataLayerBridge @Inject constructor(
     init {
         scope.launch {
             runCatching {
-                userPreferencesRepository.userPreferences.collect { prefs ->
-                    cachedMeasurementSystem = prefs.measurementSystem
+                userPreferencesRepository.userPreferences.collect { userPrefs ->
+                    cachedMeasurementSystem = userPrefs.measurementSystem
                 }
             }
         }
@@ -131,7 +161,7 @@ class WearDataLayerBridge @Inject constructor(
     /**
      * Publishes live ski telemetry to Wear OS via `DataClient` on `/pistelab/live_state`.
      * Throttled to ~1.5 s during steady-state GPS ticks, but emitted immediately on lifecycle,
-     * activity-state, run-count, piste, or unit-system changes, or when [force] is `true`.
+     * activity-state, discipline, run-count, piste, or unit-system changes, or when [force] is `true`.
      */
     fun publishTelemetryIfNeeded(
         snapshot: LiveTelemetrySnapshot,
@@ -155,7 +185,8 @@ class WearDataLayerBridge @Inject constructor(
             previous.activityState != wearSnapshot.activityState ||
             previous.runsCount != wearSnapshot.runsCount ||
             previous.unitSystem != wearSnapshot.unitSystem ||
-            previous.currentPisteLabel != wearSnapshot.currentPisteLabel
+            previous.currentPisteLabel != wearSnapshot.currentPisteLabel ||
+            previous.skiMode != wearSnapshot.skiMode
 
         if (!force && !isSignificantChange && (nowMono - lastPublishedMonoMs) < PUBLISH_THROTTLE_MS) {
             return
@@ -202,6 +233,93 @@ class WearDataLayerBridge @Inject constructor(
         }
     }
 
+    /**
+     * Records a newly ingested standalone watch ski session in observable state and persists
+     * the summary across app restarts.
+     */
+    fun onStandaloneWatchSessionSynced(
+        sessionId: String,
+        title: String,
+        syncedAtEpochMs: Long,
+        runsCount: Int,
+        verticalDropMeters: Double
+    ) {
+        val summary = SyncedWatchSessionSummary(
+            sessionId = sessionId,
+            title = title,
+            syncedAtEpochMs = syncedAtEpochMs,
+            runsCount = runsCount.coerceAtLeast(0),
+            verticalDropMeters = verticalDropMeters.coerceAtLeast(0.0)
+        )
+        var nextCount = 1
+        _connectionState.update { prev ->
+            val alreadyCounted = prev.lastSyncedWatchSession?.sessionId == sessionId
+            nextCount = if (alreadyCounted) {
+                prev.syncedWatchSessionCount.coerceAtLeast(1)
+            } else {
+                prev.syncedWatchSessionCount + 1
+            }
+            prev.copy(
+                isWearApiAvailable = true,
+                lastSyncedWatchSession = summary,
+                syncedWatchSessionCount = nextCount
+            )
+        }
+        runCatching {
+            prefs.edit {
+                putInt(KEY_SYNCED_COUNT, nextCount)
+                putString(KEY_LAST_SYNCED_ID, summary.sessionId)
+                putString(KEY_LAST_SYNCED_TITLE, summary.title)
+                putLong(KEY_LAST_SYNCED_AT_MS, summary.syncedAtEpochMs)
+                putInt(KEY_LAST_SYNCED_RUNS, summary.runsCount)
+                putFloat(KEY_LAST_SYNCED_VERTICAL_M, summary.verticalDropMeters.toFloat())
+            }
+        }
+    }
+
+    fun setWatchSyncCheckState(
+        isChecking: Boolean,
+        resultStatus: WatchSyncCheckStatus? = null
+    ) {
+        _connectionState.update { prev ->
+            prev.copy(
+                isCheckingWatchSync = isChecking,
+                lastWatchSyncCheckStatus = if (isChecking) prev.lastWatchSyncCheckStatus else resultStatus
+            )
+        }
+    }
+
+    fun isPlayServicesAvailable(): Boolean = runCatching {
+        GoogleApiAvailability.getInstance()
+            .isGooglePlayServicesAvailable(appContext) == ConnectionResult.SUCCESS
+    }.getOrDefault(false)
+
+    private fun loadInitialConnectionState(): WearWatchConnectionState {
+        return runCatching {
+            val count = prefs.getInt(KEY_SYNCED_COUNT, 0).coerceAtLeast(0)
+            val lastId = prefs.getString(KEY_LAST_SYNCED_ID, null)?.takeIf { it.isNotBlank() }
+            val lastTitle = prefs.getString(KEY_LAST_SYNCED_TITLE, null)?.takeIf { it.isNotBlank() }
+            val lastAt = prefs.getLong(KEY_LAST_SYNCED_AT_MS, 0L)
+            val lastRuns = prefs.getInt(KEY_LAST_SYNCED_RUNS, 0).coerceAtLeast(0)
+            val lastVert = prefs.getFloat(KEY_LAST_SYNCED_VERTICAL_M, 0f).toDouble().coerceAtLeast(0.0)
+            val summary = if (lastId != null && lastTitle != null && lastAt > 0L) {
+                SyncedWatchSessionSummary(
+                    sessionId = lastId,
+                    title = lastTitle,
+                    syncedAtEpochMs = lastAt,
+                    runsCount = lastRuns,
+                    verticalDropMeters = lastVert
+                )
+            } else {
+                null
+            }
+            WearWatchConnectionState(
+                lastSyncedWatchSession = summary,
+                syncedWatchSessionCount = count
+            )
+        }.getOrDefault(WearWatchConnectionState())
+    }
+
     private fun mapToWearSnapshot(
         snapshot: LiveTelemetrySnapshot,
         currentPisteLabel: String?,
@@ -237,14 +355,10 @@ class WearDataLayerBridge @Inject constructor(
             heartRateBpm = snapshot.currentHeartRateBpm?.takeIf(WearSyncCodec::isValidHeartRateBpm),
             currentPisteLabel = currentPisteLabel?.trim()?.takeIf { it.isNotEmpty() },
             unitSystem = unitSystem,
-            updatedAtEpochMs = nowEpochMs
+            updatedAtEpochMs = nowEpochMs,
+            skiMode = snapshot.activeMode.dbValue
         )
     }
-
-    private fun isPlayServicesAvailable(): Boolean = runCatching {
-        GoogleApiAvailability.getInstance()
-            .isGooglePlayServicesAvailable(appContext) == ConnectionResult.SUCCESS
-    }.getOrDefault(false)
 
     private fun nowMonotonicMs(): Long {
         val elapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
@@ -253,5 +367,12 @@ class WearDataLayerBridge @Inject constructor(
 
     companion object {
         private const val PUBLISH_THROTTLE_MS = 1_500L
+        private const val PREFS_NAME = "pistelab_wear_bridge_prefs"
+        private const val KEY_SYNCED_COUNT = "synced_watch_session_count"
+        private const val KEY_LAST_SYNCED_ID = "last_synced_watch_id"
+        private const val KEY_LAST_SYNCED_TITLE = "last_synced_watch_title"
+        private const val KEY_LAST_SYNCED_AT_MS = "last_synced_watch_at_ms"
+        private const val KEY_LAST_SYNCED_RUNS = "last_synced_watch_runs"
+        private const val KEY_LAST_SYNCED_VERTICAL_M = "last_synced_watch_vertical_m"
     }
 }

@@ -19,6 +19,7 @@ import app.pistelab.wear.R
 import app.pistelab.wear.WearMainActivity
 import app.pistelab.wear.data.WearLiveTelemetrySnapshot
 import app.pistelab.wear.data.WearTelemetryRepository
+import app.pistelab.wear.data.WearTileDisplayState
 import app.pistelab.wear.data.WearUnitFormatter
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -31,8 +32,8 @@ class PisteLabWearTileService : TileService() {
     override fun onTileRequest(
         requestParams: RequestBuilders.TileRequest
     ): ListenableFuture<TileBuilders.Tile> = CallbackToFutureAdapter.getFuture { completer ->
-        val snapshot = WearTelemetryRepository.loadPersistedSnapshot(applicationContext)
-        val layout = buildTileLayout(snapshot)
+        val tileState = WearTelemetryRepository.loadTileDisplayState(applicationContext)
+        val layout = buildTileLayout(tileState)
         val timeline = TimelineBuilders.Timeline.Builder()
             .addTimelineEntry(
                 TimelineBuilders.TimelineEntry.Builder()
@@ -66,8 +67,9 @@ class PisteLabWearTileService : TileService() {
     }
 
     private fun buildTileLayout(
-        snapshot: WearLiveTelemetrySnapshot?
+        tileState: WearTileDisplayState
     ): LayoutElementBuilders.LayoutElement {
+        val snapshot = tileState.snapshot
         val launchClickable = ModifiersBuilders.Clickable.Builder()
             .setId(CLICK_ID_OPEN_APP)
             .setOnClick(
@@ -84,6 +86,10 @@ class PisteLabWearTileService : TileService() {
 
         val headerBadge = when {
             snapshot == null -> getString(R.string.wear_tile_header_ready)
+            tileState.isStandaloneWatch && snapshot.isPaused ->
+                getString(R.string.wear_tile_header_watch_paused)
+            tileState.isStandaloneWatch && snapshot.isRecording ->
+                getString(R.string.wear_tile_header_watch_recording)
             snapshot.isPaused -> getString(R.string.wear_tile_header_paused)
             snapshot.isRecording -> getString(R.string.wear_tile_header_recording)
             else -> getString(R.string.wear_tile_header_ready)

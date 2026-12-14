@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wear_standalone_session_title">Lyžiarsky deň z hodiniek</string>
+    <string name="wear_standalone_session_title_with_watch">Lyžiarsky deň (%1$s)</string>
+
+    <string name="wear_standalone_notif_channel_name">Synchronizácia z hodiniek</string>
+    <string name="wear_standalone_notif_channel_desc">Upozorní po dokončení synchronizácie jazdy zaznamenanej na hodinkách Wear OS.</string>
+    <string name="wear_standalone_notif_synced_title">Jazda z hodiniek synchronizovaná</string>
+    <string name="wear_standalone_notif_synced_body">%1$s • %2$s</string>
+    <string name="wear_standalone_notif_synced_body_no_runs">Uložené v histórii • %1$s</string>
+
+    <plurals name="wear_standalone_runs_count">
+        <item quantity="one">%1$d zjazd</item>
+        <item quantity="few">%1$d zjazdy</item>
+        <item quantity="many">%1$d zjazdu</item>
+        <item quantity="other">%1$d zjazdov</item>
+    </plurals>
+
+    <plurals name="wear_settings_synced_sessions_count">
+        <item quantity="one">%1$d samostatná jazda z hodiniek synchronizovaná</item>
+        <item quantity="few">%1$d samostatné jazdy z hodiniek synchronizované</item>
+        <item quantity="many">%1$d samostatnej jazdy z hodiniek synchronizovanej</item>
+        <item quantity="other">%1$d samostatných jázd z hodiniek synchronizovaných</item>
+    </plurals>
+    <string name="wear_settings_last_synced_format">Naposledy synchronizované: %1$s (%2$s)</string>
+    <string name="wear_settings_check_watch_sync">Skontrolovať sync hodiniek</string>
+    <string name="wear_settings_checking_watch_sync">Kontrolujem hodinky…</string>
+    <string name="wear_settings_sync_result_new">Nová jazda z hodiniek uložená do histórie.</string>
+    <string name="wear_settings_sync_result_up_to_date">Žiadne čakajúce jazdy v hodinkách.</string>
+    <string name="wear_settings_sync_result_unavailable">Synchronizácia Wear OS nie je na tomto zariadení dostupná.</string>
+    <string name="wear_settings_sync_result_failed">Nepodarilo sa teraz načítať jazdy z hodiniek.</string>
+</resources>

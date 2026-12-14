@@ -55,4 +55,23 @@ class WearSyncCodecTest {
         val valid = WearHeartRateSample(bpm = 138, timestampEpochMs = 1_736_111_222_000L)
         assertEquals(valid, WearSyncCodec.decodeHeartRateSample(WearSyncCodec.encodeHeartRateSample(valid)))
     }
+
+    @Test
+    fun `round-trips skiMode backward-compatibly and exposes standalone sync constants`() {
+        val snap = WearLiveTelemetrySnapshot(
+            isRecording = true,
+            skiMode = "SKITOUR"
+        )
+        val decoded = WearSyncCodec.decodeSnapshot(WearSyncCodec.encodeSnapshot(snap))
+        assertEquals("SKITOUR", decoded?.skiMode)
+        assertEquals(
+            WearLiveTelemetrySnapshot.DEFAULT_SKI_MODE,
+            WearSyncCodec.decodeSnapshot("""{"isRecording":false}""")?.skiMode
+        )
+
+        assertEquals("/pistelab/standalone_session/", WearSyncCodec.PATH_STANDALONE_SESSION_PREFIX)
+        assertEquals("/pistelab/standalone_ack", WearSyncCodec.PATH_STANDALONE_ACK)
+        assertEquals("track_gzip", WearSyncCodec.DATA_KEY_TRACK_ASSET)
+        assertEquals("session_id", WearSyncCodec.DATA_KEY_SESSION_ID)
+    }
 }

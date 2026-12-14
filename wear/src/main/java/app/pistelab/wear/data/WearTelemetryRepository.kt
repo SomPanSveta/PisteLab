@@ -7,6 +7,7 @@ import app.pistelab.wear.tile.PisteLabWearTileService
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Wearable
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,22 +18,61 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
+/**
+ * Live state of a standalone watch GPS recording session driven by `WearStandaloneTrackingService`.
+ */
+data class WearStandaloneLiveState(
+    val isActive: Boolean = false,
+    val isPaused: Boolean = false,
+    val sessionId: String? = null,
+    val skiMode: String = WearLiveTelemetrySnapshot.DEFAULT_SKI_MODE,
+    val gpsQuality: WearGpsQuality = WearGpsQuality.SEARCHING,
+    val currentSpeedMs: Double = 0.0,
+    val maxSpeedMs: Double = 0.0,
+    val verticalDropM: Double = 0.0,
+    val cleanDistanceM: Double = 0.0,
+    val runsCount: Int = 0,
+    val altitudeM: Double = 0.0,
+    val heartRateBpm: Int? = null,
+    val elapsedActiveMs: Long = 0L,
+    val activityState: String = WearLiveTelemetrySnapshot.STATE_IDLE,
+    val pointCount: Int = 0
+)
+
+/**
+ * Tile snapshot wrapper distinguishing whether the active/latest telemetry originates from
+ * standalone watch GPS recording or the paired phone companion.
+ */
+data class WearTileDisplayState(
+    val snapshot: WearLiveTelemetrySnapshot?,
+    val isStandaloneWatch: Boolean
+)
+
 data class WearCompanionState(
     val snapshot: WearLiveTelemetrySnapshot? = null,
     val isPhoneConnected: Boolean = false,
     val isWatchHrEnabled: Boolean = false,
-    val localWatchHrBpm: Int? = null
+    val localWatchHrBpm: Int? = null,
+    val standalone: WearStandaloneLiveState = WearStandaloneLiveState(),
+    val selectedSkiMode: String = WearLiveTelemetrySnapshot.DEFAULT_SKI_MODE,
+    val pendingSyncCount: Int = 0,
+    val isSyncingPending: Boolean = false,
+    val unitSystem: String = WearLiveTelemetrySnapshot.UNIT_METRIC
 )
 
 /**
  * Shared singleton repository coordinating Wearable Data Layer sync, persistent last-snapshot
- * cache for the Wear OS Tile, and remote control / heart-rate messaging to the phone.
+ * cache for the Wear OS Tile, standalone watch GPS state, pending offline session uploads,
+ * and remote control / heart-rate messaging to the phone.
  */
 object WearTelemetryRepository {
 
     private const val PREFS_NAME = "pistelab_wear_cache"
     private const val KEY_LAST_SNAPSHOT_JSON = "last_snapshot_json"
+    private const val KEY_LAST_SNAPSHOT_IS_STANDALONE = "last_snapshot_is_standalone"
     private const val KEY_WATCH_HR_ENABLED = "watch_hr_enabled"
+    private const val KEY_SELECTED_SKI_MODE = "selected_ski_mode"
+    private const val KEY_UNIT_SYSTEM = "unit_system"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -47,16 +87,36 @@ object WearTelemetryRepository {
         synchronized(this) {
             if (initialized) return
             val appCtx = context.applicationContext
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val cached = loadPersistedSnapshot(appCtx)
-            val hrEnabled = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_WATCH_HR_ENABLED, false)
+            val hrEnabled = prefs.getBoolean(KEY_WATCH_HR_ENABLED, false)
+            val storedMode = WearSyncCodec.sanitizeSkiMode(
+                prefs.getString(KEY_SELECTED_SKI_MODE, WearLiveTelemetrySnapshot.DEFAULT_SKI_MODE)
+            )
+            val storedUnit = prefs.getString(KEY_UNIT_SYSTEM, null)
+                ?.let(WearSyncCodec::sanitizeUnitSystem)
+                ?: cached?.unitSystem
+                ?: defaultUnitSystemForLocale()
+
             _state.update {
                 it.copy(
                     snapshot = cached ?: it.snapshot,
-                    isWatchHrEnabled = hrEnabled
+                    isWatchHrEnabled = hrEnabled,
+                    selectedSkiMode = storedMode,
+                    unitSystem = storedUnit,
+                    pendingSyncCount = WearStandaloneStore.pendingSyncCount.value
                 )
             }
             initialized = true
+
+            scope.launch {
+                WearStandaloneStore.pendingSyncCount.collect { count ->
+                    _state.update { prev -> prev.copy(pendingSyncCount = count) }
+                }
+            }
+            scope.launch {
+                WearStandaloneStore.recoverInterruptedSessions(appCtx)
+            }
         }
     }
 
@@ -66,26 +126,121 @@ object WearTelemetryRepository {
         return WearSyncCodec.decodeSnapshot(raw)
     }
 
+    fun loadTileDisplayState(context: Context): WearTileDisplayState {
+        val current = _state.value
+        if (current.standalone.isActive) {
+            return WearTileDisplayState(
+                snapshot = standaloneToSnapshot(current.standalone, current.unitSystem),
+                isStandaloneWatch = true
+            )
+        }
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_LAST_SNAPSHOT_JSON, null)
+        val parsed = WearSyncCodec.decodeSnapshot(raw)
+        val isStandalone = prefs.getBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, false)
+        return WearTileDisplayState(
+            snapshot = parsed,
+            isStandaloneWatch = isStandalone
+        )
+    }
+
     fun onIncomingSnapshot(context: Context, snapshot: WearLiveTelemetrySnapshot) {
         val appCtx = context.applicationContext
         ensureInitialized(appCtx)
 
+        val unitSystem = WearSyncCodec.sanitizeUnitSystem(snapshot.unitSystem)
         val encoded = WearSyncCodec.encodeSnapshot(snapshot)
         appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_LAST_SNAPSHOT_JSON, encoded)
+            .putBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, false)
+            .putString(KEY_UNIT_SYSTEM, unitSystem)
             .apply()
 
         _state.update {
             it.copy(
                 snapshot = snapshot,
-                isPhoneConnected = true
+                isPhoneConnected = true,
+                unitSystem = unitSystem
             )
         }
 
-        runCatching {
-            TileService.getUpdater(appCtx).requestUpdate(PisteLabWearTileService::class.java)
+        requestTileUpdate(appCtx)
+    }
+
+    fun updateStandaloneState(
+        context: Context,
+        standalone: WearStandaloneLiveState,
+        requestTileRefresh: Boolean = false
+    ) {
+        val appCtx = context.applicationContext
+        ensureInitialized(appCtx)
+
+        val unitSystem = _state.value.unitSystem
+        _state.update { prev ->
+            prev.copy(
+                standalone = standalone,
+                localWatchHrBpm = if (standalone.isActive) standalone.heartRateBpm else prev.localWatchHrBpm
+            )
         }
+
+        if (requestTileRefresh) {
+            val tileSnapshot = standaloneToSnapshot(standalone, unitSystem)
+            val encoded = WearSyncCodec.encodeSnapshot(tileSnapshot)
+            appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LAST_SNAPSHOT_JSON, encoded)
+                .putBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, true)
+                .apply()
+            requestTileUpdate(appCtx)
+        }
+    }
+
+    fun onStandaloneSessionFinished(
+        context: Context,
+        finalMetrics: WearStandaloneLiveState
+    ) {
+        val appCtx = context.applicationContext
+        ensureInitialized(appCtx)
+
+        val unitSystem = _state.value.unitSystem
+        val finishedSnapshot = standaloneToSnapshot(
+            finalMetrics.copy(isActive = false, isPaused = false),
+            unitSystem
+        )
+        val encoded = WearSyncCodec.encodeSnapshot(finishedSnapshot)
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_SNAPSHOT_JSON, encoded)
+            .putBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, true)
+            .apply()
+
+        _state.update { prev ->
+            prev.copy(
+                standalone = WearStandaloneLiveState(
+                    isActive = false,
+                    skiMode = prev.selectedSkiMode
+                ),
+                localWatchHrBpm = null
+            )
+        }
+
+        requestTileUpdate(appCtx)
+    }
+
+    fun cycleSelectedSkiMode(context: Context): String {
+        val appCtx = context.applicationContext
+        ensureInitialized(appCtx)
+        val modes = WearLiveTelemetrySnapshot.SUPPORTED_SKI_MODES
+        val current = _state.value.selectedSkiMode
+        val idx = modes.indexOf(current)
+        val next = modes[(idx + 1).mod(modes.size)]
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SELECTED_SKI_MODE, next)
+            .apply()
+        _state.update { it.copy(selectedSkiMode = next) }
+        return next
     }
 
     fun setWatchHrEnabled(context: Context, enabled: Boolean) {
@@ -107,10 +262,38 @@ object WearTelemetryRepository {
         _state.update { it.copy(localWatchHrBpm = bpm) }
     }
 
+    fun onStandaloneAckReceived(context: Context, ack: WearStandaloneAck) {
+        val appCtx = context.applicationContext
+        ensureInitialized(appCtx)
+        scope.launch {
+            WearStandaloneStore.onAckReceived(appCtx, ack)
+            _state.update { it.copy(isPhoneConnected = true) }
+        }
+    }
+
+    fun retryPendingStandaloneSyncs(context: Context) {
+        val appCtx = context.applicationContext
+        ensureInitialized(appCtx)
+        scope.launch {
+            _state.update { it.copy(isSyncingPending = true) }
+            try {
+                val nodes = runCatching {
+                    Wearable.getNodeClient(appCtx).connectedNodes.await()
+                }.getOrDefault(emptyList())
+                _state.update { it.copy(isPhoneConnected = nodes.isNotEmpty()) }
+                WearStandaloneStore.retryPendingSyncs(appCtx)
+            } finally {
+                _state.update { it.copy(isSyncingPending = false) }
+            }
+        }
+    }
+
     fun refreshFromPhone(context: Context) {
         val appCtx = context.applicationContext
         ensureInitialized(appCtx)
         scope.launch {
+            WearStandaloneStore.refreshPendingCount(appCtx)
+
             val nodes = runCatching {
                 Wearable.getNodeClient(appCtx).connectedNodes.await()
             }.getOrDefault(emptyList())
@@ -145,6 +328,9 @@ object WearTelemetryRepository {
 
             if (nodes.isNotEmpty()) {
                 sendCommandInternal(appCtx, WearControlCommand.REQUEST_SYNC)
+                if (WearStandaloneStore.pendingSyncCount.value > 0) {
+                    WearStandaloneStore.retryPendingSyncs(appCtx)
+                }
             }
         }
     }
@@ -166,6 +352,41 @@ object WearTelemetryRepository {
                 path = WearSyncCodec.PATH_HEART_RATE,
                 payload = encoded
             )
+        }
+    }
+
+    private fun standaloneToSnapshot(
+        standalone: WearStandaloneLiveState,
+        unitSystem: String
+    ): WearLiveTelemetrySnapshot = WearLiveTelemetrySnapshot(
+        isRecording = standalone.isActive,
+        isPaused = standalone.isPaused,
+        activityState = standalone.activityState,
+        currentSpeedMs = standalone.currentSpeedMs,
+        maxSpeedMs = standalone.maxSpeedMs,
+        verticalDropM = standalone.verticalDropM,
+        cleanDistanceM = standalone.cleanDistanceM,
+        runsCount = standalone.runsCount,
+        altitudeM = standalone.altitudeM,
+        heartRateBpm = standalone.heartRateBpm,
+        currentPisteLabel = null,
+        unitSystem = unitSystem,
+        updatedAtEpochMs = System.currentTimeMillis(),
+        skiMode = standalone.skiMode
+    )
+
+    private fun requestTileUpdate(appContext: Context) {
+        runCatching {
+            TileService.getUpdater(appContext).requestUpdate(PisteLabWearTileService::class.java)
+        }
+    }
+
+    private fun defaultUnitSystemForLocale(): String {
+        val country = Locale.getDefault().country.uppercase(Locale.ROOT)
+        return if (country == "US" || country == "LR" || country == "MM") {
+            WearLiveTelemetrySnapshot.UNIT_IMPERIAL
+        } else {
+            WearLiveTelemetrySnapshot.UNIT_METRIC
         }
     }
 

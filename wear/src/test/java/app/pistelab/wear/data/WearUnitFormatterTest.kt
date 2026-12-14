@@ -39,4 +39,12 @@ class WearUnitFormatterTest {
         assertEquals("0.0", WearUnitFormatter.formatDistanceValue(-200.0, WearLiveTelemetrySnapshot.UNIT_METRIC, Locale.US))
         assertEquals("-10", WearUnitFormatter.formatAltitudeValue(-10.0, WearLiveTelemetrySnapshot.UNIT_METRIC, Locale.US))
     }
+
+    @Test
+    fun `formats elapsed standalone recording duration cleanly`() {
+        assertEquals("00:00", WearUnitFormatter.formatElapsedDuration(-500L))
+        assertEquals("00:45", WearUnitFormatter.formatElapsedDuration(45_000L))
+        assertEquals("12:09", WearUnitFormatter.formatElapsedDuration(729_000L))
+        assertEquals("1:05:03", WearUnitFormatter.formatElapsedDuration(3_903_000L))
+    }
 }

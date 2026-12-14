@@ -21,7 +21,8 @@ data class WearLiveTelemetrySnapshot(
     val heartRateBpm: Int? = null,
     val currentPisteLabel: String? = null,
     val unitSystem: String = UNIT_METRIC,
-    val updatedAtEpochMs: Long = 0L
+    val updatedAtEpochMs: Long = 0L,
+    val skiMode: String = DEFAULT_SKI_MODE
 ) {
     companion object {
         const val STATE_SKIING = "SKIING"
@@ -32,6 +33,17 @@ data class WearLiveTelemetrySnapshot(
 
         const val UNIT_METRIC = "METRIC"
         const val UNIT_IMPERIAL = "IMPERIAL"
+
+        const val DEFAULT_SKI_MODE = "ALPINE"
+
+        val SUPPORTED_SKI_MODES: List<String> = listOf(
+            "ALPINE",
+            "SNOWBOARD",
+            "TELEMARK",
+            "SKITOUR",
+            "CROSS_COUNTRY",
+            "SNOWSHOE"
+        )
 
         val VALID_ACTIVITY_STATES: Set<String> = setOf(
             STATE_SKIING,
@@ -73,8 +85,12 @@ object WearSyncCodec {
     const val PATH_LIVE_STATE = "/pistelab/live_state"
     const val PATH_COMMAND = "/pistelab/cmd"
     const val PATH_HEART_RATE = "/pistelab/hr"
+    const val PATH_STANDALONE_SESSION_PREFIX = "/pistelab/standalone_session/"
+    const val PATH_STANDALONE_ACK = "/pistelab/standalone_ack"
     const val DATA_KEY_PAYLOAD = "payload"
     const val DATA_KEY_UPDATED_AT = "updatedAtEpochMs"
+    const val DATA_KEY_TRACK_ASSET = "track_gzip"
+    const val DATA_KEY_SESSION_ID = "session_id"
 
     const val MIN_VALID_HR_BPM = 30
     const val MAX_VALID_HR_BPM = 240
@@ -92,12 +108,27 @@ object WearSyncCodec {
     private const val KEY_CURRENT_PISTE_LABEL = "currentPisteLabel"
     private const val KEY_UNIT_SYSTEM = "unitSystem"
     private const val KEY_UPDATED_AT_MS = "updatedAtEpochMs"
+    private const val KEY_SKI_MODE = "skiMode"
 
     private const val KEY_COMMAND = "cmd"
     private const val KEY_BPM = "bpm"
     private const val KEY_TIMESTAMP_MS = "timestampEpochMs"
 
+    private val SKI_MODE_REGEX = Regex("^[A-Z0-9_]{1,24}$")
+
+    fun standaloneSessionPath(sessionId: String): String =
+        "$PATH_STANDALONE_SESSION_PREFIX${sessionId.trim()}"
+
     fun isValidHeartRateBpm(bpm: Int): Boolean = bpm in MIN_VALID_HR_BPM..MAX_VALID_HR_BPM
+
+    fun sanitizeSkiMode(raw: String?): String {
+        val normalized = raw?.trim()?.uppercase(Locale.ROOT) ?: return WearLiveTelemetrySnapshot.DEFAULT_SKI_MODE
+        return if (SKI_MODE_REGEX.matches(normalized)) {
+            normalized
+        } else {
+            WearLiveTelemetrySnapshot.DEFAULT_SKI_MODE
+        }
+    }
 
     fun sanitizeActivityState(raw: String?): String {
         val normalized = raw?.trim()?.uppercase(Locale.ROOT)
@@ -147,6 +178,8 @@ object WearSyncCodec {
                 .append(sanitizeUnitSystem(snapshot.unitSystem)).append('"')
             append(",\"").append(KEY_UPDATED_AT_MS).append("\":")
                 .append(snapshot.updatedAtEpochMs.coerceAtLeast(0L))
+            append(",\"").append(KEY_SKI_MODE).append("\":\"")
+                .append(escapeJsonString(sanitizeSkiMode(snapshot.skiMode))).append('"')
             append('}')
         }
     }
@@ -182,7 +215,8 @@ object WearSyncCodec {
             heartRateBpm = hrRaw?.takeIf(::isValidHeartRateBpm),
             currentPisteLabel = pisteRaw,
             unitSystem = sanitizeUnitSystem(fields[KEY_UNIT_SYSTEM]?.asStringOrNull()),
-            updatedAtEpochMs = (fields[KEY_UPDATED_AT_MS]?.asLongOrNull() ?: 0L).coerceAtLeast(0L)
+            updatedAtEpochMs = (fields[KEY_UPDATED_AT_MS]?.asLongOrNull() ?: 0L).coerceAtLeast(0L),
+            skiMode = sanitizeSkiMode(fields[KEY_SKI_MODE]?.asStringOrNull())
         )
     }
 
