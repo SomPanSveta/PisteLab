@@ -251,6 +251,86 @@ class EawsCaamlv6AvalancheParserTest {
     }
 
     @Test
+    fun `parses Italian AINEVA bounded elevation bands and Livigno treeline-to-treeline band`() {
+        val italyCaamlJson = """
+            {
+              "bulletins": [
+                {
+                  "bulletinID": "it-23-ao-20-en",
+                  "lang": "en",
+                  "regions": [
+                    { "regionID": "IT-23-AO-20", "name": "Cervinia" }
+                  ],
+                  "dangerRatings": [
+                    {
+                      "mainValue": "considerable",
+                      "validTimePeriod": "all_day",
+                      "elevation": { "lowerBound": "2000", "upperBound": "2300" }
+                    }
+                  ],
+                  "avalancheProblems": [
+                    {
+                      "problemType": "wind_slab",
+                      "aspects": ["N", "NE"],
+                      "elevation": { "lowerBound": "1700", "upperBound": "2400" }
+                    }
+                  ]
+                },
+                {
+                  "bulletinID": "it-25-so-li",
+                  "regions": [
+                    { "regionID": "IT-25-SO-LI", "name": "Livigno" }
+                  ],
+                  "dangerRatings": [
+                    {
+                      "mainValue": "moderate",
+                      "validTimePeriod": "all_day",
+                      "elevation": { "lowerBound": "treeline", "upperBound": "treeline" }
+                    }
+                  ],
+                  "avalancheProblems": [
+                    {
+                      "problemType": "wet_snow",
+                      "aspects": ["S", "SW"],
+                      "elevation": { "lowerBound": "treeline", "upperBound": "treeline" }
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val bulletins = EawsCaamlv6AvalancheParser.parseCaamlv6Bulletins(
+            caamlJson = italyCaamlJson,
+            statePrefixFilter = "IT-",
+            defaultLanguage = "en"
+        )
+
+        assertEquals(2, bulletins.size)
+
+        val cervinia = bulletins["IT-23-AO-20"]!!
+        assertEquals(1, cervinia.ratings.size)
+        assertEquals(ElevationBandKind.ABOVE_METERS, cervinia.ratings[0].bandKind)
+        assertEquals(2000, cervinia.ratings[0].thresholdMeters)
+        assertEquals(3, cervinia.ratings[0].dangerLevel)
+
+        assertEquals(1, cervinia.problems.size)
+        assertEquals(ElevationBandKind.ABOVE_METERS, cervinia.problems[0].bandKind)
+        assertEquals(1700, cervinia.problems[0].thresholdMeters)
+
+        val livigno = bulletins["IT-25-SO-LI"]!!
+        assertEquals(1, livigno.ratings.size)
+        assertEquals(ElevationBandKind.ABOVE_TREELINE, livigno.ratings[0].bandKind)
+        assertNull(livigno.ratings[0].thresholdMeters)
+        assertEquals(2, livigno.ratings[0].dangerLevel)
+
+        assertEquals(1, livigno.problems.size)
+        assertEquals(AvalancheProblemType.WET_SNOW, livigno.problems[0].type)
+        assertEquals(ElevationBandKind.ABOVE_TREELINE, livigno.problems[0].bandKind)
+        assertNull(livigno.problems[0].thresholdMeters)
+    }
+
+    @Test
     fun `handles empty malformed or non-matching CAAMLv6 JSON safely`() {
         assertTrue(EawsCaamlv6AvalancheParser.parseCaamlv6Bulletins("").isEmpty())
         assertTrue(EawsCaamlv6AvalancheParser.parseCaamlv6Bulletins("{broken").isEmpty())

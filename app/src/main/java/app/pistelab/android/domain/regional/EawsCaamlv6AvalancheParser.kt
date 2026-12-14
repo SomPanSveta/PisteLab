@@ -302,7 +302,7 @@ object EawsCaamlv6AvalancheParser {
         val lowerRaw = elevationObj.stringField("lowerBound")?.trim()?.lowercase(Locale.ROOT)
         val upperRaw = elevationObj.stringField("upperBound")?.trim()?.lowercase(Locale.ROOT)
 
-        if (lowerRaw == "treeline" && upperRaw == null) {
+        if (lowerRaw == "treeline" && (upperRaw == null || upperRaw == "treeline")) {
             return ElevationBandKind.ABOVE_TREELINE to null
         }
         if (upperRaw == "treeline" && lowerRaw == null) {
@@ -315,7 +315,7 @@ object EawsCaamlv6AvalancheParser {
             lowerM != null && upperM == null -> ElevationBandKind.ABOVE_METERS to lowerM
             upperM != null && lowerM == null -> ElevationBandKind.BELOW_METERS to upperM
             lowerM == 0 && upperM != null && upperM > 0 -> ElevationBandKind.BELOW_METERS to upperM
-            lowerM != null && lowerM > 0 && upperM != null && upperM >= 2500 -> ElevationBandKind.ABOVE_METERS to lowerM
+            lowerM != null && lowerM > 0 && upperM != null && upperM >= lowerM -> ElevationBandKind.ABOVE_METERS to lowerM
             else -> ElevationBandKind.ALL to null
         }
     }
