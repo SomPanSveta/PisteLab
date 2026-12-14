@@ -3,6 +3,12 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.22.4] - 2026-12-14
+
+### Removed & Cleaned Up
+- **Obsolete Code & Dead Facades:** Removed the unused `GeoidOffsetModel` compatibility facade (migrated test references directly to `GeoidModel`), removed unused `PisteLabConfig` constants (`APP_NAME`, `DEEP_LINK_SCHEME`, empty `PAYPAL_SUPPORT_URL`), removed the dead PayPal support button branch in Settings, removed the unused `onOpenForecastClick` callback parameter on `ActiveLiveMapBody`, removed the obsolete `Build.VERSION.SDK_INT >= Build.VERSION_CODES.O` check in `AppUpdateInstaller` (`minSdk = 26`), and eliminated the redundant `else` compiler warning in `ItalianNativeResortStatusParser`.
+- **Unused Resources & Imports:** Pruned **16 unused string keys** across all **10 locales** (160 XML entries) flagged by Android Lint and cleaned **463 unused/duplicate imports** across 24 Kotlin source files.
+
 ## [0.22.3] - 2026-12-14
 
 ### Changed

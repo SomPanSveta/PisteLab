@@ -346,7 +346,6 @@
     <string name="settings_font_scale_medium">Standardní</string>
     <string name="settings_font_scale_large">Velké</string>
     <string name="settings_font_scale_preview_label">ŽIVÝ NÁHLED ÚDAJŮ</string>
-    <string name="map_basemap_picker_title">Podkladová mapa</string>
     <string name="map_style_winter_light">Zimní vektorová (Světlá)</string>
     <string name="map_style_winter_light_desc">Vektorový sněhový terén OpenFreeMap s 3D reliéfem a vrcholy</string>
     <string name="map_style_winter_dark">Zimní vektorová (OLED tmavá)</string>
@@ -360,7 +359,6 @@
     <string name="map_action_follow_me">Sledovat moji polohu</string>
     <string name="tracking_mode_hud">HUD</string>
     <string name="tracking_mode_map">Mapa</string>
-    <string name="tracking_prestart_gps_accuracy">Přesnost GPS</string>
     <string name="tracking_active_time_split_format">Lyže %1$s • Celkem %2$s</string>
     <string name="chart_ski_max_speed_format">Max lyže %1$s</string>
     <string name="chart_car_segment_badge">Auto</string>
@@ -589,11 +587,6 @@
     <string name="export_fit_generating">Generuji FIT…</string>
     <string name="detail_sensor_quality_hr_label">Srdeční tep (BLE)</string>
     <string name="detail_sensor_quality_hr_value_format">Ø %1$d • Max %2$d bpm (%3$d%%)</string>
-    <string name="tracking_gnss_sat_accuracy_format">%1$d sat • ±%2$d m</string>
-    <string name="tracking_gnss_sat_l5_accuracy_format">%1$d sat L5 • ±%2$d m</string>
-    <string name="tracking_gnss_sat_only_format">%1$d sat</string>
-    <string name="tracking_gnss_sat_l5_only_format">%1$d sat L5</string>
-    <string name="tracking_prestart_gnss_sats">GNSS satelity</string>
     <string name="tracking_hr_bpm_format">%1$d bpm</string>
     <string name="tracking_hr_waiting_short">-- bpm</string>
     <string name="tracking_endurance_badge_short">EKO</string>
@@ -718,7 +711,6 @@
     <string name="settings_support_kofi_action">Podpořit přes Ko-fi</string>
     <string name="settings_support_revolut_action">Podpořit přes Revolut</string>
     <string name="settings_support_revolut_qr_desc">Zobrazit Revolut QR kód</string>
-    <string name="settings_support_paypal_action">Podpořit přes PayPal</string>
     <!-- === IN-APP UPDATER === -->
     <string name="update_downloading_title">Stahuji %1$s…</string>
     <string name="update_downloading_progress_known">%1$s / %2$s MB (%3$d%%)</string>
@@ -1128,8 +1120,6 @@
     <string name="snow_forecast_pinned_toast">Středisko %1$s připnuto k oblíbeným</string>
     <string name="snow_forecast_unpinned_toast">Středisko %1$s odebráno z oblíbených</string>
     <string name="snow_forecast_summit_badge">Vrchol %1$s</string>
-    <string name="snow_forecast_source_visited">Navštívené</string>
-    <string name="snow_forecast_source_offline">Offline balíček</string>
     <string name="snow_forecast_stale_banner">Offline mezipaměť • Aktualizováno %1$s</string>
     <string name="snow_forecast_updated_at">Aktualizováno %1$s</string>
     <string name="snow_forecast_loading">Načítám 10denní horskou předpověď…</string>
@@ -1148,9 +1138,6 @@
     <string name="snow_forecast_total_10d">Celkem za 10 dní</string>
     <string name="snow_forecast_overnight_label">Noční</string>
     <string name="snow_forecast_daytime_label">Denní</string>
-    <string name="snow_forecast_overnight_window">Noc (16:00–08:00)</string>
-    <string name="snow_forecast_daytime_window">Den (08:00–16:00)</string>
-    <string name="snow_forecast_snow_depth_label">Výška sněhu</string>
     <string name="snow_forecast_snow_depth_format">Výška sněhu: %1$s</string>
     <string name="snow_forecast_freezing_level_label">Hranice mrazu</string>
     <string name="snow_forecast_freezing_dry_snow">Suchý sníh na vrcholu</string>
@@ -1200,7 +1187,6 @@
     <string name="resort_explorer_metric_pistes">Sjezdovky</string>
     <string name="resort_explorer_metric_lifts">Lanovky</string>
     <string name="resort_explorer_metric_distance">Délka sjezdovek</string>
-    <string name="resort_explorer_distance_ratio_format">%1$s / %2$s</string>
     <string name="resort_explorer_count_ratio_format">%1$d/%2$d</string>
     <string name="resort_explorer_pct_format">%1$d %%</string>
     <string name="resort_explorer_difficulty_section_title">Dokončení podle obtížnosti</string>
@@ -1480,8 +1466,6 @@
     <string name="shmu_alert_compact_badge_format">SHMÚ %1$d. st. · %2$s</string>
     <string name="shmu_alert_valid_range_format">%1$s – %2$s</string>
     <string name="shmu_alert_valid_until_format">Do %1$s</string>
-    <string name="map_radar_toggle_label">Radar</string>
-    <string name="map_radar_toggle_desc">Přepnout srážkový radar</string>
     <string name="map_radar_play_desc">Spustit animaci radaru</string>
     <string name="map_radar_pause_desc">Pozastavit animaci radaru</string>
     <string name="map_radar_attribution">RainViewer</string>

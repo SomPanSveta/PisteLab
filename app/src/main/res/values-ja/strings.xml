@@ -337,7 +337,6 @@
     <string name="settings_font_scale_medium">標準</string>
     <string name="settings_font_scale_large">大</string>
     <string name="settings_font_scale_preview_label">ライブプレビュー</string>
-    <string name="map_basemap_picker_title">ベースマップ</string>
     <string name="map_style_winter_light">ウィンターベクター（ライト）</string>
     <string name="map_style_winter_light_desc">3D陰影起伏と山頂標高を備えたOpenFreeMap雪山マップ</string>
     <string name="map_style_winter_dark">ウィンターベクター（OLEDダーク）</string>
@@ -351,7 +350,6 @@
     <string name="map_action_follow_me">現在地を追従</string>
     <string name="tracking_mode_hud">HUD</string>
     <string name="tracking_mode_map">マップ</string>
-    <string name="tracking_prestart_gps_accuracy">GPS精度</string>
     <string name="tracking_active_time_split_format">滑走 %1$s • 合計 %2$s</string>
     <string name="chart_ski_max_speed_format">滑走最高 %1$s</string>
     <string name="chart_car_segment_badge">車移動</string>
@@ -571,11 +569,6 @@
     <string name="export_fit_generating">FIT を生成中…</string>
     <string name="detail_sensor_quality_hr_label">心拍数 (BLE)</string>
     <string name="detail_sensor_quality_hr_value_format">平均 %1$d • 最大 %2$d bpm (%3$d%%)</string>
-    <string name="tracking_gnss_sat_accuracy_format">%1$d 衛星 • ±%2$d m</string>
-    <string name="tracking_gnss_sat_l5_accuracy_format">%1$d 衛星 L5 • ±%2$d m</string>
-    <string name="tracking_gnss_sat_only_format">%1$d 衛星</string>
-    <string name="tracking_gnss_sat_l5_only_format">%1$d 衛星 L5</string>
-    <string name="tracking_prestart_gnss_sats">GNSS 衛星</string>
     <string name="tracking_hr_bpm_format">%1$d bpm</string>
     <string name="tracking_hr_waiting_short">-- bpm</string>
     <string name="tracking_endurance_badge_short">省電力</string>
@@ -700,7 +693,6 @@
     <string name="settings_support_kofi_action">Ko-fi で支援</string>
     <string name="settings_support_revolut_action">Revolut で支援</string>
     <string name="settings_support_revolut_qr_desc">Revolut の QR コードを表示</string>
-    <string name="settings_support_paypal_action">PayPal で支援</string>
     <!-- === IN-APP UPDATER === -->
     <string name="update_downloading_title">%1$s をダウンロード中…</string>
     <string name="update_downloading_progress_known">%1$s / %2$s MB (%3$d%%)</string>
@@ -1101,8 +1093,6 @@
     <string name="snow_forecast_pinned_toast">%1$s をお気に入りに固定しました</string>
     <string name="snow_forecast_unpinned_toast">%1$s をお気に入りから削除しました</string>
     <string name="snow_forecast_summit_badge">山頂 %1$s</string>
-    <string name="snow_forecast_source_visited">訪問済み</string>
-    <string name="snow_forecast_source_offline">オフラインパック</string>
     <string name="snow_forecast_stale_banner">オフラインキャッシュ • 更新 %1$s</string>
     <string name="snow_forecast_updated_at">更新 %1$s</string>
     <string name="snow_forecast_loading">10日間の山岳予報を読み込み中…</string>
@@ -1121,9 +1111,6 @@
     <string name="snow_forecast_total_10d">10日間合計</string>
     <string name="snow_forecast_overnight_label">夜間</string>
     <string name="snow_forecast_daytime_label">日中</string>
-    <string name="snow_forecast_overnight_window">夜間 (16:00–08:00)</string>
-    <string name="snow_forecast_daytime_window">日中 (08:00–16:00)</string>
-    <string name="snow_forecast_snow_depth_label">積雪深</string>
     <string name="snow_forecast_snow_depth_format">積雪深: %1$s</string>
     <string name="snow_forecast_freezing_level_label">凍結高度</string>
     <string name="snow_forecast_freezing_dry_snow">山頂は低温の乾雪</string>
@@ -1173,7 +1160,6 @@
     <string name="resort_explorer_metric_pistes">コース</string>
     <string name="resort_explorer_metric_lifts">リフト</string>
     <string name="resort_explorer_metric_distance">コース延長</string>
-    <string name="resort_explorer_distance_ratio_format">%1$s / %2$s</string>
     <string name="resort_explorer_count_ratio_format">%1$d/%2$d</string>
     <string name="resort_explorer_pct_format">%1$d%%</string>
     <string name="resort_explorer_difficulty_section_title">難易度別の制覇率</string>
@@ -1441,8 +1427,6 @@
     <string name="shmu_alert_compact_badge_format">SHMÚ Lv%1$d · %2$s</string>
     <string name="shmu_alert_valid_range_format">%1$s – %2$s</string>
     <string name="shmu_alert_valid_until_format">%1$s まで</string>
-    <string name="map_radar_toggle_label">レーダー</string>
-    <string name="map_radar_toggle_desc">降水レーダーを切替</string>
     <string name="map_radar_play_desc">レーダー再生</string>
     <string name="map_radar_pause_desc">レーダー一時停止</string>
     <string name="map_radar_attribution">RainViewer</string>

@@ -11,7 +11,6 @@ import app.pistelab.android.domain.model.ResolvedPisteColorScheme
 import app.pistelab.android.domain.model.SegmentType
 import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.status.LiftieAndResortStatusParser
-import app.pistelab.android.domain.status.LiveFacilityStatus
 import app.pistelab.android.domain.status.LiveStatusFeatureMatcher
 import app.pistelab.android.domain.status.MatchedOsmStatusFeature
 import app.pistelab.android.domain.status.OperationalStatus

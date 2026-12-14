@@ -1009,25 +1009,6 @@ internal fun SettingsSupportDevelopmentSection(
                 }
             }
 
-            if (PisteLabConfig.PAYPAL_SUPPORT_URL.isNotBlank()) {
-                OutlinedButton(
-                    onClick = { onOpenSupportUrl(PisteLabConfig.PAYPAL_SUPPORT_URL) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
-                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
-                    border = BorderStroke(1.dp, BorderSubtle)
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_support_paypal_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
             if (showRevolutQr) {
                 Column(
                     modifier = Modifier

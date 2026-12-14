@@ -3,7 +3,6 @@ package app.pistelab.android.data.remote.update
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -34,11 +33,7 @@ class AppUpdateInstaller @Inject constructor(
 ) {
 
     fun canRequestPackageInstalls(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            runCatching { appContext.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
-        } else {
-            true
-        }
+        return runCatching { appContext.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
     }
 
     fun createUnknownSourcesSettingsIntent(): Intent {

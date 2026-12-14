@@ -1044,7 +1044,6 @@ object ItalianNativeResortStatusParser {
                             ?.let(::plainText)?.let(::parseDistanceMeters)
                         OsmFeatureKind.AERIALWAY -> cells.getOrNull(4)?.groupValues?.getOrNull(2)
                             ?.let(::plainText)?.let(::parseDistanceMeters)
-                        else -> null
                     }
                     val altPair = if (kind == OsmFeatureKind.AERIALWAY) {
                         cells.getOrNull(3)?.groupValues?.getOrNull(2)

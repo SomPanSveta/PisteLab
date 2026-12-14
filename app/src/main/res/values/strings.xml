@@ -353,7 +353,6 @@
     <string name="settings_font_scale_medium">Standard</string>
     <string name="settings_font_scale_large">Large</string>
     <string name="settings_font_scale_preview_label">LIVE TELEMETRY PREVIEW</string>
-    <string name="map_basemap_picker_title">Basemap</string>
     <string name="map_style_winter_light">Winter Vector (Light)</string>
     <string name="map_style_winter_light_desc">OpenFreeMap snow terrain with 3D hillshade &amp; summits</string>
     <string name="map_style_winter_dark">Winter Vector (OLED Dark)</string>
@@ -367,7 +366,6 @@
     <string name="map_action_follow_me">Follow my location</string>
     <string name="tracking_mode_hud">HUD</string>
     <string name="tracking_mode_map">Map</string>
-    <string name="tracking_prestart_gps_accuracy">GPS accuracy</string>
     <string name="tracking_active_time_split_format">Ski %1$s • Total %2$s</string>
     <string name="chart_ski_max_speed_format">Ski max %1$s</string>
     <string name="chart_car_segment_badge">Vehicle</string>
@@ -600,11 +598,6 @@
     <string name="export_fit_generating">Generating FIT…</string>
     <string name="detail_sensor_quality_hr_label">Heart rate (BLE)</string>
     <string name="detail_sensor_quality_hr_value_format">Avg %1$d • Max %2$d bpm (%3$d%%)</string>
-    <string name="tracking_gnss_sat_accuracy_format">%1$d sat • ±%2$d m</string>
-    <string name="tracking_gnss_sat_l5_accuracy_format">%1$d sat L5 • ±%2$d m</string>
-    <string name="tracking_gnss_sat_only_format">%1$d sat</string>
-    <string name="tracking_gnss_sat_l5_only_format">%1$d sat L5</string>
-    <string name="tracking_prestart_gnss_sats">GNSS Satellites</string>
     <string name="tracking_hr_bpm_format">%1$d bpm</string>
     <string name="tracking_hr_waiting_short">-- bpm</string>
     <string name="tracking_endurance_badge_short">ECO</string>
@@ -729,7 +722,6 @@
     <string name="settings_support_kofi_action">Support on Ko-fi</string>
     <string name="settings_support_revolut_action">Support via Revolut</string>
     <string name="settings_support_revolut_qr_desc">Show Revolut QR code</string>
-    <string name="settings_support_paypal_action">Support via PayPal</string>
     <!-- === IN-APP UPDATER === -->
     <string name="update_downloading_title">Downloading %1$s…</string>
     <string name="update_downloading_progress_known">%1$s / %2$s MB (%3$d%%)</string>
@@ -1133,8 +1125,6 @@
     <string name="snow_forecast_pinned_toast">Pinned %1$s to favorites</string>
     <string name="snow_forecast_unpinned_toast">Removed %1$s from favorites</string>
     <string name="snow_forecast_summit_badge">Summit %1$s</string>
-    <string name="snow_forecast_source_visited">Visited</string>
-    <string name="snow_forecast_source_offline">Offline pack</string>
     <string name="snow_forecast_stale_banner">Offline cache • Updated %1$s</string>
     <string name="snow_forecast_updated_at">Updated %1$s</string>
     <string name="snow_forecast_loading">Loading 10-day mountain forecast…</string>
@@ -1153,9 +1143,6 @@
     <string name="snow_forecast_total_10d">10-Day Total</string>
     <string name="snow_forecast_overnight_label">Overnight</string>
     <string name="snow_forecast_daytime_label">Daytime</string>
-    <string name="snow_forecast_overnight_window">Overnight (16:00–08:00)</string>
-    <string name="snow_forecast_daytime_window">Daytime (08:00–16:00)</string>
-    <string name="snow_forecast_snow_depth_label">Snow depth</string>
     <string name="snow_forecast_snow_depth_format">Snow depth: %1$s</string>
     <string name="snow_forecast_freezing_level_label">Freezing level</string>
     <string name="snow_forecast_freezing_dry_snow">Cold snow at summit</string>
@@ -1205,7 +1192,6 @@
     <string name="resort_explorer_metric_pistes">Pistes</string>
     <string name="resort_explorer_metric_lifts">Lifts</string>
     <string name="resort_explorer_metric_distance">Piste distance</string>
-    <string name="resort_explorer_distance_ratio_format">%1$s / %2$s</string>
     <string name="resort_explorer_count_ratio_format">%1$d/%2$d</string>
     <string name="resort_explorer_pct_format">%1$d%%</string>
     <string name="resort_explorer_difficulty_section_title">Completion by difficulty</string>
@@ -1477,8 +1463,6 @@
     <string name="shmu_alert_compact_badge_format">SHMÚ %1$d° · %2$s</string>
     <string name="shmu_alert_valid_range_format">%1$s – %2$s</string>
     <string name="shmu_alert_valid_until_format">Until %1$s</string>
-    <string name="map_radar_toggle_label">Radar</string>
-    <string name="map_radar_toggle_desc">Toggle precipitation radar</string>
     <string name="map_radar_play_desc">Play radar animation</string>
     <string name="map_radar_pause_desc">Pause radar animation</string>
     <string name="map_radar_attribution">RainViewer</string>

@@ -73,12 +73,10 @@ import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
-import app.pistelab.android.ui.theme.IdleSlate
 import app.pistelab.android.ui.theme.OledBlack
 import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.PisteLabDimens
 import app.pistelab.android.ui.theme.RescueRed
-import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextMuted
 import app.pistelab.android.ui.theme.TextSecondary

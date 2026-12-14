@@ -15,9 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pistelab.android.R
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
-import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.ui.components.BentoCard
@@ -53,7 +49,6 @@ import app.pistelab.android.ui.theme.RescueRed
 import app.pistelab.android.ui.theme.RescueRedContainer
 import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
-import app.pistelab.android.ui.theme.TextPrimary
 
 /** Which telemetry layout the live HUD shows for the current moment of the ski day. */
 enum class HudContext {

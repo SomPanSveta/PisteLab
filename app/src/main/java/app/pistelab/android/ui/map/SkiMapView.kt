@@ -123,7 +123,6 @@ import app.pistelab.android.domain.engine.GeoCoordinate
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.model.OsmAreaCache
-import app.pistelab.android.domain.model.ResolvedPisteColorScheme
 import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.model.UserPreferences

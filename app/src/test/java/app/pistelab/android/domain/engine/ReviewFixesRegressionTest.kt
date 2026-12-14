@@ -280,13 +280,13 @@ class ReviewFixesRegressionTest {
 
     @Test
     fun `geoid offset model corrects WGS84 ellipsoidal height to MSL in Alps, Tatras and Rockies`() {
-        val alpsN = GeoidOffsetModel.geoidUndulationMeters(47.01, 10.29)
+        val alpsN = GeoidModel.undulationMeters(47.01, 10.29)
         assertTrue(alpsN in 43.0..52.0, "Alps geoid undulation should be ~+48 m, got $alpsN")
 
-        val tatrasN = GeoidOffsetModel.geoidUndulationMeters(48.97, 19.58)
+        val tatrasN = GeoidModel.undulationMeters(48.97, 19.58)
         assertTrue(tatrasN in 39.0..48.0, "Tatras geoid undulation should be ~+43 m, got $tatrasN")
 
-        val rockiesN = GeoidOffsetModel.geoidUndulationMeters(39.19, -106.82)
+        val rockiesN = GeoidModel.undulationMeters(39.19, -106.82)
         assertTrue(rockiesN in -24.0..-12.0, "Rockies geoid undulation should be ~-17 m, got $rockiesN")
     }
 
