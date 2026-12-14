@@ -317,15 +317,6 @@ fun PisteLabAppScaffold(
                         ) {
                             launchSingleTop = true
                         }
-                    },
-                    onOpenLiveStatusSettings = {
-                        navController.navigate(SettingsRoute) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
                     }
                 )
             }
@@ -432,15 +423,6 @@ fun PisteLabAppScaffold(
                         ) {
                             launchSingleTop = true
                         }
-                    },
-                    onOpenLiveStatusSettings = {
-                        navController.navigate(SettingsRoute) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
                     }
                 )
             }
@@ -470,15 +452,6 @@ fun PisteLabAppScaffold(
                             )
                         ) {
                             launchSingleTop = true
-                        }
-                    },
-                    onOpenLiveStatusSettings = {
-                        navController.navigate(SettingsRoute) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
                         }
                     }
                 )

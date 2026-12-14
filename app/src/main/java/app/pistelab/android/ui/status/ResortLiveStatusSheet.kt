@@ -483,7 +483,6 @@ fun ResortLiveStatusSheet(
     latitude: Double?,
     longitude: Double?,
     onDismiss: () -> Unit,
-    onConfigureCustomFeed: (() -> Unit)? = null,
     viewModel: ResortLiveStatusViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -513,8 +512,7 @@ fun ResortLiveStatusSheet(
             onSelectKindFilter = viewModel::onSelectKindFilter,
             onSelectStateFilter = viewModel::onSelectStateFilter,
             onSelectCountryFilter = viewModel::onSelectCountryFilter,
-            onSelectRegionalPreset = viewModel::selectRegionalPreset,
-            onConfigureCustomFeed = onConfigureCustomFeed
+            onSelectRegionalPreset = viewModel::selectRegionalPreset
         )
     }
 }
@@ -529,7 +527,6 @@ fun ResortLiveStatusSheetContent(
     onSelectStateFilter: (LiveStatusStateFilter) -> Unit,
     onSelectCountryFilter: ((ResortCountry?) -> Unit)? = null,
     onSelectRegionalPreset: ((RegionalSkiResortPreset) -> Unit)? = null,
-    onConfigureCustomFeed: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val snapshot = state.snapshot
@@ -943,27 +940,6 @@ fun ResortLiveStatusSheetContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
-                    if (onConfigureCustomFeed != null) {
-                        OutlinedButton(
-                            onClick = onConfigureCustomFeed,
-                            modifier = Modifier.fillMaxWidth(),
-                            border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.65f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = null,
-                                tint = GlacierCyan,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.live_status_configure_feed_action),
-                                color = GlacierCyan,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
                 }
             }
         }

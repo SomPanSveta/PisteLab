@@ -1245,10 +1245,9 @@
     <string name="live_status_refresh_desc">Actualizar estado en vivo</string>
     <string name="live_status_map_overlay_toggle">Mostrar capa de estado en el mapa</string>
     <string name="live_status_no_operator_feed_title">Sin fuente en vivo del operador para esta estación</string>
-    <string name="live_status_no_operator_feed_body">PisteLab nunca inventa aperturas ni cierres. Configura una URL Liftie o JSON abierta en Ajustes para activar las capas en vivo.</string>
+    <string name="live_status_no_operator_feed_body">PisteLab nunca inventa estados de apertura o cierre. El estado en vivo está disponible para las estaciones regionales compatibles.</string>
     <string name="live_status_osm_tags_only_title">Mostrando etiquetas de estado de OpenStreetMap</string>
-    <string name="live_status_osm_tags_only_body">No hay fuente del operador configurada. Los estados mostrados proceden de etiquetas comunitarias de OpenStreetMap.</string>
-    <string name="live_status_configure_feed_action">Configurar URL personalizada</string>
+    <string name="live_status_osm_tags_only_body">No hay un feed en vivo del operador disponible para esta estación. Los estados siguientes proceden de OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Sin conexión – último estado guardado</string>
     <string name="live_status_wind_advisory_high_title">Aviso de viento fuerte en cima (%1$s)</string>
     <string name="live_status_wind_advisory_high_body">Las rachas en cima superan los límites de seguridad. Telecabinas y telesillas de cresta pueden detenerse por viento.</string>
@@ -1259,19 +1258,6 @@
     <string name="live_status_age_hours">hace %1$d h</string>
     <string name="live_status_empty_filtered">Ninguna instalación coincide con el filtro actual</string>
     <string name="live_status_inspector_section_title">Estado operativo</string>
-    <string name="live_status_settings_section_title">Estado de estación en vivo</string>
-    <string name="live_status_settings_card_title">Fuente Liftie / JSON personalizada</string>
-    <string name="live_status_settings_card_subtitle">Conecta un endpoint Liftie o JSON abierto para mostrar en tiempo real en el mapa los remontes y pistas abiertos, cerrados o parados por viento.</string>
-    <string name="live_status_settings_url_label">URL de fuente (comodín {resort} opcional)</string>
-    <string name="live_status_settings_url_placeholder">https://liftie.info/api/resort/{resort}</string>
-    <string name="live_status_settings_save">Guardar</string>
-    <string name="live_status_settings_test">Probar fuente</string>
-    <string name="live_status_settings_clear">Borrar</string>
-    <string name="live_status_settings_saved_status">URL de fuente guardada</string>
-    <string name="live_status_settings_cleared_status">Fuente personalizada borrada</string>
-    <string name="live_status_settings_test_success">Conectado (%1$s): %2$d remontes, %3$d pistas</string>
-    <string name="live_status_settings_test_failed">Error al probar fuente: %1$s</string>
-    <string name="live_status_settings_invalid_url">Introduce una URL http:// o https:// válida</string>
 
     <!-- Sincronización autónoma Wear OS (v0.14.0) -->
     <string name="wear_standalone_session_title">Jornada del reloj</string>
@@ -1310,7 +1296,6 @@
     <string name="live_status_wait_range">Espera %1$d–%2$d min</string>
     <string name="live_status_snow_summary_label">Nieve</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Estado en vivo integrado sin configuración para Eslovaquia (14 estaciones: Jasná, Altos Tatras, Donovaly, Roháče, Bachledka, Kubínska hoľa, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt), Chequia (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) y Austria (24 estaciones alpinas como Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
     <string name="sk_live_status_card_title">Remontes, pistas y nieve en vivo</string>
     <string name="sk_live_status_view_all_action">Todos los remontes y pistas</string>
     <string name="sk_live_status_explore_resort_action">Explorar estación</string>

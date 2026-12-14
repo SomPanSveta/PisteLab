@@ -1234,10 +1234,9 @@
     <string name="live_status_refresh_desc">Live-Status aktualisieren</string>
     <string name="live_status_map_overlay_toggle">Status-Overlay auf Karte zeigen</string>
     <string name="live_status_no_operator_feed_title">Kein Live-Betreiber-Feed für dieses Gebiet</string>
-    <string name="live_status_no_operator_feed_body">PisteLab erfindet niemals Öffnungsstatus. Konfiguriere eine Liftie- oder offene Resort-JSON-URL in den Einstellungen für Live-Overlays.</string>
+    <string name="live_status_no_operator_feed_body">PisteLab erfindet keine Öffnungsstatus. Live-Betriebsstatus ist für unterstützte regionale Skigebiete verfügbar.</string>
     <string name="live_status_osm_tags_only_title">OpenStreetMap-Status-Tags angezeigt</string>
-    <string name="live_status_osm_tags_only_body">Kein Live-Betreiber-Feed konfiguriert. Die folgenden Status stammen aus Community-Tags in OpenStreetMap.</string>
-    <string name="live_status_configure_feed_action">Eigene Feed-URL einrichten</string>
+    <string name="live_status_osm_tags_only_body">Für dieses Skigebiet ist kein Live-Betreiberfeed verfügbar. Die folgenden Status stammen aus OpenStreetMap-Daten.</string>
     <string name="live_status_stale_cache_banner">Offline – zuletzt gespeicherter Status</string>
     <string name="live_status_wind_advisory_high_title">Warnung vor starkem Gipfelwind (%1$s)</string>
     <string name="live_status_wind_advisory_high_body">Gipfelböen überschreiten sichere Grenzwerte. Obere Gondeln und Grat-Sessellifte können wegen Wind pausieren.</string>
@@ -1248,19 +1247,6 @@
     <string name="live_status_age_hours">vor %1$d Std.</string>
     <string name="live_status_empty_filtered">Keine Anlagen entsprechen dem aktuellen Filter</string>
     <string name="live_status_inspector_section_title">Betriebsstatus</string>
-    <string name="live_status_settings_section_title">Live-Skigebietsstatus</string>
-    <string name="live_status_settings_card_title">Eigener Liftie- / Resort-JSON-Feed</string>
-    <string name="live_status_settings_card_subtitle">Verbinde einen offenen Liftie- oder Resort-JSON-Endpunkt, um geöffnete, geschlossene und windbedingte Lift- und Pistenstatus in Echtzeit auf der Karte anzuzeigen.</string>
-    <string name="live_status_settings_url_label">Feed-URL (optionaler Platzhalter {resort})</string>
-    <string name="live_status_settings_url_placeholder">https://liftie.info/api/resort/{resort}</string>
-    <string name="live_status_settings_save">Speichern</string>
-    <string name="live_status_settings_test">Feed testen</string>
-    <string name="live_status_settings_clear">Löschen</string>
-    <string name="live_status_settings_saved_status">Feed-URL gespeichert</string>
-    <string name="live_status_settings_cleared_status">Eigener Feed gelöscht</string>
-    <string name="live_status_settings_test_success">Verbunden (%1$s): %2$d Lifte, %3$d Pisten</string>
-    <string name="live_status_settings_test_failed">Feed-Test fehlgeschlagen: %1$s</string>
-    <string name="live_status_settings_invalid_url">Gib eine gültige http://- oder https://-URL ein</string>
 
     <!-- Wear OS Eigenständige Aufzeichnung & Sync (v0.14.0) -->
     <string name="wear_standalone_session_title">Uhr-Skitag</string>
@@ -1297,7 +1283,6 @@
     <string name="live_status_wait_range">Wartezeit %1$d–%2$d Min.</string>
     <string name="live_status_snow_summary_label">Schnee</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Integrierter Live-Status ohne Einrichtung für Österreich (24 Alpengiganten u. a. Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler), die Slowakei (14 Skigebiete: Jasná, Hohe Tatra, Donovaly, Roháče, Bachledka, Kubínska hoľa, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt) &amp; Tschechien (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá).</string>
     <string name="sk_live_status_card_title">Lifte, Pisten &amp; Schnee live</string>
     <string name="sk_live_status_view_all_action">Alle Lifte &amp; Pisten</string>
     <string name="sk_live_status_explore_resort_action">Gebiet erkunden</string>

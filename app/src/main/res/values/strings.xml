@@ -1257,10 +1257,9 @@
     <string name="live_status_refresh_desc">Refresh live status</string>
     <string name="live_status_map_overlay_toggle">Show status overlay on map</string>
     <string name="live_status_no_operator_feed_title">No live operator feed for this resort</string>
-    <string name="live_status_no_operator_feed_body">PisteLab never invents open or closed statuses. Configure a Liftie or open resort JSON feed URL in Settings to enable live operational overlays.</string>
+    <string name="live_status_no_operator_feed_body">PisteLab never invents open or closed statuses. Live operational status is currently available for supported regional resorts.</string>
     <string name="live_status_osm_tags_only_title">Showing OpenStreetMap status tags</string>
-    <string name="live_status_osm_tags_only_body">No live operator feed is configured. Statuses below come from community OpenStreetMap tags.</string>
-    <string name="live_status_configure_feed_action">Configure custom feed URL</string>
+    <string name="live_status_osm_tags_only_body">No built-in live operator feed is available for this resort. Statuses below come from community OpenStreetMap tags.</string>
     <string name="live_status_stale_cache_banner">Offline – showing last cached status</string>
     <string name="live_status_wind_advisory_high_title">High summit wind advisory (%1$s)</string>
     <string name="live_status_wind_advisory_high_body">Summit gusts exceed safe lift thresholds. Upper gondolas and ridge chairlifts may experience wind holds.</string>
@@ -1271,19 +1270,6 @@
     <string name="live_status_age_hours">%1$d h ago</string>
     <string name="live_status_empty_filtered">No facilities match the current filter</string>
     <string name="live_status_inspector_section_title">Operational status</string>
-    <string name="live_status_settings_section_title">Live Resort Status Feed</string>
-    <string name="live_status_settings_card_title">Custom Liftie / Resort JSON feed</string>
-    <string name="live_status_settings_card_subtitle">Connect an open Liftie or resort JSON endpoint to display real-time open, closed, and wind-hold lifts and pistes on the map.</string>
-    <string name="live_status_settings_url_label">Feed URL (optional {resort} slug)</string>
-    <string name="live_status_settings_url_placeholder">https://liftie.info/api/resort/{resort}</string>
-    <string name="live_status_settings_save">Save</string>
-    <string name="live_status_settings_test">Test feed</string>
-    <string name="live_status_settings_clear">Clear</string>
-    <string name="live_status_settings_saved_status">Feed URL saved</string>
-    <string name="live_status_settings_cleared_status">Custom feed cleared</string>
-    <string name="live_status_settings_test_success">Connected (%1$s): %2$d lifts, %3$d pistes</string>
-    <string name="live_status_settings_test_failed">Feed test failed: %1$s</string>
-    <string name="live_status_settings_invalid_url">Enter a valid http:// or https:// URL</string>
 
     <!-- Wear OS Standalone Sync (v0.14.0) -->
     <string name="wear_standalone_session_title">Watch Ski Day</string>
@@ -1320,7 +1306,6 @@
     <string name="live_status_wait_range">Wait %1$d–%2$d min</string>
     <string name="live_status_snow_summary_label">Snow</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Built-in zero-config live status for Slovakia (14 resorts: Jasná, Vysoké Tatry, Donovaly, Roháče, Bachledka, Kubínska hoľa, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt), Czechia (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) &amp; Austria (24 Alpine resorts including Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
     <string name="sk_live_status_card_title">Live Lifts, Slopes &amp; Snow</string>
     <string name="sk_live_status_view_all_action">All lifts &amp; slopes</string>
     <string name="sk_live_status_explore_resort_action">Explore resort</string>

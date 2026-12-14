@@ -1256,10 +1256,9 @@
     <string name="live_status_refresh_desc">Odśwież status na żywo</string>
     <string name="live_status_map_overlay_toggle">Pokaż nakładkę statusu na mapie</string>
     <string name="live_status_no_operator_feed_title">Brak źródła operatora dla tego ośrodka</string>
-    <string name="live_status_no_operator_feed_body">PisteLab nigdy nie zmyśla statusów otwarcia. Skonfiguruj własny adres URL Liftie lub JSON w Ustawieniach, aby włączyć nakładki na żywo.</string>
+    <string name="live_status_no_operator_feed_body">PisteLab nie wymyśla statusów otwarcia ani zamknięcia. Status na żywo jest dostępny dla obsługiwanych ośrodków regionalnych.</string>
     <string name="live_status_osm_tags_only_title">Wyświetlanie tagów statusu OpenStreetMap</string>
-    <string name="live_status_osm_tags_only_body">Nie skonfigurowano źródła operatora. Poniższe statusy pochodzą ze społecznościowych tagów OpenStreetMap.</string>
-    <string name="live_status_configure_feed_action">Skonfiguruj własny URL źródła</string>
+    <string name="live_status_osm_tags_only_body">Dla tego ośrodka nie ma wbudowanego źródła na żywo. Poniższe statusy pochodzą ze społecznościowych tagów OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Offline – pokazano ostatni zapisany status</string>
     <string name="live_status_wind_advisory_high_title">Ostrzeżenie o silnym wietrze na szczycie (%1$s)</string>
     <string name="live_status_wind_advisory_high_body">Porywy wiatru na szczycie przekraczają bezpieczne limity. Górne koleje i wyciągi mogą zostać wstrzymane.</string>
@@ -1270,19 +1269,6 @@
     <string name="live_status_age_hours">%1$d godz. temu</string>
     <string name="live_status_empty_filtered">Brak obiektów spełniających bieżący filtr</string>
     <string name="live_status_inspector_section_title">Status operacyjny</string>
-    <string name="live_status_settings_section_title">Bieżący status ośrodka</string>
-    <string name="live_status_settings_card_title">Własne źródło Liftie / JSON ośrodka</string>
-    <string name="live_status_settings_card_subtitle">Podłącz otwarty endpoint Liftie lub JSON ośrodka, aby wyświetlać na mapie otwarte, zamknięte i wstrzymane przez wiatr wyciągi oraz trasy.</string>
-    <string name="live_status_settings_url_label">URL źródła (opcjonalny symbol {resort})</string>
-    <string name="live_status_settings_url_placeholder">https://liftie.info/api/resort/{resort}</string>
-    <string name="live_status_settings_save">Zapisz</string>
-    <string name="live_status_settings_test">Testuj źródło</string>
-    <string name="live_status_settings_clear">Wyczyść</string>
-    <string name="live_status_settings_saved_status">Zapisano adres URL źródła</string>
-    <string name="live_status_settings_cleared_status">Wyczyszczono własne źródło</string>
-    <string name="live_status_settings_test_success">Połączono (%1$s): %2$d wyciągów, %3$d tras</string>
-    <string name="live_status_settings_test_failed">Test źródła nie powiódł się: %1$s</string>
-    <string name="live_status_settings_invalid_url">Wpisz prawidłowy adres http:// lub https://</string>
 
     <!-- Samodzielna synchronizacja Wear OS (v0.14.0) -->
     <string name="wear_standalone_session_title">Dzień narciarski z zegarka</string>
@@ -1323,7 +1309,6 @@
     <string name="live_status_wait_range">Kolejka %1$d–%2$d min</string>
     <string name="live_status_snow_summary_label">Śnieg</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Wbudowany status na żywo bez konfiguracji dla Słowacji (14 ośrodków: Jasná, Wysokie Tatry, Donovaly, Roháče, Bachledka, Kubínska hoľa, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt), Czech (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) i Austrii (24 alpejskie ośrodki, m.in. Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
     <string name="sk_live_status_card_title">Wyciągi, trasy i śnieg na żywo</string>
     <string name="sk_live_status_view_all_action">Wszystkie wyciągi i trasy</string>
     <string name="sk_live_status_explore_resort_action">Odkrywaj ośrodek</string>

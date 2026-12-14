@@ -385,6 +385,12 @@ fun SettingsScreen(
                 color = TextSecondary
             )
             SettingsSwitchRow(
+                label = stringResource(R.string.live_status_map_overlay_toggle),
+                checked = state.showStatusOverlayOnMap,
+                onCheckedChange = viewModel::onToggleShowStatusOverlayOnMap
+            )
+            BentoHairlineDivider()
+            SettingsSwitchRow(
                 label = stringResource(R.string.settings_show_weather_info),
                 checked = state.showWeatherInfo,
                 onCheckedChange = viewModel::onToggleShowWeatherInfo
@@ -408,8 +414,6 @@ fun SettingsScreen(
                 onCheckedChange = viewModel::onToggleShowPisteStatus
             )
         }
-
-        SettingsLiveStatusFeedSection()
 
         Text(
             text = stringResource(R.string.settings_section_audio_integrations),

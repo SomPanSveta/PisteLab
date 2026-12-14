@@ -1223,10 +1223,9 @@
     <string name="live_status_refresh_desc">運行状況を更新</string>
     <string name="live_status_map_overlay_toggle">マップに運行状況を表示</string>
     <string name="live_status_no_operator_feed_title">このスキー場の公式ライブフィードはありません</string>
-    <string name="live_status_no_operator_feed_body">PisteLab は推測で営業状態を表示しません。設定で Liftie またはオープン JSON フィード URL を登録するとライブ表示が有効になります。</string>
+    <string name="live_status_no_operator_feed_body">PisteLabは運行状況を推測で表示しません。ライブ運行状況は対応する地域スキー場で利用できます。</string>
     <string name="live_status_osm_tags_only_title">OpenStreetMap の状態タグを表示中</string>
-    <string name="live_status_osm_tags_only_body">ライブフィードが未設定のため、コミュニティの OpenStreetMap タグを表示しています。</string>
-    <string name="live_status_configure_feed_action">カスタムフィード URL を設定</string>
+    <string name="live_status_osm_tags_only_body">このスキー場には公式ライブフィードがありません。以下の状況はOpenStreetMapのタグ情報に基づいています。</string>
     <string name="live_status_stale_cache_banner">オフライン – 前回取得した状況を表示中</string>
     <string name="live_status_wind_advisory_high_title">山頂強風注意報 (%1$s)</string>
     <string name="live_status_wind_advisory_high_body">山頂の突風が安全基準を超えています。上部ゴンドラや尾根リフトは強風見合わせの可能性があります。</string>
@@ -1237,19 +1236,6 @@
     <string name="live_status_age_hours">%1$d 時間前</string>
     <string name="live_status_empty_filtered">現在の条件に一致する施設はありません</string>
     <string name="live_status_inspector_section_title">運行状態</string>
-    <string name="live_status_settings_section_title">ライブ運行状況フィード</string>
-    <string name="live_status_settings_card_title">カスタム Liftie / リゾート JSON フィード</string>
-    <string name="live_status_settings_card_subtitle">オープンな Liftie またはリゾート JSON エンドポイントを接続し、営業中・閉鎖・強風停止のリフトやコースをマップに表示します。</string>
-    <string name="live_status_settings_url_label">フィード URL（{resort} 置換可）</string>
-    <string name="live_status_settings_url_placeholder">https://liftie.info/api/resort/{resort}</string>
-    <string name="live_status_settings_save">保存</string>
-    <string name="live_status_settings_test">テスト</string>
-    <string name="live_status_settings_clear">クリア</string>
-    <string name="live_status_settings_saved_status">フィード URL を保存しました</string>
-    <string name="live_status_settings_cleared_status">カスタムフィードを削除しました</string>
-    <string name="live_status_settings_test_success">接続成功 (%1$s): リフト %2$d、コース %3$d</string>
-    <string name="live_status_settings_test_failed">フィードテスト失敗: %1$s</string>
-    <string name="live_status_settings_invalid_url">有効な http:// または https:// URL を入力してください</string>
 
     <!-- Wear OS 単体記録・自動同期 (v0.14.0) -->
     <string name="wear_standalone_session_title">ウォッチ滑走記録</string>
@@ -1284,7 +1270,6 @@
     <string name="live_status_wait_range">待ち %1$d–%2$d 分</string>
     <string name="live_status_snow_summary_label">積雪</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">スロバキア（14スキー場：Jasná、高タトラ、Donovaly、Roháče、Bachledka、Kubínska hoľa、Veľká Rača、Malinô Brdo、Martinky、Orava Snow、Valčianska、Telgárt）、チェコ（Špindlerův Mlýn、SkiResort Černá hora – Pec、Klínovec、Dolní Morava、Ještěd、Lipno、Tanvaldský Špičák、Bílá）、オーストリア（Sölden、Ischgl、KitzSki、Ski Arlberg、Saalbach、Schladming、Obertauern、Stuhleck、Mölltaler ほか全24スキー場）のライブ運行情報を設定不要で内蔵しています。</string>
     <string name="sk_live_status_card_title">リフト・コース・積雪ライブ</string>
     <string name="sk_live_status_view_all_action">全リフト・コース</string>
     <string name="sk_live_status_explore_resort_action">スキー場探索</string>

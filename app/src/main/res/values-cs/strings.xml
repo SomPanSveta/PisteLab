@@ -1256,10 +1256,9 @@
     <string name="live_status_refresh_desc">Obnovit aktuální stav</string>
     <string name="live_status_map_overlay_toggle">Zobrazit stav na mapě</string>
     <string name="live_status_no_operator_feed_title">Pro toto středisko chybí živý zdroj provozovatele</string>
-    <string name="live_status_no_operator_feed_body">PisteLab nikdy nevymýšlí stavy otevření. Nastavte vlastní URL adresu Liftie nebo JSON zdroje v Nastavení pro živé zobrazení na mapě.</string>
+    <string name="live_status_no_operator_feed_body">PisteLab si stavy otevření a zavření nevymýšlí. Živý stav lanovek a sjezdovek je dostupný pro podporovaná regionální střediska.</string>
     <string name="live_status_osm_tags_only_title">Zobrazeny stavové štítky z OpenStreetMap</string>
-    <string name="live_status_osm_tags_only_body">Není nastaven živý zdroj provozovatele. Zobrazené stavy pocházejí z komunitních štítků OpenStreetMap.</string>
-    <string name="live_status_configure_feed_action">Nastavit vlastní URL zdroje</string>
+    <string name="live_status_osm_tags_only_body">Pro toto středisko zatím není k dispozici živý zdroj provozovatele. Stavy níže pocházejí z komunitních značek OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Offline – zobrazen poslední uložený stav</string>
     <string name="live_status_wind_advisory_high_title">Výstraha před silným větrem na vrcholu (%1$s)</string>
     <string name="live_status_wind_advisory_high_body">Nárazy větru na vrcholu překračují bezpečné limity. Vrcholové lanovky mohou být odstaveny kvůli větru.</string>
@@ -1270,19 +1269,6 @@
     <string name="live_status_age_hours">před %1$d h</string>
     <string name="live_status_empty_filtered">Žádná zařízení neodpovídají zvolenému filtru</string>
     <string name="live_status_inspector_section_title">Provozní stav</string>
-    <string name="live_status_settings_section_title">Živý stav střediska</string>
-    <string name="live_status_settings_card_title">Vlastní Liftie / JSON zdroj střediska</string>
-    <string name="live_status_settings_card_subtitle">Připojte otevřený Liftie nebo JSON zdroj střediska pro zobrazení otevřených, zavřených a větrem odstavených lanovek a sjezdovek na mapě.</string>
-    <string name="live_status_settings_url_label">URL zdroje (volitelný zástupce {resort})</string>
-    <string name="live_status_settings_url_placeholder">https://liftie.info/api/resort/{resort}</string>
-    <string name="live_status_settings_save">Uložit</string>
-    <string name="live_status_settings_test">Otestovat</string>
-    <string name="live_status_settings_clear">Vymazat</string>
-    <string name="live_status_settings_saved_status">URL zdroje uložena</string>
-    <string name="live_status_settings_cleared_status">Vlastní zdroj vymazán</string>
-    <string name="live_status_settings_test_success">Připojeno (%1$s): %2$d lanovek, %3$d sjezdovek</string>
-    <string name="live_status_settings_test_failed">Test zdroje selhal: %1$s</string>
-    <string name="live_status_settings_invalid_url">Zadejte platnou adresu http:// nebo https://</string>
 
     <!-- Wear OS samostatný záznam a synchronizace (v0.14.0) -->
     <string name="wear_standalone_session_title">Lyžařský den z hodinek</string>
@@ -1323,7 +1309,6 @@
     <string name="live_status_wait_range">Čekání %1$d–%2$d min</string>
     <string name="live_status_snow_summary_label">Sníh</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Vestavěný živý stav bez nastavování pro Česko (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá), Slovensko (14 středisek: Jasná, Vysoké Tatry, Donovaly, Roháče, Bachledka, Kubínska hoľa, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt) a Rakousko (24 alpských středisek včetně Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
     <string name="sk_live_status_card_title">Živé lanovky, sjezdovky a sníh</string>
     <string name="sk_live_status_view_all_action">Všechny lanovky a tratě</string>
     <string name="sk_live_status_explore_resort_action">Průzkumník střediska</string>

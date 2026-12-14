@@ -171,7 +171,6 @@ fun LiveTrackingScreen(
     onOpenGroup: () -> Unit = {},
     onOpenSessionDetail: (String, Boolean) -> Unit = { _, _ -> },
     onOpenForecast: (Double?, Double?) -> Unit = { _, _ -> },
-    onOpenLiveStatusSettings: () -> Unit = {},
     viewModel: LiveTrackingViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -389,11 +388,7 @@ fun LiveTrackingScreen(
             resortName = "",
             latitude = targetCoords?.first,
             longitude = targetCoords?.second,
-            onDismiss = { showLiveStatusSheet = false },
-            onConfigureCustomFeed = {
-                showLiveStatusSheet = false
-                onOpenLiveStatusSettings()
-            }
+            onDismiss = { showLiveStatusSheet = false }
         )
     }
 

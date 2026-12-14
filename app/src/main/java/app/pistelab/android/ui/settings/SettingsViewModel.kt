@@ -15,6 +15,7 @@ import app.pistelab.android.data.health.HealthConnectAvailability
 import app.pistelab.android.data.health.HealthConnectManager
 import app.pistelab.android.data.remote.offline.DownloadedResortPack
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
+import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.strava.StravaAuthError
 import app.pistelab.android.data.remote.strava.StravaAuthManager
 import app.pistelab.android.data.remote.strava.StravaAuthOperationState
@@ -124,6 +125,7 @@ data class SettingsUiState(
     val showAvalancheInfo: Boolean = true,
     val showLiftStatus: Boolean = true,
     val showPisteStatus: Boolean = true,
+    val showStatusOverlayOnMap: Boolean = true,
     val gearItemsUi: List<GearLockerItemUi> = emptyList(),
     val editingGearDraft: GearEditorDraft? = null,
     val offlinePacksUi: List<OfflinePackItemUi> = emptyList(),
@@ -204,6 +206,7 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
+    private val liveStatusPreferencesRepository: LiveStatusPreferencesRepository,
     private val gearRepository: GearRepository,
     skiSessionRepository: SkiSessionRepository,
     private val resortOfflineManager: ResortOfflineManager,
@@ -478,6 +481,10 @@ class SettingsViewModel @Inject constructor(
             healthConnectAvailability = hcStatus.availability,
             hasHealthConnectPermissions = hcStatus.hasWritePermissions
         )
+    }.combine(liveStatusPreferencesRepository.preferences) { baseState, liveStatusPrefs ->
+        baseState.copy(
+            showStatusOverlayOnMap = liveStatusPrefs.showStatusOverlayOnMap
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
@@ -579,6 +586,12 @@ class SettingsViewModel @Inject constructor(
     fun onToggleShowPisteStatus(enabled: Boolean) {
         viewModelScope.launch {
             userPreferencesRepository.setShowPisteStatus(enabled)
+        }
+    }
+
+    fun onToggleShowStatusOverlayOnMap(enabled: Boolean) {
+        viewModelScope.launch {
+            liveStatusPreferencesRepository.setShowStatusOverlayOnMap(enabled)
         }
     }
 

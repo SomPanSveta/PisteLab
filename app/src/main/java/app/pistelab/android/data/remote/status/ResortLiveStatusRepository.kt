@@ -157,7 +157,6 @@ class ResortLiveStatusRepository @Inject constructor(
             resortName = resolvedLiveTarget?.canonicalName ?: effectiveResortName,
             latitude = effectiveLat,
             longitude = effectiveLon,
-            customFeedUrl = prefs.customFeedUrl,
             liveFeedTarget = resolvedLiveTarget
         )
 
@@ -204,44 +203,7 @@ class ResortLiveStatusRepository @Inject constructor(
                     null
                 }
 
-                // 1. User-configured custom Liftie / Resort JSON feed URL
-                if (prefs.customFeedUrl.isNotBlank()) {
-                    val customResult = fetchCustomFeedSnapshot(
-                        rawUrlTemplate = prefs.customFeedUrl,
-                        resortName = effectiveResortName,
-                        nowMs = lockedNowMs
-                    )
-                    if (customResult.isSuccess) {
-                        val snapshot = customResult.getOrThrow().copy(
-                            summitWindAdvisoryMps = summitWindDeferred?.await(),
-                            centerLatitude = snapshotCenterLat,
-                            centerLongitude = snapshotCenterLon
-                        )
-                        persistAndPublish(
-                            cacheKey = cacheKey,
-                            snapshot = snapshot,
-                            latitude = effectiveLat,
-                            longitude = effectiveLon,
-                            preloadedCaches = preloadedOverlappingCaches,
-                            publishToMapOverlay = publishToMapOverlay
-                        )
-                        return@coroutineScope snapshot
-                    } else if (staleFallback != null && staleFallback.isLiveOperatorFeed) {
-                        val summitWindMps = summitWindDeferred?.await()
-                        val offlineStale = staleFallback.copy(
-                            isStaleFromCache = true,
-                            summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps,
-                            centerLatitude = staleFallback.centerLatitude ?: snapshotCenterLat,
-                            centerLongitude = staleFallback.centerLongitude ?: snapshotCenterLon
-                        )
-                        if (publishToMapOverlay) {
-                            publishSnapshot(offlineStale, effectiveLat, effectiveLon, preloadedOverlappingCaches)
-                        }
-                        return@coroutineScope offlineStale
-                    }
-                }
-
-                // 2. Built-in SK + CZ Live Provider (TMR / SkiResort Data Hub v2 / Czech HTML)
+                // 1. Built-in Regional Live Provider (SK / CZ / AT / DE / CH)
                 if (resolvedLiveTarget != null) {
                     val builtInResult = fetchBuiltInLiveTargetSnapshot(
                         target = resolvedLiveTarget,
@@ -284,7 +246,7 @@ class ResortLiveStatusRepository @Inject constructor(
                 val overlappingCaches = preloadedOverlappingCaches
                     ?: loadOverlappingCaches(effectiveResortName, effectiveLat, effectiveLon, lockedNowMs)
                 val osmStatuses = extractMergedOsmStatuses(overlappingCaches)
-                val hadConfiguredLiveSource = prefs.customFeedUrl.isNotBlank() || resolvedLiveTarget != null
+                val hadConfiguredLiveSource = resolvedLiveTarget != null
                 if (osmStatuses.isNotEmpty()) {
                     val osmSnapshot = LiftieAndResortStatusParser.buildSnapshot(
                         resortName = effectiveResortName,
@@ -364,20 +326,6 @@ class ResortLiveStatusRepository @Inject constructor(
             if (decodedName != null) return decodedName
         }
         return null
-    }
-
-    /**
-     * Validates and tests a user-supplied custom Liftie / Resort JSON feed URL right from Settings.
-     */
-    suspend fun testCustomFeedUrl(
-        rawUrlTemplate: String,
-        sampleResortName: String = "jasna"
-    ): Result<ResortLiveStatusSnapshot> = withContext(ioDispatcher) {
-        fetchCustomFeedSnapshot(
-            rawUrlTemplate = rawUrlTemplate,
-            resortName = sampleResortName,
-            nowMs = System.currentTimeMillis()
-        )
     }
 
     /**
@@ -851,52 +799,6 @@ class ResortLiveStatusRepository @Inject constructor(
         }
     }
 
-    private fun fetchCustomFeedSnapshot(
-        rawUrlTemplate: String,
-        resortName: String,
-        nowMs: Long
-    ): Result<ResortLiveStatusSnapshot> {
-        val resolvedUrl = resolveFeedUrl(rawUrlTemplate, resortName)
-            ?: return Result.failure(IllegalArgumentException("Invalid HTTP/HTTPS feed URL"))
-
-        val parsedHttpUrl = resolvedUrl.toHttpUrlOrNull()
-            ?: return Result.failure(IllegalArgumentException("Malformed feed URL"))
-        if (parsedHttpUrl.scheme != "https" && parsedHttpUrl.scheme != "http") {
-            return Result.failure(IllegalArgumentException("Only HTTP(S) feed URLs are supported"))
-        }
-
-        return try {
-            val request = Request.Builder()
-                .url(parsedHttpUrl)
-                .header("Accept", "application/json")
-                .get()
-                .build()
-
-            statusHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return Result.failure(IllegalStateException("HTTP ${response.code}"))
-                }
-                val body = response.body?.string()
-                if (body.isNullOrBlank()) {
-                    return Result.failure(IllegalStateException("Empty feed response"))
-                }
-                if (body.length > MAX_FEED_BODY_CHARS) {
-                    return Result.failure(IllegalStateException("Feed payload exceeds size limit"))
-                }
-                LiftieAndResortStatusParser.parse(
-                    rawJson = body,
-                    fallbackResortName = resortName,
-                    providerNameHint = parsedHttpUrl.host,
-                    fetchedAtEpochMs = nowMs
-                )
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            Result.failure(t)
-        }
-    }
-
     private fun fetchSummitWindAdvisoryMps(latitude: Double, longitude: Double): Float? {
         val url = String.format(
             Locale.US,
@@ -1033,10 +935,9 @@ class ResortLiveStatusRepository @Inject constructor(
         resortName: String,
         latitude: Double?,
         longitude: Double?,
-        customFeedUrl: String,
         liveFeedTarget: BuiltInLiveFeedTarget? = null
     ): String {
-        if (liveFeedTarget != null && customFeedUrl.isBlank()) {
+        if (liveFeedTarget != null) {
             return "status_${liveFeedTarget.cacheKeySlug}"
         }
         val slug = toResortSlug(resortName).ifEmpty { "area" }
@@ -1045,8 +946,7 @@ class ResortLiveStatusRepository @Inject constructor(
         } else {
             "nocoord"
         }
-        val feedHash = customFeedUrl.trim().hashCode().toUInt().toString(16)
-        return "status_${slug}_${coordPart}_$feedHash".take(96)
+        return "status_${slug}_$coordPart".take(96)
     }
 
     private fun buildPointBoundingBox(

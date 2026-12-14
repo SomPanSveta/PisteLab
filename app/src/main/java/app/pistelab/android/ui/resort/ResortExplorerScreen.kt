@@ -122,7 +122,6 @@ fun ResortExplorerScreen(
     longitude: Double? = null,
     onNavigateBack: () -> Unit,
     onOpenForecast: ((resortName: String, latitude: Double, longitude: Double) -> Unit)? = null,
-    onOpenLiveStatusSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: ResortExplorerViewModel = hiltViewModel()
 ) {
@@ -569,13 +568,7 @@ fun ResortExplorerScreen(
             resortName = state.resortName.ifBlank { resortName },
             latitude = state.resolvedCentroid?.latitude ?: latitude,
             longitude = state.resolvedCentroid?.longitude ?: longitude,
-            onDismiss = { showLiveStatusSheet = false },
-            onConfigureCustomFeed = onOpenLiveStatusSettings?.let { openSettings ->
-                {
-                    showLiveStatusSheet = false
-                    openSettings()
-                }
-            }
+            onDismiss = { showLiveStatusSheet = false }
         )
     }
 }

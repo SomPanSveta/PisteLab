@@ -1223,10 +1223,9 @@
     <string name="live_status_refresh_desc">刷新实时状态</string>
     <string name="live_status_map_overlay_toggle">在地图上显示状态图层</string>
     <string name="live_status_no_operator_feed_title">此雪场暂无官方实时数据源</string>
-    <string name="live_status_no_operator_feed_body">PisteLab 绝不伪造开放或关闭状态。请在“设置”中配置 Liftie 或开放雪场 JSON 数据源 URL 以启用实时图层。</string>
+    <string name="live_status_no_operator_feed_body">PisteLab 不会虚构开放或关闭状态。实时运营状态目前适用于受支持的区域雪场。</string>
     <string name="live_status_osm_tags_only_title">显示 OpenStreetMap 状态标签</string>
-    <string name="live_status_osm_tags_only_body">未配置官方实时数据源，下方状态来自社区维护的 OpenStreetMap 标签。</string>
-    <string name="live_status_configure_feed_action">配置自定义数据源 URL</string>
+    <string name="live_status_osm_tags_only_body">该雪场暂无内置实时数据源。以下状态来自 OpenStreetMap 社区标签。</string>
     <string name="live_status_stale_cache_banner">离线 – 显示最近缓存状态</string>
     <string name="live_status_wind_advisory_high_title">山顶强风预警 (%1$s)</string>
     <string name="live_status_wind_advisory_high_body">山顶阵风超过缆车安全阈值，高海拔吊厢和山脊吊椅可能因大风暂停运行。</string>
@@ -1237,19 +1236,6 @@
     <string name="live_status_age_hours">%1$d 小时前</string>
     <string name="live_status_empty_filtered">没有符合当前筛选条件的设施</string>
     <string name="live_status_inspector_section_title">运营状态</string>
-    <string name="live_status_settings_section_title">雪场实时状态源</string>
-    <string name="live_status_settings_card_title">自定义 Liftie / 雪场 JSON 数据源</string>
-    <string name="live_status_settings_card_subtitle">连接开放的 Liftie 或雪场 JSON 接口，在地图上实时显示开放、关闭和大风暂停的缆车与雪道。</string>
-    <string name="live_status_settings_url_label">数据源 URL（可选 {resort} 占位符）</string>
-    <string name="live_status_settings_url_placeholder">https://liftie.info/api/resort/{resort}</string>
-    <string name="live_status_settings_save">保存</string>
-    <string name="live_status_settings_test">测试接口</string>
-    <string name="live_status_settings_clear">清除</string>
-    <string name="live_status_settings_saved_status">数据源 URL 已保存</string>
-    <string name="live_status_settings_cleared_status">已清除自定义数据源</string>
-    <string name="live_status_settings_test_success">连接成功（%1$s）：%2$d 条缆车，%3$d 条雪道</string>
-    <string name="live_status_settings_test_failed">接口测试失败：%1$s</string>
-    <string name="live_status_settings_invalid_url">请输入有效的 http:// 或 https:// 地址</string>
 
     <!-- Wear OS 手表独立记录与同步 (v0.14.0) -->
     <string name="wear_standalone_session_title">手表滑雪日</string>
@@ -1284,7 +1270,6 @@
     <string name="live_status_wait_range">排队 %1$d–%2$d 分钟</string>
     <string name="live_status_snow_summary_label">积雪</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">已内置斯洛伐克（14 座雪场：Jasná、高塔特拉山、Donovaly、Roháče、Bachledka、Kubínska hoľa、Veľká Rača、Malinô Brdo、Martinky、Orava Snow、Valčianska、Telgárt）、捷克（Špindlerův Mlýn、SkiResort Černá hora – Pec、Klínovec、Dolní Morava、Ještěd、Lipno、Tanvaldský Špičák、Bílá）与奥地利（含 Sölden、Ischgl、KitzSki、Ski Arlberg、Saalbach、Schladming、Obertauern、Stuhleck、Mölltaler 等 24 座阿尔卑斯雪场）免配置实时状态。</string>
     <string name="sk_live_status_card_title">实时缆车、雪道与积雪</string>
     <string name="sk_live_status_view_all_action">全部缆车与雪道</string>
     <string name="sk_live_status_explore_resort_action">探索雪场</string>

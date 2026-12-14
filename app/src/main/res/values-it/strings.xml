@@ -1245,10 +1245,9 @@
     <string name="live_status_refresh_desc">Aggiorna stato live</string>
     <string name="live_status_map_overlay_toggle">Mostra stato sulla mappa</string>
     <string name="live_status_no_operator_feed_title">Nessun feed live operatore per questo comprensorio</string>
-    <string name="live_status_no_operator_feed_body">PisteLab non inventa mai aperture o chiusure. Configura un URL Liftie o JSON aperto nelle Impostazioni per attivare gli overlay live.</string>
+    <string name="live_status_no_operator_feed_body">PisteLab non inventa mai gli stati di apertura o chiusura. Lo stato live è disponibile per i comprensori regionali supportati.</string>
     <string name="live_status_osm_tags_only_title">Visualizzazione tag di stato OpenStreetMap</string>
-    <string name="live_status_osm_tags_only_body">Nessun feed operatore configurato. Gli stati sottostanti provengono dai tag della community OpenStreetMap.</string>
-    <string name="live_status_configure_feed_action">Configura URL feed personalizzato</string>
+    <string name="live_status_osm_tags_only_body">Nessun feed live dell\'operatore è disponibile per questo comprensorio. Gli stati seguenti provengono da OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Offline – ultimo stato salvato in cache</string>
     <string name="live_status_wind_advisory_high_title">Allerta vento forte in vetta (%1$s)</string>
     <string name="live_status_wind_advisory_high_body">Le raffiche in vetta superano le soglie di sicurezza. Cabinovie e seggiovie in quota potrebbero fermarsi per vento.</string>
@@ -1259,19 +1258,6 @@
     <string name="live_status_age_hours">%1$d h fa</string>
     <string name="live_status_empty_filtered">Nessun impianto o pista corrisponde al filtro</string>
     <string name="live_status_inspector_section_title">Stato operativo</string>
-    <string name="live_status_settings_section_title">Feed stato comprensorio</string>
-    <string name="live_status_settings_card_title">Feed Liftie / JSON personalizzato</string>
-    <string name="live_status_settings_card_subtitle">Collega un endpoint Liftie o JSON aperto per mostrare in tempo reale sulla mappa impianti e piste aperti, chiusi o fermi per vento.</string>
-    <string name="live_status_settings_url_label">URL feed (segnaposto {resort} opzionale)</string>
-    <string name="live_status_settings_url_placeholder">https://liftie.info/api/resort/{resort}</string>
-    <string name="live_status_settings_save">Salva</string>
-    <string name="live_status_settings_test">Testa feed</string>
-    <string name="live_status_settings_clear">Cancella</string>
-    <string name="live_status_settings_saved_status">URL feed salvato</string>
-    <string name="live_status_settings_cleared_status">Feed personalizzato rimosso</string>
-    <string name="live_status_settings_test_success">Connesso (%1$s): %2$d impianti, %3$d piste</string>
-    <string name="live_status_settings_test_failed">Test feed fallito: %1$s</string>
-    <string name="live_status_settings_invalid_url">Inserisci un URL http:// o https:// valido</string>
 
     <!-- Sincronizzazione autonoma Wear OS (v0.14.0) -->
     <string name="wear_standalone_session_title">Giornata da orologio</string>
@@ -1310,7 +1296,6 @@
     <string name="live_status_wait_range">Attesa %1$d–%2$d min</string>
     <string name="live_status_snow_summary_label">Neve</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Stato live integrato senza configurazione per Slovacchia (14 comprensori: Jasná, Alti Tatra, Donovaly, Roháče, Bachledka, Kubínska hoľa, Veľká Rača, Malinô Brdo, Martinky, Orava Snow, Valčianska, Telgárt), Cechia (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá) e Austria (24 comprensori alpini tra cui Sölden, Ischgl, KitzSki, Ski Arlberg, Saalbach, Schladming, Obertauern, Stuhleck, Mölltaler).</string>
     <string name="sk_live_status_card_title">Impianti, piste e neve live</string>
     <string name="sk_live_status_view_all_action">Tutti impianti e piste</string>
     <string name="sk_live_status_explore_resort_action">Esplora comprensorio</string>

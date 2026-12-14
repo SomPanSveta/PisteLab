@@ -140,7 +140,6 @@ fun SnowForecastScreen(
     initialLongitude: Double? = null,
     initialElevationMeters: Int? = null,
     onOpenResortExplorer: ((resortName: String, latitude: Double, longitude: Double) -> Unit)? = null,
-    onOpenLiveStatusSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SnowForecastViewModel = hiltViewModel()
 ) {
@@ -467,13 +466,7 @@ fun SnowForecastScreen(
             resortName = activeResort?.name.orEmpty(),
             latitude = activeResort?.latitude,
             longitude = activeResort?.longitude,
-            onDismiss = { showLiveStatusSheet = false },
-            onConfigureCustomFeed = onOpenLiveStatusSettings?.let { openSettings ->
-                {
-                    showLiveStatusSheet = false
-                    openSettings()
-                }
-            }
+            onDismiss = { showLiveStatusSheet = false }
         )
     }
 

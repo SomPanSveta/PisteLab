@@ -21,6 +21,9 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
   - Extended `RegionalMountainDataCoordinator`, `SlovakiaLiveUiMappers`, and `ResortLiveStatusSheet` with `ResortCountry.CH` while keeping Room database schema unchanged at `version = 1` and pure-Kotlin `domain/switzerland/` strictly in SI units.
   - Localized all new Switzerland & `SK + CZ + AT + DE + CH` regional strings across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and updated the 10-language landing page, Obtainium manifest, and GitHub Wiki.
 
+### Changed
+- **Settings Cleanup (`SettingsScreen`, `SettingsViewModel`, `LiveStatusPreferencesRepository`, `ResortLiveStatusRepository`, `ResortLiveStatusSheet`):** Removed the custom Liftie / JSON resort feed URL configuration section and moved the **Show status overlay on map** toggle up into the **Mountain Data Display** category alongside the Weather, Avalanche, Open lifts, and Open pistes switches.
+
 ## [0.18.0] - 2026-12-14
 
 ### Added
