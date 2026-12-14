@@ -1,0 +1,4 @@
+- Austria Live Pack: 24 rakúskych stredísk – všetky 24 so živým stavom lanoviek a tratí (21 Intermaps + 3 TMR AT: Mölltaler, Ankogel, Muttereralm), bez API kľúčov.
+- Oficiálne alpské počasie: 31 staníc GeoSphere Austria + 266 staníc LWD Tirol (sneh HS a 24h nový sneh HSD24).
+- Lavínové bulletiny EAWS/ALBINA pre 7 spolkových krajín (AT-02..AT-08, 141 mikroregiónov) a 35+ živých webkamier.
+- Filter Všetky / SK / CZ / AT pre 45 stredísk a 39 živých zdrojov.

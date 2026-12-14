@@ -1,0 +1,4 @@
+- Austria Live Pack: 24 Austrian resorts – all 24 with live lift & slope status (21 Intermaps Live + 3 TMR AT: Mölltaler, Ankogel, Muttereralm), zero API keys.
+- Official alpine weather: 31 GeoSphere Austria TAWES stations + 266 LWD Tirol snow & wind stations (HS & 24h HSD24).
+- Official 7-state Austrian EAWS/ALBINA avalanche bulletins (AT-02..AT-08, 141 micro-regions) & 35+ live webcams.
+- Unified All / SK / CZ / AT filter across 45 resorts & 39 live feeds.

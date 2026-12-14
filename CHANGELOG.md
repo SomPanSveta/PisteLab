@@ -3,6 +3,27 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.17.0] - 2026-12-14
+
+### Added
+- **Austria Live Pack — 24 Built-In Austrian Resorts & Unified Live Lift/Slope Feeds (`AustrianResortCatalog`, `BuiltInLiveFeedTarget`, `IntermapsResortStatusParser`, `TmrResortStatusParser`, `LiveStatusFeatureMatcher`, `ResortLiveStatusRepository`):**
+  - Added **24 built-in Austrian ski resort presets — ALL 24 with live lift & slope operational status (zero API keys, 10-minute memory + disk cache with offline stale fallback)** spanning three Alpine clusters:
+    - *East Austria (8):* **Stuhleck**, **Semmering – Hirschenkogel**, **Hochkar**, **Lackenhof am Ötscher**, **Schladming – Dachstein (Planai / 4-Berge)**, **Kreischberg**, **Dachstein West**, **Hinterstoder**.
+    - *Salzburg & Kärnten (8):* **Obertauern**, **Snow Space Salzburg (Ski amadé)**, **Saalbach Hinterglemm Leogang Fieberbrunn**, **Kitzsteinhorn – Kaprun**, **Zell am See – Kaprun**, **Nassfeld**, **Mölltaler Gletscher** (TMR), **Ankogel – Mallnitz** (TMR).
+    - *Tirol & Vorarlberg (8):* **Kitzbühel (KitzSki)**, **Sölden**, **Ischgl – Silvretta Arena**, **Ski Arlberg**, **Zillertal Arena**, **Hintertuxer Gletscher**, **SkiWelt Wilder Kaiser – Brixental**, **Muttereralm** (TMR).
+  - Added unified **Intermaps Live JSON** (`IntermapsResortStatusParser`) for 21 Austrian resorts via `winter.intermaps.com` & `zillertal.intermaps.com` (live `OPEN` / `CLOSED` / wind-hold `closed_atmos` -> `WIND_HOLD` / `SCHEDULED` / avalanche closure states) plus 3 **TMR Austria** live feeds (`Mölltaler Gletscher`, `Ankogel – Mallnitz`, `Muttereralm`) with snow depth & surface quality grade, enhanced with German `ß -> ss` normalization and German lift/piste keyword matching in `LiveStatusFeatureMatcher`.
+  - Expanded `RegionalResortCatalog` and `RegionalCountryFilterRow` to **`All / SK / CZ / AT`** across **45 built-in regional presets** (`9 SK + 12 CZ + 24 AT`) and **39 built-in live feeds** (`4 SK + 11 CZ + 24 AT`) with locale-prioritized ordering in **Snow Forecast**, **Resort Explorer**, and the **Live Status Bottom Sheet** (auto-seeded to the active resort's country).
+- **Official Austrian Mountain Weather & High-Alpine Snow Stations (`AustriaWeatherModels`, `AustrianStationsAndWebcams`, `GeoSphereTawesParser`, `LwdSnowStationParser`, `AustriaWeatherRepository`):**
+  - Added official **GeoSphere Austria Open Data Hub** (`tawes-v1-10min`, CC BY 4.0) covering **31 verified alpine stations across all 7 Austrian Alpine federal states** (*Brunnenkogel 3,437 m*, *Sonnblick 3,109 m*, *Pitztaler Gletscher 2,864 m*, *Valluga 2,805 m*, *Dachstein-Hunerkogel 2,700 m*, *Rudolfshütte 2,317 m*, *Ischgl/Idalpe 2,327 m*, *Patscherkofel 2,251 m*, *Galzig 2,079 m*, *Schmittenhöhe 1,956 m*, *Obertauern 1,772 m*, *Rax 1,547 m*, and 19 more) with live 10-minute temperature, wind speed & gusts (`>= 18 m/s` wind-hold risk highlight), humidity, pressure, precipitation, and snow depth.
+  - Added **LWD Tirol High-Alpine Snow & Wind Stations** (`static.avalanche.report/weather_stations/stations.geojson`, CC BY 4.0) indexing **266 live Tyrolean summit stations** with measured total snow depth (`HS`) and **24-hour new snow (`HSD24`)** in SI meters.
+- **Official 7-State Austrian EAWS / ALBINA Avalanche Bulletins (`AustrianFederalState`, `AustrianAvalancheCatalog`, `EawsCaamlv6AvalancheParser`):**
+  - Added daily EAWS / ALBINA CAAMLv6 JSON avalanche bulletins covering all **7 Austrian Alpine federal states** — **Kärnten (`AT-02`)**, **Niederösterreich (`AT-03`)**, **Oberösterreich (`AT-04`)**, **Salzburg (`AT-05`)**, **Steiermark (`AT-06`)**, **Tirol (`AT-07`)**, and **Vorarlberg (`AT-08`)** — encompassing **141 micro-regions** in native German (`de`) & English (`en`) (plus `it`/`fr`/`es` in Tirol & Kärnten), rendered with EAWS 1–5 shields, avalanche problems, critical elevations, and `AvalancheAspectRose`.
+- **35+ Verified Live Austrian Webcams (`AustrianStationsAndWebcams`, `WebcamSourceProvider`, `WebcamPreviewRepository`):**
+  - Added 35+ verified live Austrian mountain webcams with 5-minute cached JPEG previews + Chrome Custom Tabs launch: **`foto-webcam.eu`** (compliant 16:9 uncropped `ContentScale.Fit` rendering with clickable `www.foto-webcam.eu` attribution), direct resort & TMR cameras (*Muttereralm, Saalbach, Ischgl, SkiWelt*), and **Feratel / Panomax** snapshots with provider attribution.
+- **Architecture, Shared Coordinator & 10-Language Localization:**
+  - Extracted shared pure-Kotlin **`EawsCaamlv6AvalancheParser`** (shared by CZ & AT) and **`RegionalMountainDataCoordinator`** unifying SK + CZ + AT station, avalanche, and webcam orchestration; Room database remains unchanged at `version = 1`; pure Kotlin `domain/` (`domain/austria/`, `domain/regional/`, `domain/status/`) strictly uses SI units.
+  - Localized all new Austria & `SK + CZ + AT` regional strings across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and updated the 10-language landing page, Fastlane changelogs, Obtainium manifest, and GitHub Wiki.
+
 ## [0.16.0] - 2026-12-14
 
 ### Added

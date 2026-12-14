@@ -1,11 +1,11 @@
-# PRD: PisteLab – Zimná telemetrická Android aplikácia (`v0.16.0`)
+# PRD: PisteLab – Zimná telemetrická Android aplikácia (`v0.17.0`)
 
 ## 1. Cieľ, identita a vízia
 - **Názov aplikácie:** `PisteLab`
 - **Package ID / Namespace:** `app.pistelab.android` (debug verzia: `app.pistelab.android.debug`)
 - **Deep-link schéma a doména:** `pistelab://` (`pistelab://tracking`, `pistelab://history`, `pistelab://settings`, `pistelab://sos`, `pistelab://group/{code}`, `pistelab://forecast`, `pistelab://resort`) / `pistelab.app`
 - **Vízia:** Natívna Android & Wear OS aplikácia pre 6 zimných disciplín (Alpské lyžovanie, Snowboard, Telemark, Skialp, Bežky, Snežnice), ktorá poskytuje výrazne detailnejšiu telemetriu než Strava a modernejšie UX než Ski Tracks. Kľúčovou hodnotou je presné automatické rozlíšenie čistého lyžovania/jazdy, výšľapu, lanoviek, čakania v radoch a prestávok, 100 % bezplatné lyžiarske mapy bez API kľúčov, 10-dňová horská predpoveď snehu, Prieskumník strediska a živý stav lanoviek/zjazdoviek, samostatný GPS záznam na hodinkách Wear OS, automatická cloudová záloha bez účtu (SAF/WebDAV), end-to-end šifrované zdieľanie polohy skupiny a bezproblémový import/export GPX, FIT a Strava.
-- **Stratégia trhu:** Lokálny štart v strednej Európe (SK, CZ, PL) s plnou globálnou podporou 10 svetových lyžiarskych jazykov.
+- **Stratégia trhu:** Lokálny štart v strednej Európe a Alpách (SK, CZ, AT, PL) s plnou globálnou podporou 10 svetových lyžiarskych jazykov.
 
 ---
 
@@ -64,7 +64,7 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 
 ---
 
-## 5. Stav dodávky (`v0.16.0`)
+## 5. Stav dodávky (`v0.17.0`)
 
 | Fáza / Modul | Stav | Poznámka |
 | :--- | :---: | :--- |
@@ -79,9 +79,10 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 | **Automatická cloudová záloha (SAF / WebDAV + WorkManager)** | **Hotové** | Google Drive súbor, synchronizovaný priečinok (3 kópie), šifrovaný HTTPS WebDAV, Wi-Fi-only |
 | **10-dňová horská predpoveď snehu (Open-Meteo)** | **Hotové** | Nočné vs. denné sneženie (`cm`/`in`), prašanový alert, hranica 0 °C, vietor na vrchole, 2h offline cache |
 | **Prieskumník strediska (`Resort Explorer` – dokončenie zjazdoviek %)** | **Hotové** | Sezónne aj celkové % zjazdených tratí/lanoviek, mapa dokončenia, odznaky v Sezónnom pase |
-| **Živý stav lanoviek a zjazdoviek (`Live Status` overlay + sheet)** | **Hotové** | 15 zabudovaných SK+CZ zdrojov (TMR, SkiResort Data Hub v2 s OSM Way ID párovaním, CZ HTML), vlastný Liftie/JSON, OSM tagy, Open-Meteo vietor |
+| **Živý stav lanoviek a zjazdoviek (`Live Status` overlay + sheet)** | **Hotové** | 39 zabudovaných SK+CZ+AT zdrojov (Intermaps Live, TMR, SkiResort Data Hub v2 s OSM Way ID párovaním, CZ HTML), filter `All / SK / CZ / AT`, vlastný Liftie/JSON, OSM tagy, Open-Meteo vietor |
 | **Slovakia Live Pack (TMR + SHMÚ stanice + HZS lavíny + SK predvoľby & webkamery)** | **Hotové** | Živé lanovky/trate/sneh/čakanie (Jasná, TL, ŠP, SS), 8 staníc SHMÚ Open Data, HZS `laviny.sk` CAAML XML, 9 SK stredísk a 14 živých webkamier |
-| **Czechia Live Pack (`SK + CZ` regionálne živé zdroje: Data Hub + TMR + ČHMÚ + HS ČR)** | **Hotové** | 11 zabudovaných CZ live zdrojov (SkiResort Černá hora – Pec Data Hub v2 s OSM Way ID, Špindlerův Mlýn, Ještěd, Klínovec, Dolní Morava, Lipno, Tanvaldský Špičák, Bílá), 24 horských staníc ČHMÚ Open Data, lavínové bulletiny HS ČR / EAWS (`CZ-04`/`CZ-06`/`CZ-07`), 12 CZ predvolieb, `All / SK / CZ` filter a živé webkamery |
+| **Czechia Live Pack (`SK + CZ` regionálne živé zdroje: Data Hub + TMR + ČHMÚ + HS ČR)** | **Hotové** | 11 zabudovaných CZ live zdrojov (SkiResort Černá hora – Pec Data Hub v2 s OSM Way ID, Špindlerův Mlýn, Ještěd, Klínovec, Dolní Morava, Lipno, Tanvaldský Špičák, Bílá), 24 horských staníc ČHMÚ Open Data, lavínové bulletiny HS ČR / EAWS (`CZ-04`/`CZ-06`/`CZ-07`), 12 CZ predvolieb a živé webkamery |
+| **Austria Live Pack (`SK + CZ + AT` regionálne živé zdroje: Intermaps + TMR AT + GeoSphere + LWD Tirol + 7-spolkový EAWS/ALBINA)** | **Hotové** | 24 rakúskych stredísk — všetkých 24 so živým stavom lanoviek/tratí (21 Intermaps Live JSON + 3 TMR AT: Mölltaler Gletscher, Ankogel, Muttereralm), 31 alpských staníc GeoSphere Austria (`tawes-v1-10min`) + 266 staníc LWD Tirol (`HS`/`HSD24`), lavínové bulletiny EAWS/ALBINA pre 7 spolkových krajín (`AT-02`..`AT-08`, 141 mikroregiónov), 35+ overených webkamier (`foto-webcam.eu` 16:9, Feratel, Panomax, TMR) a filter `All / SK / CZ / AT` |
 | **Home Screen Widget (4×2) & Quick Settings dlaždica** | **Hotové** | Ovládanie v rukaviciach priamo z plochy/lišty |
 | **Živé E2EE skupiny v2 („Kde ste?“) – 4. karta navigácie** | **Hotové** | AES-256-GCM sync, Meet-up Pin s kompasom, 1-klik statusy, denný rebríček, odznak aktívnej miestnosti |
 | **Interaktívna diagnostika GPS a signálu (`GpsSignalDetailSheet`)** | **Hotové** | GNSS satelity, L1+L5, `dB-Hz`, konštelácie, zdroj výšky, barometer, BLE/Wear/Group stav |
