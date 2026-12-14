@@ -3,6 +3,25 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.18.0] - 2026-12-14
+
+### Added
+- **Germany Live Pack (Variant B) — 18 Built-In German Resorts & 18 Live Lift/Slope/Snow Feeds (`GermanResortCatalog`, `BuiltInLiveFeedTarget`, `IntermapsResortStatusParser`, `GermanHtmlResortStatusParser`, `ResortLiveStatusRepository`):**
+  - Added **18 built-in German ski resort presets — ALL 18 with live lift, slope & snow operational status (zero API keys, 10-minute memory + disk cache with offline stale fallback)** across the Bavarian Alps (12) and German Mittelgebirge (6):
+    - *13 Intermaps Live JSON feeds:* **Zugspitze (Zugspitzplatt)**, **Garmisch-Classic**, **Oberstdorf-Kleinwalsertal**, **Brauneck-Lenggries**, **Spitzingsee-Tegernsee**, **Sudelfeld-Bayrischzell**, **Balderschwang**, **Grasgehren**, **Jenner**, **Feldberg (Schwarzwald)**, **Großer Arber**, **Winterberg Skiliftkarussell**, and **Fichtelberg / Oberwiesenthal**.
+    - *5 pure-Kotlin SSR HTML feeds (`GermanHtmlResortStatusParser`):* **Winklmoosalm-Steinplatte**, **Oberjoch (Bad Hindelang)**, **Willingen (Sauerland)**, **Wurmberg / Braunlage**, and **Wendelstein** (handling German HTML entities, soft hyphens, wind-hold notices, slope difficulties, and SI snow depths).
+  - Expanded `RegionalResortCatalog` and `RegionalCountryFilterRow` to **`All / SK / CZ / AT / DE`** across **69 built-in regional presets** (`15 SK + 12 CZ + 24 AT + 18 DE`) and **67 built-in live feeds** (`14 SK + 11 CZ + 24 AT + 18 DE`) with locale-prioritized ordering in **Snow Forecast**, **Resort Explorer**, and the **Live Status Bottom Sheet** (auto-seeded to the active resort's country).
+- **33 Official German Mountain Weather & Alpine Snow Stations (`GermanyWeatherModels`, `GermanStationsAndWebcams`, `LwdBayernStationParser`, `DwdPoiCsvParser`, `GermanyWeatherRepository`):**
+  - Added **20 LWD Bayern high-alpine 10-minute stations** (`api-la-dok.bayern.de/public/weatherWeb/{id}` — including *Zugspitze*, *Nebelhorn*, *Fellhorn*, *Brauneck*, *Spitzingsee*, *Wendelstein*, *Schneibsteinhaus/Jenner*, *Reiteralpe*, and more) providing measured total snow depth (`HS`), computed 24-hour new snow (`HSD24`), air temperature, wind speed & gusts (`>= 18 m/s` wind-hold risk highlight), and wind direction in SI units with paired wind/snow tick-lag resilience.
+  - Added **13 DWD Open Data mountain stations** (`opendata.dwd.de/weather/weather_reports/poi/{wmoId}-BEOB.csv`, CC BY 4.0 / GeoNutzV — including *Zugspitze 10961*, *Feldberg 10908*, *Großer Arber 10791*, *Fichtelberg 10578*, *Brocken 10453*, *Kahler Asten / Winterberg 10427*, *Oberstdorf 10948*, *Garmisch-Partenkirchen 10963*, *Hohenpeißenberg 10962*, *Wasserkuppe 10544*, *Schmücke 10552*, *Zinnwald-Georgenfeld 10582*, and *Kleiner Feldberg 10635*) with concurrent fetch, co-located station merging, and offline stale fallback.
+- **Official Bavarian EAWS CAAMLv6 Avalanche Bulletins (`GermanAvalancheCatalog`, `GermanyAvalancheRepository`, `EawsCaamlv6AvalancheParser`):**
+  - Added official **Lawinenwarndienst Bayern** daily EAWS CAAMLv6 JSON bulletins (`static.de-by.lawinen-warnung.eu/bulletins/latest/DE-BY_{de,en}_CAAMLv6.json` with EAWS daily archive fallback) covering all **10 Bavarian micro-regions (`DE-BY-11`..`DE-BY-60`)** in native German (`de`) and English (`en`), parsed via the shared `EawsCaamlv6AvalancheParser` with 1-hour offline cache, off-season expiration handling, zero network calls for non-alpine Mittelgebirge, and mandatory Lawinenwarndienst Bayern attribution.
+- **40 Verified Direct HTTPS JPEG German Webcams (`GermanStationsAndWebcams`, `WebcamPreviewRepository`):**
+  - Added **40 binary-verified direct HTTPS JPEG webcams** across Bavarian Alps and Mittelgebirge resorts combining **`foto-webcam.eu`** (compliant 16:9 uncropped `ContentScale.Fit` rendering with clickable attribution), **Feratel**, and official resort cameras with 5-minute preview cache and Chrome Custom Tabs live launch.
+- **Architecture, Shared Coordinator & 10-Language Localization:**
+  - Extended `RegionalMountainDataCoordinator`, `SlovakiaLiveUiMappers`, and `ResortLiveStatusSheet` with `ResortCountry.DE` while keeping Room database schema unchanged at `version = 1` and pure-Kotlin `domain/germany/` strictly in SI units.
+  - Localized all new Germany & `SK + CZ + AT + DE` regional strings across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and updated the 10-language landing page, Fastlane changelogs, Obtainium manifest, and GitHub Wiki.
+
 ## [0.17.0] - 2026-12-14
 
 ### Added
