@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terrain
+import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,20 +56,28 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
-import app.pistelab.android.data.remote.status.LiveStatusPreferences
+import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
+import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
 import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.domain.engine.OsmFeatureKind
 import app.pistelab.android.domain.model.MeasurementSystem
-import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.slovakia.ShmuStationReading
+import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.slovakia.SlovakSkiResortPreset
 import app.pistelab.android.domain.status.LiveFacilityStatus
 import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import app.pistelab.android.domain.status.SnowConditionGrade
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.PisteLabSwitch
 import app.pistelab.android.ui.i18n.FormattedQuantity
+import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
+import app.pistelab.android.ui.i18n.asString
+import app.pistelab.android.ui.slovakia.CompactBadgePill
+import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
@@ -81,6 +92,8 @@ import app.pistelab.android.ui.theme.TextSecondary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -102,14 +115,29 @@ enum class LiveStatusStateFilter {
 }
 
 @Immutable
+data class LiveSheetShmuSummaryUi(
+    val stationName: String,
+    val temperatureText: UiText?,
+    val windText: UiText?,
+    val isWindHoldRisk: Boolean
+)
+
+@Immutable
 data class ResortLiveStatusUiState(
     val resortName: String = "",
+    val activeSlovakPresetId: String? = null,
     val isLoading: Boolean = false,
     val snapshot: ResortLiveStatusSnapshot? = null,
     val showStatusOverlayOnMap: Boolean = true,
     val kindFilter: LiveStatusKindFilter = LiveStatusKindFilter.ALL,
     val stateFilter: LiveStatusStateFilter = LiveStatusStateFilter.ALL,
-    val formattedWindSpeed: FormattedQuantity? = null
+    val formattedWindSpeed: FormattedQuantity? = null,
+    val formattedSnowSummary: UiText? = null,
+    val snowConditionGrade: SnowConditionGrade? = null,
+    val snowConditionSummary: UiText? = null,
+    val shmuSummary: LiveSheetShmuSummaryUi? = null,
+    val hzsDangerLevel: Int? = null,
+    val measurementSystem: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT
 ) {
     val filteredFacilities: List<LiveFacilityStatus>
         get() {
@@ -135,41 +163,74 @@ data class ResortLiveStatusUiState(
 class ResortLiveStatusViewModel @Inject constructor(
     private val resortLiveStatusRepository: ResortLiveStatusRepository,
     private val liveStatusPreferencesRepository: LiveStatusPreferencesRepository,
-    private val userPreferencesRepository: UserPreferencesRepository
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val shmuWeatherRepository: ShmuWeatherRepository,
+    private val hzsAvalancheRepository: HzsAvalancheRepository
 ) : ViewModel() {
 
     private data class SheetLocalState(
         val resortName: String = "",
         val latitude: Double? = null,
         val longitude: Double? = null,
+        val activeSlovakPresetId: String? = null,
         val isLoading: Boolean = false,
         val snapshot: ResortLiveStatusSnapshot? = null,
+        val primaryShmuReading: ShmuStationReading? = null,
+        val hzsDangerLevel: Int? = null,
         val kindFilter: LiveStatusKindFilter = LiveStatusKindFilter.ALL,
         val stateFilter: LiveStatusStateFilter = LiveStatusStateFilter.ALL
     )
 
     private val localState = MutableStateFlow(SheetLocalState())
+    private var loadJob: Job? = null
 
     val uiState: StateFlow<ResortLiveStatusUiState> = combine(
         localState,
         liveStatusPreferencesRepository.preferences,
         userPreferencesRepository.userPreferences
     ) { local, statusPrefs, userPrefs ->
+        val locale = Locale.getDefault()
+        val measurement = userPrefs.measurementSystem
         val windFormatted = local.snapshot?.summitWindAdvisoryMps?.let { mps ->
             UnitFormatter.formatLiveSpeed(
                 speedMps = mps,
-                preference = userPrefs.measurementSystem,
-                locale = Locale.getDefault()
+                preference = measurement,
+                locale = locale
             )
         }
+        val summaryCard = local.snapshot?.let {
+            SlovakiaLiveUiMappers.mapLiveStatusSummary(it, measurement, locale)
+        }
+        val shmuSummaryUi = local.primaryShmuReading?.let { r ->
+            val tempUi = r.temperatureC?.let {
+                UnitFormatter.formatTemperature(it, measurement, locale).toUiText()
+            }
+            val windUi = r.windSpeedMps?.let {
+                UnitFormatter.formatLiveSpeed(it, measurement, locale).toUiText()
+            }
+            LiveSheetShmuSummaryUi(
+                stationName = r.stationName,
+                temperatureText = tempUi,
+                windText = windUi,
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+
         ResortLiveStatusUiState(
             resortName = local.snapshot?.resortName?.ifBlank { local.resortName } ?: local.resortName,
+            activeSlovakPresetId = local.activeSlovakPresetId,
             isLoading = local.isLoading,
             snapshot = local.snapshot,
             showStatusOverlayOnMap = statusPrefs.showStatusOverlayOnMap,
             kindFilter = local.kindFilter,
             stateFilter = local.stateFilter,
-            formattedWindSpeed = windFormatted
+            formattedWindSpeed = windFormatted,
+            formattedSnowSummary = summaryCard?.snowDepthText,
+            snowConditionGrade = summaryCard?.snowConditionGrade,
+            snowConditionSummary = summaryCard?.snowConditionLabel,
+            shmuSummary = shmuSummaryUi,
+            hzsDangerLevel = local.hzsDangerLevel,
+            measurementSystem = measurement
         )
     }.stateIn(
         scope = viewModelScope,
@@ -186,33 +247,91 @@ class ResortLiveStatusViewModel @Inject constructor(
         val cleanName = resortName.trim()
         val safeLat = latitude?.takeIf { it.isFinite() }
         val safeLon = longitude?.takeIf { it.isFinite() }
+        val matchedPreset = SlovakResortCatalog.matchPreset(
+            resortName = cleanName,
+            latitude = safeLat,
+            longitude = safeLon
+        )
 
         localState.update {
             it.copy(
-                resortName = cleanName,
-                latitude = safeLat,
-                longitude = safeLon,
-                isLoading = true
+                resortName = cleanName.ifBlank { matchedPreset?.name.orEmpty() },
+                latitude = safeLat ?: matchedPreset?.latitude,
+                longitude = safeLon ?: matchedPreset?.longitude,
+                activeSlovakPresetId = matchedPreset?.id,
+                isLoading = true,
+                primaryShmuReading = if (matchedPreset?.id != it.activeSlovakPresetId) null else it.primaryShmuReading,
+                hzsDangerLevel = if (matchedPreset?.id != it.activeSlovakPresetId) null else it.hzsDangerLevel
             )
         }
 
-        viewModelScope.launch {
-            val snap = runCatching {
-                resortLiveStatusRepository.getLiveStatus(
-                    resortName = cleanName,
-                    latitude = safeLat,
-                    longitude = safeLon,
-                    forceRefresh = forceRefresh
-                )
-            }.getOrNull()
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val statusDeferred = async {
+                runCatching {
+                    resortLiveStatusRepository.getLiveStatus(
+                        resortName = cleanName.ifBlank { matchedPreset?.name.orEmpty() },
+                        latitude = safeLat ?: matchedPreset?.latitude,
+                        longitude = safeLon ?: matchedPreset?.longitude,
+                        forceRefresh = forceRefresh
+                    )
+                }.getOrNull()
+            }
+
+            val resolvedRegion = SlovakResortCatalog.resolveAvalancheRegion(
+                preset = matchedPreset,
+                latitude = safeLat,
+                longitude = safeLon
+            )
+            val isSlovakia = matchedPreset != null || resolvedRegion != null
+
+            val shmuDeferred = if (isSlovakia) {
+                async {
+                    shmuWeatherRepository.getStationsForResort(
+                        preset = matchedPreset,
+                        latitude = safeLat,
+                        longitude = safeLon,
+                        forceRefresh = forceRefresh
+                    ).getOrNull()?.readings?.firstOrNull()
+                }
+            } else {
+                null
+            }
+
+            val hzsDeferred = if (resolvedRegion != null) {
+                async {
+                    hzsAvalancheRepository.getBulletinForRegion(
+                        region = resolvedRegion,
+                        languageTag = Locale.getDefault().language,
+                        forceRefresh = forceRefresh
+                    ).getOrNull()?.bulletin?.maxDangerLevel?.takeIf { it in 1..5 }
+                }
+            } else {
+                null
+            }
+
+            val snap = statusDeferred.await()
+            val shmuPrimary = shmuDeferred?.await()
+            val hzsLevel = hzsDeferred?.await()
 
             localState.update {
                 it.copy(
                     isLoading = false,
-                    snapshot = snap ?: it.snapshot
+                    snapshot = snap ?: it.snapshot,
+                    primaryShmuReading = shmuPrimary,
+                    hzsDangerLevel = hzsLevel
                 )
             }
         }
+    }
+
+    fun selectSlovakPreset(preset: SlovakSkiResortPreset) {
+        load(
+            resortName = preset.name,
+            latitude = preset.latitude,
+            longitude = preset.longitude,
+            forceRefresh = false
+        )
     }
 
     fun refresh() {
@@ -274,11 +393,13 @@ fun ResortLiveStatusSheet(
             onToggleOverlay = viewModel::onToggleOverlay,
             onSelectKindFilter = viewModel::onSelectKindFilter,
             onSelectStateFilter = viewModel::onSelectStateFilter,
+            onSelectSlovakPreset = viewModel::selectSlovakPreset,
             onConfigureCustomFeed = onConfigureCustomFeed
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResortLiveStatusSheetContent(
     state: ResortLiveStatusUiState,
@@ -286,6 +407,7 @@ fun ResortLiveStatusSheetContent(
     onToggleOverlay: (Boolean) -> Unit,
     onSelectKindFilter: (LiveStatusKindFilter) -> Unit,
     onSelectStateFilter: (LiveStatusStateFilter) -> Unit,
+    onSelectSlovakPreset: ((SlovakSkiResortPreset) -> Unit)? = null,
     onConfigureCustomFeed: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -297,7 +419,7 @@ fun ResortLiveStatusSheetContent(
             .navigationBarsPadding()
             .padding(horizontal = 20.dp)
             .padding(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Header row
         Row(
@@ -357,6 +479,97 @@ fun ResortLiveStatusSheetContent(
                         imageVector = Icons.Outlined.Refresh,
                         contentDescription = stringResource(R.string.live_status_refresh_desc),
                         tint = GlacierCyan
+                    )
+                }
+            }
+        }
+
+        // Quick 1-tap Slovak TMR live resort switcher (Jasná, Tatranská Lomnica, Štrbské Pleso, Starý Smokovec)
+        if (onSelectSlovakPreset != null) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(
+                    items = SlovakResortCatalog.TMR_PRESETS,
+                    key = { it.id }
+                ) { preset ->
+                    val selected = state.activeSlovakPresetId == preset.id
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectSlovakPreset(preset) },
+                        label = {
+                            Text(
+                                text = preset.shortName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = SurfaceCard,
+                            labelColor = TextSecondary,
+                            selectedContainerColor = AlpineGreen,
+                            selectedLabelColor = Color.Black
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = BorderSubtle,
+                            selectedBorderColor = AlpineGreen
+                        )
+                    )
+                }
+            }
+        }
+
+        // Compact SHMÚ station + HZS avalanche danger badges when viewing a Slovak resort
+        if (state.shmuSummary != null || state.hzsDangerLevel != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                state.shmuSummary?.let { shmu ->
+                    val parts = buildList {
+                        add(shmu.stationName)
+                        shmu.temperatureText?.let { add(it.asString()) }
+                        shmu.windText?.let { add(it.asString()) }
+                    }.joinToString(" · ")
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = SurfaceCard,
+                        border = BorderStroke(
+                            1.dp,
+                            if (shmu.isWindHoldRisk) SignalAmber else GlacierCyan.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Thermostat,
+                                contentDescription = null,
+                                tint = if (shmu.isWindHoldRisk) SignalAmber else GlacierCyan,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = parts,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (shmu.isWindHoldRisk) SignalAmber else TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                state.hzsDangerLevel?.let { level ->
+                    val dangerColor = SlovakiaLiveUiMappers.eawsDangerColor(level)
+                    CompactBadgePill(
+                        text = stringResource(R.string.hzs_compact_badge_format, level),
+                        accent = dangerColor
                     )
                 }
             }
@@ -492,18 +705,37 @@ fun ResortLiveStatusSheetContent(
                     accent = AlpineGreen,
                     modifier = Modifier.weight(1f)
                 )
-                StatusSummaryTile(
-                    label = stringResource(R.string.live_status_summary_wind_hold),
-                    value = snapshot.windHoldCount.toString(),
-                    accent = SignalAmber,
-                    modifier = Modifier.weight(0.8f)
-                )
-                StatusSummaryTile(
-                    label = stringResource(R.string.live_status_summary_closed),
-                    value = snapshot.closedCount.toString(),
-                    accent = RescueRed,
-                    modifier = Modifier.weight(0.8f)
-                )
+                if (snapshot.totalPistesCount > 0) {
+                    StatusSummaryTile(
+                        label = stringResource(R.string.live_status_summary_open_pistes),
+                        value = "${snapshot.openPistesCount}/${snapshot.totalPistesCount}",
+                        accent = GlacierCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    StatusSummaryTile(
+                        label = stringResource(R.string.live_status_summary_wind_hold),
+                        value = snapshot.windHoldCount.toString(),
+                        accent = SignalAmber,
+                        modifier = Modifier.weight(0.8f)
+                    )
+                }
+                if (state.formattedSnowSummary != null) {
+                    StatusSummaryTile(
+                        label = stringResource(R.string.live_status_snow_summary_label),
+                        value = state.formattedSnowSummary.asString(),
+                        accent = SlovakiaLiveUiMappers.snowConditionColor(state.snowConditionGrade),
+                        subtitle = state.snowConditionSummary?.asString(),
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    StatusSummaryTile(
+                        label = stringResource(R.string.live_status_summary_closed),
+                        value = snapshot.closedCount.toString(),
+                        accent = RescueRed,
+                        modifier = Modifier.weight(0.8f)
+                    )
+                }
             }
         }
 
@@ -670,9 +902,12 @@ fun ResortLiveStatusSheetContent(
                 ) {
                     items(
                         items = rows,
-                        key = { "${it.kind.name}_${it.name}_${it.ref.orEmpty()}" }
+                        key = { "${it.kind.name}_${it.ref.orEmpty()}_${it.name}" }
                     ) { facility ->
-                        LiveFacilityStatusRow(facility = facility)
+                        LiveFacilityStatusRow(
+                            facility = facility,
+                            measurementSystem = state.measurementSystem
+                        )
                     }
                 }
             }
@@ -694,7 +929,8 @@ private fun StatusSummaryTile(
     label: String,
     value: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subtitle: String? = null
 ) {
     val telemetryType = LocalTelemetryTypography.current
     Surface(
@@ -718,14 +954,28 @@ private fun StatusSummaryTile(
                 text = value,
                 style = telemetryType.bentoKpiValue,
                 color = accent,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LiveFacilityStatusRow(facility: LiveFacilityStatus) {
+private fun LiveFacilityStatusRow(
+    facility: LiveFacilityStatus,
+    measurementSystem: MeasurementSystem
+) {
     val (statusLabelRes, accent) = when (facility.status) {
         OperationalStatus.OPEN -> R.string.live_status_state_open to AlpineGreen
         OperationalStatus.CLOSED -> R.string.live_status_state_closed to RescueRed
@@ -733,6 +983,12 @@ private fun LiveFacilityStatusRow(facility: LiveFacilityStatus) {
         OperationalStatus.SCHEDULED -> R.string.live_status_state_scheduled to GlacierCyan
         OperationalStatus.UNKNOWN -> R.string.live_status_state_unknown to TextSecondary
     }
+    val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, Locale.getDefault())
+    val snowDepthUi = facility.snowDepthMeters?.takeIf { it.isFinite() && it > 0f }?.let { meters ->
+        UnitFormatter.formatSnowDepthMeters(meters.toDouble(), resolvedSystem).toUiText()
+    }
+    val snowCondRes = facility.snowConditionGrade?.let(SlovakiaLiveUiMappers::snowConditionLabelRes)
+    val waitTimeUi = SlovakiaLiveUiMappers.formatFacilityWaitTime(facility)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -760,16 +1016,73 @@ private fun LiveFacilityStatusRow(facility: LiveFacilityStatus) {
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = facility.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!facility.ref.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = SurfaceElevated,
+                            border = BorderStroke(1.dp, BorderSubtle)
+                        ) {
+                            Text(
+                                text = facility.ref,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = facility.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (snowDepthUi != null || snowCondRes != null || waitTimeUi != null) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (snowDepthUi != null) {
+                            Text(
+                                text = snowDepthUi.asString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GlacierCyan,
+                                maxLines = 1
+                            )
+                        }
+                        if (snowCondRes != null) {
+                            Text(
+                                text = stringResource(snowCondRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SlovakiaLiveUiMappers.snowConditionColor(facility.snowConditionGrade),
+                                maxLines = 1
+                            )
+                        }
+                        if (waitTimeUi != null) {
+                            Text(
+                                text = waitTimeUi.asString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SignalAmber,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 if (!facility.reasonMessage.isNullOrBlank()) {
                     Text(
                         text = facility.reasonMessage,

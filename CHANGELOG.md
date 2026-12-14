@@ -3,6 +3,26 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.15.0] - 2026-12-14
+
+### Added
+- **Slovakia Live Pack — Built-In TMR Live Lift, Slope, Snow & Wait Time Feeds (`TmrResortStatusParser`, `ResortLiveStatusRepository`, `LiveStatusModels`, `SkiFeatureInspector`, `SkiMapView`, `ResortLiveStatusSheet`):**
+  - Added zero-config live operational feeds for **Jasná – Nízke Tatry** (`laravel.jasna.sk/api/jasna/lanovky`, `snehove-zjazdovky`) and **Vysoké Tatry** (`laravel.vt.sk/api/vt/lanovky`, `snehove-zjazdovky` with clean sub-resort section splitting for **Tatranská Lomnica**, **Štrbské Pleso**, and **Starý Smokovec**).
+  - Parsed and cached (10-min memory + disk cache with offline stale fallback) live open/closed/wind-hold states, SI snow depth (`m`, displayed in `cm`/`in`), snow condition grade (`Very good` / `Good` / `Limited` / `Unsuitable`), slope difficulty, elevations, and lift queue wait times (`min` / range / `+`).
+  - Integrated directly into MapLibre live status overlays (automatic TMR fetch when viewing a Slovak TMR resort), Tap-to-Inspect (`InspectedLiveStatusCard` with snow depth, condition & wait time pills), and `ResortLiveStatusSheet` (with 1-tap Slovak TMR switcher chips, Open Lifts/Pistes/Snow tiles, and compact SHMÚ/HZS badges).
+- **Real-Time SHMÚ High-Mountain Weather Stations (`ShmuWeatherModels`, `ShmuWeatherParser`, `ShmuWeatherRepository`, `ShmuLiveStationsCard`):**
+  - Added official **SHMÚ Open Data** real-time 1-minute AWS station integration (`https://opendata.shmu.sk/meteorology/climate/now/data/`) covering **Chopok (`11916`)**, **Lomnický štít (`11930`)**, **Skalnaté pleso (`11931`)**, **Štrbské Pleso (`11933`)**, **Poprad – Tatry (`11934`)**, **Liesek (`11918`)**, **Oravská Lesná (`11868`)**, and **Telgárt (`11938`)**.
+  - Displays live measured temperature (`°C`/`°F`), wind speed & gusts (`km/h`/`mph` + compass direction + wind-hold risk highlight `>= 18 m/s`), air pressure (`hPa`), humidity (`%`), measured snow depth (`cm`/`in`), visibility (`m`/`km`/`mi`), and observation time with a 5-minute memory + disk cache and stale fallback.
+- **Official Daily HZS Avalanche Bulletin (`HzsAvalancheModels`, `HzsAvalancheParser`, `HzsAvalancheRepository`, `HzsAvalancheBulletinCard`, `AvalancheAspectRose`):**
+  - Added XXE-safe pure-Kotlin EAWS CAAML v5 XML parsing for `https://static.laviny.sk/bulletins/latest/sk.xml` (`sk`/`cs`) and `en.xml` (all other locales with cross-language fallback) across all 8 official Slovak regions (`SK-01`..`SK-08`: High Tatras East/West, Western Tatras, Low Tatras East/West, Veľká Fatra, Krivánska & Lúčanská Malá Fatra).
+  - Displays official EAWS danger level shields (1–5) by elevation band, avalanche problem chips, a custom Canvas 8-sector **Aspect Compass Rose**, danger trend, expandable official HZS activity & snowpack commentary, and direct `laviny.sk` link with 1-hour offline disk cache.
+- **Built-In Slovak Ski Resort Presets & Live Resort Webcams (`SlovakResortCatalog`, `WebcamPreviewRepository`, `ResortWebcamsCard`, `SnowForecastRepository`, `SnowForecastScreen`, `ResortExplorerScreen`):**
+  - Added 9 built-in 1-tap Slovak ski resort presets (**Jasná – Nízke Tatry**, **Tatranská Lomnica**, **Štrbské Pleso**, **Starý Smokovec – Hrebienok**, **Donovaly**, **Roháče – Spálená**, **Bachledka**, **Kubínska hoľa**, **Vrátna**) with verified summit/base coordinates & elevations surfaced directly in **Snow Forecast**, local offline search, and **Resort Explorer** (plus 1-tap cross-navigation between Snow Forecast and Resort Explorer).
+  - Added live JPEG thumbnail previews (5-minute memory/disk cache + Custom Tabs live launch) for **Jasná** (*Chopok, Priehyba, Biela Púť, Kosodrevina, Luková*) and **Vysoké Tatry** (*Lomnické sedlo, Skalnaté pleso, Lomnický štít, Štart, Tatranská Lomnica, Solisko, Štrbské Pleso, Hrebienok, Starý Smokovec*).
+- **10-Language Localization & Fixes:**
+  - Localized all 71 new Slovakia Live Pack strings across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and added unit + Robolectric Compose UI tests covering TMR parsing, SHMÚ parsing, HZS CAAML XML parsing, catalog matching, Tap-to-Inspect, and Light/Dark UI rendering.
+  - Fixed a duplicate `InspectedLiveStatusCard` render inside `InspectedSkiFeature.Lift` in `SkiMapView.kt`.
+
 ## [0.14.0] - 2026-12-14
 
 ### Added

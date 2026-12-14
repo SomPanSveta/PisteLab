@@ -16,12 +16,14 @@ import app.pistelab.android.domain.status.LiveStatusFeatureMatcher
 import app.pistelab.android.domain.status.MatchedOsmStatusFeature
 import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import app.pistelab.android.domain.status.SnowConditionGrade
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.OsmPisteDifficulty
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.PisteVisualSpec
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
+import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
 import java.util.Locale
 import kotlin.math.max
 import kotlinx.serialization.json.Json
@@ -42,7 +44,11 @@ data class InspectedOperationalStatus(
     val status: OperationalStatus,
     val reasonMessage: String? = null,
     val sourceName: String? = null,
-    val updatedAtEpochMs: Long? = null
+    val updatedAtEpochMs: Long? = null,
+    val snowDepthText: UiText? = null,
+    val snowConditionGrade: SnowConditionGrade? = null,
+    val snowConditionText: UiText? = null,
+    val waitTimeText: UiText? = null
 )
 
 @Immutable
@@ -420,7 +426,9 @@ object SkiFeatureInspector {
             rawName = rawName,
             rawRef = rawRef,
             liveStatusSnapshot = liveStatusSnapshot,
-            matchedStatusFeatures = matchedStatusFeatures
+            matchedStatusFeatures = matchedStatusFeatures,
+            measurementSystem = measurementSystem,
+            locale = locale
         )
 
         return if (isLift) {
@@ -465,7 +473,9 @@ object SkiFeatureInspector {
         rawName: String?,
         rawRef: String?,
         liveStatusSnapshot: ResortLiveStatusSnapshot?,
-        matchedStatusFeatures: List<MatchedOsmStatusFeature>
+        matchedStatusFeatures: List<MatchedOsmStatusFeature>,
+        measurementSystem: MeasurementSystem,
+        locale: Locale
     ): InspectedOperationalStatus? {
         val targetIdNorm = normalizeOsmId(osmId)
         val matchedById = if (osmId != null || targetIdNorm != null) {
@@ -488,11 +498,30 @@ object SkiFeatureInspector {
         }
 
         if (facility != null && facility.status != OperationalStatus.UNKNOWN) {
+            val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, locale)
+            val snowDepthUi = facility.snowDepthMeters
+                ?.takeIf { it.isFinite() && it > 0f }
+                ?.let { meters ->
+                    UnitFormatter.formatSnowDepthMeters(
+                        meters = meters.toDouble(),
+                        resolvedSystem = resolvedSystem,
+                        locale = locale
+                    ).toUiText()
+                }
+            val snowConditionUi = facility.snowConditionGrade?.let { grade ->
+                UiText.StringResource(SlovakiaLiveUiMappers.snowConditionLabelRes(grade))
+            }
+            val waitTimeUi = SlovakiaLiveUiMappers.formatFacilityWaitTime(facility)
+
             return InspectedOperationalStatus(
                 status = facility.status,
                 reasonMessage = facility.reasonMessage,
                 sourceName = facility.sourceName ?: liveStatusSnapshot?.providerName,
-                updatedAtEpochMs = facility.updatedAtEpochMs ?: liveStatusSnapshot?.fetchedAtEpochMs
+                updatedAtEpochMs = facility.updatedAtEpochMs ?: liveStatusSnapshot?.fetchedAtEpochMs,
+                snowDepthText = snowDepthUi,
+                snowConditionGrade = facility.snowConditionGrade,
+                snowConditionText = snowConditionUi,
+                waitTimeText = waitTimeUi
             )
         }
 

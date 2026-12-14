@@ -410,6 +410,26 @@ object LiftieAndResortStatusParser {
     ): ResortLiveStatusSnapshot {
         val lifts = facilities.filter { it.kind == OsmFeatureKind.AERIALWAY }
         val pistes = facilities.filter { it.kind == OsmFeatureKind.PISTE }
+        val openOrActiveSnowDepths = pistes
+            .filter { it.status == OperationalStatus.OPEN }
+            .mapNotNull { it.snowDepthMeters?.takeIf { d -> d.isFinite() && d > 0f } }
+            .ifEmpty {
+                pistes.mapNotNull { it.snowDepthMeters?.takeIf { d -> d.isFinite() && d > 0f } }
+            }
+        val bestCondition = pistes
+            .filter { it.status == OperationalStatus.OPEN }
+            .mapNotNull { it.snowConditionGrade }
+            .minByOrNull { it.rank }
+            ?: pistes
+                .mapNotNull { it.snowConditionGrade }
+                .filter { it != SnowConditionGrade.UNSUITABLE }
+                .minByOrNull { it.rank }
+            ?: pistes.mapNotNull { it.snowConditionGrade }.minByOrNull { it.rank }
+        val maxWaitMin = lifts
+            .filter { it.status == OperationalStatus.OPEN }
+            .mapNotNull { it.effectiveWaitMinutesForMax?.takeIf { m -> m >= 0 } }
+            .maxOrNull()
+
         return ResortLiveStatusSnapshot(
             resortName = resortName,
             fetchedAtEpochMs = fetchedAtEpochMs,
@@ -421,7 +441,11 @@ object LiftieAndResortStatusParser {
             totalPistesCount = pistes.size,
             summitWindAdvisoryMps = summitWindAdvisoryMps,
             facilities = facilities,
-            isStaleFromCache = isStaleFromCache
+            isStaleFromCache = isStaleFromCache,
+            maxSnowDepthMeters = openOrActiveSnowDepths.maxOrNull(),
+            minSnowDepthMeters = openOrActiveSnowDepths.minOrNull(),
+            bestSnowConditionGrade = bestCondition,
+            maxWaitTimeMinutes = maxWaitMin
         )
     }
 

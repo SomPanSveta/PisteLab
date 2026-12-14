@@ -1,0 +1,4 @@
+- Slovakia Live Pack: zero-config live lifts, slopes, snow depth, conditions & queue wait times for Jasná, Tatranská Lomnica, Štrbské Pleso & Starý Smokovec (TMR).
+- Real-time SHMÚ high-mountain weather station data (Chopok, Lomnický štít, Skalnaté pleso, Štrbské Pleso & nearby stations).
+- Official daily HZS avalanche bulletin (laviny.sk EAWS CAAML XML) with danger levels by elevation, problems, aspect rose & summary.
+- 1-tap built-in Slovak ski resort presets + live Jasná & High Tatras webcam previews in Snow Forecast and Resort Explorer.

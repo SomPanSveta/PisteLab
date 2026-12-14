@@ -68,7 +68,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +103,11 @@ import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.detail.WmoWeatherMapper
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
+import app.pistelab.android.ui.slovakia.HzsAvalancheBulletinCard
+import app.pistelab.android.ui.slovakia.ResortWebcamsCard
+import app.pistelab.android.ui.slovakia.ShmuLiveStationsCard
+import app.pistelab.android.ui.slovakia.SlovakLiveStatusSummaryCard
+import app.pistelab.android.ui.status.ResortLiveStatusSheet
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
@@ -130,6 +138,8 @@ fun SnowForecastScreen(
     initialLatitude: Double? = null,
     initialLongitude: Double? = null,
     initialElevationMeters: Int? = null,
+    onOpenResortExplorer: ((resortName: String, latitude: Double, longitude: Double) -> Unit)? = null,
+    onOpenLiveStatusSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: SnowForecastViewModel = hiltViewModel()
 ) {
@@ -137,6 +147,7 @@ fun SnowForecastScreen(
     val context = LocalContext.current
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     val snackbarHostState = remember { SnackbarHostState() }
+    var showLiveStatusSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(initialResortName, initialLatitude, initialLongitude, initialElevationMeters) {
         if ((initialLatitude != null && initialLongitude != null) || !initialResortName.isNullOrBlank()) {
@@ -263,6 +274,45 @@ fun SnowForecastScreen(
                         item(key = "error_state") {
                             ForecastErrorCard(onRetry = viewModel::onRefresh)
                         }
+                        state.slovakLiveStatus?.let { liveStatusUi ->
+                            item(key = "slovak_live_status_card_fallback") {
+                                val fallbackResort = state.selectedResort
+                                SlovakLiveStatusSummaryCard(
+                                    status = liveStatusUi,
+                                    is24Hour = is24Hour,
+                                    onOpenAllStatusClick = { showLiveStatusSheet = true },
+                                    onOpenResortExplorerClick = if (onOpenResortExplorer != null && fallbackResort != null) {
+                                        {
+                                            onOpenResortExplorer(
+                                                fallbackResort.name,
+                                                fallbackResort.latitude,
+                                                fallbackResort.longitude
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                )
+                            }
+                        }
+                        state.shmuStations?.let { shmuUi ->
+                            item(key = "shmu_live_stations_card_fallback") {
+                                ShmuLiveStationsCard(shmu = shmuUi, is24Hour = is24Hour)
+                            }
+                        }
+                        state.hzsAvalanche?.let { hzsUi ->
+                            item(key = "hzs_avalanche_card_fallback") {
+                                HzsAvalancheBulletinCard(bulletin = hzsUi, is24Hour = is24Hour)
+                            }
+                        }
+                        if (state.webcams.isNotEmpty()) {
+                            item(key = "resort_webcams_card_fallback") {
+                                ResortWebcamsCard(
+                                    webcams = state.webcams,
+                                    onRefreshWebcams = viewModel::onRefreshWebcams
+                                )
+                            }
+                        }
                     }
 
                     hero == null -> {
@@ -295,6 +345,52 @@ fun SnowForecastScreen(
                                 ),
                                 onTogglePin = { viewModel.onTogglePinResort(hero.resort) }
                             )
+                        }
+
+                        state.slovakLiveStatus?.let { liveStatusUi ->
+                            item(key = "slovak_live_status_card") {
+                                SlovakLiveStatusSummaryCard(
+                                    status = liveStatusUi,
+                                    is24Hour = is24Hour,
+                                    onOpenAllStatusClick = { showLiveStatusSheet = true },
+                                    onOpenResortExplorerClick = onOpenResortExplorer?.let { openExplorer ->
+                                        {
+                                            openExplorer(
+                                                hero.resort.name,
+                                                hero.resort.latitude,
+                                                hero.resort.longitude
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        state.shmuStations?.let { shmuUi ->
+                            item(key = "shmu_live_stations_card") {
+                                ShmuLiveStationsCard(
+                                    shmu = shmuUi,
+                                    is24Hour = is24Hour
+                                )
+                            }
+                        }
+
+                        state.hzsAvalanche?.let { hzsUi ->
+                            item(key = "hzs_avalanche_card") {
+                                HzsAvalancheBulletinCard(
+                                    bulletin = hzsUi,
+                                    is24Hour = is24Hour
+                                )
+                            }
+                        }
+
+                        if (state.webcams.isNotEmpty()) {
+                            item(key = "resort_webcams_card") {
+                                ResortWebcamsCard(
+                                    webcams = state.webcams,
+                                    onRefreshWebcams = viewModel::onRefreshWebcams
+                                )
+                            }
                         }
 
                         val chart = state.chart
@@ -347,6 +443,22 @@ fun SnowForecastScreen(
                 }
             }
         }
+    }
+
+    if (showLiveStatusSheet) {
+        val activeResort = state.selectedResort
+        ResortLiveStatusSheet(
+            resortName = activeResort?.name.orEmpty(),
+            latitude = activeResort?.latitude,
+            longitude = activeResort?.longitude,
+            onDismiss = { showLiveStatusSheet = false },
+            onConfigureCustomFeed = onOpenLiveStatusSettings?.let { openSettings ->
+                {
+                    showLiveStatusSheet = false
+                    openSettings()
+                }
+            }
+        )
     }
 
     if (state.isSearchSheetOpen) {
@@ -425,6 +537,7 @@ private fun ResortSelectorRow(
             val iconVector = when {
                 chip.isPinned -> Icons.Filled.Star
                 chip.resort.source == ResortSource.OFFLINE_PACK -> Icons.Outlined.OfflinePin
+                chip.resort.source == ResortSource.PRESET -> Icons.Outlined.Landscape
                 else -> Icons.Outlined.DownhillSkiing
             }
             val iconTint = when {

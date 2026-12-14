@@ -1,0 +1,4 @@
+- Slovakia Live Pack: zabudovaný živý stav lanoviek, zjazdoviek, snehu a čakania v radoch pre Jasnú, Tatranskú Lomnicu, Štrbské Pleso a Starý Smokovec (TMR).
+- Reálne merané dáta z vysokohorských staníc SHMÚ (Chopok, Lomnický štít, Skalnaté pleso, Štrbské Pleso a okolie).
+- Oficiálny denný lavínový bulletin HZS (laviny.sk) so stupňami nebezpečenstva podľa výšky, problémami, ružicou orientácií a popisom.
+- Zabudované 1-klik predvoľby slovenských stredísk a živé náhľady webkamier Jasnej a Vysokých Tatier v Predpovedi aj Prieskumníkovi.

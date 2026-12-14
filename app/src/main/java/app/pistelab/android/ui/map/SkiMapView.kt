@@ -114,6 +114,7 @@ import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.status.MatchedOsmStatusFeature
 import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
@@ -121,6 +122,8 @@ import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.PisteMarkerShape
 import app.pistelab.android.ui.i18n.PisteVisualSpec
 import app.pistelab.android.ui.i18n.asString
+import app.pistelab.android.ui.slovakia.CompactBadgePill
+import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
@@ -1426,6 +1429,26 @@ fun SkiMapView(
             else -> null
         }
     }
+    val autoTmrPresetId = remember(refCoord, cameraBoundsCoordinates.firstOrNull()) {
+        val coord = refCoord ?: cameraBoundsCoordinates.firstOrNull()?.let { it.latitude to it.longitude }
+        coord?.let { (lat, lon) ->
+            SlovakResortCatalog.matchPreset(latitude = lat, longitude = lon)
+                ?.takeIf { it.tmrResortKey != null }
+                ?.id
+        }
+    }
+    LaunchedEffect(autoTmrPresetId, liveStatusPrefs.showStatusOverlayOnMap, validOsmCaches.size) {
+        val preset = SlovakResortCatalog.findById(autoTmrPresetId) ?: return@LaunchedEffect
+        if (!liveStatusPrefs.showStatusOverlayOnMap) return@LaunchedEffect
+        runCatching {
+            entryPoint?.resortLiveStatusRepository()?.getLiveStatus(
+                resortName = preset.name,
+                latitude = preset.latitude,
+                longitude = preset.longitude,
+                forceRefresh = false
+            )
+        }
+    }
     val resolvedPisteScheme = remember(userPreferences.pisteColorScheme, refCoord) {
         PisteDifficultyMapper.resolveColorScheme(
             preference = userPreferences.pisteColorScheme,
@@ -2324,11 +2347,7 @@ private fun SkiFeatureDetailSheet(
                 }
 
                 if (feature.lengthText != null || feature.capacityText != null) {
-                    feature.liveStatus?.let { liveStatus ->
-                    InspectedLiveStatusCard(liveStatus = liveStatus)
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (feature.lengthText != null) {
                             FeatureMetadataRow(
                                 label = stringResource(R.string.map_feature_length_label),
@@ -2454,6 +2473,37 @@ private fun InspectedLiveStatusCard(
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
+                }
+            }
+            if (liveStatus.snowDepthText != null ||
+                liveStatus.snowConditionText != null ||
+                liveStatus.waitTimeText != null
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    liveStatus.snowDepthText?.let { depthUi ->
+                        CompactBadgePill(
+                            text = stringResource(
+                                R.string.snow_forecast_snow_depth_format,
+                                depthUi.asString()
+                            ),
+                            accent = GlacierCyan
+                        )
+                    }
+                    liveStatus.snowConditionText?.let { condUi ->
+                        CompactBadgePill(
+                            text = condUi.asString(),
+                            accent = SlovakiaLiveUiMappers.snowConditionColor(liveStatus.snowConditionGrade)
+                        )
+                    }
+                    liveStatus.waitTimeText?.let { waitUi ->
+                        CompactBadgePill(
+                            text = waitUi.asString(),
+                            accent = SignalAmber
+                        )
+                    }
                 }
             }
             if (!liveStatus.reasonMessage.isNullOrBlank()) {

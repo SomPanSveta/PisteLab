@@ -1,11 +1,16 @@
 package app.pistelab.android.ui.resort
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
 import app.pistelab.android.data.remote.osm.ResortExplorerLoadResult
 import app.pistelab.android.data.remote.osm.ResortExplorerRepository
+import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
+import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
+import app.pistelab.android.data.remote.slovakia.WebcamPreviewRepository
+import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.domain.engine.GeoCoordinate
 import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.engine.OsmFeatureKind
@@ -17,16 +22,27 @@ import app.pistelab.android.domain.resort.ResortCompletionFilter
 import app.pistelab.android.domain.resort.ResortExplorerTab
 import app.pistelab.android.domain.season.GeoCentroid
 import app.pistelab.android.domain.season.SkiSeasonKey
+import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.slovakia.SlovakSkiResortPreset
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.PisteVisualSpec
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
+import app.pistelab.android.ui.slovakia.HzsAvalancheCardUi
+import app.pistelab.android.ui.slovakia.ShmuStationsCardUi
+import app.pistelab.android.ui.slovakia.SlovakLiveStatusCardUi
+import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
+import app.pistelab.android.ui.slovakia.WebcamItemUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -86,10 +102,16 @@ data class ResortLiftRowUi(
 @Immutable
 data class ResortExplorerUiState(
     val resortName: String = "",
+    val activeSlovakPresetId: String? = null,
+    val slovakPresets: List<SlovakSkiResortPreset> = SlovakResortCatalog.ALL_PRESETS,
     val resolvedCentroid: GeoCentroid? = null,
     val isLoading: Boolean = true,
     val isRefreshingOsm: Boolean = false,
     val hasOsmData: Boolean = false,
+    val slovakLiveStatus: SlovakLiveStatusCardUi? = null,
+    val shmuStations: ShmuStationsCardUi? = null,
+    val hzsAvalanche: HzsAvalancheCardUi? = null,
+    val webcams: List<WebcamItemUi> = emptyList(),
     val scopeOptions: List<ResortScopeOptionUi> = emptyList(),
     val selectedSeason: SkiSeasonKey? = null,
     val heroSummaryText: UiText? = null,
@@ -129,7 +151,11 @@ data class ResortExplorerUiState(
 @HiltViewModel
 class ResortExplorerViewModel @Inject constructor(
     private val resortExplorerRepository: ResortExplorerRepository,
-    private val userPreferencesRepository: UserPreferencesRepository
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val resortLiveStatusRepository: ResortLiveStatusRepository,
+    private val shmuWeatherRepository: ShmuWeatherRepository,
+    private val hzsAvalancheRepository: HzsAvalancheRepository,
+    private val webcamPreviewRepository: WebcamPreviewRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ResortExplorerUiState())
@@ -142,25 +168,241 @@ class ResortExplorerViewModel @Inject constructor(
     private var activeResortName: String = ""
     private var explicitCentroid: GeoCentroid? = null
     private var activeSeason: SkiSeasonKey? = null
+    private var slovakiaLiveJob: Job? = null
+    private var webcamRefreshJob: Job? = null
 
     fun initialize(
         resortName: String,
         latitude: Double? = null,
         longitude: Double? = null
     ) {
-        val cleanName = resortName.trim()
+        val rawName = resortName.trim()
         val candidateCentroid = if (latitude != null && longitude != null) {
             GeoCentroid(latitude, longitude).takeIf { it.isValid() }
         } else {
             null
         }
-        val key = "$cleanName|${candidateCentroid?.latitude}|${candidateCentroid?.longitude}"
+        val fallbackPreset = if (rawName.isEmpty() && candidateCentroid == null) {
+            SlovakResortCatalog.JASNA
+        } else {
+            SlovakResortCatalog.matchPreset(
+                resortName = rawName,
+                latitude = candidateCentroid?.latitude,
+                longitude = candidateCentroid?.longitude
+            )
+        }
+        val cleanName = rawName.ifBlank { fallbackPreset?.name.orEmpty() }
+        val effectiveCentroid = candidateCentroid
+            ?: fallbackPreset?.let { GeoCentroid(it.latitude, it.longitude) }
+
+        val key = "$cleanName|${effectiveCentroid?.latitude}|${effectiveCentroid?.longitude}"
         if (initializedKey == key) return
         initializedKey = key
         activeResortName = cleanName
-        explicitCentroid = candidateCentroid
+        explicitCentroid = effectiveCentroid
         activeSeason = null
         loadData(forceRefreshOsm = false)
+        loadSlovakiaLiveDetails(forceRefresh = false)
+    }
+
+    fun onSelectSlovakPreset(preset: SlovakSkiResortPreset) {
+        if (activeResortName == preset.name &&
+            _uiState.value.activeSlovakPresetId == preset.id &&
+            !_uiState.value.isLoading
+        ) {
+            return
+        }
+        initializedKey = "${preset.name}|${preset.latitude}|${preset.longitude}"
+        activeResortName = preset.name
+        explicitCentroid = GeoCentroid(preset.latitude, preset.longitude)
+        activeSeason = null
+        _uiState.update {
+            it.copy(
+                resortName = preset.name,
+                activeSlovakPresetId = preset.id,
+                resolvedCentroid = explicitCentroid,
+                hasOsmData = false,
+                isLoading = true,
+                slovakLiveStatus = null,
+                shmuStations = null,
+                hzsAvalanche = null,
+                webcams = emptyList()
+            )
+        }
+        loadData(forceRefreshOsm = false)
+        loadSlovakiaLiveDetails(forceRefresh = false)
+    }
+
+    fun onRefreshWebcams() {
+        val preset = SlovakResortCatalog.findById(_uiState.value.activeSlovakPresetId) ?: return
+        if (preset.webcams.isEmpty()) return
+        webcamRefreshJob?.cancel()
+        webcamRefreshJob = viewModelScope.launch {
+            val prefs = runCatching { userPreferencesRepository.userPreferences.first() }
+                .getOrDefault(UserPreferences())
+            val locale = Locale.getDefault()
+            val bitmaps = loadWebcamsForPreset(preset, forceRefresh = true)
+            _uiState.update { current ->
+                if (current.activeSlovakPresetId == preset.id) {
+                    current.copy(
+                        webcams = SlovakiaLiveUiMappers.mapWebcams(
+                            webcams = preset.webcams,
+                            bitmapsById = bitmaps,
+                            isLoading = false,
+                            measurementSystem = prefs.measurementSystem,
+                            locale = locale
+                        )
+                    )
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
+    private fun loadSlovakiaLiveDetails(forceRefresh: Boolean) {
+        slovakiaLiveJob?.cancel()
+        val targetLat = explicitCentroid?.latitude ?: _uiState.value.resolvedCentroid?.latitude
+        val targetLon = explicitCentroid?.longitude ?: _uiState.value.resolvedCentroid?.longitude
+        val matchedPreset = SlovakResortCatalog.matchPreset(
+            resortName = activeResortName,
+            latitude = targetLat,
+            longitude = targetLon
+        )
+        val avalancheRegion = SlovakResortCatalog.resolveAvalancheRegion(
+            preset = matchedPreset,
+            latitude = targetLat,
+            longitude = targetLon
+        )
+        val hasShmu = SlovakResortCatalog.resolveShmuStations(
+            preset = matchedPreset,
+            latitude = targetLat,
+            longitude = targetLon
+        ).isNotEmpty()
+
+        _uiState.update { it.copy(activeSlovakPresetId = matchedPreset?.id) }
+
+        if (matchedPreset == null && avalancheRegion == null && !hasShmu) {
+            _uiState.update {
+                it.copy(
+                    slovakLiveStatus = null,
+                    shmuStations = null,
+                    hzsAvalanche = null,
+                    webcams = emptyList()
+                )
+            }
+            return
+        }
+
+        slovakiaLiveJob = viewModelScope.launch {
+            val prefs = runCatching { userPreferencesRepository.userPreferences.first() }
+                .getOrDefault(UserPreferences())
+            val measurement = prefs.measurementSystem
+            val locale = Locale.getDefault()
+
+            if (matchedPreset != null && matchedPreset.webcams.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        webcams = SlovakiaLiveUiMappers.mapWebcams(
+                            webcams = matchedPreset.webcams,
+                            bitmapsById = emptyMap(),
+                            isLoading = true,
+                            measurementSystem = measurement,
+                            locale = locale
+                        )
+                    )
+                }
+            }
+
+            if (matchedPreset?.tmrResortKey != null) {
+                launch {
+                    val snap = runCatching {
+                        resortLiveStatusRepository.getLiveStatus(
+                            resortName = matchedPreset.name,
+                            latitude = matchedPreset.latitude,
+                            longitude = matchedPreset.longitude,
+                            forceRefresh = forceRefresh
+                        )
+                    }.getOrNull()
+                    val cardUi = snap?.let {
+                        SlovakiaLiveUiMappers.mapLiveStatusSummary(it, measurement, locale)
+                    }
+                    if (cardUi != null) {
+                        _uiState.update { it.copy(slovakLiveStatus = cardUi) }
+                    }
+                }
+            }
+
+            if (hasShmu) {
+                launch {
+                    val shmuSnap = shmuWeatherRepository.getStationsForResort(
+                        preset = matchedPreset,
+                        latitude = targetLat,
+                        longitude = targetLon,
+                        forceRefresh = forceRefresh
+                    ).getOrNull()
+                    val shmuUi = shmuSnap?.let {
+                        SlovakiaLiveUiMappers.mapShmuStations(it, measurement, locale)
+                    }
+                    if (shmuUi != null) {
+                        _uiState.update { it.copy(shmuStations = shmuUi) }
+                    }
+                }
+            }
+
+            if (avalancheRegion != null) {
+                launch {
+                    val hzsRes = hzsAvalancheRepository.getBulletinForRegion(
+                        region = avalancheRegion,
+                        languageTag = locale.language,
+                        forceRefresh = forceRefresh
+                    ).getOrNull()
+                    if (hzsRes != null) {
+                        _uiState.update {
+                            it.copy(
+                                hzsAvalanche = SlovakiaLiveUiMappers.mapHzsBulletin(
+                                    result = hzsRes,
+                                    measurementSystem = measurement,
+                                    locale = locale
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (matchedPreset != null && matchedPreset.webcams.isNotEmpty()) {
+                launch {
+                    val bitmaps = loadWebcamsForPreset(matchedPreset, forceRefresh = forceRefresh)
+                    _uiState.update { current ->
+                        if (current.activeSlovakPresetId == matchedPreset.id) {
+                            current.copy(
+                                webcams = SlovakiaLiveUiMappers.mapWebcams(
+                                    webcams = matchedPreset.webcams,
+                                    bitmapsById = bitmaps,
+                                    isLoading = false,
+                                    measurementSystem = measurement,
+                                    locale = locale
+                                )
+                            )
+                        } else {
+                            current
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun loadWebcamsForPreset(
+        preset: SlovakSkiResortPreset,
+        forceRefresh: Boolean
+    ): Map<String, Bitmap?> = coroutineScope {
+        preset.webcams.map { cam ->
+            async {
+                cam.id to webcamPreviewRepository.loadPreviewBitmap(cam, forceRefresh = forceRefresh)
+            }
+        }.awaitAll().toMap()
     }
 
     fun onSelectScope(season: SkiSeasonKey?) {

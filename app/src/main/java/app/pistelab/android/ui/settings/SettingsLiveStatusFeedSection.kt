@@ -289,6 +289,11 @@ fun SettingsLiveStatusFeedSection(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
+                    Text(
+                        text = stringResource(R.string.live_status_settings_sk_builtin_note),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AlpineGreen
+                    )
                 }
 
                 OutlinedTextField(

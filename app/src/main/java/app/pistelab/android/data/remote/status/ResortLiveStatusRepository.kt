@@ -11,12 +11,16 @@ import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.engine.OsmFeatureKind
 import app.pistelab.android.domain.model.OsmAreaCache
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
+import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.slovakia.TmrResortKey
 import app.pistelab.android.domain.status.LiftieAndResortStatusParser
 import app.pistelab.android.domain.status.LiveFacilityStatus
 import app.pistelab.android.domain.status.LiveStatusFeatureMatcher
 import app.pistelab.android.domain.status.MatchedOsmStatusFeature
 import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import app.pistelab.android.domain.status.SnowConditionGrade
+import app.pistelab.android.domain.status.TmrResortStatusParser
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.text.Normalizer
@@ -29,6 +33,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.cos
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,9 +55,12 @@ import okhttp3.Request
  *
  * Provider chain (100% honest — NEVER fabricates fake open/closed states):
  * 1. User-configured custom Liftie / Resort JSON feed URL (with `{resort}` slug substitution),
- * 2. Explicit OSM operational tags (`piste:status`, `aerialway:status`, `disused:*`) from local
+ * 2. Built-in Slovak TMR Live Provider (`jasna.sk` / `vt.sk` public lifts, slopes, snow depth,
+ *    conditions, and queue waiting time tables for Jasná, Tatranská Lomnica, Štrbské Pleso, and
+ *    Starý Smokovec),
+ * 3. Explicit OSM operational tags (`piste:status`, `aerialway:status`, `disused:*`) from local
  *    `OsmAreaCache`,
- * 3. Honest "No live operator feed for this resort" snapshot enriched with Open-Meteo summit wind
+ * 4. Honest "No live operator feed for this resort" snapshot enriched with Open-Meteo summit wind
  *    speed / gusts advisory (`>= 18 m/s`).
  */
 @Singleton
@@ -93,36 +102,48 @@ class ResortLiveStatusRepository @Inject constructor(
         val prefs = liveStatusPreferencesRepository.preferences.first()
         val trimmedInputName = resortName.trim()
         var preloadedOverlappingCaches: List<OsmAreaCache>? = null
-        val effectiveResortName = if (
-            trimmedInputName.isEmpty() &&
-            latitude != null && longitude != null &&
-            latitude.isFinite() && longitude.isFinite()
-        ) {
-            val geoCaches = loadOverlappingCaches("", latitude, longitude, nowMs)
-            preloadedOverlappingCaches = geoCaches
-            resolveResortNameFromCaches(geoCaches).orEmpty()
-        } else {
-            trimmedInputName
+        val matchedSlovakPreset = SlovakResortCatalog.matchPreset(
+            resortName = trimmedInputName,
+            latitude = latitude,
+            longitude = longitude
+        )
+        val effectiveResortName = when {
+            trimmedInputName.isNotEmpty() -> trimmedInputName
+            matchedSlovakPreset != null -> matchedSlovakPreset.name
+            latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite() -> {
+                val geoCaches = loadOverlappingCaches("", latitude, longitude, nowMs)
+                preloadedOverlappingCaches = geoCaches
+                resolveResortNameFromCaches(geoCaches).orEmpty()
+            }
+            else -> ""
         }
+        val effectiveLat = latitude?.takeIf { it.isFinite() } ?: matchedSlovakPreset?.latitude
+        val effectiveLon = longitude?.takeIf { it.isFinite() } ?: matchedSlovakPreset?.longitude
+        val resolvedTmrKey = matchedSlovakPreset?.tmrResortKey
+            ?: SlovakResortCatalog.matchPreset(
+                resortName = effectiveResortName,
+                latitude = effectiveLat,
+                longitude = effectiveLon
+            )?.tmrResortKey
 
         val cacheKey = buildCacheKey(
-            resortName = effectiveResortName,
-            latitude = latitude,
-            longitude = longitude,
+            resortName = resolvedTmrKey?.canonicalName ?: effectiveResortName,
+            latitude = effectiveLat,
+            longitude = effectiveLon,
             customFeedUrl = prefs.customFeedUrl
         )
 
         if (!forceRefresh) {
             val freshMem = memoryCache[cacheKey]?.takeIf { nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
             if (freshMem != null) {
-                publishSnapshot(freshMem, latitude, longitude, preloadedOverlappingCaches)
+                publishSnapshot(freshMem, effectiveLat, effectiveLon, preloadedOverlappingCaches)
                 return@withContext freshMem
             }
 
             val freshDisk = readDiskCache(cacheKey)?.takeIf { nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
             if (freshDisk != null) {
                 memoryCache[cacheKey] = freshDisk
-                publishSnapshot(freshDisk, latitude, longitude, preloadedOverlappingCaches)
+                publishSnapshot(freshDisk, effectiveLat, effectiveLon, preloadedOverlappingCaches)
                 return@withContext freshDisk
             }
         }
@@ -130,8 +151,8 @@ class ResortLiveStatusRepository @Inject constructor(
         val staleFallback = memoryCache[cacheKey] ?: readDiskCache(cacheKey)
 
         // Best-effort summit wind advisory from Open-Meteo (m/s)
-        val summitWindMps = if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
-            fetchSummitWindAdvisoryMps(latitude, longitude)
+        val summitWindMps = if (effectiveLat != null && effectiveLon != null) {
+            fetchSummitWindAdvisoryMps(effectiveLat, effectiveLon)
         } else {
             null
         }
@@ -147,21 +168,43 @@ class ResortLiveStatusRepository @Inject constructor(
                 val snapshot = customResult.getOrThrow().copy(
                     summitWindAdvisoryMps = summitWindMps
                 )
-                persistAndPublish(cacheKey, snapshot, latitude, longitude, preloadedOverlappingCaches)
+                persistAndPublish(cacheKey, snapshot, effectiveLat, effectiveLon, preloadedOverlappingCaches)
                 return@withContext snapshot
             } else if (staleFallback != null && staleFallback.isLiveOperatorFeed) {
                 val offlineStale = staleFallback.copy(
                     isStaleFromCache = true,
                     summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps
                 )
-                publishSnapshot(offlineStale, latitude, longitude, preloadedOverlappingCaches)
+                publishSnapshot(offlineStale, effectiveLat, effectiveLon, preloadedOverlappingCaches)
                 return@withContext offlineStale
             }
         }
 
-        // 2. OSM operational tags from cached OsmAreaDataset
+        // 2. Built-in Slovak TMR Live Provider (jasna.sk / vt.sk)
+        if (resolvedTmrKey != null) {
+            val tmrResult = fetchTmrResortSnapshot(
+                resortKey = resolvedTmrKey,
+                nowMs = nowMs
+            )
+            if (tmrResult.isSuccess) {
+                val snapshot = tmrResult.getOrThrow().copy(
+                    summitWindAdvisoryMps = summitWindMps
+                )
+                persistAndPublish(cacheKey, snapshot, effectiveLat, effectiveLon, preloadedOverlappingCaches)
+                return@withContext snapshot
+            } else if (staleFallback != null && staleFallback.isLiveOperatorFeed) {
+                val offlineStale = staleFallback.copy(
+                    isStaleFromCache = true,
+                    summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps
+                )
+                publishSnapshot(offlineStale, effectiveLat, effectiveLon, preloadedOverlappingCaches)
+                return@withContext offlineStale
+            }
+        }
+
+        // 3. OSM operational tags from cached OsmAreaDataset
         val overlappingCaches = preloadedOverlappingCaches
-            ?: loadOverlappingCaches(effectiveResortName, latitude, longitude, nowMs)
+            ?: loadOverlappingCaches(effectiveResortName, effectiveLat, effectiveLon, nowMs)
         val osmStatuses = extractMergedOsmStatuses(overlappingCaches)
         if (osmStatuses.isNotEmpty()) {
             val osmSnapshot = LiftieAndResortStatusParser.buildSnapshot(
@@ -172,11 +215,11 @@ class ResortLiveStatusRepository @Inject constructor(
                 facilities = osmStatuses,
                 summitWindAdvisoryMps = summitWindMps
             )
-            persistAndPublish(cacheKey, osmSnapshot, latitude, longitude, overlappingCaches)
+            persistAndPublish(cacheKey, osmSnapshot, effectiveLat, effectiveLon, overlappingCaches)
             return@withContext osmSnapshot
         }
 
-        // 3. Honest fallback: no live operator feed available (enriched with summit wind advisory)
+        // 4. Honest fallback: no live operator feed available (enriched with summit wind advisory)
         val honestFallback = if (staleFallback != null && staleFallback.facilities.isNotEmpty()) {
             staleFallback.copy(
                 isStaleFromCache = true,
@@ -197,7 +240,7 @@ class ResortLiveStatusRepository @Inject constructor(
                 isStaleFromCache = false
             )
         }
-        persistAndPublish(cacheKey, honestFallback, latitude, longitude, overlappingCaches)
+        persistAndPublish(cacheKey, honestFallback, effectiveLat, effectiveLon, overlappingCaches)
         honestFallback
     }
 
@@ -274,6 +317,49 @@ class ResortLiveStatusRepository @Inject constructor(
             )
         }
         _matchedStatusFeatures.value = matched
+    }
+
+    private suspend fun fetchTmrResortSnapshot(
+        resortKey: TmrResortKey,
+        nowMs: Long
+    ): Result<ResortLiveStatusSnapshot> = coroutineScope {
+        val liftsDeferred = async(ioDispatcher) { fetchHtmlTable(resortKey.liftsUrl) }
+        val slopesDeferred = async(ioDispatcher) { fetchHtmlTable(resortKey.slopesUrl) }
+        val liftsHtml = liftsDeferred.await()
+        val slopesHtml = slopesDeferred.await()
+
+        if (liftsHtml == null && slopesHtml == null) {
+            return@coroutineScope Result.failure(
+                IllegalStateException("TMR live tables unreachable for ${resortKey.canonicalName}")
+            )
+        }
+
+        TmrResortStatusParser.parseTmrResort(
+            resortKey = resortKey,
+            liftsHtml = liftsHtml,
+            slopesHtml = slopesHtml,
+            fetchedAtEpochMs = nowMs
+        )
+    }
+
+    private fun fetchHtmlTable(url: String): String? {
+        return try {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "text/html, application/xhtml+xml, */*")
+                .get()
+                .build()
+            statusHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val body = response.body?.string() ?: return null
+                if (body.length > MAX_FEED_BODY_CHARS) return null
+                body.takeIf { it.isNotBlank() }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun fetchCustomFeedSnapshot(
@@ -490,7 +576,16 @@ class ResortLiveStatusRepository @Inject constructor(
         val status: String,
         val reasonMessage: String? = null,
         val updatedAtEpochMs: Long? = null,
-        val sourceName: String? = null
+        val sourceName: String? = null,
+        val snowDepthMeters: Float? = null,
+        val snowConditionGrade: String? = null,
+        val waitTimeMinMinutes: Int? = null,
+        val waitTimeMaxMinutes: Int? = null,
+        val waitTimeIsPlus: Boolean = false,
+        val difficultyTag: String? = null,
+        val lengthMeters: Int? = null,
+        val topElevationMeters: Int? = null,
+        val baseElevationMeters: Int? = null
     )
 
     @Serializable
@@ -504,7 +599,11 @@ class ResortLiveStatusRepository @Inject constructor(
         val openPistesCount: Int,
         val totalPistesCount: Int,
         val summitWindAdvisoryMps: Float? = null,
-        val facilities: List<CachedFacilityDto> = emptyList()
+        val facilities: List<CachedFacilityDto> = emptyList(),
+        val maxSnowDepthMeters: Float? = null,
+        val minSnowDepthMeters: Float? = null,
+        val bestSnowConditionGrade: String? = null,
+        val maxWaitTimeMinutes: Int? = null
     ) {
         fun toDomain(): ResortLiveStatusSnapshot = ResortLiveStatusSnapshot(
             resortName = resortName,
@@ -516,6 +615,12 @@ class ResortLiveStatusRepository @Inject constructor(
             openPistesCount = openPistesCount,
             totalPistesCount = totalPistesCount,
             summitWindAdvisoryMps = summitWindAdvisoryMps,
+            maxSnowDepthMeters = maxSnowDepthMeters,
+            minSnowDepthMeters = minSnowDepthMeters,
+            bestSnowConditionGrade = bestSnowConditionGrade?.let { raw ->
+                runCatching { SnowConditionGrade.valueOf(raw) }.getOrNull()
+            },
+            maxWaitTimeMinutes = maxWaitTimeMinutes,
             facilities = facilities.mapNotNull { dto ->
                 val kind = runCatching { OsmFeatureKind.valueOf(dto.kind) }.getOrNull() ?: return@mapNotNull null
                 val status = runCatching { OperationalStatus.valueOf(dto.status) }.getOrNull()
@@ -527,7 +632,18 @@ class ResortLiveStatusRepository @Inject constructor(
                     status = status,
                     reasonMessage = dto.reasonMessage,
                     updatedAtEpochMs = dto.updatedAtEpochMs,
-                    sourceName = dto.sourceName
+                    sourceName = dto.sourceName,
+                    snowDepthMeters = dto.snowDepthMeters,
+                    snowConditionGrade = dto.snowConditionGrade?.let { raw ->
+                        runCatching { SnowConditionGrade.valueOf(raw) }.getOrNull()
+                    },
+                    waitTimeMinMinutes = dto.waitTimeMinMinutes,
+                    waitTimeMaxMinutes = dto.waitTimeMaxMinutes,
+                    waitTimeIsPlus = dto.waitTimeIsPlus,
+                    difficultyTag = dto.difficultyTag,
+                    lengthMeters = dto.lengthMeters,
+                    topElevationMeters = dto.topElevationMeters,
+                    baseElevationMeters = dto.baseElevationMeters
                 )
             }
         )
@@ -543,6 +659,10 @@ class ResortLiveStatusRepository @Inject constructor(
         openPistesCount = openPistesCount,
         totalPistesCount = totalPistesCount,
         summitWindAdvisoryMps = summitWindAdvisoryMps,
+        maxSnowDepthMeters = maxSnowDepthMeters,
+        minSnowDepthMeters = minSnowDepthMeters,
+        bestSnowConditionGrade = bestSnowConditionGrade?.name,
+        maxWaitTimeMinutes = maxWaitTimeMinutes,
         facilities = facilities.map { f ->
             CachedFacilityDto(
                 name = f.name,
@@ -551,7 +671,16 @@ class ResortLiveStatusRepository @Inject constructor(
                 status = f.status.name,
                 reasonMessage = f.reasonMessage,
                 updatedAtEpochMs = f.updatedAtEpochMs,
-                sourceName = f.sourceName
+                sourceName = f.sourceName,
+                snowDepthMeters = f.snowDepthMeters,
+                snowConditionGrade = f.snowConditionGrade?.name,
+                waitTimeMinMinutes = f.waitTimeMinMinutes,
+                waitTimeMaxMinutes = f.waitTimeMaxMinutes,
+                waitTimeIsPlus = f.waitTimeIsPlus,
+                difficultyTag = f.difficultyTag,
+                lengthMeters = f.lengthMeters,
+                topElevationMeters = f.topElevationMeters,
+                baseElevationMeters = f.baseElevationMeters
             )
         }
     )

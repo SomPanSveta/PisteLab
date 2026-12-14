@@ -1,15 +1,25 @@
 package app.pistelab.android.ui.forecast
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
+import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
+import app.pistelab.android.data.remote.slovakia.HzsRegionalBulletinResult
+import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
+import app.pistelab.android.data.remote.slovakia.WebcamPreviewRepository
+import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.data.remote.weather.SnowForecastRepository
 import app.pistelab.android.data.sensor.LocationDataSource
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.ResolvedMeasurementSystem
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.slovakia.ShmuStationsSnapshot
+import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.slovakia.SlovakSkiResortPreset
+import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.weather.FavoriteResort
 import app.pistelab.android.domain.weather.ResortSnowForecast
 import app.pistelab.android.domain.weather.ResortSource
@@ -19,6 +29,11 @@ import app.pistelab.android.domain.weather.WindRiskTier
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
+import app.pistelab.android.ui.slovakia.HzsAvalancheCardUi
+import app.pistelab.android.ui.slovakia.ShmuStationsCardUi
+import app.pistelab.android.ui.slovakia.SlovakLiveStatusCardUi
+import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
+import app.pistelab.android.ui.slovakia.WebcamItemUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.ZoneId
@@ -29,7 +44,10 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -153,12 +171,17 @@ data class ResortSearchResultUi(
 data class SnowForecastUiState(
     val resortChips: List<ResortChipUi> = emptyList(),
     val selectedResortId: String? = null,
+    val selectedResort: FavoriteResort? = null,
     val isCurrentLocationSelected: Boolean = false,
     val isLoadingForecast: Boolean = false,
     val isRefreshing: Boolean = false,
     val isLocatingGps: Boolean = false,
     val hasLoadError: Boolean = false,
     val hero: ForecastHeroUi? = null,
+    val slovakLiveStatus: SlovakLiveStatusCardUi? = null,
+    val shmuStations: ShmuStationsCardUi? = null,
+    val hzsAvalanche: HzsAvalancheCardUi? = null,
+    val webcams: List<WebcamItemUi> = emptyList(),
     val chart: SnowForecastChartUi? = null,
     val days: List<SnowForecastDayItemUi> = emptyList(),
     val isSearchSheetOpen: Boolean = false,
@@ -166,6 +189,15 @@ data class SnowForecastUiState(
     val isSearchingResorts: Boolean = false,
     val hasSearchError: Boolean = false,
     val searchResults: List<ResortSearchResultUi> = emptyList()
+)
+
+private data class SlovakiaLivePanelState(
+    val matchedPreset: SlovakSkiResortPreset? = null,
+    val liveStatusSnapshot: ResortLiveStatusSnapshot? = null,
+    val shmuSnapshot: ShmuStationsSnapshot? = null,
+    val hzsResult: HzsRegionalBulletinResult? = null,
+    val webcamBitmaps: Map<String, Bitmap?> = emptyMap(),
+    val isLoadingWebcams: Boolean = false
 )
 
 private data class ForecastScreenControls(
@@ -192,17 +224,24 @@ class SnowForecastViewModel @Inject constructor(
     private val snowForecastRepository: SnowForecastRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val locationDataSource: LocationDataSource,
+    private val resortLiveStatusRepository: ResortLiveStatusRepository,
+    private val shmuWeatherRepository: ShmuWeatherRepository,
+    private val hzsAvalancheRepository: HzsAvalancheRepository,
+    private val webcamPreviewRepository: WebcamPreviewRepository,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
     private val availableResortsFlow = MutableStateFlow<List<FavoriteResort>>(emptyList())
     private val controlsFlow = MutableStateFlow(ForecastScreenControls())
     private val searchFlow = MutableStateFlow(SearchSheetControls())
+    private val slovakiaLiveFlow = MutableStateFlow(SlovakiaLivePanelState())
 
     private val eventChannel = Channel<SnowForecastEvent>(capacity = Channel.BUFFERED)
     val events: Flow<SnowForecastEvent> = eventChannel.receiveAsFlow()
 
     private var forecastLoadJob: Job? = null
+    private var slovakiaLiveJob: Job? = null
+    private var webcamRefreshJob: Job? = null
     private var searchJob: Job? = null
     private var pendingInitialGeocodeJob: Job? = null
     private var appliedInitialKey: String? = null
@@ -214,12 +253,14 @@ class SnowForecastViewModel @Inject constructor(
         availableResortsFlow,
         controlsFlow,
         searchFlow,
+        slovakiaLiveFlow,
         userPreferencesRepository.userPreferences
-    ) { available, controls, search, prefs ->
+    ) { available, controls, search, slovakiaLive, prefs ->
         buildUiState(
             availableResorts = available,
             controls = controls,
             search = search,
+            slovakiaLive = slovakiaLive,
             measurementSystem = prefs.measurementSystem
         )
     }
@@ -415,6 +456,23 @@ class SnowForecastViewModel @Inject constructor(
             loadCurrentLocationForecast(silent = false, forceRefresh = true)
         } else {
             selectResortAndFetch(active, forceRefresh = true)
+        }
+    }
+
+    fun onRefreshWebcams() {
+        val preset = slovakiaLiveFlow.value.matchedPreset ?: return
+        if (preset.webcams.isEmpty()) return
+        webcamRefreshJob?.cancel()
+        webcamRefreshJob = viewModelScope.launch {
+            slovakiaLiveFlow.update { it.copy(isLoadingWebcams = true) }
+            val refreshed = loadWebcamsForPreset(preset, forceRefresh = true)
+            slovakiaLiveFlow.update { current ->
+                if (current.matchedPreset?.id == preset.id) {
+                    current.copy(webcamBitmaps = refreshed, isLoadingWebcams = false)
+                } else {
+                    current
+                }
+            }
         }
     }
 
@@ -632,6 +690,12 @@ class SnowForecastViewModel @Inject constructor(
             )
         }
 
+        launchSlovakiaLiveFetch(
+            resort = resort,
+            switchingResort = switchingResort,
+            forceRefresh = forceRefresh
+        )
+
         val result = snowForecastRepository.getForecast(
             resort = resort,
             forceRefresh = forceRefresh
@@ -666,6 +730,120 @@ class SnowForecastViewModel @Inject constructor(
         )
     }
 
+    private fun launchSlovakiaLiveFetch(
+        resort: FavoriteResort,
+        switchingResort: Boolean,
+        forceRefresh: Boolean
+    ) {
+        slovakiaLiveJob?.cancel()
+        val matchedPreset = SlovakResortCatalog.findById(resort.id)
+            ?: SlovakResortCatalog.matchPreset(
+                resortName = resort.name,
+                latitude = resort.latitude,
+                longitude = resort.longitude
+            )
+        val avalancheRegion = SlovakResortCatalog.resolveAvalancheRegion(
+            preset = matchedPreset,
+            latitude = resort.latitude,
+            longitude = resort.longitude
+        )
+        val hasShmuCoverage = SlovakResortCatalog.resolveShmuStations(
+            preset = matchedPreset,
+            latitude = resort.latitude,
+            longitude = resort.longitude
+        ).isNotEmpty()
+
+        if (matchedPreset == null && avalancheRegion == null && !hasShmuCoverage) {
+            slovakiaLiveFlow.value = SlovakiaLivePanelState()
+            return
+        }
+
+        slovakiaLiveFlow.update { previous ->
+            val keepExisting = !switchingResort && previous.matchedPreset?.id == matchedPreset?.id
+            if (keepExisting) {
+                previous.copy(isLoadingWebcams = matchedPreset?.webcams?.isNotEmpty() == true)
+            } else {
+                SlovakiaLivePanelState(
+                    matchedPreset = matchedPreset,
+                    isLoadingWebcams = matchedPreset?.webcams?.isNotEmpty() == true
+                )
+            }
+        }
+
+        slovakiaLiveJob = viewModelScope.launch {
+            // 1. Live TMR lifts/slopes/snow/wait status (only for TMR resorts)
+            if (matchedPreset?.tmrResortKey != null) {
+                launch {
+                    val liveSnap = runCatching {
+                        resortLiveStatusRepository.getLiveStatus(
+                            resortName = matchedPreset.name,
+                            latitude = matchedPreset.latitude,
+                            longitude = matchedPreset.longitude,
+                            forceRefresh = forceRefresh
+                        )
+                    }.getOrNull()
+                    if (liveSnap != null) {
+                        slovakiaLiveFlow.update { it.copy(liveStatusSnapshot = liveSnap) }
+                    }
+                }
+            }
+
+            // 2. Real-time SHMÚ mountain weather stations
+            if (hasShmuCoverage) {
+                launch {
+                    val shmuSnap = shmuWeatherRepository.getStationsForResort(
+                        preset = matchedPreset,
+                        latitude = resort.latitude,
+                        longitude = resort.longitude,
+                        forceRefresh = forceRefresh
+                    ).getOrNull()
+                    if (shmuSnap != null && shmuSnap.readings.isNotEmpty()) {
+                        slovakiaLiveFlow.update { it.copy(shmuSnapshot = shmuSnap) }
+                    }
+                }
+            }
+
+            // 3. Official HZS daily avalanche bulletin
+            if (avalancheRegion != null) {
+                launch {
+                    val hzsRes = hzsAvalancheRepository.getBulletinForRegion(
+                        region = avalancheRegion,
+                        languageTag = Locale.getDefault().language,
+                        forceRefresh = forceRefresh
+                    ).getOrNull()
+                    if (hzsRes != null) {
+                        slovakiaLiveFlow.update { it.copy(hzsResult = hzsRes) }
+                    }
+                }
+            }
+
+            // 4. Live webcam previews
+            if (matchedPreset != null && matchedPreset.webcams.isNotEmpty()) {
+                launch {
+                    val bitmaps = loadWebcamsForPreset(matchedPreset, forceRefresh = forceRefresh)
+                    slovakiaLiveFlow.update { current ->
+                        if (current.matchedPreset?.id == matchedPreset.id) {
+                            current.copy(webcamBitmaps = bitmaps, isLoadingWebcams = false)
+                        } else {
+                            current
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun loadWebcamsForPreset(
+        preset: SlovakSkiResortPreset,
+        forceRefresh: Boolean
+    ): Map<String, Bitmap?> = coroutineScope {
+        preset.webcams.map { cam ->
+            async {
+                cam.id to webcamPreviewRepository.loadPreviewBitmap(cam, forceRefresh = forceRefresh)
+            }
+        }.awaitAll().toMap()
+    }
+
     private fun syncSelectedResortMetadata(available: List<FavoriteResort>) {
         val currentSelected = controlsFlow.value.selectedResort ?: return
         if (currentSelected.source == ResortSource.CURRENT_LOCATION) return
@@ -695,6 +873,7 @@ class SnowForecastViewModel @Inject constructor(
         availableResorts: List<FavoriteResort>,
         controls: ForecastScreenControls,
         search: SearchSheetControls,
+        slovakiaLive: SlovakiaLivePanelState,
         measurementSystem: MeasurementSystem
     ): SnowForecastUiState {
         val locale = Locale.getDefault()
@@ -785,15 +964,39 @@ class SnowForecastViewModel @Inject constructor(
             )
         }
 
+        val slovakLiveStatusUi = slovakiaLive.liveStatusSnapshot?.let {
+            SlovakiaLiveUiMappers.mapLiveStatusSummary(it, measurementSystem, locale)
+        }
+        val shmuStationsUi = slovakiaLive.shmuSnapshot?.let {
+            SlovakiaLiveUiMappers.mapShmuStations(it, measurementSystem, locale)
+        }
+        val hzsBulletinUi = slovakiaLive.hzsResult?.let {
+            SlovakiaLiveUiMappers.mapHzsBulletin(it, measurementSystem, locale)
+        }
+        val webcamsUi = slovakiaLive.matchedPreset?.webcams?.takeIf { it.isNotEmpty() }?.let { cams ->
+            SlovakiaLiveUiMappers.mapWebcams(
+                webcams = cams,
+                bitmapsById = slovakiaLive.webcamBitmaps,
+                isLoading = slovakiaLive.isLoadingWebcams,
+                measurementSystem = measurementSystem,
+                locale = locale
+            )
+        }.orEmpty()
+
         return SnowForecastUiState(
             resortChips = chips,
             selectedResortId = selected?.id,
+            selectedResort = selected,
             isCurrentLocationSelected = isGpsSelected,
             isLoadingForecast = controls.isLoadingForecast,
             isRefreshing = controls.isRefreshing,
             isLocatingGps = controls.isLocatingGps,
             hasLoadError = controls.hasLoadError,
             hero = heroUi,
+            slovakLiveStatus = slovakLiveStatusUi,
+            shmuStations = shmuStationsUi,
+            hzsAvalanche = hzsBulletinUi,
+            webcams = webcamsUi,
             chart = chartUi,
             days = dayItemsUi,
             isSearchSheetOpen = search.isOpen,

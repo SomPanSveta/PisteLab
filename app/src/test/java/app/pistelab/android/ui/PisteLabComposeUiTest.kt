@@ -1,16 +1,39 @@
 package app.pistelab.android.ui
 
 import android.app.Application
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.pistelab.android.R
+import app.pistelab.android.data.remote.slovakia.HzsRegionalBulletinResult
 import app.pistelab.android.domain.engine.HeartRateZone
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.SlopeUnit
 import app.pistelab.android.domain.model.ThemeMode
+import app.pistelab.android.domain.slovakia.AvalancheElevationRating
+import app.pistelab.android.domain.slovakia.AvalancheProblem
+import app.pistelab.android.domain.slovakia.AvalancheProblemType
+import app.pistelab.android.domain.slovakia.AvalancheTendency
+import app.pistelab.android.domain.slovakia.CompassAspect
+import app.pistelab.android.domain.slovakia.ElevationBandKind
+import app.pistelab.android.domain.slovakia.RegionalAvalancheBulletin
+import app.pistelab.android.domain.slovakia.ShmuStationReading
+import app.pistelab.android.domain.slovakia.ShmuStationsSnapshot
+import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.status.OperationalStatus
+import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import app.pistelab.android.domain.status.SnowConditionGrade
+import app.pistelab.android.ui.slovakia.HzsAvalancheBulletinCard
+import app.pistelab.android.ui.slovakia.ResortWebcamsCard
+import app.pistelab.android.ui.slovakia.ShmuLiveStationsCard
+import app.pistelab.android.ui.slovakia.SlovakLiveStatusSummaryCard
+import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
 import app.pistelab.android.ui.detail.DayPistesAndLiftsBentoCard
 import app.pistelab.android.ui.detail.ElevationSpeedProfileChartCard
 import app.pistelab.android.ui.detail.ExpandableRunCard
@@ -317,5 +340,120 @@ class PisteLabComposeUiTest {
         composeRule.onNodeWithText("Čisté km").assertIsDisplayed()
         composeRule.onNodeWithText("Mesačný prehľad (km)").assertIsDisplayed()
         composeRule.onNodeWithText("Klesanie").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "sk")
+    fun slovakiaLivePackCards_renderTmrShmuHzsAndWebcams_inSlovakDarkAndLight() {
+        var openedAll = false
+        val tmrSnapshot = ResortLiveStatusSnapshot(
+            resortName = "Jasná – Nízke Tatry",
+            fetchedAtEpochMs = 1_765_700_000_000L,
+            providerName = "TMR Live (jasna.sk)",
+            isLiveOperatorFeed = true,
+            openLiftsCount = 14,
+            totalLiftsCount = 20,
+            openPistesCount = 26,
+            totalPistesCount = 34,
+            maxSnowDepthMeters = 0.90f,
+            minSnowDepthMeters = 0.60f,
+            bestSnowConditionGrade = SnowConditionGrade.VERY_GOOD,
+            maxWaitTimeMinutes = 5
+        )
+        val liveCardUi = SlovakiaLiveUiMappers.mapLiveStatusSummary(tmrSnapshot, MeasurementSystem.METRIC)!!
+
+        val shmuSnapshot = ShmuStationsSnapshot(
+            fetchedAtEpochMs = 1_765_700_000_000L,
+            readings = listOf(
+                ShmuStationReading(
+                    stationId = 11916,
+                    stationName = "Chopok",
+                    elevationMeters = 2005,
+                    latitude = 48.9436,
+                    longitude = 19.5892,
+                    observedAtEpochMs = 1_765_700_000_000L,
+                    temperatureC = -6.7f,
+                    windSpeedMps = 16.7f,
+                    windGustMps = 19.6f,
+                    windDirectionDeg = 319f,
+                    pressureHpa = 787.5f,
+                    humidityPct = 90,
+                    snowDepthMeters = 0.55f,
+                    visibilityMeters = 840f
+                )
+            )
+        )
+        val shmuUi = SlovakiaLiveUiMappers.mapShmuStations(shmuSnapshot, MeasurementSystem.METRIC)!!
+
+        composeRule.setContent {
+            PisteLabTheme(themeMode = ThemeMode.DARK) {
+                androidx.compose.foundation.layout.Column {
+                    SlovakLiveStatusSummaryCard(
+                        status = liveCardUi,
+                        is24Hour = true,
+                        onOpenAllStatusClick = { openedAll = true }
+                    )
+                    ShmuLiveStationsCard(shmu = shmuUi, is24Hour = true)
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Živé lanovky, zjazdovky a sneh").assertIsDisplayed()
+        composeRule.onNodeWithText("14/20").assertIsDisplayed()
+        composeRule.onNodeWithText("26/34").assertIsDisplayed()
+        composeRule.onNodeWithText("Všetky lanovky a trate").performClick()
+        assertEquals(true, openedAll)
+        composeRule.onNodeWithText("SHMÚ horské stanice (Živo)").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "sk")
+    fun slovakiaLivePackHzsAndWebcams_expandOfficialDetailsAndRenderInLightMode() {
+        val hzsResult = HzsRegionalBulletinResult(
+            bulletin = RegionalAvalancheBulletin(
+                regionCode = "SK-05",
+                maxDangerLevel = 3,
+                ratings = listOf(
+                    AvalancheElevationRating(3, ElevationBandKind.ABOVE_TREELINE),
+                    AvalancheElevationRating(2, ElevationBandKind.BELOW_TREELINE)
+                ),
+                problems = listOf(
+                    AvalancheProblem(
+                        type = AvalancheProblemType.WIND_SLAB,
+                        aspects = setOf(CompassAspect.E, CompassAspect.SE, CompassAspect.S)
+                    )
+                ),
+                tendency = AvalancheTendency.STEADY,
+                highlights = "Silný vietor a nový sneh na záveterných svahoch.",
+                activityComment = "Podrobný oficiálny komentár HZS.",
+                snowpackComment = "Výška snehu 10 až 60 cm."
+            ),
+            fetchedAtEpochMs = 1_765_700_000_000L,
+            isStale = false
+        )
+        val hzsUi = SlovakiaLiveUiMappers.mapHzsBulletin(hzsResult, MeasurementSystem.METRIC)
+        val webcamsUi = SlovakiaLiveUiMappers.mapWebcams(
+            webcams = SlovakResortCatalog.JASNA.webcams.take(2),
+            bitmapsById = emptyMap(),
+            isLoading = false,
+            measurementSystem = MeasurementSystem.METRIC
+        )
+
+        composeRule.setContent {
+            PisteLabTheme(themeMode = ThemeMode.LIGHT) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    HzsAvalancheBulletinCard(bulletin = hzsUi, is24Hour = true)
+                    ResortWebcamsCard(webcams = webcamsUi)
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("HZS lavínový bulletin").assertIsDisplayed()
+        composeRule.onNodeWithText("Silný vietor a nový sneh na záveterných svahoch.").assertIsDisplayed()
+        composeRule.onNodeWithText("Zobraziť oficiálny popis HZS").performScrollTo().performClick()
+        composeRule.onNodeWithText("Podrobný oficiálny komentár HZS.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Živé webkamery strediska").performScrollTo().assertIsDisplayed()
     }
 }

@@ -421,7 +421,27 @@ fun PisteLabAppScaffold(
                     initialResortName = route.initialResortName.takeIf { it.isNotBlank() },
                     initialLatitude = route.initialLat.takeIf { it.isFinite() },
                     initialLongitude = route.initialLon.takeIf { it.isFinite() },
-                    initialElevationMeters = route.initialElevationM.takeIf { it > 0 }
+                    initialElevationMeters = route.initialElevationM.takeIf { it > 0 },
+                    onOpenResortExplorer = { resortName, lat, lon ->
+                        navController.navigate(
+                            ResortExplorerRoute(
+                                resortName = resortName,
+                                latitude = lat,
+                                longitude = lon
+                            )
+                        ) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenLiveStatusSettings = {
+                        navController.navigate(SettingsRoute) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             }
 

@@ -9,6 +9,7 @@ import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.season.SeasonPassportCalculator
+import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.weather.FavoriteResort
 import app.pistelab.android.domain.weather.HourlySnowForecastInput
 import app.pistelab.android.domain.weather.ResortSnowForecast
@@ -86,10 +87,12 @@ class SnowForecastRepository @Inject constructor(
         ) { pinned, sessions, silhouettes, offlinePacks ->
             val visited = extractVisitedResorts(sessions, silhouettes)
             val offline = extractOfflinePackResorts(offlinePacks)
+            val presets = SlovakResortCatalog.ALL_PRESETS.map { it.toFavoriteResort() }
             mergeAndDeduplicateResorts(
                 pinned = pinned,
                 visited = visited,
-                offlinePacks = offline
+                offlinePacks = offline,
+                presets = presets
             )
         }.flowOn(ioDispatcher)
     }
@@ -163,6 +166,14 @@ class SnowForecastRepository @Inject constructor(
         val pinned = pinnedFavoritesState.value
         val normalizedLang = language.lowercase(Locale.ROOT).take(2).ifBlank { "en" }
 
+        val localPresetMatches = SlovakResortCatalog.searchPresets(trimmed).map { preset ->
+            val candidate = preset.toFavoriteResort()
+            val alreadyPinned = pinned.any { existing ->
+                existing.id == candidate.id || areSameResort(existing, candidate)
+            }
+            candidate.copy(isPinned = alreadyPinned)
+        }
+
         try {
             val response = geocodingApi.searchLocations(
                 query = trimmed,
@@ -194,11 +205,22 @@ class SnowForecastRepository @Inject constructor(
                 }
                 candidate.copy(isPinned = alreadyPinned)
             }
-            Result.success(mapped)
+            val mergedResults = ArrayList<FavoriteResort>(localPresetMatches.size + mapped.size)
+            mergedResults.addAll(localPresetMatches)
+            for (remote in mapped) {
+                if (mergedResults.none { areSameResort(it, remote) }) {
+                    mergedResults.add(remote)
+                }
+            }
+            Result.success(mergedResults)
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            Result.failure(t)
+            if (localPresetMatches.isNotEmpty()) {
+                Result.success(localPresetMatches)
+            } else {
+                Result.failure(t)
+            }
         }
     }
 
@@ -447,9 +469,10 @@ class SnowForecastRepository @Inject constructor(
         internal fun mergeAndDeduplicateResorts(
             pinned: List<FavoriteResort>,
             visited: List<FavoriteResort>,
-            offlinePacks: List<FavoriteResort>
+            offlinePacks: List<FavoriteResort>,
+            presets: List<FavoriteResort> = emptyList()
         ): List<FavoriteResort> {
-            val result = ArrayList<FavoriteResort>(pinned.size + visited.size + offlinePacks.size)
+            val result = ArrayList<FavoriteResort>(pinned.size + visited.size + offlinePacks.size + presets.size)
 
             for (item in pinned) {
                 val normalized = item.copy(isPinned = true, source = ResortSource.PINNED)
@@ -458,19 +481,25 @@ class SnowForecastRepository @Inject constructor(
                 }
             }
 
-            for (candidate in visited + offlinePacks) {
+            for (candidate in visited + offlinePacks + presets) {
                 val matchIdx = result.indexOfFirst { existing ->
                     existing.id == candidate.id || areSameResort(existing, candidate)
                 }
                 if (matchIdx >= 0) {
                     val existing = result[matchIdx]
-                    // Enrich existing pinned/visited entry with summit/base elevations if missing.
-                    if (existing.summitElevationMeters == null || existing.baseElevationMeters == null) {
+                    // Enrich existing pinned/visited entry with summit/base elevations and metadata if missing.
+                    if (existing.summitElevationMeters == null ||
+                        existing.baseElevationMeters == null ||
+                        existing.countryCode == null ||
+                        existing.adminRegion == null
+                    ) {
                         result[matchIdx] = existing.copy(
                             summitElevationMeters = existing.summitElevationMeters
                                 ?: candidate.summitElevationMeters,
                             baseElevationMeters = existing.baseElevationMeters
-                                ?: candidate.baseElevationMeters
+                                ?: candidate.baseElevationMeters,
+                            countryCode = existing.countryCode ?: candidate.countryCode,
+                            adminRegion = existing.adminRegion ?: candidate.adminRegion
                         )
                     }
                 } else {

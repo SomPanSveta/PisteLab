@@ -1,5 +1,6 @@
 package app.pistelab.android.ui.resort
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -91,6 +92,10 @@ import app.pistelab.android.ui.map.MapAttributionButton
 import app.pistelab.android.ui.map.MapBasemapPickerButton
 import app.pistelab.android.ui.map.MapPitchToggleButton
 import app.pistelab.android.ui.map.SkiMapView
+import app.pistelab.android.ui.slovakia.HzsAvalancheBulletinCard
+import app.pistelab.android.ui.slovakia.ResortWebcamsCard
+import app.pistelab.android.ui.slovakia.ShmuLiveStationsCard
+import app.pistelab.android.ui.slovakia.SlovakLiveStatusSummaryCard
 import app.pistelab.android.ui.status.ResortLiveStatusSheet
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
@@ -122,6 +127,7 @@ fun ResortExplorerScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showLiveStatusSheet by rememberSaveable { mutableStateOf(false) }
@@ -234,6 +240,43 @@ fun ResortExplorerScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(PisteLabDimens.CardSpacing)
             ) {
+                // 1-Tap Slovak Ski Resorts preset switcher
+                if (state.slovakPresets.isNotEmpty()) {
+                    item(key = "slovak_resort_presets") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(
+                                items = state.slovakPresets,
+                                key = { it.id }
+                            ) { preset ->
+                                val selected = state.activeSlovakPresetId == preset.id
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.onSelectSlovakPreset(preset) },
+                                    label = {
+                                        Text(
+                                            text = preset.shortName,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = SurfaceElevated,
+                                        labelColor = TextSecondary,
+                                        selectedContainerColor = AlpineGreen,
+                                        selectedLabelColor = Color.Black
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = BorderSubtle,
+                                        selectedBorderColor = AlpineGreen
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Scope chips (All-Time + available winter seasons)
                 if (state.scopeOptions.isNotEmpty()) {
                     item(key = "scope_chips") {
@@ -283,6 +326,33 @@ fun ResortExplorerScreen(
                             }
                         )
                     }
+                    state.slovakLiveStatus?.let { liveStatusUi ->
+                        item(key = "explorer_sk_live_status_no_osm") {
+                            SlovakLiveStatusSummaryCard(
+                                status = liveStatusUi,
+                                is24Hour = is24Hour,
+                                onOpenAllStatusClick = { showLiveStatusSheet = true }
+                            )
+                        }
+                    }
+                    state.shmuStations?.let { shmuUi ->
+                        item(key = "explorer_shmu_no_osm") {
+                            ShmuLiveStationsCard(shmu = shmuUi, is24Hour = is24Hour)
+                        }
+                    }
+                    state.hzsAvalanche?.let { hzsUi ->
+                        item(key = "explorer_hzs_no_osm") {
+                            HzsAvalancheBulletinCard(bulletin = hzsUi, is24Hour = is24Hour)
+                        }
+                    }
+                    if (state.webcams.isNotEmpty()) {
+                        item(key = "explorer_webcams_no_osm") {
+                            ResortWebcamsCard(
+                                webcams = state.webcams,
+                                onRefreshWebcams = viewModel::onRefreshWebcams
+                            )
+                        }
+                    }
                 } else {
                     // 1. Hero Completion BentoCard
                     item(key = "hero_completion") {
@@ -295,6 +365,37 @@ fun ResortExplorerScreen(
                                 }
                             }
                         )
+                    }
+
+                    state.slovakLiveStatus?.let { liveStatusUi ->
+                        item(key = "explorer_sk_live_status") {
+                            SlovakLiveStatusSummaryCard(
+                                status = liveStatusUi,
+                                is24Hour = is24Hour,
+                                onOpenAllStatusClick = { showLiveStatusSheet = true }
+                            )
+                        }
+                    }
+
+                    state.shmuStations?.let { shmuUi ->
+                        item(key = "explorer_shmu") {
+                            ShmuLiveStationsCard(shmu = shmuUi, is24Hour = is24Hour)
+                        }
+                    }
+
+                    state.hzsAvalanche?.let { hzsUi ->
+                        item(key = "explorer_hzs") {
+                            HzsAvalancheBulletinCard(bulletin = hzsUi, is24Hour = is24Hour)
+                        }
+                    }
+
+                    if (state.webcams.isNotEmpty()) {
+                        item(key = "explorer_webcams") {
+                            ResortWebcamsCard(
+                                webcams = state.webcams,
+                                onRefreshWebcams = viewModel::onRefreshWebcams
+                            )
+                        }
                     }
 
                     // 2. Interactive Completion Map Preview

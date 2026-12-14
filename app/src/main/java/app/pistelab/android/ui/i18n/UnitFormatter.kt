@@ -336,6 +336,75 @@ object UnitFormatter {
         }
     }
 
+    fun formatPressureHpa(
+        hpa: Float,
+        locale: Locale = Locale.getDefault()
+    ): FormattedQuantity {
+        val safe = if (hpa.isFinite()) hpa.toDouble() else 0.0
+        return FormattedQuantity(
+            numericText = formatNumber(safe, fractionDigits = 0, locale = locale),
+            unitResId = R.string.unit_hpa
+        )
+    }
+
+    /**
+     * Formats meteorological visibility stored in SI meters (`m`) into `m` / `km` (metric) or
+     * `ft` / `mi` (imperial).
+     */
+    fun formatVisibility(
+        meters: Double,
+        preference: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
+        locale: Locale = Locale.getDefault()
+    ): FormattedQuantity {
+        val safe = if (meters.isFinite()) meters.coerceAtLeast(0.0) else 0.0
+        return when (resolveMeasurementSystem(preference, locale)) {
+            ResolvedMeasurementSystem.METRIC -> {
+                if (safe < METERS_PER_KILOMETER) {
+                    FormattedQuantity(
+                        numericText = formatNumber(safe, fractionDigits = 0, locale = locale),
+                        unitResId = R.string.unit_m
+                    )
+                } else {
+                    val km = safe / METERS_PER_KILOMETER
+                    FormattedQuantity(
+                        numericText = formatNumber(km, fractionDigits = if (km < 10.0) 1 else 0, locale = locale),
+                        unitResId = R.string.unit_km
+                    )
+                }
+            }
+            ResolvedMeasurementSystem.IMPERIAL -> {
+                val miles = safe / METERS_PER_MILE
+                if (miles < 0.5) {
+                    FormattedQuantity(
+                        numericText = formatNumber(safe * FEET_PER_METER, fractionDigits = 0, locale = locale),
+                        unitResId = R.string.unit_ft
+                    )
+                } else {
+                    FormattedQuantity(
+                        numericText = formatNumber(miles, fractionDigits = if (miles < 10.0) 1 else 0, locale = locale),
+                        unitResId = R.string.unit_mi
+                    )
+                }
+            }
+        }
+    }
+
+    @StringRes
+    fun compassDirectionResId(azimuthDegrees: Float): Int {
+        val normalized = ((azimuthDegrees % 360f) + 360f) % 360f
+        val sector = (((normalized + 22.5f) / 45f).toInt()) % 8
+        return when (sector) {
+            0 -> R.string.group_compass_n
+            1 -> R.string.group_compass_ne
+            2 -> R.string.group_compass_e
+            3 -> R.string.group_compass_se
+            4 -> R.string.group_compass_s
+            5 -> R.string.group_compass_sw
+            6 -> R.string.group_compass_w
+            else -> R.string.group_compass_nw
+        }
+    }
+
     fun formatSlope(
         slopeDegrees: Float,
         slopeUnit: SlopeUnit = SlopeUnit.DEGREES,

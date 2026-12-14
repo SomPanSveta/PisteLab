@@ -1,11 +1,16 @@
 package app.pistelab.android.ui.map
 
 import app.pistelab.android.R
+import app.pistelab.android.domain.engine.OsmFeatureKind
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
 import app.pistelab.android.domain.model.ResolvedPisteColorScheme
 import app.pistelab.android.domain.model.SegmentType
 import app.pistelab.android.domain.model.SessionSegment
+import app.pistelab.android.domain.status.LiveFacilityStatus
+import app.pistelab.android.domain.status.OperationalStatus
+import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import app.pistelab.android.domain.status.SnowConditionGrade
 import app.pistelab.android.ui.i18n.OsmPisteDifficulty
 import app.pistelab.android.ui.i18n.PisteMarkerShape
 import app.pistelab.android.ui.i18n.UiText
@@ -208,6 +213,88 @@ class SkiFeatureInspectorTest {
         // Black run on dark OLED map must get high-contrast light casing #F9FAFB so it never vanishes
         assertEquals("#1F2937", runs.first().getStringProperty(SkiFeatureInspector.PROP_COLOR))
         assertEquals("#F9FAFB", runs.first().getStringProperty(SkiFeatureInspector.PROP_CASING_COLOR))
+    }
+
+    @Test
+    fun `inspectFeature surfaces TMR snow depth condition grade and lift wait time`() {
+        val snapshot = ResortLiveStatusSnapshot(
+            resortName = "Štrbské Pleso",
+            fetchedAtEpochMs = 1_765_700_000_000L,
+            providerName = "TMR Live (vt.sk)",
+            isLiveOperatorFeed = true,
+            openLiftsCount = 1,
+            totalLiftsCount = 1,
+            openPistesCount = 1,
+            totalPistesCount = 1,
+            facilities = listOf(
+                LiveFacilityStatus(
+                    name = "Solisko",
+                    ref = "1",
+                    kind = OsmFeatureKind.PISTE,
+                    status = OperationalStatus.OPEN,
+                    sourceName = "TMR Live (vt.sk)",
+                    snowDepthMeters = 0.80f,
+                    snowConditionGrade = SnowConditionGrade.VERY_GOOD
+                ),
+                LiveFacilityStatus(
+                    name = "Solisko Expres",
+                    ref = "A",
+                    kind = OsmFeatureKind.AERIALWAY,
+                    status = OperationalStatus.OPEN,
+                    sourceName = "TMR Live (vt.sk)",
+                    waitTimeMinMinutes = 5,
+                    waitTimeMaxMinutes = 10
+                )
+            )
+        )
+
+        val slopeFeature = Feature.fromGeometry(
+            LineString.fromLngLats(
+                listOf(
+                    Point.fromLngLat(20.056, 49.136),
+                    Point.fromLngLat(20.062, 49.126)
+                )
+            )
+        ).apply {
+            addStringProperty("featureKind", "PISTE")
+            addStringProperty("ref", "1")
+            addStringProperty("name", "Solisko")
+            addStringProperty("piste:difficulty", "intermediate")
+        }
+
+        val inspectedSlope = SkiFeatureInspector.inspectFeature(
+            feature = slopeFeature,
+            measurementSystem = MeasurementSystem.METRIC,
+            liveStatusSnapshot = snapshot,
+            locale = Locale.US
+        ) as InspectedSkiFeature.Piste
+        assertEquals(OperationalStatus.OPEN, inspectedSlope.liveStatus?.status)
+        assertEquals(SnowConditionGrade.VERY_GOOD, inspectedSlope.liveStatus?.snowConditionGrade)
+        assertTrue(inspectedSlope.liveStatus?.snowDepthText != null)
+        assertTrue(inspectedSlope.liveStatus?.snowConditionText != null)
+
+        val liftFeature = Feature.fromGeometry(
+            LineString.fromLngLats(
+                listOf(
+                    Point.fromLngLat(20.062, 49.126),
+                    Point.fromLngLat(20.056, 49.136)
+                )
+            )
+        ).apply {
+            addStringProperty("featureKind", "AERIALWAY")
+            addStringProperty("aerialway", "chair_lift")
+            addStringProperty("ref", "A")
+            addStringProperty("name", "Solisko Expres")
+        }
+
+        val inspectedLift = SkiFeatureInspector.inspectFeature(
+            feature = liftFeature,
+            measurementSystem = MeasurementSystem.METRIC,
+            liveStatusSnapshot = snapshot,
+            locale = Locale.US
+        ) as InspectedSkiFeature.Lift
+        assertEquals(OperationalStatus.OPEN, inspectedLift.liveStatus?.status)
+        assertTrue(inspectedLift.liveStatus?.waitTimeText != null)
     }
 
     private fun sampleSegment(

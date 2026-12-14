@@ -16,6 +16,7 @@ import app.pistelab.android.domain.resort.ResortSessionInput
 import app.pistelab.android.domain.season.GeoCentroid
 import app.pistelab.android.domain.season.SeasonPassportCalculator
 import app.pistelab.android.domain.season.SkiSeasonKey
+import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
@@ -62,6 +63,7 @@ class ResortExplorerRepository @Inject constructor(
         val allSessions = skiSessionRepository.observeAllSessions().first()
         val matchingSessions = filterSessionsForResort(allSessions, resortName)
         val resolvedCentroid = resolveCentroid(
+            resortName = resortName,
             explicitCentroid = centroid,
             resortSessions = matchingSessions
         )
@@ -288,23 +290,35 @@ class ResortExplorerRepository @Inject constructor(
     ): List<SkiSession> {
         val target = resortName.trim().lowercase(Locale.ROOT)
         if (target.isEmpty()) return emptyList()
+        val targetPresetId = SlovakResortCatalog.matchPreset(resortName = resortName)?.id
         return allSessions.filter { session ->
-            !session.isRecording &&
-                session.resortName?.trim()?.lowercase(Locale.ROOT) == target
+            if (session.isRecording) return@filter false
+            val sessionResort = session.resortName?.trim() ?: return@filter false
+            if (sessionResort.lowercase(Locale.ROOT) == target) return@filter true
+            targetPresetId != null &&
+                SlovakResortCatalog.matchPreset(resortName = sessionResort)?.id == targetPresetId
         }.sortedByDescending { it.startTimeEpochMs }
     }
 
     private suspend fun resolveCentroid(
+        resortName: String,
         explicitCentroid: GeoCentroid?,
         resortSessions: List<SkiSession>
     ): GeoCentroid? {
         if (explicitCentroid != null && explicitCentroid.isValid()) {
             return explicitCentroid
         }
-        val latest = resortSessions.firstOrNull() ?: return null
-        val points = skiSessionRepository.getTrackPoints(latest.id)
-        if (points.isEmpty()) return null
-        return SeasonPassportCalculator.computeCentroid(points.map { it.latitude to it.longitude })
+        val latest = resortSessions.firstOrNull()
+        if (latest != null) {
+            val points = skiSessionRepository.getTrackPoints(latest.id)
+            if (points.isNotEmpty()) {
+                SeasonPassportCalculator.computeCentroid(points.map { it.latitude to it.longitude })
+                    ?.let { return it }
+            }
+        }
+        return SlovakResortCatalog.matchPreset(resortName = resortName)?.let { preset ->
+            GeoCentroid(preset.latitude, preset.longitude)
+        }
     }
 
     private fun deriveCentroidFromDataset(dataset: OsmAreaDataset?): GeoCentroid? {

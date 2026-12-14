@@ -10,6 +10,7 @@ enum class ResortSource {
     PINNED,
     VISITED,
     OFFLINE_PACK,
+    PRESET,
     CURRENT_LOCATION,
     SEARCH
 }

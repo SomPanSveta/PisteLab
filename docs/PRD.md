@@ -1,4 +1,4 @@
-# PRD: PisteLab – Zimná telemetrická Android aplikácia (`v0.14.0`)
+# PRD: PisteLab – Zimná telemetrická Android aplikácia (`v0.15.0`)
 
 ## 1. Cieľ, identita a vízia
 - **Názov aplikácie:** `PisteLab`
@@ -64,7 +64,7 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 
 ---
 
-## 5. Stav dodávky (`v0.14.0`)
+## 5. Stav dodávky (`v0.15.0`)
 
 | Fáza / Modul | Stav | Poznámka |
 | :--- | :---: | :--- |
@@ -79,7 +79,8 @@ Aplikácia počíta a zobrazuje metriky na troch úrovniach: **Sezóna / Osobné
 | **Automatická cloudová záloha (SAF / WebDAV + WorkManager)** | **Hotové** | Google Drive súbor, synchronizovaný priečinok (3 kópie), šifrovaný HTTPS WebDAV, Wi-Fi-only |
 | **10-dňová horská predpoveď snehu (Open-Meteo)** | **Hotové** | Nočné vs. denné sneženie (`cm`/`in`), prašanový alert, hranica 0 °C, vietor na vrchole, 2h offline cache |
 | **Prieskumník strediska (`Resort Explorer` – dokončenie zjazdoviek %)** | **Hotové** | Sezónne aj celkové % zjazdených tratí/lanoviek, mapa dokončenia, odznaky v Sezónnom pase |
-| **Živý stav lanoviek a zjazdoviek (`Live Status` overlay + sheet)** | **Hotové** | Otvorené/Zatvorené/Vietor na mape a v inšpektore, vlastný Liftie/JSON zdroj, OSM tagy, Open-Meteo vietor |
+| **Živý stav lanoviek a zjazdoviek (`Live Status` overlay + sheet)** | **Hotové** | Zabudovaný live zdroj TMR (`jasna.sk`/`vt.sk`), vlastný Liftie/JSON, OSM tagy, Open-Meteo vietor |
+| **Slovakia Live Pack (TMR + SHMÚ stanice + HZS lavíny + SK predvoľby & webkamery)** | **Hotové** | Živé lanovky/trate/sneh/čakanie (Jasná, TL, ŠP, SS), SHMÚ Open Data stanice, HZS `laviny.sk` CAAML XML, 9 SK stredísk a živé webkamery |
 | **Home Screen Widget (4×2) & Quick Settings dlaždica** | **Hotové** | Ovládanie v rukaviciach priamo z plochy/lišty |
 | **Živé E2EE skupiny v2 („Kde ste?“) – 4. karta navigácie** | **Hotové** | AES-256-GCM sync, Meet-up Pin s kompasom, 1-klik statusy, denný rebríček, odznak aktívnej miestnosti |
 | **Interaktívna diagnostika GPS a signálu (`GpsSignalDetailSheet`)** | **Hotové** | GNSS satelity, L1+L5, `dB-Hz`, konštelácie, zdroj výšky, barometer, BLE/Wear/Group stav |
