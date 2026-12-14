@@ -28,6 +28,7 @@
     <string name="tracking_metric_speed">速度</string>
     <string name="tracking_metric_max_speed">最高速度</string>
     <string name="tracking_metric_altitude">標高</string>
+    <string name="tracking_metric_slope_weather">ゲレンデ天気</string>
     <string name="tracking_metric_vertical_drop">標高差</string>
     <string name="tracking_metric_slope">斜度</string>
     <string name="tracking_action_start">滑走記録を開始</string>

@@ -10,6 +10,7 @@ import app.pistelab.android.data.remote.offline.OfflineDownloadProgressState
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
 import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
+import app.pistelab.android.data.remote.weather.OpenMeteoApi
 import app.pistelab.android.data.sensor.BarometerDataSource
 import app.pistelab.android.data.sensor.BleHeartRateDataSource
 import app.pistelab.android.data.sensor.BleHeartRateState
@@ -248,6 +249,11 @@ data class LiveTrackingUiState(
     val unfinishedSessionPrompt: UnfinishedSessionPromptUi? = null,
     val isFinalizingRecovery: Boolean = false,
     val gpsDiagnostics: GpsDiagnosticsUiState = GpsDiagnosticsUiState(),
+    val measurementSystem: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
+    val showWeatherInfo: Boolean = true,
+    val slopeWeatherTemp: FormattedQuantity? = null,
+    val slopeWeatherWind: FormattedQuantity? = null,
+    val isSlopeWeatherHighWind: Boolean = false,
     val snowConditionOptions: List<SnowConditionOptionUi> = DEFAULT_SNOW_OPTIONS
 ) {
     companion object {
@@ -293,7 +299,8 @@ class LiveTrackingViewModel @Inject constructor(
     private val enduranceMonitor: EnduranceMonitor,
     private val groupLocationRepository: HttpGroupLocationRepository,
     private val resortLiveStatusRepository: ResortLiveStatusRepository,
-    private val shmuWeatherRepository: ShmuWeatherRepository
+    private val shmuWeatherRepository: ShmuWeatherRepository,
+    private val openMeteoApi: OpenMeteoApi
 ) : ViewModel() {
 
     private val hasHardwareBarometer = barometerDataSource.isBarometerAvailable
@@ -317,7 +324,16 @@ class LiveTrackingViewModel @Inject constructor(
     private val throttledMapPointsFlow = MutableStateFlow<List<TrackPoint>>(emptyList())
     private val historicalMaxRunSpeedFlow = MutableStateFlow(0f)
     private val isFinalizingRecoveryFlow = MutableStateFlow(false)
+    private data class PreStartSlopeWeatherSnapshot(
+        val temperatureC: Float?,
+        val windSpeedMps: Float?,
+        val latitude: Double,
+        val longitude: Double,
+        val fetchedAtMs: Long
+    )
+
     private val chopokLinkAlertFlow = MutableStateFlow<ChopokLinkAlertUi?>(null)
+    private val preStartSlopeWeatherFlow = MutableStateFlow<PreStartSlopeWeatherSnapshot?>(null)
     private val dismissedChopokAlertKeysFlow = MutableStateFlow<Set<String>>(emptySet())
     private var chopokSessionHomeSide: ChopokSide? = null
     private var cachedJasnaLiveSnapshot: ResortLiveStatusSnapshot? = null
@@ -337,6 +353,7 @@ class LiveTrackingViewModel @Inject constructor(
         observeDailyStatsForGroupLeaderboard()
         observeSessionStatusToResetPocketLock()
         observeChopokLinkGuard()
+        observePreStartSlopeWeather()
     }
 
     private val elapsedClockTickFlow: Flow<Long> = combine(
@@ -1176,11 +1193,27 @@ class LiveTrackingViewModel @Inject constructor(
             carDriveAlertStartTimestampMs = snap.carDriveAlertStartTimestampMs,
             unfinishedSessionPrompt = unfinishedPromptUi,
             isFinalizingRecovery = ext.isFinalizingRecovery,
-            gpsDiagnostics = gpsDiagnosticsUi
+            gpsDiagnostics = gpsDiagnosticsUi,
+            measurementSystem = measurement,
+            showWeatherInfo = prefs.showWeatherInfo
         )
     }
         .combine(chopokLinkAlertFlow) { state, chopokAlert ->
             state.copy(chopokLinkAlert = chopokAlert)
+        }
+        .combine(preStartSlopeWeatherFlow) { state, weather ->
+            val locale = UnitFormatter.activeAppLocale()
+            val measurement = state.measurementSystem
+            state.copy(
+                slopeWeatherTemp = weather?.temperatureC?.takeIf { state.showWeatherInfo }?.let {
+                    UnitFormatter.formatTemperature(it, measurement, locale)
+                },
+                slopeWeatherWind = weather?.windSpeedMps?.takeIf { state.showWeatherInfo }?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurement, locale)
+                },
+                isSlopeWeatherHighWind = state.showWeatherInfo &&
+                    (weather?.windSpeedMps ?: 0f) >= SLOPE_WEATHER_HIGH_WIND_MPS
+            )
         }
         .stateIn(
         scope = viewModelScope,
@@ -1446,6 +1479,54 @@ class LiveTrackingViewModel @Inject constructor(
                 }
             }.distinctUntilChanged().collect { stats ->
                 groupLocationRepository.updateLocalDailyStats(stats)
+            }
+        }
+    }
+
+    private fun observePreStartSlopeWeather() {
+        viewModelScope.launch {
+            combine(
+                isScreenResumedFlow,
+                trackingController.snapshot.map { it.status == RecordingLifecycleStatus.IDLE_READY }.distinctUntilChanged(),
+                userPreferencesRepository.userPreferences.map { it.showWeatherInfo }.distinctUntilChanged(),
+                previewLocationFixFlow,
+                mapCameraCenterFlow
+            ) { resumed, isIdle, showWeather, fix, mapCenter ->
+                if (!resumed || !isIdle || !showWeather) {
+                    null
+                } else if (fix != null && fix.latitude.isFinite() && fix.longitude.isFinite()) {
+                    Triple(fix.latitude, fix.longitude, fix.gpsAltitudeMeters?.roundToInt()?.coerceAtLeast(0))
+                } else if (mapCenter != null && mapCenter.first.isFinite() && mapCenter.second.isFinite()) {
+                    Triple(mapCenter.first, mapCenter.second, null)
+                } else {
+                    null
+                }
+            }.collect { target ->
+                val (lat, lon, altMeters) = target ?: return@collect
+                val nowMs = System.currentTimeMillis()
+                val cached = preStartSlopeWeatherFlow.value
+                val needsFetch = cached == null ||
+                    (nowMs - cached.fetchedAtMs) >= SLOPE_WEATHER_CACHE_TTL_MS ||
+                    GeoMath.haversineDistanceMeters(cached.latitude, cached.longitude, lat, lon) >= SLOPE_WEATHER_MIN_MOVE_METERS
+                if (!needsFetch) return@collect
+
+                val current = runCatching {
+                    openMeteoApi.getCurrentWeather(
+                        latitude = lat,
+                        longitude = lon,
+                        elevationMeters = altMeters
+                    ).current
+                }.getOrNull() ?: return@collect
+
+                if (current.temperatureC != null || current.windSpeedMps != null) {
+                    preStartSlopeWeatherFlow.value = PreStartSlopeWeatherSnapshot(
+                        temperatureC = current.temperatureC,
+                        windSpeedMps = current.windSpeedMps,
+                        latitude = lat,
+                        longitude = lon,
+                        fetchedAtMs = nowMs
+                    )
+                }
             }
         }
     }
@@ -1848,6 +1929,9 @@ class LiveTrackingViewModel @Inject constructor(
         private const val ENDURANCE_LIVE_MAP_MIN_DISPLACEMENT_METERS = 10.0
         private const val DEFAULT_ALPINE_CENTER_LAT = 48.9432
         private const val DEFAULT_ALPINE_CENTER_LON = 19.5912
+        private const val SLOPE_WEATHER_CACHE_TTL_MS = 10 * 60_000L
+        private const val SLOPE_WEATHER_MIN_MOVE_METERS = 2_000.0
+        private const val SLOPE_WEATHER_HIGH_WIND_MPS = 12f
 
         internal fun formatLiveClock(elapsedMs: Long): String {
             val totalSec = (elapsedMs.coerceAtLeast(0L) / 1_000L).toInt()

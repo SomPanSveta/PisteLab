@@ -40,6 +40,7 @@
     <string name="tracking_metric_speed">Speed</string>
     <string name="tracking_metric_max_speed">Max speed</string>
     <string name="tracking_metric_altitude">Altitude</string>
+    <string name="tracking_metric_slope_weather">Slope weather</string>
     <string name="tracking_metric_vertical_drop">Vertical drop</string>
     <string name="tracking_metric_slope">Slope</string>
     <string name="tracking_action_start">Start Ski Session</string>

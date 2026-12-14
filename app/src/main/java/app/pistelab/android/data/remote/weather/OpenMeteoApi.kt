@@ -72,7 +72,7 @@ interface OpenMeteoApi {
     suspend fun getCurrentWeather(
         @Query("latitude") latitude: Double,
         @Query("longitude") longitude: Double,
-        @Query("elevation") elevationMeters: Int,
+        @Query("elevation") elevationMeters: Int? = null,
         @Query("current") currentFields: String = "temperature_2m,wind_speed_10m,weather_code",
         @Query("wind_speed_unit") windSpeedUnit: String = "ms",
         @Query("temperature_unit") temperatureUnit: String = "celsius"

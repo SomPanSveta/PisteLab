@@ -49,6 +49,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
@@ -841,12 +842,15 @@ internal fun PreStartMapAndSensorBody(
             }
         }
 
-        // Thin pre-start elevation readout strip (GPS status lives solely in the top-right bar)
-        BentoCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        // Side-by-side pre-start readout cards: Altitude + Live Slope Weather (Temp & Wind)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BentoCard(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 BentoKpiMetric(
                     label = stringResource(R.string.tracking_metric_altitude),
@@ -857,9 +861,63 @@ internal fun PreStartMapAndSensorBody(
                         null
                     },
                     accentColor = AlpineGreen,
-                    valueStyle = telemetryType.bentoKpiValue,
-                    modifier = Modifier.weight(1f)
+                    valueStyle = telemetryType.bentoKpiValue
                 )
+            }
+
+            if (state.showWeatherInfo) {
+                BentoCard(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    onClick = onOpenForecastClick
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.tracking_metric_slope_weather),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val tempText = state.slopeWeatherTemp?.let {
+                                "${it.numericText}${stringResource(it.unitResId)}"
+                            } ?: dash
+                            Text(
+                                text = tempText,
+                                style = telemetryType.bentoKpiValue,
+                                color = GlacierCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            state.slopeWeatherWind?.let { wind ->
+                                val windColor = if (state.isSlopeWeatherHighWind) SignalAmber else TextSecondary
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Air,
+                                        contentDescription = null,
+                                        tint = windColor,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "${wind.numericText} ${stringResource(wind.unitResId)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = windColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

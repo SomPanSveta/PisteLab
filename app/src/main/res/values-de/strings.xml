@@ -28,6 +28,7 @@
     <string name="tracking_metric_speed">Tempo</string>
     <string name="tracking_metric_max_speed">Max. Tempo</string>
     <string name="tracking_metric_altitude">Seehöhe</string>
+    <string name="tracking_metric_slope_weather">Pistenwetter</string>
     <string name="tracking_metric_vertical_drop">Höhenmeter</string>
     <string name="tracking_metric_slope">Gefälle</string>
     <string name="tracking_action_start">Skitag starten</string>

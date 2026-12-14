@@ -28,6 +28,7 @@
     <string name="tracking_metric_speed">Velocidad</string>
     <string name="tracking_metric_max_speed">Vel. máxima</string>
     <string name="tracking_metric_altitude">Altitud</string>
+    <string name="tracking_metric_slope_weather">Clima en pista</string>
     <string name="tracking_metric_vertical_drop">Desnivel</string>
     <string name="tracking_metric_slope">Pendiente</string>
     <string name="tracking_action_start">Iniciar día de esquí</string>

@@ -28,6 +28,7 @@
     <string name="tracking_metric_speed">Velocità</string>
     <string name="tracking_metric_max_speed">Velocità max</string>
     <string name="tracking_metric_altitude">Quota</string>
+    <string name="tracking_metric_slope_weather">Meteo piste</string>
     <string name="tracking_metric_vertical_drop">Dislivello</string>
     <string name="tracking_metric_slope">Pendenza</string>
     <string name="tracking_action_start">Avvia giornata di sci</string>

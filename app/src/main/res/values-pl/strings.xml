@@ -28,6 +28,7 @@
     <string name="tracking_metric_speed">Prędkość</string>
     <string name="tracking_metric_max_speed">Prędkość maks.</string>
     <string name="tracking_metric_altitude">Wysokość n.p.m.</string>
+    <string name="tracking_metric_slope_weather">Pogoda na stoku</string>
     <string name="tracking_metric_vertical_drop">Spadek</string>
     <string name="tracking_metric_slope">Nachylenie</string>
     <string name="tracking_action_start">Rozpocznij dzień na stoku</string>

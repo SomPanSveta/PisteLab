@@ -28,6 +28,7 @@
     <string name="tracking_metric_speed">Rychlost</string>
     <string name="tracking_metric_max_speed">Max. rychlost</string>
     <string name="tracking_metric_altitude">Nadmořská výška</string>
+    <string name="tracking_metric_slope_weather">Počasí na svahu</string>
     <string name="tracking_metric_vertical_drop">Klesání</string>
     <string name="tracking_metric_slope">Sklon</string>
     <string name="tracking_action_start">Spustit záznam dne</string>

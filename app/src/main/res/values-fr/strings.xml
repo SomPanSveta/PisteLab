@@ -28,6 +28,7 @@
     <string name="tracking_metric_speed">Vitesse</string>
     <string name="tracking_metric_max_speed">Vitesse max</string>
     <string name="tracking_metric_altitude">Altitude</string>
+    <string name="tracking_metric_slope_weather">Météo piste</string>
     <string name="tracking_metric_vertical_drop">Dénivelé</string>
     <string name="tracking_metric_slope">Pente</string>
     <string name="tracking_action_start">Démarrer la session</string>

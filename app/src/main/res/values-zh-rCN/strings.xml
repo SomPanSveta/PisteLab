@@ -28,6 +28,7 @@
     <string name="tracking_metric_speed">速度</string>
     <string name="tracking_metric_max_speed">最高速度</string>
     <string name="tracking_metric_altitude">海拔</string>
+    <string name="tracking_metric_slope_weather">雪道天气</string>
     <string name="tracking_metric_vertical_drop">累计落差</string>
     <string name="tracking_metric_slope">坡度</string>
     <string name="tracking_action_start">开始滑雪记录</string>
