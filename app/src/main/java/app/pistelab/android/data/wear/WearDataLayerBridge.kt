@@ -97,6 +97,12 @@ class WearDataLayerBridge @Inject constructor(
     @Volatile
     private var lastPublishedSnapshot: WearLiveTelemetrySnapshot? = null
 
+    @Volatile
+    private var activeSafetyAlertText: String? = null
+
+    @Volatile
+    private var activeSafetyAlertCritical: Boolean = false
+
     init {
         scope.launch {
             runCatching {
@@ -186,12 +192,43 @@ class WearDataLayerBridge @Inject constructor(
             previous.runsCount != wearSnapshot.runsCount ||
             previous.unitSystem != wearSnapshot.unitSystem ||
             previous.currentPisteLabel != wearSnapshot.currentPisteLabel ||
-            previous.skiMode != wearSnapshot.skiMode
+            previous.skiMode != wearSnapshot.skiMode ||
+            previous.safetyAlertText != wearSnapshot.safetyAlertText ||
+            previous.safetyAlertCritical != wearSnapshot.safetyAlertCritical
 
         if (!force && !isSignificantChange && (nowMono - lastPublishedMonoMs) < PUBLISH_THROTTLE_MS) {
             return
         }
 
+        publishWearSnapshot(wearSnapshot, nowMono)
+    }
+
+    /**
+     * Updates the active safety alert banner mirrored to the paired Wear OS watch and immediately
+     * republishes the latest telemetry snapshot (bypassing the 1.5 s throttle) whenever the alert
+     * text or criticality changes.
+     */
+    fun updateSafetyAlert(alertText: String?, isCritical: Boolean) {
+        val normalizedText = alertText?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedCritical = normalizedText != null && isCritical
+        val changed = activeSafetyAlertText != normalizedText ||
+            activeSafetyAlertCritical != normalizedCritical
+
+        activeSafetyAlertText = normalizedText
+        activeSafetyAlertCritical = normalizedCritical
+        if (!changed) return
+
+        if (!isPlayServicesAvailable()) return
+        val baseSnapshot = lastPublishedSnapshot ?: return
+        val updatedSnapshot = baseSnapshot.copy(
+            safetyAlertText = normalizedText,
+            safetyAlertCritical = normalizedCritical,
+            updatedAtEpochMs = System.currentTimeMillis()
+        )
+        publishWearSnapshot(updatedSnapshot, nowMonotonicMs())
+    }
+
+    private fun publishWearSnapshot(wearSnapshot: WearLiveTelemetrySnapshot, nowMono: Long) {
         lastPublishedMonoMs = nowMono
         lastPublishedSnapshot = wearSnapshot
 
@@ -356,7 +393,9 @@ class WearDataLayerBridge @Inject constructor(
             currentPisteLabel = currentPisteLabel?.trim()?.takeIf { it.isNotEmpty() },
             unitSystem = unitSystem,
             updatedAtEpochMs = nowEpochMs,
-            skiMode = snapshot.activeMode.dbValue
+            skiMode = snapshot.activeMode.dbValue,
+            safetyAlertText = activeSafetyAlertText,
+            safetyAlertCritical = activeSafetyAlertCritical
         )
     }
 

@@ -21,7 +21,9 @@ data class WearLiveTelemetrySnapshot(
     val currentPisteLabel: String? = null,
     val unitSystem: String = UNIT_METRIC,
     val updatedAtEpochMs: Long = 0L,
-    val skiMode: String = DEFAULT_SKI_MODE
+    val skiMode: String = DEFAULT_SKI_MODE,
+    val safetyAlertText: String? = null,
+    val safetyAlertCritical: Boolean = false
 ) {
     companion object {
         const val STATE_SKIING = "SKIING"
@@ -99,6 +101,8 @@ object WearSyncCodec {
     private const val KEY_UNIT_SYSTEM = "unitSystem"
     private const val KEY_UPDATED_AT_MS = "updatedAtEpochMs"
     private const val KEY_SKI_MODE = "skiMode"
+    private const val KEY_SAFETY_ALERT_TEXT = "safetyAlertText"
+    private const val KEY_SAFETY_ALERT_CRITICAL = "safetyAlertCritical"
 
     private const val KEY_COMMAND = "cmd"
     private const val KEY_BPM = "bpm"
@@ -140,6 +144,7 @@ object WearSyncCodec {
     fun encodeSnapshot(snapshot: WearLiveTelemetrySnapshot): String {
         val safeHr = snapshot.heartRateBpm?.takeIf(::isValidHeartRateBpm)
         val safePiste = snapshot.currentPisteLabel?.trim()?.takeIf { it.isNotEmpty() }
+        val safeAlertText = snapshot.safetyAlertText?.trim()?.takeIf { it.isNotEmpty() }
         return buildString(256) {
             append('{')
             append('"').append(KEY_IS_RECORDING).append("\":").append(snapshot.isRecording)
@@ -170,6 +175,13 @@ object WearSyncCodec {
                 .append(snapshot.updatedAtEpochMs.coerceAtLeast(0L))
             append(",\"").append(KEY_SKI_MODE).append("\":\"")
                 .append(escapeJsonString(sanitizeSkiMode(snapshot.skiMode))).append('"')
+            if (safeAlertText != null) {
+                append(",\"").append(KEY_SAFETY_ALERT_TEXT).append("\":\"")
+                    .append(escapeJsonString(safeAlertText)).append('"')
+            }
+            if (snapshot.safetyAlertCritical) {
+                append(",\"").append(KEY_SAFETY_ALERT_CRITICAL).append("\":true")
+            }
             append('}')
         }
     }
@@ -179,6 +191,9 @@ object WearSyncCodec {
         val fields = parseFlatJsonObject(json) ?: return null
         val hrRaw = fields[KEY_HEART_RATE_BPM]?.asIntOrNull()
         val pisteRaw = fields[KEY_CURRENT_PISTE_LABEL]?.asStringOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val safetyAlertRaw = fields[KEY_SAFETY_ALERT_TEXT]?.asStringOrNull()
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
@@ -206,7 +221,9 @@ object WearSyncCodec {
             currentPisteLabel = pisteRaw,
             unitSystem = sanitizeUnitSystem(fields[KEY_UNIT_SYSTEM]?.asStringOrNull()),
             updatedAtEpochMs = (fields[KEY_UPDATED_AT_MS]?.asLongOrNull() ?: 0L).coerceAtLeast(0L),
-            skiMode = sanitizeSkiMode(fields[KEY_SKI_MODE]?.asStringOrNull())
+            skiMode = sanitizeSkiMode(fields[KEY_SKI_MODE]?.asStringOrNull()),
+            safetyAlertText = safetyAlertRaw,
+            safetyAlertCritical = fields[KEY_SAFETY_ALERT_CRITICAL]?.asBooleanOrNull() ?: false
         )
     }
 

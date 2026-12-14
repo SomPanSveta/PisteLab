@@ -168,4 +168,41 @@ class WearSyncCodecTest {
         assertEquals("session_id", WearSyncCodec.DATA_KEY_SESSION_ID)
         assertEquals("/pistelab/standalone_session/abc-1", WearSyncCodec.standaloneSessionPath("abc-1"))
     }
+
+    @Test
+    fun `safetyAlertText and safetyAlertCritical round-trip and stay backward compatible`() {
+        val criticalAlert = WearLiveTelemetrySnapshot(
+            isRecording = true,
+            safetyAlertText = "Chopok A2 wind hold — return to North!",
+            safetyAlertCritical = true
+        )
+        val encodedCritical = WearSyncCodec.encodeSnapshot(criticalAlert)
+        assertTrue(encodedCritical.contains("\"safetyAlertText\""))
+        assertTrue(encodedCritical.contains("\"safetyAlertCritical\":true"))
+        val decodedCritical = WearSyncCodec.decodeSnapshot(encodedCritical)
+        assertEquals("Chopok A2 wind hold — return to North!", decodedCritical?.safetyAlertText)
+        assertEquals(true, decodedCritical?.safetyAlertCritical)
+
+        val warningAlert = WearLiveTelemetrySnapshot(
+            isRecording = true,
+            safetyAlertText = "Last lift in 25 min",
+            safetyAlertCritical = false
+        )
+        val encodedWarning = WearSyncCodec.encodeSnapshot(warningAlert)
+        assertTrue(encodedWarning.contains("\"safetyAlertText\""))
+        assertTrue(!encodedWarning.contains("safetyAlertCritical"))
+        val decodedWarning = WearSyncCodec.decodeSnapshot(encodedWarning)
+        assertEquals("Last lift in 25 min", decodedWarning?.safetyAlertText)
+        assertEquals(false, decodedWarning?.safetyAlertCritical)
+
+        val noAlert = WearLiveTelemetrySnapshot(isRecording = true)
+        val encodedNoAlert = WearSyncCodec.encodeSnapshot(noAlert)
+        assertTrue(!encodedNoAlert.contains("safetyAlertText"))
+        assertTrue(!encodedNoAlert.contains("safetyAlertCritical"))
+
+        val legacyJson = """{"isRecording":true,"runsCount":1}"""
+        val decodedLegacy = WearSyncCodec.decodeSnapshot(legacyJson)
+        assertNull(decodedLegacy?.safetyAlertText)
+        assertEquals(false, decodedLegacy?.safetyAlertCritical)
+    }
 }

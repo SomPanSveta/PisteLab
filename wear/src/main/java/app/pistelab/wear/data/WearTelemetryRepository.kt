@@ -2,6 +2,10 @@ package app.pistelab.wear.data
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.wear.tiles.TileService
 import app.pistelab.wear.tile.PisteLabWearTileService
 import com.google.android.gms.wearable.DataMapItem
@@ -81,6 +85,9 @@ object WearTelemetryRepository {
 
     @Volatile
     private var initialized = false
+
+    @Volatile
+    private var lastVibratedAlertText: String? = null
 
     fun ensureInitialized(context: Context) {
         if (initialized) return
@@ -163,6 +170,14 @@ object WearTelemetryRepository {
                 isPhoneConnected = true,
                 unitSystem = unitSystem
             )
+        }
+
+        val incomingAlert = snapshot.safetyAlertText?.trim()?.takeIf { it.isNotEmpty() }
+        if (incomingAlert == null) {
+            lastVibratedAlertText = null
+        } else if (incomingAlert != lastVibratedAlertText) {
+            lastVibratedAlertText = incomingAlert
+            vibrateForSafetyAlert(appCtx, isCritical = snapshot.safetyAlertCritical)
         }
 
         requestTileUpdate(appCtx)
@@ -378,6 +393,35 @@ object WearTelemetryRepository {
     private fun requestTileUpdate(appContext: Context) {
         runCatching {
             TileService.getUpdater(appContext).requestUpdate(PisteLabWearTileService::class.java)
+        }
+    }
+
+    private fun vibrateForSafetyAlert(appContext: Context, isCritical: Boolean) {
+        runCatching {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                appContext.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator == null || !vibrator.hasVibrator()) return@runCatching
+
+            val timings = if (isCritical) {
+                longArrayOf(0L, 220L, 110L, 220L, 110L, 360L)
+            } else {
+                longArrayOf(0L, 180L, 120L, 180L)
+            }
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                val amplitudes = if (isCritical) {
+                    intArrayOf(0, 255, 0, 255, 0, 255)
+                } else {
+                    intArrayOf(0, 200, 0, 200)
+                }
+                VibrationEffect.createWaveform(timings, amplitudes, -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
+            vibrator.vibrate(effect)
         }
     }
 
