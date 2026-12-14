@@ -3,6 +3,24 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.19.0] - 2026-12-14
+
+### Added
+- **Switzerland Live Pack (Variant B) — 20 Built-In Swiss Resorts & 20 Live Lift/Slope/Snow Feeds (`SwissResortCatalog`, `BuiltInLiveFeedTarget`, `IntermapsResortStatusParser`, `SwissNativeResortStatusParser`, `ResortLiveStatusRepository`):**
+  - Added **20 built-in Swiss ski resort presets — ALL 20 with live lift, slope & snow operational status (zero API keys, 10-minute memory + disk cache with offline stale fallback)**:
+    - *16 Intermaps Live JSON feeds:* **Verbier – 4 Vallées**, **Jungfrau Region**, **Davos Klosters**, **Arosa Lenzerheide**, **Samnaun – Silvretta Arena**, **Gstaad**, **Saas-Fee / Saastal**, **Aletsch Arena**, **Andermatt–Sedrun–Disentis**, **Toggenburg**, **Engelberg–Titlis**, **Engadin St. Moritz**, **Corvatsch / Furtschellas**, **Hoch-Ybrig**, **Grächen**, and **Lauchernalp – Lötschental**.
+    - *4 Tier-1 native feeds (`SwissNativeResortStatusParser`):* **Zermatt – Matterhorn**, **Flims Laax Falera**, **Adelboden–Lenk**, and **Flumserberg**.
+  - Expanded `RegionalResortCatalog` and `RegionalCountryFilterRow` to **`All / SK / CZ / AT / DE / CH`** across **89 built-in regional presets** (`15 SK + 12 CZ + 24 AT + 18 DE + 20 CH`) and **87 built-in live feeds** (`14 SK + 11 CZ + 24 AT + 18 DE + 20 CH`) with locale-prioritized ordering in **Snow Forecast**, **Resort Explorer**, and the **Live Status Bottom Sheet** (auto-seeded to the active resort's country).
+- **Official Swiss Mountain Weather & Alpine Snow Stations (`SwitzerlandWeatherModels`, `SwissStationsAndWebcams`, `SlfImisStationParser`, `MeteoSwissStationParser`, `SwitzerlandWeatherRepository`):**
+  - Added **207 high-alpine SLF IMIS stations** (`measurement-api.slf.ch`) and **160 MeteoSwiss 10-minute SwissMetNet stations** (`data.geo.admin.ch` `VQHA80.csv`) providing live air temperature, wind speed & gusts (`>= 18 m/s` wind-hold risk highlight), wind direction, and daily total/new snow depth in SI units with offline stale fallback.
+- **Official Swiss EAWS CAAMLv6 Avalanche Bulletins (`SwissAvalancheCatalog`, `SwitzerlandAvalancheRepository`, `EawsCaamlv6AvalancheParser`):**
+  - Added official **WSL SLF Davos** daily EAWS CAAMLv6 JSON bulletins (`aws.slf.ch/api/bulletin/caaml/{en,de,fr,it}/json`) covering all **133 Swiss micro-regions (`CH-*`)** in 4 native languages (`en`, `de`, `fr`, `it`), parsed via the shared `EawsCaamlv6AvalancheParser` with 1-hour offline cache, off-season expiration handling, and mandatory WSL SLF Davos attribution.
+- **40 Binary-Verified Direct HTTPS JPEG Swiss Webcams (`SwissStationsAndWebcams`, `WebcamPreviewRepository`):**
+  - Added **40 binary-verified live HTTPS JPEG webcams** across Switzerland combining **Roundshot**, **Feratel**, **Panomax**, **`sky-cam.ch`**, and official resort cameras (**150+ verified live webcams total** across SK, CZ, AT, DE & CH) with 5-minute preview cache and Chrome Custom Tabs live launch.
+- **Architecture, Shared Coordinator & 10-Language Localization:**
+  - Extended `RegionalMountainDataCoordinator`, `SlovakiaLiveUiMappers`, and `ResortLiveStatusSheet` with `ResortCountry.CH` while keeping Room database schema unchanged at `version = 1` and pure-Kotlin `domain/switzerland/` strictly in SI units.
+  - Localized all new Switzerland & `SK + CZ + AT + DE + CH` regional strings across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and updated the 10-language landing page, Obtainium manifest, and GitHub Wiki.
+
 ## [0.18.0] - 2026-12-14
 
 ### Added
