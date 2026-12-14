@@ -93,6 +93,7 @@ import app.pistelab.android.ui.map.MapBasemapPickerButton
 import app.pistelab.android.ui.map.MapPitchToggleButton
 import app.pistelab.android.ui.map.SkiMapView
 import app.pistelab.android.ui.slovakia.HzsAvalancheBulletinCard
+import app.pistelab.android.ui.slovakia.RegionalCountryFilterRow
 import app.pistelab.android.ui.slovakia.ResortWebcamsCard
 import app.pistelab.android.ui.slovakia.ShmuLiveStationsCard
 import app.pistelab.android.ui.slovakia.SlovakLiveStatusSummaryCard
@@ -240,18 +241,25 @@ fun ResortExplorerScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(PisteLabDimens.CardSpacing)
             ) {
-                // 1-Tap Slovak Ski Resorts preset switcher
-                if (state.slovakPresets.isNotEmpty()) {
-                    item(key = "slovak_resort_presets") {
+                // Regional SK / CZ country filter + 1-Tap Ski Resorts preset switcher
+                item(key = "regional_country_filter") {
+                    RegionalCountryFilterRow(
+                        selected = state.selectedCountryFilter,
+                        onSelect = viewModel::onSelectCountryFilter
+                    )
+                }
+
+                if (state.regionalPresets.isNotEmpty()) {
+                    item(key = "regional_resort_presets") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(
-                                items = state.slovakPresets,
+                                items = state.regionalPresets,
                                 key = { it.id }
                             ) { preset ->
-                                val selected = state.activeSlovakPresetId == preset.id
+                                val selected = state.activePresetId == preset.id
                                 FilterChip(
                                     selected = selected,
-                                    onClick = { viewModel.onSelectSlovakPreset(preset) },
+                                    onClick = { viewModel.onSelectRegionalPreset(preset) },
                                     label = {
                                         Text(
                                             text = preset.shortName,
@@ -349,7 +357,8 @@ fun ResortExplorerScreen(
                         item(key = "explorer_webcams_no_osm") {
                             ResortWebcamsCard(
                                 webcams = state.webcams,
-                                onRefreshWebcams = viewModel::onRefreshWebcams
+                                onRefreshWebcams = viewModel::onRefreshWebcams,
+                                attributionText = state.webcamAttribution
                             )
                         }
                     }
@@ -393,7 +402,8 @@ fun ResortExplorerScreen(
                         item(key = "explorer_webcams") {
                             ResortWebcamsCard(
                                 webcams = state.webcams,
-                                onRefreshWebcams = viewModel::onRefreshWebcams
+                                onRefreshWebcams = viewModel::onRefreshWebcams,
+                                attributionText = state.webcamAttribution
                             )
                         }
                     }

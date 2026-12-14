@@ -493,7 +493,8 @@ object SkiFeatureInspector {
                 kind = kind,
                 rawName = rawName,
                 rawRef = rawRef,
-                facilities = snapshot.facilities
+                facilities = snapshot.facilities,
+                osmFeatureId = osmId
             )
         }
 

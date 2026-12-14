@@ -43,6 +43,8 @@ import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,11 +74,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.pistelab.android.R
-import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
+import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.slovakia.AvalancheTendency
 import app.pistelab.android.domain.slovakia.CompassAspect
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
+import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -84,6 +87,7 @@ import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
 import app.pistelab.android.ui.theme.LocalTelemetryTypography
 import app.pistelab.android.ui.theme.OledBlack
+import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.RescueRed
 import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.SurfaceCard
@@ -114,7 +118,57 @@ fun openExternalWebPage(context: Context, url: String) {
 }
 
 /**
- * Live TMR Slovak Resort operational status summary Bento card (lifts, pistes, snow depth &
+ * High-contrast OLED country filter strip (`All / SK / CZ`) for switching regional ski resort presets.
+ */
+@Composable
+fun RegionalCountryFilterRow(
+    selected: ResortCountry?,
+    onSelect: (ResortCountry?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val options = listOf(
+        null to R.string.regional_country_filter_all,
+        ResortCountry.SK to R.string.regional_country_filter_sk,
+        ResortCountry.CZ to R.string.regional_country_filter_cz
+    )
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(
+            items = options,
+            key = { it.first?.isoCode ?: "ALL" }
+        ) { (country, labelRes) ->
+            val isSelected = selected == country
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(country) },
+                label = {
+                    Text(
+                        text = stringResource(labelRes),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = SurfaceElevated,
+                    labelColor = TextSecondary,
+                    selectedContainerColor = GlacierCyan,
+                    selectedLabelColor = OnGlacierCyan
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isSelected,
+                    borderColor = BorderSubtle,
+                    selectedBorderColor = GlacierCyan
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Live SK/CZ Resort operational status summary Bento card (lifts, pistes, snow depth &
  * condition quality, queue waiting time, 1-tap full status sheet & Resort Explorer).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -287,6 +341,16 @@ fun SlovakLiveStatusSummaryCard(
                     }
                 }
             }
+
+            if (!status.attributionText.isNullOrBlank()) {
+                Text(
+                    text = status.attributionText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -323,7 +387,7 @@ fun ShmuLiveStationsCard(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.shmu_section_title),
+                            text = shmu.title.asString(),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary,
@@ -331,7 +395,7 @@ fun ShmuLiveStationsCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = stringResource(R.string.shmu_source_attribution),
+                            text = shmu.sourceAttribution.asString(),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary,
                             maxLines = 1,
@@ -570,7 +634,7 @@ fun HzsAvalancheBulletinCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.hzs_section_title),
+                            text = bulletin.sectionTitle.asString(),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary,
@@ -775,9 +839,11 @@ fun HzsAvalancheBulletinCard(
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = stringResource(
-                                if (expanded) R.string.hzs_collapse_details else R.string.hzs_expand_details
-                            ),
+                            text = if (expanded) {
+                                stringResource(R.string.hzs_collapse_details)
+                            } else {
+                                bulletin.expandDetailsLabel.asString()
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = GlacierCyan,
                             maxLines = 1,
@@ -792,7 +858,7 @@ fun HzsAvalancheBulletinCard(
                     }
                 } else {
                     Text(
-                        text = stringResource(R.string.hzs_source_attribution),
+                        text = bulletin.sourceAttribution.asString(),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
                         maxLines = 1,
@@ -802,11 +868,11 @@ fun HzsAvalancheBulletinCard(
                 }
 
                 TextButton(
-                    onClick = { openExternalWebPage(context, HzsAvalancheRepository.HZS_PORTAL_URL) },
+                    onClick = { openExternalWebPage(context, bulletin.portalUrl) },
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = stringResource(R.string.hzs_open_portal_action),
+                        text = bulletin.openPortalLabel.asString(),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary,
                         maxLines = 1
@@ -828,7 +894,7 @@ fun HzsAvalancheBulletinCard(
             }
             if (validUntilText != null) {
                 Text(
-                    text = "${stringResource(R.string.hzs_valid_until_format, validUntilText)} • ${stringResource(R.string.hzs_source_attribution)}",
+                    text = "${stringResource(R.string.hzs_valid_until_format, validUntilText)} • ${bulletin.sourceAttribution.asString()}",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                     maxLines = 1,
@@ -937,7 +1003,8 @@ fun AvalancheAspectRose(
 fun ResortWebcamsCard(
     webcams: List<WebcamItemUi>,
     modifier: Modifier = Modifier,
-    onRefreshWebcams: (() -> Unit)? = null
+    onRefreshWebcams: (() -> Unit)? = null,
+    attributionText: UiText? = null
 ) {
     if (webcams.isEmpty()) return
     val context = LocalContext.current
@@ -998,6 +1065,16 @@ fun ResortWebcamsCard(
                         onClick = { openExternalWebPage(context, item.webcam.webPageUrl) }
                     )
                 }
+            }
+
+            if (attributionText != null) {
+                Text(
+                    text = attributionText.asString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

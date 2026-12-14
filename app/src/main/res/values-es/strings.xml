@@ -1310,7 +1310,7 @@
     <string name="live_status_wait_range">Espera %1$d–%2$d min</string>
     <string name="live_status_snow_summary_label">Nieve</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">Estado en vivo integrado sin configuración para Jasná, Tatranská Lomnica, Štrbské Pleso y Starý Smokovec (TMR).</string>
+    <string name="live_status_settings_sk_builtin_note">Estado en vivo integrado sin configuración para Eslovaquia (Jasná, Altos Tatras) y Chequia (Špindlerův Mlýn, SkiResort Černá hora – Pec, Klínovec, Dolní Morava, Ještěd, Lipno, Tanvaldský Špičák, Bílá).</string>
     <string name="sk_live_status_card_title">Remontes, pistas y nieve en vivo</string>
     <string name="sk_live_status_view_all_action">Todos los remontes y pistas</string>
     <string name="sk_live_status_explore_resort_action">Explorar estación</string>
@@ -1371,4 +1371,22 @@
     <string name="webcams_tap_for_live_hint">Toca para ver en vivo</string>
     <string name="webcams_refresh_desc">Actualizar vistas previas</string>
     <string name="webcams_unavailable_preview">Vista previa sin conexión</string>
+
+    <!-- Czechia Live Pack & SK+CZ Regional Integration (v0.16.0) -->
+    <string name="regional_country_filter_all">Todos</string>
+    <string name="regional_country_filter_sk">Eslovaquia</string>
+    <string name="regional_country_filter_cz">Chequia</string>
+    <string name="chmu_section_title">Estaciones de montaña ČHMÚ (En vivo)</string>
+    <string name="chmu_source_attribution">Datos cada 10 min · ČHMÚ Open Data (CC BY 4.0)</string>
+    <string name="hscz_section_title">Boletín de aludes HS ČR</string>
+    <string name="hscz_source_attribution">Boletín diario oficial · HS ČR (horskasluzba.cz)</string>
+    <string name="hscz_expand_details">Mostrar detalles oficiales de HS ČR</string>
+    <string name="hscz_open_portal_action">Abrir horskasluzba.cz</string>
+    <string name="hscz_compact_badge_format">HS ČR %1$d/5</string>
+    <string name="hscz_region_cz_04">Montes Gigantes (Krkonoše)</string>
+    <string name="hscz_region_cz_06">Jeseníky</string>
+    <string name="hscz_region_cz_07">Beskides</string>
+    <string name="webcams_attribution_chmu">Webcams: ČHMÚ Open Data (CC BY 4.0)</string>
+    <string name="webcams_attribution_holidayinfo">Webcams: www.holidayinfo.cz, © Sitour CZ</string>
+    <string name="webcams_attribution_holidayinfo_chmu">Webcams: www.holidayinfo.cz (© Sitour CZ) · ČHMÚ (CC BY 4.0)</string>
 </resources>

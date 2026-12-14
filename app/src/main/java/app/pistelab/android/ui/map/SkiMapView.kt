@@ -117,7 +117,7 @@ import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
-import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.status.MatchedOsmStatusFeature
 import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
@@ -1447,15 +1447,15 @@ fun SkiMapView(
     }
     val effectiveBaseStyle = vectorFallbackOverride ?: selectedBaseStyle
 
-    val autoTmrPresetId = remember(activeMapCoord) {
+    val autoLivePresetId = remember(activeMapCoord) {
         activeMapCoord?.let { (lat, lon) ->
-            SlovakResortCatalog.matchPreset(latitude = lat, longitude = lon)
-                ?.takeIf { it.tmrResortKey != null }
+            RegionalResortCatalog.matchPreset(latitude = lat, longitude = lon)
+                ?.takeIf { it.liveFeedTarget != null }
                 ?.id
         }
     }
-    LaunchedEffect(autoTmrPresetId, liveStatusPrefs.showStatusOverlayOnMap, validOsmCaches.size) {
-        val preset = SlovakResortCatalog.findById(autoTmrPresetId) ?: return@LaunchedEffect
+    LaunchedEffect(autoLivePresetId, liveStatusPrefs.showStatusOverlayOnMap, validOsmCaches.size) {
+        val preset = RegionalResortCatalog.findById(autoLivePresetId) ?: return@LaunchedEffect
         if (!liveStatusPrefs.showStatusOverlayOnMap) return@LaunchedEffect
         runCatching {
             entryPoint?.resortLiveStatusRepository()?.getLiveStatus(
@@ -2558,13 +2558,13 @@ internal fun isLiveStatusSnapshotRelevantForCoordinate(
 
     val snapLat = snapshot.centerLatitude
     val snapLon = snapshot.centerLongitude
-    val snapPreset = SlovakResortCatalog.matchPreset(
+    val snapPreset = RegionalResortCatalog.matchPreset(
         resortName = snapshot.resortName,
         latitude = snapLat,
         longitude = snapLon
     )
     if (snapPreset != null) {
-        val mapPreset = SlovakResortCatalog.matchPreset(latitude = mapLat, longitude = mapLon)
+        val mapPreset = RegionalResortCatalog.matchPreset(latitude = mapLat, longitude = mapLon)
         return mapPreset?.id == snapPreset.id
     }
 

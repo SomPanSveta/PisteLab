@@ -104,6 +104,7 @@ import app.pistelab.android.ui.detail.WmoWeatherMapper
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.slovakia.HzsAvalancheBulletinCard
+import app.pistelab.android.ui.slovakia.RegionalCountryFilterRow
 import app.pistelab.android.ui.slovakia.ResortWebcamsCard
 import app.pistelab.android.ui.slovakia.ShmuLiveStationsCard
 import app.pistelab.android.ui.slovakia.SlovakLiveStatusSummaryCard
@@ -252,6 +253,13 @@ fun SnowForecastScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(PisteLabDimens.CardSpacing)
             ) {
+                item(key = "regional_country_filter") {
+                    RegionalCountryFilterRow(
+                        selected = state.selectedCountryFilter,
+                        onSelect = viewModel::onSelectCountryFilter
+                    )
+                }
+
                 item(key = "resort_selector_chips") {
                     ResortSelectorRow(
                         chips = state.resortChips,
@@ -309,7 +317,8 @@ fun SnowForecastScreen(
                             item(key = "resort_webcams_card_fallback") {
                                 ResortWebcamsCard(
                                     webcams = state.webcams,
-                                    onRefreshWebcams = viewModel::onRefreshWebcams
+                                    onRefreshWebcams = viewModel::onRefreshWebcams,
+                                    attributionText = state.webcamAttribution
                                 )
                             }
                         }
@@ -388,7 +397,8 @@ fun SnowForecastScreen(
                             item(key = "resort_webcams_card") {
                                 ResortWebcamsCard(
                                     webcams = state.webcams,
-                                    onRefreshWebcams = viewModel::onRefreshWebcams
+                                    onRefreshWebcams = viewModel::onRefreshWebcams,
+                                    attributionText = state.webcamAttribution
                                 )
                             }
                         }

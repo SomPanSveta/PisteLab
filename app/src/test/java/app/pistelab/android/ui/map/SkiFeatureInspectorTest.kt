@@ -321,6 +321,72 @@ class SkiFeatureInspectorTest {
         assertFalse(isLiveStatusSnapshotRelevantForCoordinate(tlSnap, 46.0207 to 7.7491))
     }
 
+    @Test
+    fun `isLiveStatusSnapshotRelevantForCoordinate blocks cross-resort leakage between nearby Czech Krkonose resorts`() {
+        val pecSnap = ResortLiveStatusSnapshot(
+            resortName = "Pec pod Sněžkou",
+            fetchedAtEpochMs = 1_765_700_000_000L,
+            providerName = "Data Hub SkiResort ČERNÁ HORA – PEC",
+            isLiveOperatorFeed = true,
+            openLiftsCount = 8,
+            totalLiftsCount = 11,
+            openPistesCount = 12,
+            totalPistesCount = 14,
+            centerLatitude = 50.6925,
+            centerLongitude = 15.7310
+        )
+        assertTrue(isLiveStatusSnapshotRelevantForCoordinate(pecSnap, 50.6925 to 15.7310))
+        // Nearby Velká Úpa (~3.1 km) and Černá hora (~6.9 km) must NOT receive Pec snapshot
+        assertFalse(isLiveStatusSnapshotRelevantForCoordinate(pecSnap, 50.6880 to 15.7745))
+        assertFalse(isLiveStatusSnapshotRelevantForCoordinate(pecSnap, 50.6365 to 15.7740))
+        // Špindlerův Mlýn (~9.2 km) must NOT receive Pec snapshot
+        assertFalse(isLiveStatusSnapshotRelevantForCoordinate(pecSnap, 50.7259 to 15.6094))
+    }
+
+    @Test
+    fun `inspectFeature matches live status by deterministic OSM Way ID even when names differ`() {
+        val liftFeature = Feature.fromGeometry(
+            LineString.fromLngLats(
+                listOf(Point.fromLngLat(15.7740, 50.6365), Point.fromLngLat(15.7413, 50.6531))
+            )
+        ).apply {
+            addStringProperty("osmFeatureId", "way/987654321")
+            addStringProperty("featureKind", "AERIALWAY")
+            addStringProperty("aerialway", "gondola")
+            addStringProperty("name", "OSM Alternate Name")
+        }
+        val snapshot = ResortLiveStatusSnapshot(
+            resortName = "Černá hora – Janské Lázně",
+            fetchedAtEpochMs = 1_765_700_000_000L,
+            providerName = "Data Hub SkiResort ČERNÁ HORA – PEC",
+            isLiveOperatorFeed = true,
+            openLiftsCount = 1,
+            totalLiftsCount = 1,
+            openPistesCount = 0,
+            totalPistesCount = 0,
+            facilities = listOf(
+                LiveFacilityStatus(
+                    name = "Černohorský Express",
+                    ref = "A1",
+                    kind = OsmFeatureKind.AERIALWAY,
+                    status = OperationalStatus.WIND_HOLD,
+                    reasonMessage = "Wind hold",
+                    osmWayIds = setOf(987654321L)
+                )
+            )
+        )
+
+        val inspected = SkiFeatureInspector.inspectFeature(
+            feature = liftFeature,
+            measurementSystem = MeasurementSystem.METRIC,
+            liveStatusSnapshot = snapshot,
+            locale = Locale.US
+        ) as InspectedSkiFeature.Lift
+
+        assertEquals(OperationalStatus.WIND_HOLD, inspected.liveStatus?.status)
+        assertEquals("Wind hold", inspected.liveStatus?.reasonMessage)
+    }
+
     private fun sampleSegment(
         id: String,
         order: Int,

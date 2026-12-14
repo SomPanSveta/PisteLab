@@ -1284,7 +1284,7 @@
     <string name="live_status_wait_range">排队 %1$d–%2$d 分钟</string>
     <string name="live_status_snow_summary_label">积雪</string>
     <string name="live_status_snow_range_format">%1$s–%2$s</string>
-    <string name="live_status_settings_sk_builtin_note">已内置 Jasná、Tatranská Lomnica、Štrbské Pleso 与 Starý Smokovec（TMR）免配置实时状态。</string>
+    <string name="live_status_settings_sk_builtin_note">已内置斯洛伐克（Jasná、高塔特拉山）与捷克（Špindlerův Mlýn、SkiResort Černá hora – Pec、Klínovec、Dolní Morava、Ještěd、Lipno、Tanvaldský Špičák、Bílá）免配置实时状态。</string>
     <string name="sk_live_status_card_title">实时缆车、雪道与积雪</string>
     <string name="sk_live_status_view_all_action">全部缆车与雪道</string>
     <string name="sk_live_status_explore_resort_action">探索雪场</string>
@@ -1345,4 +1345,22 @@
     <string name="webcams_tap_for_live_hint">点击查看实况</string>
     <string name="webcams_refresh_desc">刷新摄像头预览</string>
     <string name="webcams_unavailable_preview">预览离线</string>
+
+    <!-- Czechia Live Pack & SK+CZ Regional Integration (v0.16.0) -->
+    <string name="regional_country_filter_all">全部</string>
+    <string name="regional_country_filter_sk">斯洛伐克</string>
+    <string name="regional_country_filter_cz">捷克</string>
+    <string name="chmu_section_title">ČHMÚ 山地气象站（实时）</string>
+    <string name="chmu_source_attribution">10分钟实测数据 · ČHMÚ Open Data (CC BY 4.0)</string>
+    <string name="hscz_section_title">HS ČR 雪崩公报</string>
+    <string name="hscz_source_attribution">官方每日公报 · HS ČR (horskasluzba.cz)</string>
+    <string name="hscz_expand_details">显示 HS ČR 官方详情</string>
+    <string name="hscz_open_portal_action">打开 horskasluzba.cz</string>
+    <string name="hscz_compact_badge_format">HS ČR %1$d/5</string>
+    <string name="hscz_region_cz_04">克尔科诺谢山（Krkonoše）</string>
+    <string name="hscz_region_cz_06">耶塞尼基山（Jeseníky）</string>
+    <string name="hscz_region_cz_07">贝斯基德山（Beskydy）</string>
+    <string name="webcams_attribution_chmu">摄像头：ČHMÚ Open Data (CC BY 4.0)</string>
+    <string name="webcams_attribution_holidayinfo">摄像头：www.holidayinfo.cz, © Sitour CZ</string>
+    <string name="webcams_attribution_holidayinfo_chmu">摄像头：www.holidayinfo.cz (© Sitour CZ) · ČHMÚ (CC BY 4.0)</string>
 </resources>
