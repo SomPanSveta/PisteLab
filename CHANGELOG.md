@@ -3,6 +3,12 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.22.3] - 2026-12-14
+
+### Changed
+- **Modern Unified Discipline Picker (Track & History):** Redesigned the pre-start discipline selector into a sleek accented capsule pill (`ModernDisciplineTriggerPill`) with a circular icon badge and switcher chevron, backed by a 2-column tactile card-grid `ModalBottomSheet` (`DisciplinePickerBottomSheet`) with instant selection and smooth auto-close.
+- **History Discipline Filter — Bottom Sheet Instead of Dropdown:** Replaced the History tab's discipline dropdown menu with the exact same modern bottom-sheet picker (including the *All* option) for a consistent experience across **Track** and **History**.
+
 ## [0.22.2] - 2026-12-14
 
 ### Fixed & Changed

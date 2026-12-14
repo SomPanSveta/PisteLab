@@ -138,6 +138,8 @@ import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
+import app.pistelab.android.ui.components.DisciplinePickerBottomSheet
+import app.pistelab.android.ui.components.ModernDisciplineTriggerPill
 import app.pistelab.android.ui.group.GroupMeetupNavigationBanner
 import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.asString
@@ -175,7 +177,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun PreStartModeAndGearBar(
     selectedMode: SkiMode,
@@ -187,170 +188,24 @@ internal fun PreStartModeAndGearBar(
     var showSetupSheet by rememberSaveable { mutableStateOf(false) }
     val activeColor = SkiModeUiMapper.accentColorFor(selectedMode)
 
-    Surface(
-        onClick = { showSetupSheet = true },
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = SurfaceCard,
-        border = BorderStroke(1.dp, activeColor.copy(alpha = 0.45f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = SkiModeUiMapper.iconFor(selectedMode),
-                contentDescription = null,
-                tint = activeColor,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = stringResource(SkiModeUiMapper.labelResId(selectedMode)),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (hasGears && selectedGearName != null) {
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = TextSecondary,
-                    maxLines = 1
-                )
-                Text(
-                    text = selectedGearName,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.Outlined.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.prestart_setup_change_cd),
-                tint = TextSecondary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
+    ModernDisciplineTriggerPill(
+        selectedMode = selectedMode,
+        secondaryLabel = if (hasGears) selectedGearName else null,
+        fullWidth = true,
+        onClick = { showSetupSheet = true }
+    )
 
     if (showSetupSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val scope = rememberCoroutineScope()
-        val dismissSetupSheet: () -> Unit = {
-            scope.launch { sheetState.hide() }.invokeOnCompletion {
-                if (!sheetState.isVisible) {
-                    showSetupSheet = false
-                }
-            }
-        }
-        ModalBottomSheet(
-            onDismissRequest = { showSetupSheet = false },
-            sheetState = sheetState,
-            containerColor = SurfaceElevated,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.prestart_setup_picker_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = dismissSetupSheet,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.dialog_action_cancel),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = stringResource(R.string.prestart_setup_mode_section),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SkiMode.entries.forEach { mode ->
-                        val isSelected = selectedMode == mode
-                        val modeColor = SkiModeUiMapper.accentColorFor(mode)
-                        val modeOnColor = SkiModeUiMapper.onAccentColorFor(mode)
-                        Surface(
-                            onClick = {
-                                onSelectMode(mode)
-                                dismissSetupSheet()
-                            },
-                            modifier = Modifier.heightIn(min = 44.dp),
-                            shape = RoundedCornerShape(22.dp),
-                            color = if (isSelected) modeColor else SurfaceCard,
-                            border = BorderStroke(
-                                width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) modeColor else BorderSubtle
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = SkiModeUiMapper.iconFor(mode),
-                                    contentDescription = null,
-                                    tint = if (isSelected) modeOnColor else modeColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = stringResource(SkiModeUiMapper.labelResId(mode)),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) modeOnColor else TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (hasGears) {
+        DisciplinePickerBottomSheet(
+            title = stringResource(R.string.prestart_setup_picker_title),
+            selectedMode = selectedMode,
+            includeAllOption = false,
+            onSelectMode = { mode ->
+                if (mode != null) onSelectMode(mode)
+            },
+            onDismiss = { showSetupSheet = false },
+            footerContent = if (hasGears) {
+                { _ ->
                     HorizontalDivider(color = BorderSubtle)
 
                     Text(
@@ -370,7 +225,7 @@ internal fun PreStartModeAndGearBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = SurfaceCard,
                         border = BorderStroke(1.dp, BorderSubtle)
                     ) {
@@ -406,8 +261,10 @@ internal fun PreStartModeAndGearBar(
                         }
                     }
                 }
+            } else {
+                null
             }
-        }
+        )
     }
 }
 
