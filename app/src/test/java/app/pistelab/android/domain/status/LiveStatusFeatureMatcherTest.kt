@@ -171,4 +171,104 @@ class LiveStatusFeatureMatcherTest {
         assertEquals("Liftie", inspected.liveStatus!!.sourceName)
         assertTrue(inspected.liveStatus!!.updatedAtEpochMs == 1_765_400_000_000L)
     }
+
+    @Test
+    fun `deterministic OSM Way ID matching takes priority over fuzzy names and matches unnamed ways`() {
+        val cernaHoraDataset = OsmAreaDataset(
+            resortName = "Černá hora",
+            features = listOf(
+                // OSM feature whose name/ref collides with a different facility,
+                // but whose exact way ID points to the official Data Hub slope
+                OsmFeature(
+                    osmFeatureId = "way/300959380",
+                    kind = OsmFeatureKind.PISTE,
+                    displayName = "Černohorská stará",
+                    rawPisteDifficulty = "intermediate",
+                    polyline = sampleLine,
+                    ref = "1a"
+                ),
+                // Unnamed fragmented OSM way that would never match by name/ref alone
+                OsmFeature(
+                    osmFeatureId = "way/99006698",
+                    kind = OsmFeatureKind.PISTE,
+                    displayName = null,
+                    rawPisteDifficulty = "intermediate",
+                    polyline = sampleLine,
+                    ref = null
+                ),
+                // Lift matched by exact way ID even with completely different commercial name
+                OsmFeature(
+                    osmFeatureId = "way/22932689",
+                    kind = OsmFeatureKind.AERIALWAY,
+                    displayName = "Kabinová lanovka Janské Lázně",
+                    aerialwayType = "gondola",
+                    polyline = sampleLine,
+                    ref = null
+                )
+            )
+        )
+
+        val facilities = listOf(
+            // Fuzzy name competitor that would match "Černohorská stará" ref "1a" if Way ID did not win
+            LiveFacilityStatus(
+                name = "1a Černohorská stará",
+                ref = "1a",
+                kind = OsmFeatureKind.PISTE,
+                status = OperationalStatus.CLOSED,
+                sourceName = "Fuzzy Competitor"
+            ),
+            // Official Data Hub facility carrying exact OSM way IDs
+            LiveFacilityStatus(
+                name = "Ford Černohorská",
+                ref = "1a2",
+                kind = OsmFeatureKind.PISTE,
+                status = OperationalStatus.OPEN,
+                sourceName = "Data Hub SkiResort ČERNÁ HORA – PEC",
+                osmWayIds = setOf(300959380L, 99006698L)
+            ),
+            LiveFacilityStatus(
+                name = "Černohorský Express",
+                ref = "A1",
+                kind = OsmFeatureKind.AERIALWAY,
+                status = OperationalStatus.WIND_HOLD,
+                reasonMessage = "Wind hold",
+                sourceName = "Data Hub SkiResort ČERNÁ HORA – PEC",
+                osmWayIds = setOf(22932689L)
+            )
+        )
+
+        val matched = LiveStatusFeatureMatcher.matchDataset(cernaHoraDataset, facilities)
+        val byOsmId = matched.associateBy { it.osmFeature.osmFeatureId }
+
+        assertEquals(3, matched.size)
+
+        val way1 = byOsmId["way/300959380"]
+        assertNotNull(way1)
+        assertEquals("Ford Černohorská", way1!!.facilityStatus.name)
+        assertEquals(OperationalStatus.OPEN, way1.facilityStatus.status)
+        assertEquals(1.0f, way1.matchScore, 1e-4f)
+
+        val unnamedWay = byOsmId["way/99006698"]
+        assertNotNull(unnamedWay)
+        assertEquals("Ford Černohorská", unnamedWay!!.facilityStatus.name)
+        assertEquals(1.0f, unnamedWay.matchScore, 1e-4f)
+
+        val liftWay = byOsmId["way/22932689"]
+        assertNotNull(liftWay)
+        assertEquals("Černohorský Express", liftWay!!.facilityStatus.name)
+        assertEquals(OperationalStatus.WIND_HOLD, liftWay.facilityStatus.status)
+        assertEquals(1.0f, liftWay.matchScore, 1e-4f)
+
+        // Direct lookup via findBestStatusMatch also prefers OSM Way ID over conflicting name/ref
+        val directMatch = LiveStatusFeatureMatcher.findBestStatusMatch(
+            kind = OsmFeatureKind.PISTE,
+            rawName = "1a Černohorská stará",
+            rawRef = "1a",
+            facilities = facilities,
+            osmFeatureId = "way/300959380"
+        )
+        assertNotNull(directMatch)
+        assertEquals("Ford Černohorská", directMatch!!.name)
+        assertEquals(OperationalStatus.OPEN, directMatch.status)
+    }
 }
