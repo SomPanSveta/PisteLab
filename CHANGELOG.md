@@ -3,6 +3,16 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.21.0] - 2026-12-14
+
+### Added
+- **Slovakia Pro Pack — 15/15 (100%) Live Slovak Resorts, SHMÚ Warnings, Animated Radar, Queue Badges & Chopok Link Guard:**
+  - **Vrátna Malá Fatra Live Feed (3 Sectors):** Added live lift, slope & snow depth feed across **Paseky**, **Chleb**, and **Poludňový Grúň** (`holidayinfo.sk`), bringing Slovakia to **15/15 (100%) live resorts** and raising the global total to **113 built-in live feeds** across **114 regional presets** (`15/15 SK`, `11 CZ`, `24 AT`, `18 DE`, `20 CH`, `25 IT`) and **200+ verified live webcams**.
+  - **Official SHMÚ District Weather Warnings & Animated Precipitation Radar:** Added 1st–3rd degree official SHMÚ weather warnings (mountain wind, snow/ice, snow drifts, low temperatures) mapped to all 15 Slovak ski resorts, plus an animated live precipitation radar overlay (**RainViewer**) with Play/Pause and timeline scrubber directly on the ski map.
+  - **Live Lift Queue Wait Badges on Map & Fastest Lift Tip:** Added color-coded wait-time pills (`0–5m` green, `6–15m` amber, `15m+` red) rendered at lift bottom stations directly on the ski map (Jasná, Tatranská Lomnica, Štrbské Pleso, Starý Smokovec, and other reporting resorts) alongside a live **"Fastest nearby lift"** recommendation.
+  - **Chopok North ↔ South Link Guard & Last-Lift Alert (Phone & Wear OS):** Automatically detects your session start side in Jasná (**North** vs. **South**) and triggers clear alerts with tactile haptic vibration on both your Android phone and **Wear OS** watch if you are on the opposite side when the return link (`A1`/`A2`) goes on wind hold or closes, Chopok ridge wind exceeds the safety threshold, or the last lift (`15:30`) is within 45 minutes.
+  - **10-Language Localization & Docs:** Localized all new Slovakia Pro Pack strings across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and updated the 10-language landing page, Obtainium manifest, and GitHub Wiki.
+
 ## [0.20.0] - 2026-12-14
 
 ### Added
