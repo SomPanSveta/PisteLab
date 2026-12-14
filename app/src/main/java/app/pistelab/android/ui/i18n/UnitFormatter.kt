@@ -49,6 +49,8 @@ object UnitFormatter {
     private const val METERS_PER_KILOMETER = 1_000.0
     private const val METERS_PER_MILE = 1_609.344
     private const val FEET_PER_METER = 3.28084
+    private const val CM_PER_INCH = 2.54
+    private const val CM_PER_METER = 100.0
     private const val MPS_TO_KMH = 3.6
     private const val MPS_TO_MPH = 2.23694
     private const val MAX_DISPLAY_SLOPE_DEGREES = 60.0f
@@ -232,6 +234,105 @@ object UnitFormatter {
                     unitResId = R.string.unit_fahrenheit
                 )
             }
+        }
+    }
+
+    /**
+     * Formats SI snowfall accumulation in centimeters into localized `cm` (metric) or `in`
+     * (`cm / 2.54`, imperial). Uses 1 decimal for sub-1 cm metric dustings and sub-10 in imperial
+     * reports so light snowfall stays distinguishable while larger dumps stay clean whole numbers.
+     */
+    fun formatSnowfall(
+        cm: Double,
+        resolvedSystem: ResolvedMeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): FormattedQuantity {
+        val safeCm = if (cm.isFinite()) cm.coerceAtLeast(0.0) else 0.0
+        return when (resolvedSystem) {
+            ResolvedMeasurementSystem.METRIC -> {
+                val digits = if (safeCm > 0.0 && safeCm < 1.0) 1 else 0
+                FormattedQuantity(
+                    numericText = formatNumber(safeCm, fractionDigits = digits, locale = locale),
+                    unitResId = R.string.unit_cm
+                )
+            }
+            ResolvedMeasurementSystem.IMPERIAL -> {
+                val inches = safeCm / CM_PER_INCH
+                val digits = if (inches > 0.0 && inches < 10.0) 1 else 0
+                FormattedQuantity(
+                    numericText = formatNumber(inches, fractionDigits = digits, locale = locale),
+                    unitResId = R.string.unit_in
+                )
+            }
+        }
+    }
+
+    fun formatSnowfall(
+        cm: Double,
+        preference: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
+        locale: Locale = Locale.getDefault()
+    ): FormattedQuantity = formatSnowfall(
+        cm = cm,
+        resolvedSystem = resolveMeasurementSystem(preference, locale),
+        locale = locale
+    )
+
+    /**
+     * Formats snowpack depth stored in centimeters (`cm`) into localized whole-number `cm`
+     * (metric) or `in` (imperial).
+     */
+    fun formatSnowDepth(
+        cm: Double,
+        resolvedSystem: ResolvedMeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): FormattedQuantity {
+        val safeCm = if (cm.isFinite()) cm.coerceAtLeast(0.0) else 0.0
+        return when (resolvedSystem) {
+            ResolvedMeasurementSystem.METRIC -> FormattedQuantity(
+                numericText = formatNumber(safeCm, fractionDigits = 0, locale = locale),
+                unitResId = R.string.unit_cm
+            )
+            ResolvedMeasurementSystem.IMPERIAL -> FormattedQuantity(
+                numericText = formatNumber(safeCm / CM_PER_INCH, fractionDigits = 0, locale = locale),
+                unitResId = R.string.unit_in
+            )
+        }
+    }
+
+    fun formatSnowDepth(
+        cm: Double,
+        preference: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
+        locale: Locale = Locale.getDefault()
+    ): FormattedQuantity = formatSnowDepth(
+        cm = cm,
+        resolvedSystem = resolveMeasurementSystem(preference, locale),
+        locale = locale
+    )
+
+    /**
+     * Convenience helper for raw Open-Meteo `snow_depth` values reported in SI meters (`m`).
+     */
+    fun formatSnowDepthMeters(
+        meters: Double,
+        resolvedSystem: ResolvedMeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): FormattedQuantity {
+        val safeMeters = if (meters.isFinite()) meters.coerceAtLeast(0.0) else 0.0
+        return formatSnowDepth(
+            cm = safeMeters * CM_PER_METER,
+            resolvedSystem = resolvedSystem,
+            locale = locale
+        )
+    }
+
+    fun cmToDisplaySnowfall(
+        cm: Double,
+        resolvedSystem: ResolvedMeasurementSystem
+    ): Double {
+        val safeCm = if (cm.isFinite()) cm.coerceAtLeast(0.0) else 0.0
+        return when (resolvedSystem) {
+            ResolvedMeasurementSystem.METRIC -> safeCm
+            ResolvedMeasurementSystem.IMPERIAL -> safeCm / CM_PER_INCH
         }
     }
 

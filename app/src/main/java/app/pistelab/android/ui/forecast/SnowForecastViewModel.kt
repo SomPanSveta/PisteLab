@@ -1,0 +1,1011 @@
+package app.pistelab.android.ui.forecast
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.pistelab.android.R
+import app.pistelab.android.data.remote.weather.SnowForecastRepository
+import app.pistelab.android.data.sensor.LocationDataSource
+import app.pistelab.android.di.DefaultDispatcher
+import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.model.ResolvedMeasurementSystem
+import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.weather.FavoriteResort
+import app.pistelab.android.domain.weather.ResortSnowForecast
+import app.pistelab.android.domain.weather.ResortSource
+import app.pistelab.android.domain.weather.SnowForecastCalculator
+import app.pistelab.android.domain.weather.SnowForecastDay
+import app.pistelab.android.domain.weather.WindRiskTier
+import app.pistelab.android.ui.i18n.FormattedQuantity
+import app.pistelab.android.ui.i18n.UiText
+import app.pistelab.android.ui.i18n.UnitFormatter
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+import javax.inject.Inject
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface SnowForecastEvent {
+    data class ShowSnackbar(val message: UiText) : SnowForecastEvent
+}
+
+enum class FreezingSummitTier {
+    DRY_SNOW,
+    MARGINAL,
+    ABOVE_FREEZING,
+    UNKNOWN
+}
+
+@Immutable
+data class ResortChipUi(
+    val resort: FavoriteResort,
+    val label: UiText,
+    val isSelected: Boolean,
+    val isPinned: Boolean,
+    val isCurrentLocation: Boolean
+)
+
+@Immutable
+data class ForecastHeroUi(
+    val resort: FavoriteResort,
+    val resortName: UiText,
+    val countryCode: String?,
+    val canPin: Boolean,
+    val isPinned: Boolean,
+    val summitElevationText: UiText?,
+    val isStale: Boolean,
+    val updatedAtEpochMs: Long,
+    val hasPowderAlert: Boolean,
+    val next24hSnowfall: FormattedQuantity,
+    val todayOvernightSnowfall: FormattedQuantity,
+    val todayDaytimeSnowfall: FormattedQuantity,
+    val nextOvernightSnowfall: FormattedQuantity,
+    val next72hSnowfall: FormattedQuantity,
+    val total10DaySnowfall: FormattedQuantity,
+    val snowDepth: FormattedQuantity?,
+    val freezingLevelAvg: FormattedQuantity?,
+    val freezingLevelIndicatorProgress: Float?,
+    val freezingSummitTier: FreezingSummitTier,
+    val summitWindMax: FormattedQuantity,
+    val summitGustMax: FormattedQuantity,
+    val windRiskTier: WindRiskTier
+)
+
+@Immutable
+data class SnowChartDayUi(
+    val dayIndex: Int,
+    val dateIso: String,
+    val shortDayLabel: String,
+    val fullDayLabel: UiText,
+    val overnightDisplay: Float,
+    val daytimeDisplay: Float,
+    val totalDisplay: Float,
+    val totalCompactLabel: String,
+    val overnightFormatted: FormattedQuantity,
+    val daytimeFormatted: FormattedQuantity,
+    val freezingLevelMeters: Float?,
+    val freezingLevelFormatted: FormattedQuantity?,
+    val isPowderAlert: Boolean
+)
+
+@Immutable
+data class SnowForecastChartUi(
+    val days: List<SnowChartDayUi>,
+    val maxSnowDisplay: Float,
+    val maxSnowFormatted: FormattedQuantity,
+    val summitElevationMeters: Float?,
+    val summitElevationFormatted: FormattedQuantity?,
+    val minFreezingMeters: Float?,
+    val maxFreezingMeters: Float?,
+    val minFreezingFormatted: FormattedQuantity?,
+    val maxFreezingFormatted: FormattedQuantity?,
+    val selectedDayIndex: Int
+)
+
+@Immutable
+data class SnowForecastDayItemUi(
+    val dayIndex: Int,
+    val dateIso: String,
+    val dateLabel: UiText,
+    val weatherCode: Int?,
+    val overnightSnowfall: FormattedQuantity,
+    val daytimeSnowfall: FormattedQuantity,
+    val totalSnowfall: FormattedQuantity,
+    val hasSnowfall: Boolean,
+    val snowDepth: FormattedQuantity?,
+    val tempMin: FormattedQuantity?,
+    val tempMax: FormattedQuantity?,
+    val freezingLevelAvg: FormattedQuantity?,
+    val windMax: FormattedQuantity,
+    val gustMax: FormattedQuantity,
+    val precipProbabilityPct: Int?,
+    val windRiskTier: WindRiskTier,
+    val isPowderAlert: Boolean,
+    val isSelected: Boolean
+)
+
+@Immutable
+data class ResortSearchResultUi(
+    val resort: FavoriteResort,
+    val subtitle: String?,
+    val elevation: FormattedQuantity?,
+    val isPinned: Boolean
+)
+
+@Immutable
+data class SnowForecastUiState(
+    val resortChips: List<ResortChipUi> = emptyList(),
+    val selectedResortId: String? = null,
+    val isCurrentLocationSelected: Boolean = false,
+    val isLoadingForecast: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val isLocatingGps: Boolean = false,
+    val hasLoadError: Boolean = false,
+    val hero: ForecastHeroUi? = null,
+    val chart: SnowForecastChartUi? = null,
+    val days: List<SnowForecastDayItemUi> = emptyList(),
+    val isSearchSheetOpen: Boolean = false,
+    val searchQuery: String = "",
+    val isSearchingResorts: Boolean = false,
+    val hasSearchError: Boolean = false,
+    val searchResults: List<ResortSearchResultUi> = emptyList()
+)
+
+private data class ForecastScreenControls(
+    val selectedResort: FavoriteResort? = null,
+    val transientResort: FavoriteResort? = null,
+    val forecast: ResortSnowForecast? = null,
+    val isLoadingForecast: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val isLocatingGps: Boolean = false,
+    val hasLoadError: Boolean = false,
+    val selectedDayIndex: Int = 0
+)
+
+private data class SearchSheetControls(
+    val isOpen: Boolean = false,
+    val query: String = "",
+    val isSearching: Boolean = false,
+    val hasError: Boolean = false,
+    val rawResults: List<FavoriteResort> = emptyList()
+)
+
+@HiltViewModel
+class SnowForecastViewModel @Inject constructor(
+    private val snowForecastRepository: SnowForecastRepository,
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val locationDataSource: LocationDataSource,
+    @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+) : ViewModel() {
+
+    private val availableResortsFlow = MutableStateFlow<List<FavoriteResort>>(emptyList())
+    private val controlsFlow = MutableStateFlow(ForecastScreenControls())
+    private val searchFlow = MutableStateFlow(SearchSheetControls())
+
+    private val eventChannel = Channel<SnowForecastEvent>(capacity = Channel.BUFFERED)
+    val events: Flow<SnowForecastEvent> = eventChannel.receiveAsFlow()
+
+    private var forecastLoadJob: Job? = null
+    private var searchJob: Job? = null
+    private var appliedInitialKey: String? = null
+    private var hasAttemptedAutoSelect = false
+
+    val uiState: StateFlow<SnowForecastUiState> = combine(
+        availableResortsFlow,
+        controlsFlow,
+        searchFlow,
+        userPreferencesRepository.userPreferences
+    ) { available, controls, search, prefs ->
+        buildUiState(
+            availableResorts = available,
+            controls = controls,
+            search = search,
+            measurementSystem = prefs.measurementSystem
+        )
+    }
+        .flowOn(defaultDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = SnowForecastUiState()
+        )
+
+    init {
+        snowForecastRepository.refreshOfflinePacks()
+        viewModelScope.launch {
+            snowForecastRepository.observeAvailableResorts().collect { resorts ->
+                availableResortsFlow.value = resorts
+                syncSelectedResortMetadata(resorts)
+
+                if (!hasAttemptedAutoSelect &&
+                    appliedInitialKey == null &&
+                    controlsFlow.value.selectedResort == null
+                ) {
+                    hasAttemptedAutoSelect = true
+                    val first = resorts.firstOrNull()
+                    if (first != null) {
+                        selectResortAndFetch(first, forceRefresh = false)
+                    } else {
+                        loadCurrentLocationForecast(silent = true)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Optional navigation entry helper allowing callers (e.g. Session Detail, Season Passport, or
+     * deep links) to open Snow Forecast directly focused on a specific resort coordinate.
+     */
+    fun selectOrLoadInitial(
+        name: String?,
+        lat: Double?,
+        lon: Double?,
+        elevationM: Int? = null
+    ) {
+        if (lat == null || lon == null || !lat.isFinite() || !lon.isFinite()) return
+        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return
+        if (lat == 0.0 && lon == 0.0) return
+
+        val key = "${name.orEmpty().trim()}:$lat:$lon:$elevationM"
+        if (appliedInitialKey == key) return
+        appliedInitialKey = key
+        hasAttemptedAutoSelect = true
+
+        val trimmedName = name?.trim()?.takeIf { it.isNotEmpty() }
+            ?: String.format(Locale.US, "%.2f°, %.2f°", lat, lon)
+        val candidate = FavoriteResort(
+            id = "initial_${SnowForecastRepository.buildSafeCacheId(
+                FavoriteResort(
+                    id = "",
+                    name = trimmedName,
+                    latitude = lat,
+                    longitude = lon
+                )
+            )}",
+            name = trimmedName,
+            latitude = lat,
+            longitude = lon,
+            summitElevationMeters = elevationM?.takeIf { it > 0 },
+            isPinned = false,
+            source = ResortSource.SEARCH
+        )
+
+        val matchedExisting = availableResortsFlow.value.firstOrNull { existing ->
+            SnowForecastRepository.areSameResort(existing, candidate)
+        }
+        if (matchedExisting != null) {
+            selectResortAndFetch(matchedExisting, forceRefresh = false)
+        } else {
+            controlsFlow.update { it.copy(transientResort = candidate) }
+            selectResortAndFetch(candidate, forceRefresh = false)
+        }
+    }
+
+    fun onSelectResort(resort: FavoriteResort) {
+        if (resort.source == ResortSource.CURRENT_LOCATION) {
+            onUseCurrentLocation()
+            return
+        }
+        val currentId = controlsFlow.value.selectedResort?.id
+        if (currentId == resort.id && controlsFlow.value.forecast != null) return
+        selectResortAndFetch(resort, forceRefresh = false)
+    }
+
+    fun onUseCurrentLocation() {
+        loadCurrentLocationForecast(silent = false)
+    }
+
+    fun onRefresh() {
+        val active = controlsFlow.value.selectedResort ?: return
+        if (active.source == ResortSource.CURRENT_LOCATION) {
+            loadCurrentLocationForecast(silent = false, forceRefresh = true)
+        } else {
+            selectResortAndFetch(active, forceRefresh = true)
+        }
+    }
+
+    fun onSelectDayIndex(index: Int) {
+        controlsFlow.update { current ->
+            val maxIdx = (current.forecast?.days?.lastIndex ?: 0).coerceAtLeast(0)
+            current.copy(selectedDayIndex = index.coerceIn(0, maxIdx))
+        }
+    }
+
+    fun onTogglePinResort(resort: FavoriteResort) {
+        if (resort.source == ResortSource.CURRENT_LOCATION) return
+        viewModelScope.launch {
+            if (resort.isPinned) {
+                snowForecastRepository.unpinFavoriteResort(resort.id)
+                controlsFlow.update { state ->
+                    val updatedSelected = if (state.selectedResort?.id == resort.id) {
+                        state.selectedResort.copy(isPinned = false)
+                    } else {
+                        state.selectedResort
+                    }
+                    state.copy(selectedResort = updatedSelected)
+                }
+                eventChannel.trySend(
+                    SnowForecastEvent.ShowSnackbar(
+                        UiText.StringResource(
+                            R.string.snow_forecast_unpinned_toast,
+                            listOf(resort.name)
+                        )
+                    )
+                )
+            } else {
+                snowForecastRepository.pinFavoriteResort(resort)
+                val pinned = resort.copy(isPinned = true, source = ResortSource.PINNED)
+                controlsFlow.update { state ->
+                    val updatedSelected = if (state.selectedResort?.id == resort.id) {
+                        pinned
+                    } else {
+                        state.selectedResort
+                    }
+                    state.copy(
+                        selectedResort = updatedSelected,
+                        transientResort = if (state.transientResort?.id == resort.id) {
+                            null
+                        } else {
+                            state.transientResort
+                        }
+                    )
+                }
+                eventChannel.trySend(
+                    SnowForecastEvent.ShowSnackbar(
+                        UiText.StringResource(
+                            R.string.snow_forecast_pinned_toast,
+                            listOf(resort.name)
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    fun onOpenSearchSheet() {
+        searchFlow.update { it.copy(isOpen = true) }
+    }
+
+    fun onDismissSearchSheet() {
+        searchFlow.update { it.copy(isOpen = false) }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        searchFlow.update {
+            it.copy(
+                query = query,
+                hasError = false,
+                rawResults = if (query.trim().length < 2) emptyList() else it.rawResults
+            )
+        }
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            searchFlow.update { it.copy(isSearching = false, rawResults = emptyList()) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            executeSearch(trimmed)
+        }
+    }
+
+    fun onSearchSubmit() {
+        val trimmed = searchFlow.value.query.trim()
+        if (trimmed.length < 2) return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            executeSearch(trimmed)
+        }
+    }
+
+    fun onSelectSearchResult(resort: FavoriteResort, pinToFavorites: Boolean = true) {
+        searchFlow.update { it.copy(isOpen = false) }
+        viewModelScope.launch {
+            val target = if (pinToFavorites) {
+                snowForecastRepository.pinFavoriteResort(resort)
+                eventChannel.trySend(
+                    SnowForecastEvent.ShowSnackbar(
+                        UiText.StringResource(
+                            R.string.snow_forecast_pinned_toast,
+                            listOf(resort.name)
+                        )
+                    )
+                )
+                resort.copy(isPinned = true, source = ResortSource.PINNED)
+            } else {
+                controlsFlow.update { it.copy(transientResort = resort) }
+                resort
+            }
+            selectResortAndFetch(target, forceRefresh = false)
+        }
+    }
+
+    private suspend fun executeSearch(query: String) {
+        searchFlow.update { it.copy(isSearching = true, hasError = false) }
+        val result = snowForecastRepository.searchResorts(query)
+        result.fold(
+            onSuccess = { matches ->
+                searchFlow.update {
+                    it.copy(
+                        isSearching = false,
+                        hasError = false,
+                        rawResults = matches
+                    )
+                }
+            },
+            onFailure = {
+                searchFlow.update {
+                    it.copy(
+                        isSearching = false,
+                        hasError = true,
+                        rawResults = emptyList()
+                    )
+                }
+            }
+        )
+    }
+
+    private fun loadCurrentLocationForecast(
+        silent: Boolean,
+        forceRefresh: Boolean = false
+    ) {
+        forecastLoadJob?.cancel()
+        forecastLoadJob = viewModelScope.launch {
+            controlsFlow.update {
+                it.copy(
+                    isLocatingGps = true,
+                    isRefreshing = forceRefresh
+                )
+            }
+            val fix = locationDataSource.getCurrentOrLastLocation()
+            if (fix == null || !fix.latitude.isFinite() || !fix.longitude.isFinite()) {
+                controlsFlow.update {
+                    it.copy(
+                        isLocatingGps = false,
+                        isRefreshing = false
+                    )
+                }
+                if (!silent) {
+                    eventChannel.trySend(
+                        SnowForecastEvent.ShowSnackbar(
+                            UiText.StringResource(R.string.snow_forecast_location_unavailable)
+                        )
+                    )
+                }
+                return@launch
+            }
+
+            val gpsResort = FavoriteResort(
+                id = CURRENT_LOCATION_ID,
+                name = "",
+                latitude = fix.latitude,
+                longitude = fix.longitude,
+                summitElevationMeters = fix.gpsAltitudeMeters
+                    .takeIf { fix.hasAltitude && it.isFinite() && it > 50.0 }
+                    ?.roundToInt(),
+                isPinned = false,
+                source = ResortSource.CURRENT_LOCATION
+            )
+            controlsFlow.update { it.copy(isLocatingGps = false) }
+            fetchForecastInternal(gpsResort, forceRefresh = forceRefresh)
+        }
+    }
+
+    private fun selectResortAndFetch(
+        resort: FavoriteResort,
+        forceRefresh: Boolean
+    ) {
+        forecastLoadJob?.cancel()
+        forecastLoadJob = viewModelScope.launch {
+            fetchForecastInternal(resort, forceRefresh = forceRefresh)
+        }
+    }
+
+    private suspend fun fetchForecastInternal(
+        resort: FavoriteResort,
+        forceRefresh: Boolean
+    ) {
+        val switchingResort = controlsFlow.value.selectedResort?.id != resort.id
+        controlsFlow.update { current ->
+            current.copy(
+                selectedResort = resort,
+                forecast = if (switchingResort) null else current.forecast,
+                isLoadingForecast = switchingResort || current.forecast == null,
+                isRefreshing = forceRefresh,
+                hasLoadError = false,
+                selectedDayIndex = if (switchingResort) 0 else current.selectedDayIndex
+            )
+        }
+
+        val result = snowForecastRepository.getForecast(
+            resort = resort,
+            forceRefresh = forceRefresh
+        )
+        result.fold(
+            onSuccess = { loaded ->
+                controlsFlow.update { current ->
+                    val clampedIdx = current.selectedDayIndex
+                        .coerceIn(0, (loaded.days.lastIndex).coerceAtLeast(0))
+                    current.copy(
+                        selectedResort = resort.copy(
+                            summitElevationMeters = resort.summitElevationMeters
+                                ?: loaded.summitElevationMeters
+                        ),
+                        forecast = loaded,
+                        isLoadingForecast = false,
+                        isRefreshing = false,
+                        hasLoadError = false,
+                        selectedDayIndex = clampedIdx
+                    )
+                }
+            },
+            onFailure = {
+                controlsFlow.update { current ->
+                    current.copy(
+                        isLoadingForecast = false,
+                        isRefreshing = false,
+                        hasLoadError = current.forecast == null
+                    )
+                }
+            }
+        )
+    }
+
+    private fun syncSelectedResortMetadata(available: List<FavoriteResort>) {
+        val currentSelected = controlsFlow.value.selectedResort ?: return
+        if (currentSelected.source == ResortSource.CURRENT_LOCATION) return
+        val matching = available.firstOrNull {
+            it.id == currentSelected.id || SnowForecastRepository.areSameResort(it, currentSelected)
+        } ?: return
+        if (matching.isPinned != currentSelected.isPinned ||
+            matching.summitElevationMeters != currentSelected.summitElevationMeters
+        ) {
+            controlsFlow.update { state ->
+                state.copy(
+                    selectedResort = currentSelected.copy(
+                        id = matching.id,
+                        isPinned = matching.isPinned,
+                        source = matching.source,
+                        summitElevationMeters = matching.summitElevationMeters
+                            ?: currentSelected.summitElevationMeters,
+                        baseElevationMeters = matching.baseElevationMeters
+                            ?: currentSelected.baseElevationMeters
+                    )
+                )
+            }
+        }
+    }
+
+    private fun buildUiState(
+        availableResorts: List<FavoriteResort>,
+        controls: ForecastScreenControls,
+        search: SearchSheetControls,
+        measurementSystem: MeasurementSystem
+    ): SnowForecastUiState {
+        val locale = Locale.getDefault()
+        val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, locale)
+
+        val selected = controls.selectedResort
+        val isGpsSelected = selected?.source == ResortSource.CURRENT_LOCATION
+
+        val chips = buildList {
+            val transient = controls.transientResort
+            val mergedResorts = if (transient != null &&
+                availableResorts.none {
+                    it.id == transient.id || SnowForecastRepository.areSameResort(it, transient)
+                }
+            ) {
+                listOf(transient) + availableResorts
+            } else {
+                availableResorts
+            }
+
+            mergedResorts.forEach { resort ->
+                add(
+                    ResortChipUi(
+                        resort = resort,
+                        label = UiText.DynamicString(resort.name),
+                        isSelected = !isGpsSelected && selected?.id == resort.id,
+                        isPinned = resort.isPinned,
+                        isCurrentLocation = false
+                    )
+                )
+            }
+        }
+
+        val forecast = controls.forecast
+        val heroUi = if (forecast != null && selected != null) {
+            buildHeroUi(
+                selectedResort = selected,
+                forecast = forecast,
+                measurementSystem = measurementSystem,
+                resolvedSystem = resolvedSystem,
+                locale = locale
+            )
+        } else {
+            null
+        }
+
+        val zoneId = forecast?.timezoneId?.let { tz ->
+            runCatching { ZoneId.of(tz) }.getOrNull()
+        } ?: ZoneId.systemDefault()
+        val todayLocal = LocalDate.now(zoneId)
+
+        val chartUi = forecast?.takeIf { it.days.isNotEmpty() }?.let { loaded ->
+            buildChartUi(
+                forecast = loaded,
+                selectedDayIndex = controls.selectedDayIndex,
+                todayLocal = todayLocal,
+                measurementSystem = measurementSystem,
+                resolvedSystem = resolvedSystem,
+                locale = locale
+            )
+        }
+
+        val dayItemsUi = forecast?.days?.mapIndexed { idx, day ->
+            buildDayItemUi(
+                index = idx,
+                day = day,
+                isSelected = idx == controls.selectedDayIndex,
+                todayLocal = todayLocal,
+                measurementSystem = measurementSystem,
+                resolvedSystem = resolvedSystem,
+                locale = locale
+            )
+        }.orEmpty()
+
+        val pinnedIds = availableResorts.filter { it.isPinned }.mapTo(HashSet()) { it.id }
+        val searchResultsUi = search.rawResults.map { item ->
+            val isPinnedNow = item.id in pinnedIds || availableResorts.any { existing ->
+                existing.isPinned && SnowForecastRepository.areSameResort(existing, item)
+            }
+            val elevationFormatted = item.summitElevationMeters?.let { elev ->
+                UnitFormatter.formatAltitude(elev.toDouble(), measurementSystem, locale)
+            }
+            ResortSearchResultUi(
+                resort = item.copy(isPinned = isPinnedNow),
+                subtitle = item.adminRegion ?: item.countryCode,
+                elevation = elevationFormatted,
+                isPinned = isPinnedNow
+            )
+        }
+
+        return SnowForecastUiState(
+            resortChips = chips,
+            selectedResortId = selected?.id,
+            isCurrentLocationSelected = isGpsSelected,
+            isLoadingForecast = controls.isLoadingForecast,
+            isRefreshing = controls.isRefreshing,
+            isLocatingGps = controls.isLocatingGps,
+            hasLoadError = controls.hasLoadError,
+            hero = heroUi,
+            chart = chartUi,
+            days = dayItemsUi,
+            isSearchSheetOpen = search.isOpen,
+            searchQuery = search.query,
+            isSearchingResorts = search.isSearching,
+            hasSearchError = search.hasError,
+            searchResults = searchResultsUi
+        )
+    }
+
+    private fun buildHeroUi(
+        selectedResort: FavoriteResort,
+        forecast: ResortSnowForecast,
+        measurementSystem: MeasurementSystem,
+        resolvedSystem: ResolvedMeasurementSystem,
+        locale: Locale
+    ): ForecastHeroUi {
+        val firstDay = forecast.days.firstOrNull()
+        val summitElevM = forecast.summitElevationMeters ?: selectedResort.summitElevationMeters
+        val summitText = summitElevM?.takeIf { it > 0 }?.let { elev ->
+            val formatted = UnitFormatter.formatAltitude(elev.toDouble(), measurementSystem, locale)
+            UiText.StringResource(
+                R.string.snow_forecast_summit_badge,
+                listOf(formatted.toUiText())
+            )
+        }
+
+        val freezingAvgM = firstDay?.freezingLevelDayAvgMeters
+        val freezingTier = classifyFreezingVsSummit(
+            freezingLevelMeters = freezingAvgM,
+            summitElevationMeters = summitElevM
+        )
+        val freezingProgress = computeFreezingGaugeProgress(
+            freezingLevelMeters = freezingAvgM,
+            summitElevationMeters = summitElevM
+        )
+
+        val hasPowderAlert = SnowForecastCalculator.isPowderAlert(
+            overnightSnowfallCm = forecast.nextOvernightSnowfallCm,
+            totalSnowfallCm = forecast.next24hSnowfallCm
+        ) || forecast.days.take(3).any { it.isPowderAlert }
+
+        val resortNameText = if (selectedResort.source == ResortSource.CURRENT_LOCATION) {
+            UiText.StringResource(R.string.snow_forecast_current_location)
+        } else {
+            UiText.DynamicString(selectedResort.name)
+        }
+
+        return ForecastHeroUi(
+            resort = selectedResort,
+            resortName = resortNameText,
+            countryCode = selectedResort.countryCode,
+            canPin = selectedResort.source != ResortSource.CURRENT_LOCATION,
+            isPinned = selectedResort.isPinned,
+            summitElevationText = summitText,
+            isStale = forecast.isStale,
+            updatedAtEpochMs = forecast.fetchedAtEpochMs,
+            hasPowderAlert = hasPowderAlert,
+            next24hSnowfall = UnitFormatter.formatSnowfall(
+                forecast.next24hSnowfallCm,
+                resolvedSystem,
+                locale
+            ),
+            todayOvernightSnowfall = UnitFormatter.formatSnowfall(
+                firstDay?.overnightSnowfallCm ?: 0.0,
+                resolvedSystem,
+                locale
+            ),
+            todayDaytimeSnowfall = UnitFormatter.formatSnowfall(
+                firstDay?.daytimeSnowfallCm ?: 0.0,
+                resolvedSystem,
+                locale
+            ),
+            nextOvernightSnowfall = UnitFormatter.formatSnowfall(
+                forecast.nextOvernightSnowfallCm,
+                resolvedSystem,
+                locale
+            ),
+            next72hSnowfall = UnitFormatter.formatSnowfall(
+                forecast.next72hSnowfallCm,
+                resolvedSystem,
+                locale
+            ),
+            total10DaySnowfall = UnitFormatter.formatSnowfall(
+                forecast.total10DaySnowfallCm,
+                resolvedSystem,
+                locale
+            ),
+            snowDepth = firstDay?.snowDepthCm?.let { depthCm ->
+                UnitFormatter.formatSnowDepth(depthCm, resolvedSystem, locale)
+            },
+            freezingLevelAvg = freezingAvgM?.let { fl ->
+                UnitFormatter.formatAltitude(fl, measurementSystem, locale)
+            },
+            freezingLevelIndicatorProgress = freezingProgress,
+            freezingSummitTier = freezingTier,
+            summitWindMax = UnitFormatter.formatLiveSpeed(
+                (firstDay?.summitWindMaxMps ?: 0.0).toFloat(),
+                measurementSystem,
+                locale
+            ),
+            summitGustMax = UnitFormatter.formatLiveSpeed(
+                (firstDay?.summitGustMaxMps ?: 0.0).toFloat(),
+                measurementSystem,
+                locale
+            ),
+            windRiskTier = firstDay?.windRiskTier ?: WindRiskTier.CALM
+        )
+    }
+
+    private fun buildChartUi(
+        forecast: ResortSnowForecast,
+        selectedDayIndex: Int,
+        todayLocal: LocalDate,
+        measurementSystem: MeasurementSystem,
+        resolvedSystem: ResolvedMeasurementSystem,
+        locale: Locale
+    ): SnowForecastChartUi {
+        val chartDays = forecast.days.mapIndexed { idx, day ->
+            val parsedDate = runCatching { LocalDate.parse(day.dateIso) }.getOrNull()
+            val shortLabel = parsedDate?.dayOfWeek?.getDisplayName(TextStyle.SHORT, locale)
+                ?.take(3)
+                ?: day.dateIso.takeLast(2)
+            val fullLabel = formatDayHeading(parsedDate, todayLocal, day.dateIso, locale)
+
+            val overnightDisp = UnitFormatter.cmToDisplaySnowfall(day.overnightSnowfallCm, resolvedSystem).toFloat()
+            val daytimeDisp = UnitFormatter.cmToDisplaySnowfall(day.daytimeSnowfallCm, resolvedSystem).toFloat()
+            val totalDisp = overnightDisp + daytimeDisp
+            val compactLabel = if (totalDisp >= 0.45f) {
+                UnitFormatter.formatSnowfall(day.totalSnowfallCm, resolvedSystem, locale).numericText
+            } else {
+                ""
+            }
+
+            SnowChartDayUi(
+                dayIndex = idx,
+                dateIso = day.dateIso,
+                shortDayLabel = shortLabel,
+                fullDayLabel = fullLabel,
+                overnightDisplay = overnightDisp,
+                daytimeDisplay = daytimeDisp,
+                totalDisplay = totalDisp,
+                totalCompactLabel = compactLabel,
+                overnightFormatted = UnitFormatter.formatSnowfall(
+                    day.overnightSnowfallCm,
+                    resolvedSystem,
+                    locale
+                ),
+                daytimeFormatted = UnitFormatter.formatSnowfall(
+                    day.daytimeSnowfallCm,
+                    resolvedSystem,
+                    locale
+                ),
+                freezingLevelMeters = day.freezingLevelDayAvgMeters?.toFloat(),
+                freezingLevelFormatted = day.freezingLevelDayAvgMeters?.let { fl ->
+                    UnitFormatter.formatAltitude(fl, measurementSystem, locale)
+                },
+                isPowderAlert = day.isPowderAlert
+            )
+        }
+
+        val maxSnowCm = forecast.days.maxOfOrNull { it.totalSnowfallCm } ?: 0.0
+        val maxSnowDisp = chartDays.maxOfOrNull { it.totalDisplay }?.coerceAtLeast(1f) ?: 1f
+
+        val validFreezing = chartDays.mapNotNull { it.freezingLevelMeters }
+        val summitM = forecast.summitElevationMeters?.takeIf { it > 0 }?.toFloat()
+        val minFreezing = validFreezing.minOrNull()
+        val maxFreezing = validFreezing.maxOrNull()
+
+        return SnowForecastChartUi(
+            days = chartDays,
+            maxSnowDisplay = maxSnowDisp,
+            maxSnowFormatted = UnitFormatter.formatSnowfall(maxSnowCm, resolvedSystem, locale),
+            summitElevationMeters = summitM,
+            summitElevationFormatted = summitM?.let {
+                UnitFormatter.formatAltitude(it.toDouble(), measurementSystem, locale)
+            },
+            minFreezingMeters = minFreezing,
+            maxFreezingMeters = maxFreezing,
+            minFreezingFormatted = minFreezing?.let {
+                UnitFormatter.formatAltitude(it.toDouble(), measurementSystem, locale)
+            },
+            maxFreezingFormatted = maxFreezing?.let {
+                UnitFormatter.formatAltitude(it.toDouble(), measurementSystem, locale)
+            },
+            selectedDayIndex = selectedDayIndex.coerceIn(0, (chartDays.lastIndex).coerceAtLeast(0))
+        )
+    }
+
+    private fun buildDayItemUi(
+        index: Int,
+        day: SnowForecastDay,
+        isSelected: Boolean,
+        todayLocal: LocalDate,
+        measurementSystem: MeasurementSystem,
+        resolvedSystem: ResolvedMeasurementSystem,
+        locale: Locale
+    ): SnowForecastDayItemUi {
+        val parsedDate = runCatching { LocalDate.parse(day.dateIso) }.getOrNull()
+        return SnowForecastDayItemUi(
+            dayIndex = index,
+            dateIso = day.dateIso,
+            dateLabel = formatDayHeading(parsedDate, todayLocal, day.dateIso, locale),
+            weatherCode = day.weatherCode,
+            overnightSnowfall = UnitFormatter.formatSnowfall(
+                day.overnightSnowfallCm,
+                resolvedSystem,
+                locale
+            ),
+            daytimeSnowfall = UnitFormatter.formatSnowfall(
+                day.daytimeSnowfallCm,
+                resolvedSystem,
+                locale
+            ),
+            totalSnowfall = UnitFormatter.formatSnowfall(
+                day.totalSnowfallCm,
+                resolvedSystem,
+                locale
+            ),
+            hasSnowfall = day.totalSnowfallCm >= 0.1,
+            snowDepth = day.snowDepthCm?.let { depth ->
+                UnitFormatter.formatSnowDepth(depth, resolvedSystem, locale)
+            },
+            tempMin = day.tempMinC?.let { t ->
+                UnitFormatter.formatTemperature(t.toFloat(), measurementSystem, locale)
+            },
+            tempMax = day.tempMaxC?.let { t ->
+                UnitFormatter.formatTemperature(t.toFloat(), measurementSystem, locale)
+            },
+            freezingLevelAvg = day.freezingLevelDayAvgMeters?.let { fl ->
+                UnitFormatter.formatAltitude(fl, measurementSystem, locale)
+            },
+            windMax = UnitFormatter.formatLiveSpeed(
+                day.summitWindMaxMps.toFloat(),
+                measurementSystem,
+                locale
+            ),
+            gustMax = UnitFormatter.formatLiveSpeed(
+                day.summitGustMaxMps.toFloat(),
+                measurementSystem,
+                locale
+            ),
+            precipProbabilityPct = day.precipProbabilityPct,
+            windRiskTier = day.windRiskTier,
+            isPowderAlert = day.isPowderAlert,
+            isSelected = isSelected
+        )
+    }
+
+    private fun formatDayHeading(
+        date: LocalDate?,
+        todayLocal: LocalDate,
+        fallbackIso: String,
+        locale: Locale
+    ): UiText {
+        if (date == null) return UiText.DynamicString(fallbackIso)
+        return when (date) {
+            todayLocal -> UiText.StringResource(R.string.snow_forecast_today)
+            todayLocal.plusDays(1) -> UiText.StringResource(R.string.snow_forecast_tomorrow)
+            else -> {
+                val pattern = if (locale.country.equals("US", ignoreCase = true)) {
+                    "EEE, MMM d"
+                } else {
+                    "EEE, d MMM"
+                }
+                val formatted = date.format(DateTimeFormatter.ofPattern(pattern, locale))
+                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+                UiText.DynamicString(formatted)
+            }
+        }
+    }
+
+    private fun classifyFreezingVsSummit(
+        freezingLevelMeters: Double?,
+        summitElevationMeters: Int?
+    ): FreezingSummitTier {
+        if (freezingLevelMeters == null || summitElevationMeters == null || summitElevationMeters <= 0) {
+            return FreezingSummitTier.UNKNOWN
+        }
+        val delta = freezingLevelMeters - summitElevationMeters.toDouble()
+        return when {
+            delta <= -FREEZING_MARGIN_METERS -> FreezingSummitTier.DRY_SNOW
+            delta <= FREEZING_MARGIN_METERS -> FreezingSummitTier.MARGINAL
+            else -> FreezingSummitTier.ABOVE_FREEZING
+        }
+    }
+
+    /**
+     * Maps `(freezingLevel - summit)` across `[-1000 m, +1000 m]` into `0f..1f` so `0.5f` marks the
+     * exact summit elevation on the visual freezing-level bar.
+     */
+    private fun computeFreezingGaugeProgress(
+        freezingLevelMeters: Double?,
+        summitElevationMeters: Int?
+    ): Float? {
+        if (freezingLevelMeters == null || summitElevationMeters == null || summitElevationMeters <= 0) {
+            return null
+        }
+        val delta = freezingLevelMeters - summitElevationMeters.toDouble()
+        return ((delta + FREEZING_GAUGE_HALF_SPAN_METERS) / (2.0 * FREEZING_GAUGE_HALF_SPAN_METERS))
+            .toFloat()
+            .coerceIn(0.04f, 0.96f)
+    }
+
+    companion object {
+        private const val CURRENT_LOCATION_ID = "current_gps_location"
+        private const val SEARCH_DEBOUNCE_MS = 350L
+        private const val FREEZING_MARGIN_METERS = 200.0
+        private const val FREEZING_GAUGE_HALF_SPAN_METERS = 1_000.0
+    }
+}

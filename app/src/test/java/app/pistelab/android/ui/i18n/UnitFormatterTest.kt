@@ -162,4 +162,71 @@ class UnitFormatterTest {
         val dms = UnitFormatter.formatDmsCoordinates(48.94321, 19.59123)
         assertEquals("48°56'35.6\" N, 19°35'28.4\" E", dms)
     }
+
+    @Test
+    fun `formats snowfall and snow depth in metric cm and imperial inches`() {
+        val metricStorm = UnitFormatter.formatSnowfall(
+            cm = 18.6,
+            resolvedSystem = ResolvedMeasurementSystem.METRIC,
+            locale = localeSk
+        )
+        assertEquals("19", metricStorm.numericText)
+        assertEquals(R.string.unit_cm, metricStorm.unitResId)
+
+        val metricDusting = UnitFormatter.formatSnowfall(
+            cm = 0.4,
+            resolvedSystem = ResolvedMeasurementSystem.METRIC,
+            locale = localeSk
+        )
+        assertEquals("0,4", metricDusting.numericText)
+        assertEquals(R.string.unit_cm, metricDusting.unitResId)
+
+        val metricZero = UnitFormatter.formatSnowfall(
+            cm = 0.0,
+            resolvedSystem = ResolvedMeasurementSystem.METRIC,
+            locale = localeUs
+        )
+        assertEquals("0", metricZero.numericText)
+        assertEquals(R.string.unit_cm, metricZero.unitResId)
+
+        val imperialMid = UnitFormatter.formatSnowfall(
+            cm = 12.7, // exactly 5.0 in
+            resolvedSystem = ResolvedMeasurementSystem.IMPERIAL,
+            locale = localeUs
+        )
+        assertEquals("5.0", imperialMid.numericText)
+        assertEquals(R.string.unit_in, imperialMid.unitResId)
+
+        val imperialBig = UnitFormatter.formatSnowfall(
+            cm = 30.48, // exactly 12.0 in
+            resolvedSystem = ResolvedMeasurementSystem.IMPERIAL,
+            locale = localeUs
+        )
+        assertEquals("12", imperialBig.numericText)
+        assertEquals(R.string.unit_in, imperialBig.unitResId)
+
+        val depthMetric = UnitFormatter.formatSnowDepthMeters(
+            meters = 1.45,
+            resolvedSystem = ResolvedMeasurementSystem.METRIC,
+            locale = localeSk
+        )
+        assertEquals("145", depthMetric.numericText)
+        assertEquals(R.string.unit_cm, depthMetric.unitResId)
+
+        val depthImperial = UnitFormatter.formatSnowDepth(
+            cm = 127.0, // 50 in
+            resolvedSystem = ResolvedMeasurementSystem.IMPERIAL,
+            locale = localeUs
+        )
+        assertEquals("50", depthImperial.numericText)
+        assertEquals(R.string.unit_in, depthImperial.unitResId)
+
+        val invalidSafe = UnitFormatter.formatSnowfall(
+            cm = Double.NaN,
+            resolvedSystem = ResolvedMeasurementSystem.IMPERIAL,
+            locale = localeUs
+        )
+        assertEquals("0", invalidSafe.numericText)
+        assertEquals(R.string.unit_in, invalidSafe.unitResId)
+    }
 }

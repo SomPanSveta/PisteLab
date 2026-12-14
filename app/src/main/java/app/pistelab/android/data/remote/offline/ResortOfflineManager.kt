@@ -52,7 +52,9 @@ data class DownloadedResortPack(
     val regionId: Long,
     val name: String,
     val downloadedAtEpochMs: Long,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val centerLat: Double? = null,
+    val centerLon: Double? = null
 )
 
 sealed interface OfflineDownloadProgressState {
@@ -101,7 +103,9 @@ class ResortOfflineManager @Inject constructor(
                         regionId = region.id,
                         name = meta?.name ?: defaultAreaTitle(0.0, 0.0),
                         downloadedAtEpochMs = meta?.downloadedAtEpochMs ?: 0L,
-                        sizeBytes = status?.completedResourceSize ?: 0L
+                        sizeBytes = status?.completedResourceSize ?: 0L,
+                        centerLat = meta?.centerLat,
+                        centerLon = meta?.centerLon
                     )
                 )
             }

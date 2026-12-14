@@ -10,6 +10,7 @@ import app.pistelab.android.data.remote.strava.StravaClientCredentials
 import app.pistelab.android.data.remote.strava.StravaClipboardHelper
 import app.pistelab.android.data.remote.strava.StravaStringResolver
 import app.pistelab.android.data.remote.weather.OpenMeteoApi
+import app.pistelab.android.data.remote.weather.OpenMeteoGeocodingApi
 import app.pistelab.android.domain.model.PisteLabConfig
 import dagger.Binds
 import dagger.Module
@@ -65,6 +66,21 @@ object NetworkModule {
             .addConverterFactory(networkJson.asConverterFactory(contentType))
             .build()
             .create(OpenMeteoApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideOpenMeteoGeocodingApi(
+        okHttpClient: OkHttpClient,
+        networkJson: Json
+    ): OpenMeteoGeocodingApi {
+        val contentType = "application/json; charset=UTF-8".toMediaType()
+        return Retrofit.Builder()
+            .baseUrl(OpenMeteoGeocodingApi.BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(networkJson.asConverterFactory(contentType))
+            .build()
+            .create(OpenMeteoGeocodingApi::class.java)
     }
 
     @Provides
