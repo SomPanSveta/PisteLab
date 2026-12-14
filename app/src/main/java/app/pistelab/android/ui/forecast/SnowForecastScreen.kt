@@ -107,6 +107,7 @@ import app.pistelab.android.ui.slovakia.HzsAvalancheBulletinCard
 import app.pistelab.android.ui.slovakia.RegionalCountryFilterRow
 import app.pistelab.android.ui.slovakia.ResortWebcamsCard
 import app.pistelab.android.ui.slovakia.ShmuLiveStationsCard
+import app.pistelab.android.ui.slovakia.ShmuWeatherAlertsCard
 import app.pistelab.android.ui.slovakia.SlovakLiveStatusSummaryCard
 import app.pistelab.android.ui.status.ResortLiveStatusSheet
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -304,6 +305,11 @@ fun SnowForecastScreen(
                                 )
                             }
                         }
+                        state.shmuAlerts?.takeIf { state.showWeatherInfo }?.let { alertsUi ->
+                            item(key = "shmu_weather_alerts_card_fallback") {
+                                ShmuWeatherAlertsCard(alertsCard = alertsUi, is24Hour = is24Hour)
+                            }
+                        }
                         state.shmuStations?.let { shmuUi ->
                             item(key = "shmu_live_stations_card_fallback") {
                                 ShmuLiveStationsCard(shmu = shmuUi, is24Hour = is24Hour)
@@ -376,6 +382,15 @@ fun SnowForecastScreen(
                                             )
                                         }
                                     }
+                                )
+                            }
+                        }
+
+                        state.shmuAlerts?.takeIf { state.showWeatherInfo }?.let { alertsUi ->
+                            item(key = "shmu_weather_alerts_card") {
+                                ShmuWeatherAlertsCard(
+                                    alertsCard = alertsUi,
+                                    is24Hour = is24Hour
                                 )
                             }
                         }

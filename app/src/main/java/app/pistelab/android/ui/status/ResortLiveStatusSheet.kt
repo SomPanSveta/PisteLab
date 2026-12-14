@@ -1,6 +1,7 @@
 package app.pistelab.android.ui.status
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +70,10 @@ import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.regional.RegionalSkiResortPreset
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.slovakia.ShmuAlertDistrictMapper
+import app.pistelab.android.domain.slovakia.ShmuAlertSeverity
+import app.pistelab.android.domain.slovakia.ShmuAlertsSnapshot
+import app.pistelab.android.domain.status.LiftQueueAnalyzer
 import app.pistelab.android.domain.status.LiveFacilityStatus
 import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
@@ -81,6 +87,7 @@ import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.slovakia.CompactBadgePill
 import app.pistelab.android.ui.slovakia.RegionalCountryFilterRow
 import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
+import app.pistelab.android.ui.slovakia.openExternalWebPage
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
@@ -141,6 +148,9 @@ data class ResortLiveStatusUiState(
     val snowConditionGrade: SnowConditionGrade? = null,
     val snowConditionSummary: UiText? = null,
     val shmuSummary: LiveSheetShmuSummaryUi? = null,
+    val shmuAlertSeverity: ShmuAlertSeverity? = null,
+    val shmuAlertBadgeText: UiText? = null,
+    val fastestLiftTipText: UiText? = null,
     val avalancheDangerLevel: Int? = null,
     val avalancheBadgeText: UiText? = null,
     val measurementSystem: MeasurementSystem = MeasurementSystem.SYSTEM_DEFAULT,
@@ -200,6 +210,7 @@ class ResortLiveStatusViewModel @Inject constructor(
         val isLoading: Boolean = false,
         val snapshot: ResortLiveStatusSnapshot? = null,
         val primaryStationReading: CompactStationReading? = null,
+        val shmuAlertsSnapshot: ShmuAlertsSnapshot? = null,
         val avalancheDangerLevel: Int? = null,
         val avalancheCountry: ResortCountry? = null,
         val kindFilter: LiveStatusKindFilter = LiveStatusKindFilter.ALL,
@@ -212,8 +223,9 @@ class ResortLiveStatusViewModel @Inject constructor(
     val uiState: StateFlow<ResortLiveStatusUiState> = combine(
         localState,
         liveStatusPreferencesRepository.preferences,
-        userPreferencesRepository.userPreferences
-    ) { local, statusPrefs, userPrefs ->
+        userPreferencesRepository.userPreferences,
+        resortLiveStatusRepository.matchedStatusFeatures
+    ) { local, statusPrefs, userPrefs, matchedFeatures ->
         val locale = UnitFormatter.activeAppLocale()
         val measurement = userPrefs.measurementSystem
         val windFormatted = local.snapshot?.summitWindAdvisoryMps?.let { mps ->
@@ -239,6 +251,49 @@ class ResortLiveStatusViewModel @Inject constructor(
                 windText = windUi,
                 isWindHoldRisk = r.isWindHoldRisk
             )
+        }
+        val shmuAlertPair = local.shmuAlertsSnapshot?.let {
+            SlovakiaLiveUiMappers.mapShmuCompactAlertBadge(it)
+        }
+        val fastestLiftTipUi = LiftQueueAnalyzer.findLeastCrowdedLift(
+            snapshot = local.snapshot,
+            matchedFeatures = matchedFeatures,
+            userLat = local.latitude,
+            userLon = local.longitude
+        )?.let { tip ->
+            val liftLabel = buildString {
+                tip.liftRef?.takeIf { it.isNotBlank() }?.let {
+                    append(it)
+                    append(' ')
+                }
+                append(tip.liftName)
+            }.trim()
+            val waitUi = SlovakiaLiveUiMappers.formatWaitTimeUiText(
+                minMinutes = tip.minMinutes,
+                maxMinutes = tip.maxMinutes,
+                isPlus = tip.isPlus
+            )
+            if (waitUi != null) {
+                val distMeters = tip.distanceMeters
+                if (distMeters != null && distMeters.isFinite() && distMeters > 0.0) {
+                    val distUi = UnitFormatter.formatDistance(
+                        meters = distMeters,
+                        preference = measurement,
+                        locale = locale
+                    ).toUiText()
+                    UiText.StringResource(
+                        R.string.live_status_fastest_lift_with_distance_format,
+                        listOf(liftLabel, waitUi, distUi, tip.comparedMaxWaitMinutes)
+                    )
+                } else {
+                    UiText.StringResource(
+                        R.string.live_status_fastest_lift_body_format,
+                        listOf(liftLabel, waitUi, tip.comparedMaxWaitMinutes)
+                    )
+                }
+            } else {
+                null
+            }
         }
         val avalancheBadgeUi = local.avalancheDangerLevel?.let { level ->
             val badgeRes = when (local.avalancheCountry) {
@@ -270,6 +325,9 @@ class ResortLiveStatusViewModel @Inject constructor(
             snowConditionGrade = summaryCard?.snowConditionGrade,
             snowConditionSummary = summaryCard?.snowConditionLabel,
             shmuSummary = stationSummaryUi.takeIf { userPrefs.showWeatherInfo },
+            shmuAlertSeverity = shmuAlertPair?.first.takeIf { userPrefs.showWeatherInfo },
+            shmuAlertBadgeText = shmuAlertPair?.second.takeIf { userPrefs.showWeatherInfo },
+            fastestLiftTipText = fastestLiftTipUi.takeIf { userPrefs.showLiftStatus },
             avalancheDangerLevel = local.avalancheDangerLevel.takeIf { userPrefs.showAvalancheInfo },
             avalancheBadgeText = avalancheBadgeUi.takeIf { userPrefs.showAvalancheInfo },
             measurementSystem = measurement,
@@ -321,6 +379,7 @@ class ResortLiveStatusViewModel @Inject constructor(
                 selectedCountryFilter = seededCountryFilter,
                 isLoading = true,
                 primaryStationReading = if (switchingPreset) null else it.primaryStationReading,
+                shmuAlertsSnapshot = if (switchingPreset) null else it.shmuAlertsSnapshot,
                 avalancheDangerLevel = if (switchingPreset) null else it.avalancheDangerLevel,
                 avalancheCountry = if (switchingPreset) null else it.avalancheCountry
             )
@@ -424,15 +483,30 @@ class ResortLiveStatusViewModel @Inject constructor(
                 }
             }
 
+            val shmuAlertsDeferred = if (resolvedCountry == ResortCountry.SK) {
+                async {
+                    regionalMountainDataCoordinator.getSlovakiaWeatherAlerts(
+                        presetId = matchedPreset?.id,
+                        latitude = effectiveLat,
+                        longitude = effectiveLon,
+                        forceRefresh = forceRefresh
+                    )
+                }
+            } else {
+                null
+            }
+
             val snap = statusDeferred.await()
             val primaryStation = stationDeferred?.await()
             val avalanchePair = avalancheDeferred?.await()
+            val shmuAlerts = shmuAlertsDeferred?.await()
 
             localState.update {
                 it.copy(
                     isLoading = false,
                     snapshot = snap ?: it.snapshot,
                     primaryStationReading = primaryStation,
+                    shmuAlertsSnapshot = shmuAlerts,
                     avalancheDangerLevel = avalanchePair?.first,
                     avalancheCountry = avalanchePair?.second
                 )
@@ -677,8 +751,12 @@ fun ResortLiveStatusSheetContent(
             }
         }
 
-        // Compact SHMÚ/ČHMÚ station + HZS/HS ČR avalanche danger badges when viewing an SK or CZ resort
-        if (state.shmuSummary != null || (state.avalancheDangerLevel != null && state.avalancheBadgeText != null)) {
+        // Compact SHMÚ/ČHMÚ station + SHMÚ alert + HZS/HS ČR avalanche danger badges
+        val hasHeaderBadges = state.shmuSummary != null ||
+            (state.shmuAlertSeverity != null && state.shmuAlertBadgeText != null) ||
+            (state.avalancheDangerLevel != null && state.avalancheBadgeText != null)
+        if (hasHeaderBadges) {
+            val context = LocalContext.current
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -720,6 +798,18 @@ fun ResortLiveStatusSheetContent(
                     }
                 }
 
+                val shmuAlertSeverity = state.shmuAlertSeverity
+                val shmuAlertBadgeText = state.shmuAlertBadgeText
+                if (shmuAlertSeverity != null && shmuAlertBadgeText != null) {
+                    CompactBadgePill(
+                        text = shmuAlertBadgeText.asString(),
+                        accent = SlovakiaLiveUiMappers.shmuAlertSeverityColor(shmuAlertSeverity),
+                        modifier = Modifier.clickable {
+                            openExternalWebPage(context, ShmuAlertDistrictMapper.SHMU_ALERTS_PORTAL_URL)
+                        }
+                    )
+                }
+
                 val dangerLevel = state.avalancheDangerLevel
                 val badgeText = state.avalancheBadgeText
                 if (dangerLevel != null && badgeText != null) {
@@ -728,6 +818,49 @@ fun ResortLiveStatusSheetContent(
                         text = badgeText.asString(),
                         accent = dangerColor
                     )
+                }
+            }
+        }
+
+        // Fastest Nearby Lift Tip (2.2)
+        state.fastestLiftTipText?.let { fastestTipUi ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = AlpineGreen.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.55f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DownhillSkiing,
+                        contentDescription = null,
+                        tint = AlpineGreen,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.live_status_fastest_lift_title),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AlpineGreen,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = fastestTipUi.asString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

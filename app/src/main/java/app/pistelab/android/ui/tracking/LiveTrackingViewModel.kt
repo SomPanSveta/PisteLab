@@ -1,5 +1,6 @@
 package app.pistelab.android.ui.tracking
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,6 +8,8 @@ import app.pistelab.android.R
 import app.pistelab.android.data.remote.group.HttpGroupLocationRepository
 import app.pistelab.android.data.remote.offline.OfflineDownloadProgressState
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
+import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
+import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.data.sensor.BarometerDataSource
 import app.pistelab.android.data.sensor.BleHeartRateDataSource
 import app.pistelab.android.data.sensor.BleHeartRateState
@@ -41,6 +44,12 @@ import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.slovakia.ChopokGuardReason
+import app.pistelab.android.domain.slovakia.ChopokGuardSeverity
+import app.pistelab.android.domain.slovakia.ChopokLinkAlert
+import app.pistelab.android.domain.slovakia.ChopokLinkGuard
+import app.pistelab.android.domain.slovakia.ChopokSide
+import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.ui.group.GroupMeetupBannerUi
 import app.pistelab.android.ui.group.buildMeetupBannerUi
 import app.pistelab.android.ui.group.buildMeetupMapPin
@@ -50,11 +59,14 @@ import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
+import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.LiveUserLocationMarker
 import app.pistelab.android.ui.map.MapAnnotationPin
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -159,6 +171,14 @@ data class UnfinishedSessionPromptUi(
     val pointCount: Int
 )
 
+@Immutable
+data class ChopokLinkAlertUi(
+    val alertKey: String,
+    val isCritical: Boolean,
+    val title: UiText,
+    val body: UiText
+)
+
 sealed interface LiveTrackingEvent {
     data class OpenRecoveredSessionDetail(val sessionId: String) : LiveTrackingEvent
 }
@@ -224,6 +244,7 @@ data class LiveTrackingUiState(
     val postSessionSummary: PostSessionSummaryUi? = null,
     val recentlySavedSessionId: String? = null,
     val carDriveAlertStartTimestampMs: Long? = null,
+    val chopokLinkAlert: ChopokLinkAlertUi? = null,
     val unfinishedSessionPrompt: UnfinishedSessionPromptUi? = null,
     val isFinalizingRecovery: Boolean = false,
     val gpsDiagnostics: GpsDiagnosticsUiState = GpsDiagnosticsUiState(),
@@ -258,6 +279,7 @@ data class LiveTrackingUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LiveTrackingViewModel @Inject constructor(
+    @param:ApplicationContext private val appContext: Context,
     private val trackingController: TrackingSessionController,
     private val locationDataSource: LocationDataSource,
     private val barometerDataSource: BarometerDataSource,
@@ -269,7 +291,9 @@ class LiveTrackingViewModel @Inject constructor(
     private val resortOfflineManager: ResortOfflineManager,
     private val bleHeartRateDataSource: BleHeartRateDataSource,
     private val enduranceMonitor: EnduranceMonitor,
-    private val groupLocationRepository: HttpGroupLocationRepository
+    private val groupLocationRepository: HttpGroupLocationRepository,
+    private val resortLiveStatusRepository: ResortLiveStatusRepository,
+    private val shmuWeatherRepository: ShmuWeatherRepository
 ) : ViewModel() {
 
     private val hasHardwareBarometer = barometerDataSource.isBarometerAvailable
@@ -293,6 +317,13 @@ class LiveTrackingViewModel @Inject constructor(
     private val throttledMapPointsFlow = MutableStateFlow<List<TrackPoint>>(emptyList())
     private val historicalMaxRunSpeedFlow = MutableStateFlow(0f)
     private val isFinalizingRecoveryFlow = MutableStateFlow(false)
+    private val chopokLinkAlertFlow = MutableStateFlow<ChopokLinkAlertUi?>(null)
+    private val dismissedChopokAlertKeysFlow = MutableStateFlow<Set<String>>(emptySet())
+    private var chopokSessionHomeSide: ChopokSide? = null
+    private var cachedJasnaLiveSnapshot: ResortLiveStatusSnapshot? = null
+    private var cachedChopokWindMps: Float? = null
+    private var lastChopokRemoteFetchMs: Long = 0L
+    private var lastPublishedWearAlertKey: String? = null
 
     private val _events = Channel<LiveTrackingEvent>(capacity = Channel.BUFFERED)
     val events: Flow<LiveTrackingEvent> = _events.receiveAsFlow()
@@ -305,6 +336,7 @@ class LiveTrackingViewModel @Inject constructor(
         observeThrottledLiveMapPointsWhileResumed()
         observeDailyStatsForGroupLeaderboard()
         observeSessionStatusToResetPocketLock()
+        observeChopokLinkGuard()
     }
 
     private val elapsedClockTickFlow: Flow<Long> = combine(
@@ -1162,7 +1194,11 @@ class LiveTrackingViewModel @Inject constructor(
             isFinalizingRecovery = ext.isFinalizingRecovery,
             gpsDiagnostics = gpsDiagnosticsUi
         )
-    }.stateIn(
+    }
+        .combine(chopokLinkAlertFlow) { state, chopokAlert ->
+            state.copy(chopokLinkAlert = chopokAlert)
+        }
+        .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = LiveTrackingUiState(
@@ -1604,7 +1640,224 @@ class LiveTrackingViewModel @Inject constructor(
         val version: Int
     )
 
+    fun dismissChopokLinkAlert(alertKey: String) {
+        dismissedChopokAlertKeysFlow.value = dismissedChopokAlertKeysFlow.value + alertKey
+        if (chopokLinkAlertFlow.value?.alertKey == alertKey) {
+            chopokLinkAlertFlow.value = null
+        }
+        if (lastPublishedWearAlertKey == alertKey) {
+            wearDataLayerBridge.updateSafetyAlert(null, false)
+            lastPublishedWearAlertKey = null
+        }
+    }
+
+    private fun observeChopokLinkGuard() {
+        viewModelScope.launch {
+            combine(
+                trackingController.snapshot,
+                userPreferencesRepository.userPreferences,
+                dismissedChopokAlertKeysFlow
+            ) { snap, prefs, dismissedKeys ->
+                Triple(snap, prefs, dismissedKeys)
+            }.collect { (snap, prefs, dismissedKeys) ->
+                val isRecordingOrPaused = snap.status == RecordingLifecycleStatus.RECORDING ||
+                    snap.status == RecordingLifecycleStatus.PAUSED
+                if (!isRecordingOrPaused) {
+                    chopokSessionHomeSide = null
+                    if (dismissedChopokAlertKeysFlow.value.isNotEmpty()) {
+                        dismissedChopokAlertKeysFlow.value = emptySet()
+                    }
+                    if (chopokLinkAlertFlow.value != null) {
+                        chopokLinkAlertFlow.value = null
+                    }
+                    if (lastPublishedWearAlertKey != null) {
+                        wearDataLayerBridge.updateSafetyAlert(null, false)
+                        lastPublishedWearAlertKey = null
+                    }
+                    return@collect
+                }
+
+                val lat = snap.latestLatitude
+                val lon = snap.latestLongitude
+                if (lat == null || lon == null || !lat.isFinite() || !lon.isFinite()) {
+                    return@collect
+                }
+
+                val currentSide = ChopokLinkGuard.classifySide(lat, lon)
+                if (chopokSessionHomeSide == null &&
+                    (currentSide == ChopokSide.NORTH || currentSide == ChopokSide.SOUTH)
+                ) {
+                    chopokSessionHomeSide = currentSide
+                }
+                val homeSide = chopokSessionHomeSide
+                if (homeSide == null || currentSide == ChopokSide.OUTSIDE_JASNA) {
+                    if (chopokLinkAlertFlow.value != null) {
+                        chopokLinkAlertFlow.value = null
+                    }
+                    if (lastPublishedWearAlertKey != null) {
+                        wearDataLayerBridge.updateSafetyAlert(null, false)
+                        lastPublishedWearAlertKey = null
+                    }
+                    return@collect
+                }
+
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastChopokRemoteFetchMs >= CHOPOK_GUARD_REFRESH_INTERVAL_MS) {
+                    lastChopokRemoteFetchMs = nowMs
+                    launch {
+                        runCatching {
+                            resortLiveStatusRepository.getLiveStatus(
+                                resortName = JASNA_CANONICAL_NAME,
+                                latitude = lat,
+                                longitude = lon,
+                                forceRefresh = false,
+                                publishToMapOverlay = false
+                            )
+                        }.onSuccess { cachedJasnaLiveSnapshot = it }
+
+                        runCatching {
+                            shmuWeatherRepository.getStationsForResort(
+                                latitude = lat,
+                                longitude = lon,
+                                forceRefresh = false
+                            ).getOrNull()
+                        }.onSuccess { shmuSnap ->
+                            val chopokReading = shmuSnap?.readings?.firstOrNull { it.stationId == CHOPOK_SHMU_STATION_ID }
+                                ?: shmuSnap?.readings?.firstOrNull()
+                            val wind = listOfNotNull(
+                                chopokReading?.windGustMps,
+                                chopokReading?.windSpeedMps
+                            ).maxOrNull()
+                            if (wind != null && wind.isFinite()) {
+                                cachedChopokWindMps = wind
+                            }
+                        }
+                    }
+                }
+
+                val localBratislavaMinutesOfDay = runCatching {
+                    val zoned = ZonedDateTime.now(ZoneId.of("Europe/Bratislava"))
+                    zoned.hour * 60 + zoned.minute
+                }.getOrNull()
+
+                val rawAlert = ChopokLinkGuard.evaluate(
+                    homeSide = homeSide,
+                    currentLat = lat,
+                    currentLon = lon,
+                    snapshot = cachedJasnaLiveSnapshot ?: resortLiveStatusRepository.latestSnapshot.value,
+                    chopokWindMps = cachedChopokWindMps,
+                    localMinutesOfDay = localBratislavaMinutesOfDay
+                )
+
+                if (rawAlert == null || rawAlert.alertKey in dismissedKeys) {
+                    if (chopokLinkAlertFlow.value != null) {
+                        chopokLinkAlertFlow.value = null
+                    }
+                    if (lastPublishedWearAlertKey != null) {
+                        wearDataLayerBridge.updateSafetyAlert(null, false)
+                        lastPublishedWearAlertKey = null
+                    }
+                } else {
+                    val alertUi = mapChopokAlertToUi(rawAlert, prefs.measurementSystem)
+                    chopokLinkAlertFlow.value = alertUi
+                    if (lastPublishedWearAlertKey != rawAlert.alertKey) {
+                        val wearText = buildWearChopokAlertText(rawAlert, prefs.measurementSystem)
+                            .asString(appContext)
+                        wearDataLayerBridge.updateSafetyAlert(
+                            alertText = wearText,
+                            isCritical = rawAlert.severity == ChopokGuardSeverity.CRITICAL
+                        )
+                        lastPublishedWearAlertKey = rawAlert.alertKey
+                    }
+                }
+            }
+        }
+    }
+
+    private fun chopokSideLabel(side: ChopokSide): UiText = when (side) {
+        ChopokSide.NORTH -> UiText.StringResource(R.string.chopok_side_north)
+        ChopokSide.SOUTH -> UiText.StringResource(R.string.chopok_side_south)
+        else -> UiText.StringResource(R.string.chopok_side_north)
+    }
+
+    private fun mapChopokAlertToUi(
+        alert: ChopokLinkAlert,
+        measurementSystem: MeasurementSystem
+    ): ChopokLinkAlertUi {
+        val isCritical = alert.severity == ChopokGuardSeverity.CRITICAL
+        val title = UiText.StringResource(
+            if (isCritical) R.string.chopok_guard_title_critical else R.string.chopok_guard_title_warning
+        )
+        val fromSide = chopokSideLabel(alert.currentSide)
+        val toSide = chopokSideLabel(alert.homeSide)
+        val body = when (alert.reason) {
+            ChopokGuardReason.LINK_WIND_HOLD_OPPOSITE_SIDE -> UiText.StringResource(
+                R.string.chopok_guard_reason_wind_hold,
+                listOf(fromSide, toSide)
+            )
+            ChopokGuardReason.LINK_CLOSED_OPPOSITE_SIDE -> UiText.StringResource(
+                R.string.chopok_guard_reason_closed,
+                listOf(fromSide, toSide)
+            )
+            ChopokGuardReason.HIGH_WIND_OPPOSITE_SIDE -> {
+                val windUi = UnitFormatter.formatLiveSpeed(
+                    speedMps = alert.chopokWindMps ?: ChopokLinkGuard.WARNING_WIND_MPS,
+                    preference = measurementSystem
+                ).toUiText()
+                UiText.StringResource(
+                    R.string.chopok_guard_reason_high_wind,
+                    listOf(windUi, fromSide, toSide)
+                )
+            }
+            ChopokGuardReason.LAST_LIFT_APPROACHING_OPPOSITE_SIDE -> UiText.StringResource(
+                R.string.chopok_guard_reason_last_lift,
+                listOf(fromSide, toSide, (alert.minutesToLastLift ?: 0).coerceAtLeast(0))
+            )
+        }
+        return ChopokLinkAlertUi(
+            alertKey = alert.alertKey,
+            isCritical = isCritical,
+            title = title,
+            body = body
+        )
+    }
+
+    private fun buildWearChopokAlertText(
+        alert: ChopokLinkAlert,
+        measurementSystem: MeasurementSystem
+    ): UiText {
+        val fromSide = chopokSideLabel(alert.currentSide)
+        val toSide = chopokSideLabel(alert.homeSide)
+        return when (alert.reason) {
+            ChopokGuardReason.LINK_WIND_HOLD_OPPOSITE_SIDE -> UiText.StringResource(
+                R.string.chopok_guard_wear_wind_hold,
+                listOf(fromSide, toSide)
+            )
+            ChopokGuardReason.LINK_CLOSED_OPPOSITE_SIDE -> UiText.StringResource(
+                R.string.chopok_guard_wear_closed,
+                listOf(fromSide, toSide)
+            )
+            ChopokGuardReason.HIGH_WIND_OPPOSITE_SIDE -> {
+                val windUi = UnitFormatter.formatLiveSpeed(
+                    speedMps = alert.chopokWindMps ?: ChopokLinkGuard.WARNING_WIND_MPS,
+                    preference = measurementSystem
+                ).toUiText()
+                UiText.StringResource(
+                    R.string.chopok_guard_wear_high_wind,
+                    listOf(windUi, fromSide, toSide)
+                )
+            }
+            ChopokGuardReason.LAST_LIFT_APPROACHING_OPPOSITE_SIDE -> UiText.StringResource(
+                R.string.chopok_guard_wear_last_lift,
+                listOf(fromSide, toSide, (alert.minutesToLastLift ?: 0).coerceAtLeast(0))
+            )
+        }
+    }
+
     companion object {
+        private const val CHOPOK_GUARD_REFRESH_INTERVAL_MS = 180_000L
+        private const val CHOPOK_SHMU_STATION_ID = 11916
+        private const val JASNA_CANONICAL_NAME = "Jasná Nízke Tatry"
         private const val LIVE_MAP_THROTTLE_MS = 1_500L
         private const val LIVE_MAP_MIN_DISPLACEMENT_METERS = 3.0
         private const val ENDURANCE_LIVE_MAP_THROTTLE_MS = 5_000L

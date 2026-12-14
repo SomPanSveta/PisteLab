@@ -42,6 +42,10 @@ import app.pistelab.android.domain.slovakia.EawsAvalancheRegion
 import app.pistelab.android.domain.slovakia.ElevationBandKind
 import app.pistelab.android.domain.slovakia.RegionalAvalancheBulletin
 import app.pistelab.android.domain.slovakia.ResortWebcam
+import app.pistelab.android.domain.slovakia.ShmuAlertCategory
+import app.pistelab.android.domain.slovakia.ShmuAlertDistrictMapper
+import app.pistelab.android.domain.slovakia.ShmuAlertSeverity
+import app.pistelab.android.domain.slovakia.ShmuAlertsSnapshot
 import app.pistelab.android.domain.slovakia.ShmuStationReading
 import app.pistelab.android.domain.slovakia.ShmuStationsSnapshot
 import app.pistelab.android.domain.status.LiveFacilityStatus
@@ -135,6 +139,30 @@ data class HzsAvalancheCardUi(
     val expandDetailsLabel: UiText = UiText.StringResource(R.string.hzs_expand_details),
     val openPortalLabel: UiText = UiText.StringResource(R.string.hzs_open_portal_action),
     val portalUrl: String = HzsAvalancheRepository.HZS_PORTAL_URL
+)
+
+@Immutable
+data class ShmuAlertItemUi(
+    val id: String,
+    val districtName: String,
+    val severity: ShmuAlertSeverity,
+    val degreeBadge: UiText,
+    val categoryLabel: UiText,
+    val eventTitle: String,
+    val onsetEpochMs: Long?,
+    val expiresEpochMs: Long?,
+    val detailUrl: String
+)
+
+@Immutable
+data class ShmuWeatherAlertsCardUi(
+    val fetchedAtEpochMs: Long,
+    val isStale: Boolean,
+    val maxSeverity: ShmuAlertSeverity,
+    val alerts: List<ShmuAlertItemUi>,
+    val sectionTitle: UiText = UiText.StringResource(R.string.shmu_alerts_section_title),
+    val sourceAttribution: UiText = UiText.StringResource(R.string.shmu_alerts_source_attribution),
+    val portalUrl: String = ShmuAlertDistrictMapper.SHMU_ALERTS_PORTAL_URL
 )
 
 @Immutable
@@ -1169,6 +1197,68 @@ object SlovakiaLiveUiMappers {
             hasPanomax -> UiText.StringResource(R.string.webcams_attribution_panomax)
             else -> null
         }
+    }
+
+    fun shmuAlertSeverityColor(severity: ShmuAlertSeverity): Color = when (severity) {
+        ShmuAlertSeverity.YELLOW_1 -> Color(0xFFEAB308)
+        ShmuAlertSeverity.ORANGE_2 -> Color(0xFFF97316)
+        ShmuAlertSeverity.RED_3 -> Color(0xFFEF4444)
+    }
+
+    @StringRes
+    fun shmuAlertDegreeLabelRes(severity: ShmuAlertSeverity): Int = when (severity) {
+        ShmuAlertSeverity.YELLOW_1 -> R.string.shmu_alert_degree_1
+        ShmuAlertSeverity.ORANGE_2 -> R.string.shmu_alert_degree_2
+        ShmuAlertSeverity.RED_3 -> R.string.shmu_alert_degree_3
+    }
+
+    @StringRes
+    fun shmuAlertCategoryLabelRes(category: ShmuAlertCategory): Int = when (category) {
+        ShmuAlertCategory.WIND_MOUNTAINS -> R.string.shmu_alert_category_wind_mountains
+        ShmuAlertCategory.WIND -> R.string.shmu_alert_category_wind
+        ShmuAlertCategory.SNOW_ICE -> R.string.shmu_alert_category_snow_ice
+        ShmuAlertCategory.SNOW_DRIFTS -> R.string.shmu_alert_category_snow_drifts
+        ShmuAlertCategory.LOW_TEMP -> R.string.shmu_alert_category_low_temp
+        ShmuAlertCategory.FOG -> R.string.shmu_alert_category_fog
+        ShmuAlertCategory.RAIN -> R.string.shmu_alert_category_rain
+        ShmuAlertCategory.THUNDERSTORM -> R.string.shmu_alert_category_thunderstorm
+        ShmuAlertCategory.OTHER -> R.string.shmu_alert_category_other
+    }
+
+    fun mapShmuAlerts(snapshot: ShmuAlertsSnapshot): ShmuWeatherAlertsCardUi? {
+        if (snapshot.alerts.isEmpty()) return null
+        val sortedAlerts = snapshot.alerts.sortedByDescending { it.severity.degree }
+        val maxSeverity = sortedAlerts.first().severity
+        val items = sortedAlerts.map { alert ->
+            ShmuAlertItemUi(
+                id = alert.id,
+                districtName = alert.districtName,
+                severity = alert.severity,
+                degreeBadge = UiText.StringResource(shmuAlertDegreeLabelRes(alert.severity)),
+                categoryLabel = UiText.StringResource(shmuAlertCategoryLabelRes(alert.category)),
+                eventTitle = alert.eventTitle,
+                onsetEpochMs = alert.onsetEpochMs,
+                expiresEpochMs = alert.expiresEpochMs,
+                detailUrl = alert.detailUrl.ifBlank { ShmuAlertDistrictMapper.SHMU_ALERTS_PORTAL_URL }
+            )
+        }
+        return ShmuWeatherAlertsCardUi(
+            fetchedAtEpochMs = snapshot.fetchedAtEpochMs,
+            isStale = snapshot.isStale,
+            maxSeverity = maxSeverity,
+            alerts = items,
+            portalUrl = ShmuAlertDistrictMapper.SHMU_ALERTS_PORTAL_URL
+        )
+    }
+
+    fun mapShmuCompactAlertBadge(snapshot: ShmuAlertsSnapshot): Pair<ShmuAlertSeverity, UiText>? {
+        val top = snapshot.alerts.maxByOrNull { it.severity.degree } ?: return null
+        val categoryUi = UiText.StringResource(shmuAlertCategoryLabelRes(top.category))
+        val text = UiText.StringResource(
+            R.string.shmu_alert_compact_badge_format,
+            listOf(top.severity.degree, categoryUi)
+        )
+        return top.severity to text
     }
 
     fun mapWebcams(
