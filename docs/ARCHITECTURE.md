@@ -1,10 +1,10 @@
-# Architektúra aplikácie PisteLab (`v0.19.0`)
+# Architektúra aplikácie PisteLab (`v0.20.0`)
 
 ## 1. Architektonické princípy
 - **Clean Architecture + MVI + 2 moduly (`:app` a `:wear`):** Prísne oddelenie čistej Kotlin doménovej vrstvy (`domain/` bez akýchkoľvek `android.*` importov), dátovej vrstvy (`data/`) a Jetpack Compose prezentačnej vrstvy (`ui/`), doplnené o samostatný Wear OS modul `:wear` zdieľajúci rovnaký `applicationId` (`app.pistelab.android`) pre Wearable Data Layer.
 - **SI jednotky v jadre, lokalizácia v UI:** Všetky výpočty a Room entity pracujú výlučne v SI (`m`, `m/s`, `°C`, `degrees`, `hPa`) a surových OSM tagoch; konverzie do metrických/imperiálnych jednotiek (vrátane `cm`/`in` pre sneženie) a EU/US/JP farieb prebiehajú cez `UnitFormatter` a `PisteDifficultyMapper`.
 - **Stabilita schémy Room DB (`version = 1`):** Schéma databázy sa udržiava spätne kompatibilná vo verzii `1` bez deštruktívnych migrácií (6 zimných disciplín využíva textový stĺpec `mode`, doplnkové metadáta ako fotky dňa, pripnuté strediská predpovede, cloud backup DataStore a live status DataStore sú uložené oddelene).
-- **100 % bez API kľúčov out-of-the-box:** Všetky mapové podklady (OpenFreeMap, OpenTopoMap, OpenStreetMap, Esri Satellite, AWS Terrarium DEM, OpenSnowMap / Waymarked Trails), počasie & 10-dňová predpoveď snehu (Open-Meteo), Slovakia, Czechia, Austria, Germany & Switzerland Live Packs (87 živých SK+CZ+AT+DE+CH zdrojov v 89 predvoľbách: Intermaps Live, Swiss Native, SK+CZ+AT TMR, SkiResort ČERNÁ HORA – PEC Data Hub v2, SK/CZ/DE HTML/JSON; SHMÚ, ČHMÚ, GeoSphere Austria TAWES, LWD Tirol, LWD Bayern, DWD Open Data, SLF IMIS & MeteoSwiss horské stanice; HZS `laviny.sk`, HS ČR, 7-spolkové rakúske, bavorské `DE-BY` a švajčiarske WSL SLF EAWS/ALBINA lavínové bulletiny; 150+ živých webkamier), Overpass OSM, automatická cloudová záloha (SAF/WebDAV bez proprietárnych SDK), Strava Web Upload aj E2EE živé skupiny (`ntfy.sh` + AES-256-GCM) fungujú ihneď bez nastavovania kľúčov.
+- **100 % bez API kľúčov out-of-the-box:** Všetky mapové podklady (OpenFreeMap, OpenTopoMap, OpenStreetMap, Esri Satellite, AWS Terrarium DEM, OpenSnowMap / Waymarked Trails), počasie & 10-dňová predpoveď snehu (Open-Meteo), Slovakia, Czechia, Austria, Germany, Switzerland & Italy Live Packs (112 živých SK+CZ+AT+DE+CH+IT zdrojov v 114 predvoľbách: Intermaps Live, ODH South Tyrol CC0, Swiss & Italian Native, SK+CZ+AT TMR, SkiResort ČERNÁ HORA – PEC Data Hub v2, SK/CZ/DE HTML/JSON; SHMÚ, ČHMÚ, GeoSphere Austria TAWES, LWD Tirol, LWD Bayern, DWD Open Data, SLF IMIS, MeteoSwiss, ODH South Tyrol, MeteoTrentino, Centro Funzionale Valle d'Aosta, ARPA Lombardia & ARPA Piemonte horské stanice; HZS `laviny.sk`, HS ČR, 7-spolkové rakúske, bavorské `DE-BY`, švajčiarske WSL SLF a talianske Euregio/AINEVA/Livigno EAWS/ALBINA lavínové bulletiny; 200+ živých webkamier), Overpass OSM, automatická cloudová záloha (SAF/WebDAV bez proprietárnych SDK), Strava Web Upload aj E2EE živé skupiny (`ntfy.sh` + AES-256-GCM) fungujú ihneď bez nastavovania kľúčov.
 
 ---
 
@@ -35,11 +35,12 @@ app.pistelab.android/
 │   │   ├── czechia/                      # ChmuWeatherRepository (24 staníc ČHMÚ) & HsCzAvalancheRepository (HS ČR EAWS)
 │   │   ├── germany/                      # GermanyWeatherRepository (20 LWD Bayern + 13 DWD POI CSV) & GermanyAvalancheRepository (DE-BY EAWS)
 │   │   ├── group/                        # Zero-config AES-256-GCM E2EE relay (ntfy.sh) + Meet-up/statusy/rebríček
+│   │   ├── italy/                        # ItalyWeatherRepository (1 000+ staníc: ODH/MeteoTrentino, VdA, ARPA Lombardia/Piemonte) & ItalyAvalancheRepository (Euregio/AINEVA/Livigno, 119 mikroregiónov)
 │   │   ├── offline/                      # 1-klik offline sťahovanie strediska (MapLibre + DEM + Overpass OSM)
 │   │   ├── osm/                          # Multi-mirror Overpass klient, OsmPisteMatchingService, ResortExplorerRepository
-│   │   ├── regional/                     # RegionalMountainDataCoordinator (zjednotená SK + CZ + AT + DE + CH orchestrácia staníc, lavín a webkamier)
+│   │   ├── regional/                     # RegionalMountainDataCoordinator (zjednotená SK + CZ + AT + DE + CH + IT orchestrácia staníc, lavín a webkamier)
 │   │   ├── slovakia/                     # ShmuWeatherRepository (20 staníc), HzsAvalancheRepository (SK-01..SK-08), WebcamPreviewRepository (36 SK kamier)
-│   │   ├── status/                       # ResortLiveStatusRepository (87 SK+CZ+AT+DE+CH zdrojov: Intermaps, Swiss Native, TMR, Data Hub v2, SK/CZ/DE HTML/JSON, Liftie/JSON, OSM)
+│   │   ├── status/                       # ResortLiveStatusRepository (112 SK+CZ+AT+DE+CH+IT zdrojov: Intermaps, ODH CC0, Swiss/Italian Native, TMR, Data Hub v2, SK/CZ/DE HTML/JSON, OSM)
 │   │   ├── strava/                       # Asistovaný Strava Web Upload + voliteľný Strava OAuth2 Direct API
 │   │   ├── switzerland/                  # SwitzerlandWeatherRepository (207 SLF IMIS + 160 MeteoSwiss SwissMetNet) & SwitzerlandAvalancheRepository (WSL SLF 133 CH-* regiónov)
 │   │   ├── update/                       # 1-klik In-App APK Self-Updater (SHA-256 overenie + FileProvider install)
@@ -65,13 +66,14 @@ app.pistelab.android/
 │   ├── export/                           # GpxGenerator/GpxParser, FitGenerator/FitParser, SeasonBackupArchiveCodec
 │   ├── germany/                          # GermanResortCatalog (18 DE stredísk), GermanStationsAndWebcams (20 LWD Bayern + 13 DWD + 40 webkamier), LwdBayernStationParser, DwdPoiCsvParser, GermanAvalancheCatalog (DE-BY-11..60)
 │   ├── health/                           # HealthConnectRecordMapper (6 disciplín & MET tabuľka)
+│   ├── italy/                            # ItalianResortCatalog (25 IT stredísk), ItalianStationsAndWebcams (1 000+ staníc + 50 webkamier), ItalianWeatherParsers, ItalianAvalancheCatalog (119 mikroregiónov)
 │   ├── model/                            # Kanonické doménové modely (SI, 6 SkiMode, 8 GearCategory)
-│   ├── regional/                         # RegionalResortCatalog (89 SK+CZ+AT+DE+CH stredísk = 15 SK + 12 CZ + 24 AT + 18 DE + 20 CH, All/SK/CZ/AT/DE/CH filter) & zdieľaný EawsCaamlv6AvalancheParser
+│   ├── regional/                         # RegionalResortCatalog (114 SK+CZ+AT+DE+CH+IT stredísk = 15 SK + 12 CZ + 24 AT + 18 DE + 20 CH + 25 IT, All/SK/CZ/AT/DE/CH/IT filter) & zdieľaný EawsCaamlv6AvalancheParser
 │   ├── repository/                       # Rozhrania repozitárov
 │   ├── resort/                           # ResortExplorerCalculator & modely dokončenia zjazdoviek/lanoviek
 │   ├── season/                           # SeasonPassportCalculator & RFC 4180 SeasonCsvExporter
 │   ├── slovakia/                         # SlovakResortCatalog (15 SK stredísk + 20 SHMÚ staníc + 36 webkamier), ShmuWeatherParser, HzsAvalancheParser
-│   ├── status/                           # BuiltInLiveFeedTarget (87 zdrojov = 14 SK + 11 CZ + 24 AT + 18 DE + 20 CH), IntermapsResortStatusParser, SwissNativeResortStatusParser, SkiResortDataHubParser, TmrResortStatusParser, SlovakHtmlResortStatusParser, CzechHtmlResortStatusParser, GermanHtmlResortStatusParser, LiftieAndResortStatusParser & OSM Way ID / DE matcher
+│   ├── status/                           # BuiltInLiveFeedTarget (112 zdrojov = 14 SK + 11 CZ + 24 AT + 18 DE + 20 CH + 25 IT), IntermapsResortStatusParser, SwissNativeResortStatusParser, ItalianNativeResortStatusParser, SkiResortDataHubParser, TmrResortStatusParser, SlovakHtmlResortStatusParser, CzechHtmlResortStatusParser, GermanHtmlResortStatusParser & OSM Way ID / DE matcher
 │   ├── switzerland/                      # SwissResortCatalog (20 CH stredísk), SwissStationsAndWebcams (207 SLF IMIS + 160 MeteoSwiss + 40 webkamier), SlfImisStationParser, MeteoSwissStationParser, SwissAvalancheCatalog (133 CH-* mikroregiónov)
 │   ├── wear/                             # WearSyncCodec & WearStandaloneSessionCodec (NDJSON+CSV+GZIP)
 │   └── weather/                          # SnowForecastCalculator (10 dní, nočný/denný sneh, 0 °C, vietor)
@@ -89,9 +91,9 @@ app.pistelab.android/
 │   ├── resort/                           # Prieskumník strediska (% dokončenia zjazdoviek/lanoviek + mapa)
 │   ├── season/                           # Sezónny pas, mapa stredísk s % odznakmi, zimný kalendár & CSV export
 │   ├── settings/                         # Jazyk, téma, jednotky, BLE HR, Wear sync, Cloud Backup, Live Status feed, Strava, výbava
-│   ├── slovakia/                         # Regionálne SK+CZ+AT+DE+CH UI mappery & Bento karty (All/SK/CZ/AT/DE/CH filter, SHMÚ/ČHMÚ/GeoSphere/LWD/DWD/SLF/MeteoSwiss stanice, EAWS ružica, Webkamery)
+│   ├── slovakia/                         # Regionálne SK+CZ+AT+DE+CH+IT UI mappery & Bento karty (All/SK/CZ/AT/DE/CH/IT filter, SHMÚ/ČHMÚ/GeoSphere/LWD/DWD/SLF/MeteoSwiss/ODH/MeteoTrentino/VdA/ARPA stanice, EAWS ružica, Webkamery)
 │   ├── sos/                              # Vysoko-kontrastná offline SOS karta Horskej služby
-│   ├── status/                           # Filtrovateľný spodný hárok ResortLiveStatusSheet (s prepínačom All/SK/CZ/AT/DE/CH)
+│   ├── status/                           # Filtrovateľný spodný hárok ResortLiveStatusSheet (s prepínačom All/SK/CZ/AT/DE/CH/IT)
 │   ├── theme/                            # Svetlý aj čistý OLED tmavý režim + adaptívna typografia
 │   ├── tracking/                         # Live HUD / Mapa, 6-disciplínová lišta, GPS diagnostika, Pocket Lock, 10x simulátor
 │   └── trim/                             # Nedeštruktívne orezanie záznamu
@@ -260,7 +262,7 @@ data class OsmAreaCacheEntity(
 - **EXIF fotky dňa:** JSON sidecar súbory v `filesDir/session_photos/<sessionId>.json` (`SessionPhotoPin`).
 - **Pripnuté strediská & cache predpovede snehu:** `filesDir/favorite_resorts.json` + 2-hodinová JSON cache v `cacheDir/snow_forecast_cache/`.
 - **Živý stav lanoviek a zjazdoviek:** 10-minútová pamäťová + disková cache v `cacheDir/live_status_cache/` (vrátane TMR snehu a čakania) a izolovaný DataStore `pistelab_live_status_prefs` (vylúčený z Android Auto Backup).
-- **Slovakia, Czechia, Austria, Germany & Switzerland Live Packs cache (SHMÚ/ČHMÚ/GeoSphere/LWD Tirol/LWD Bayern/DWD/SLF IMIS/MeteoSwiss, HZS/HS ČR/AT/DE-BY/CH SLF EAWS, Webkamery):** Disková + pamäťová cache v `cacheDir/slovakia_live_cache/`, `cacheDir/czechia_live_cache/`, `cacheDir/austria_live_cache/`, `cacheDir/germany_live_cache/` a `cacheDir/switzerland_live_cache/` (5–15 min meteorologické stanice a webkamery, 1 h lavínový bulletin) s offline stale fallbackom a automatickým polnočným (UTC/CET) prechodom.
+- **Slovakia, Czechia, Austria, Germany, Switzerland & Italy Live Packs cache (SHMÚ/ČHMÚ/GeoSphere/LWD Tirol/LWD Bayern/DWD/SLF IMIS/MeteoSwiss/ODH/MeteoTrentino/VdA/ARPA, HZS/HS ČR/AT/DE-BY/CH SLF/IT Euregio & AINEVA EAWS, Webkamery):** Disková + pamäťová cache v `cacheDir/slovakia_live_cache/`, `cacheDir/czechia_live_cache/`, `cacheDir/austria_live_cache/`, `cacheDir/germany_live_cache/`, `cacheDir/switzerland_live_cache/` a `cacheDir/italy_live_cache/` (5–15 min meteorologické stanice a webkamery, 24 h registre staníc, 1 h lavínový bulletin) s offline stale fallbackom a automatickým polnočným (UTC/CET) prechodom.
 - **Automatická cloudová záloha:** Izolovaný DataStore `pistelab_cloud_backup_prefs` (vylúčený z Android Auto Backup) s AES-256-GCM šifrovaným heslom WebDAV v Android Keystore.
 - **Samostatné záznamy z hodiniek (`:wear`):** Odolné inkrementálne NDJSON súbory v `filesDir/standalone_sessions/<sessionId>.ndjson` na hodinkách a GZIP `Asset` prenos cez `/pistelab/standalone_session/<id>` s ACK potvrdením `/pistelab/standalone_ack`.
 - **Offline DEM reliéf:** Perzistentné AWS Terrarium PNG dlaždice v `noBackupFilesDir/terrarium_dem_tiles/`.
