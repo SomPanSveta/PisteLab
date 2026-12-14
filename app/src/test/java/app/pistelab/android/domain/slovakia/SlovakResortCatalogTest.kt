@@ -73,9 +73,14 @@ class SlovakResortCatalogTest {
             SlovakResortCatalog.matchPreset(latitude = 49.1380, longitude = 20.0590)?.id
         )
 
-        // Foreign resorts must NOT falsely match Slovak presets
+        // Foreign resorts must NOT falsely match Slovak presets (including English word "Lucky")
         assertNull(SlovakResortCatalog.matchPreset(resortName = "Zermatt", latitude = 46.0207, longitude = 7.7491))
         assertNull(SlovakResortCatalog.matchPreset(resortName = "St. Anton", latitude = 47.1296, longitude = 10.2682))
+        assertNull(SlovakResortCatalog.matchPreset(resortName = "Lucky Peak Ski Area", latitude = 43.55, longitude = -116.05))
+        assertEquals(
+            SlovakResortCatalog.JASNA.id,
+            SlovakResortCatalog.matchPreset(resortName = "Jasná Lúčky")?.id
+        )
     }
 
     @Test

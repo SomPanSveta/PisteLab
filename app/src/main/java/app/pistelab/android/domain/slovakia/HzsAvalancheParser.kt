@@ -141,7 +141,15 @@ object HzsAvalancheParser {
                 )
             )
         }
-        return parsed.sortedWith(
+        val deduplicated = LinkedHashMap<Pair<ElevationBandKind, Int?>, AvalancheElevationRating>()
+        for (rating in parsed) {
+            val key = rating.bandKind to rating.thresholdMeters
+            val existing = deduplicated[key]
+            if (existing == null || rating.dangerLevel > existing.dangerLevel) {
+                deduplicated[key] = rating
+            }
+        }
+        return deduplicated.values.sortedWith(
             compareBy<AvalancheElevationRating> {
                 when (it.bandKind) {
                     ElevationBandKind.ABOVE_METERS, ElevationBandKind.ABOVE_TREELINE -> 0
@@ -199,6 +207,8 @@ object HzsAvalancheParser {
         return when {
             beginM != null && endM == null -> ElevationBandKind.ABOVE_METERS to beginM
             endM != null && beginM == null -> ElevationBandKind.BELOW_METERS to endM
+            beginM == 0 && endM != null && endM > 0 -> ElevationBandKind.BELOW_METERS to endM
+            beginM != null && beginM > 0 && endM != null && endM >= 2500 -> ElevationBandKind.ABOVE_METERS to beginM
             else -> ElevationBandKind.ALL to null
         }
     }

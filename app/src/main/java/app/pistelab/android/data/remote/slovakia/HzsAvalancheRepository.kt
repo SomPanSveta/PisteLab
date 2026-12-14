@@ -173,10 +173,13 @@ class HzsAvalancheRepository @Inject constructor(
     private fun writeDiskCache(lang: String, snapshot: HzsAvalancheSnapshot) {
         runCatching {
             val file = cacheFileFor(lang)
-            file.writeText(
-                json.encodeToString(HzsAvalancheSnapshot.serializer(), snapshot),
-                Charsets.UTF_8
-            )
+            val payload = json.encodeToString(HzsAvalancheSnapshot.serializer(), snapshot)
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(payload, Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(payload, Charsets.UTF_8)
+                tmp.delete()
+            }
         }
     }
 

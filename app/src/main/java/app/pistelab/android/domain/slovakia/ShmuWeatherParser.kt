@@ -31,15 +31,23 @@ object ShmuWeatherParser {
     private val JSON_FILE_REGEX = Regex("""href\s*=\s*["']([^"']*aws1min[^"']*\.json)["']""", RegexOption.IGNORE_CASE)
 
     /**
-     * Extracts the latest `YYYYMMDD` subdirectory name from the SHMÚ `/now/data/` HTML index.
+     * Extracts all `YYYYMMDD` subdirectory names sorted newest-first from the SHMÚ `/now/data/`
+     * HTML index (supports graceful fallback across midnight CET directory rollovers).
      */
-    fun extractLatestDateDirectory(indexHtml: String): String? {
-        if (indexHtml.isBlank()) return null
+    fun extractDateDirectoriesDescending(indexHtml: String): List<String> {
+        if (indexHtml.isBlank()) return emptyList()
         return DATE_DIR_REGEX.findAll(indexHtml)
             .map { it.groupValues[1] }
             .distinct()
-            .maxOrNull()
+            .sortedDescending()
+            .toList()
     }
+
+    /**
+     * Extracts the latest `YYYYMMDD` subdirectory name from the SHMÚ `/now/data/` HTML index.
+     */
+    fun extractLatestDateDirectory(indexHtml: String): String? =
+        extractDateDirectoriesDescending(indexHtml).firstOrNull()
 
     /**
      * Extracts the newest `aws1min*.json` href from a SHMÚ daily folder HTML index.

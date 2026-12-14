@@ -4,6 +4,7 @@ import android.icu.util.LocaleData
 import android.icu.util.ULocale
 import android.os.Build
 import androidx.annotation.StringRes
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Immutable
 import app.pistelab.android.R
 import app.pistelab.android.domain.model.MeasurementSystem
@@ -389,8 +390,20 @@ object UnitFormatter {
         }
     }
 
+    /**
+     * Resolves the active in-app locale (respecting Per-App Language on Android 8–12 AppCompat
+     * backport as well as Android 13+ platform locales), falling back cleanly to [Locale.getDefault]
+     * in JVM unit tests.
+     */
+    fun activeAppLocale(): Locale {
+        return runCatching {
+            AppCompatDelegate.getApplicationLocales()[0]
+        }.getOrNull() ?: Locale.getDefault()
+    }
+
     @StringRes
     fun compassDirectionResId(azimuthDegrees: Float): Int {
+        if (!azimuthDegrees.isFinite()) return R.string.group_compass_n
         val normalized = ((azimuthDegrees % 360f) + 360f) % 360f
         val sector = (((normalized + 22.5f) / 45f).toInt()) % 8
         return when (sector) {

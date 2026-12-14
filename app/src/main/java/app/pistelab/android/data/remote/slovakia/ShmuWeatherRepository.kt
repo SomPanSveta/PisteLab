@@ -135,13 +135,22 @@ class ShmuWeatherRepository @Inject constructor(
             var resolvedDayDir = todayFolder
             var latestHref = fetchDayIndexLatestJson(todayFolder)
 
-            // Around midnight CET or delayed rollovers, fall back to listing `/data/`
+            // Around midnight CET or delayed rollovers (including when today's folder exists
+            // but has no JSON files yet), inspect the newest date directories in `/data/`.
             if (latestHref == null) {
                 val rootIndexHtml = executeGetText(SHMU_DATA_INDEX_URL)
-                val latestDir = rootIndexHtml?.let(ShmuWeatherParser::extractLatestDateDirectory)
-                if (!latestDir.isNullOrBlank()) {
-                    resolvedDayDir = latestDir
-                    latestHref = fetchDayIndexLatestJson(latestDir)
+                val candidateDirs = rootIndexHtml
+                    ?.let(ShmuWeatherParser::extractDateDirectoriesDescending)
+                    .orEmpty()
+                    .filter { it != todayFolder }
+                    .take(2)
+                for (candidateDir in candidateDirs) {
+                    val found = fetchDayIndexLatestJson(candidateDir)
+                    if (!found.isNullOrBlank()) {
+                        resolvedDayDir = candidateDir
+                        latestHref = found
+                        break
+                    }
                 }
             }
 
@@ -208,7 +217,12 @@ class ShmuWeatherRepository @Inject constructor(
     private fun writeDiskCache(snapshot: ShmuStationsSnapshot) {
         runCatching {
             val payload = json.encodeToString(ShmuStationsSnapshot.serializer(), snapshot)
-            cacheFile.writeText(payload, Charsets.UTF_8)
+            val tmp = File(cacheFile.parentFile, "${cacheFile.name}.tmp")
+            tmp.writeText(payload, Charsets.UTF_8)
+            if (!tmp.renameTo(cacheFile)) {
+                cacheFile.writeText(payload, Charsets.UTF_8)
+                tmp.delete()
+            }
         }
     }
 

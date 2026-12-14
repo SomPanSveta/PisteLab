@@ -152,4 +152,49 @@ class HzsAvalancheParserTest {
         """.trimIndent()
         assertTrue(HzsAvalancheParser.parseCaamlXml(xxeXml).isFailure)
     }
+
+    @Test
+    fun `deduplicates repeated elevation bands keeping max danger and parses numeric begin-end ElevationRange`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <ObsCollection xmlns="http://caaml.org/Schemas/V5.0/Profiles/BulletinEAWS"
+                xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="sk">
+              <observations>
+                <Bulletin xml:lang="sk">
+                  <locRef xlink:href="SK-05"/>
+                  <bulletinResultsOf>
+                    <BulletinMeasurements>
+                      <dangerRatings>
+                        <DangerRating>
+                          <validElevation xlink:href="ElevationRange_TreelineHi"/>
+                          <mainValue>2</mainValue>
+                        </DangerRating>
+                        <DangerRating>
+                          <validElevation xlink:href="ElevationRange_TreelineHi"/>
+                          <mainValue>3</mainValue>
+                        </DangerRating>
+                        <DangerRating>
+                          <validElevation>
+                            <ElevationRange>
+                              <beginPosition>0</beginPosition>
+                              <endPosition>1700</endPosition>
+                            </ElevationRange>
+                          </validElevation>
+                          <mainValue>1</mainValue>
+                        </DangerRating>
+                      </dangerRatings>
+                    </BulletinMeasurements>
+                  </bulletinResultsOf>
+                </Bulletin>
+              </observations>
+            </ObsCollection>
+        """.trimIndent()
+        val bulletin = HzsAvalancheParser.parseCaamlXml(xml).getOrThrow().bulletinsByRegion["SK-05"]!!
+        assertEquals(3, bulletin.maxDangerLevel)
+        assertEquals(2, bulletin.ratings.size)
+        assertEquals(ElevationBandKind.ABOVE_TREELINE, bulletin.ratings[0].bandKind)
+        assertEquals(3, bulletin.ratings[0].dangerLevel)
+        assertEquals(ElevationBandKind.BELOW_METERS, bulletin.ratings[1].bandKind)
+        assertEquals(1700, bulletin.ratings[1].thresholdMeters)
+    }
 }

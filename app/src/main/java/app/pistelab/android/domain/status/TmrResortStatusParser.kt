@@ -103,8 +103,9 @@ object TmrResortStatusParser {
             }
 
             if (normalizedTargetSection != null &&
-                currentSectionNormalized != null &&
-                currentSectionNormalized != normalizedTargetSection
+                (currentSectionNormalized == null ||
+                    (currentSectionNormalized != normalizedTargetSection &&
+                        !currentSectionNormalized.contains(normalizedTargetSection)))
             ) {
                 continue
             }
@@ -168,8 +169,9 @@ object TmrResortStatusParser {
             }
 
             if (normalizedTargetSection != null &&
-                currentSectionNormalized != null &&
-                currentSectionNormalized != normalizedTargetSection
+                (currentSectionNormalized == null ||
+                    (currentSectionNormalized != normalizedTargetSection &&
+                        !currentSectionNormalized.contains(normalizedTargetSection)))
             ) {
                 continue
             }

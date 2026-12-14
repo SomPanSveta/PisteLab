@@ -192,6 +192,7 @@ data class SnowForecastUiState(
 )
 
 private data class SlovakiaLivePanelState(
+    val targetKey: String? = null,
     val matchedPreset: SlovakSkiResortPreset? = null,
     val liveStatusSnapshot: ResortLiveStatusSnapshot? = null,
     val shmuSnapshot: ShmuStationsSnapshot? = null,
@@ -408,8 +409,18 @@ class SnowForecastViewModel @Inject constructor(
         if (exact != null) return exact
         val normalizedTarget = SnowForecastRepository.normalizeResortName(targetName)
         if (normalizedTarget.isEmpty()) return null
-        return resorts.firstOrNull {
+        resorts.firstOrNull {
             SnowForecastRepository.normalizeResortName(it.name) == normalizedTarget
+        }?.let { return it }
+
+        val targetPreset = SlovakResortCatalog.matchPreset(resortName = targetName) ?: return null
+        return resorts.firstOrNull { candidate ->
+            candidate.id == targetPreset.id ||
+                SlovakResortCatalog.matchPreset(
+                    resortName = candidate.name,
+                    latitude = candidate.latitude,
+                    longitude = candidate.longitude
+                )?.id == targetPreset.id
         }
     }
 
@@ -736,6 +747,7 @@ class SnowForecastViewModel @Inject constructor(
         forceRefresh: Boolean
     ) {
         slovakiaLiveJob?.cancel()
+        webcamRefreshJob?.cancel()
         val matchedPreset = SlovakResortCatalog.findById(resort.id)
             ?: SlovakResortCatalog.matchPreset(
                 resortName = resort.name,
@@ -758,20 +770,25 @@ class SnowForecastViewModel @Inject constructor(
             return
         }
 
+        val targetKey = matchedPreset?.id
+            ?: String.format(Locale.US, "coord_%.2f_%.2f", resort.latitude, resort.longitude)
+
         slovakiaLiveFlow.update { previous ->
-            val keepExisting = !switchingResort && previous.matchedPreset?.id == matchedPreset?.id
+            val keepExisting = !switchingResort && previous.targetKey == targetKey
             if (keepExisting) {
                 previous.copy(isLoadingWebcams = matchedPreset?.webcams?.isNotEmpty() == true)
             } else {
                 SlovakiaLivePanelState(
+                    targetKey = targetKey,
                     matchedPreset = matchedPreset,
                     isLoadingWebcams = matchedPreset?.webcams?.isNotEmpty() == true
                 )
             }
         }
 
+        val appLocale = UnitFormatter.activeAppLocale()
         slovakiaLiveJob = viewModelScope.launch {
-            // 1. Live TMR lifts/slopes/snow/wait status (only for TMR resorts)
+            // 1. Live TMR lifts/slopes/snow/wait status (only for TMR resorts; keep map overlay untouched)
             if (matchedPreset?.tmrResortKey != null) {
                 launch {
                     val liveSnap = runCatching {
@@ -779,11 +796,14 @@ class SnowForecastViewModel @Inject constructor(
                             resortName = matchedPreset.name,
                             latitude = matchedPreset.latitude,
                             longitude = matchedPreset.longitude,
-                            forceRefresh = forceRefresh
+                            forceRefresh = forceRefresh,
+                            publishToMapOverlay = false
                         )
                     }.getOrNull()
                     if (liveSnap != null) {
-                        slovakiaLiveFlow.update { it.copy(liveStatusSnapshot = liveSnap) }
+                        slovakiaLiveFlow.update { current ->
+                            if (current.targetKey == targetKey) current.copy(liveStatusSnapshot = liveSnap) else current
+                        }
                     }
                 }
             }
@@ -798,7 +818,9 @@ class SnowForecastViewModel @Inject constructor(
                         forceRefresh = forceRefresh
                     ).getOrNull()
                     if (shmuSnap != null && shmuSnap.readings.isNotEmpty()) {
-                        slovakiaLiveFlow.update { it.copy(shmuSnapshot = shmuSnap) }
+                        slovakiaLiveFlow.update { current ->
+                            if (current.targetKey == targetKey) current.copy(shmuSnapshot = shmuSnap) else current
+                        }
                     }
                 }
             }
@@ -808,11 +830,13 @@ class SnowForecastViewModel @Inject constructor(
                 launch {
                     val hzsRes = hzsAvalancheRepository.getBulletinForRegion(
                         region = avalancheRegion,
-                        languageTag = Locale.getDefault().language,
+                        languageTag = appLocale.language,
                         forceRefresh = forceRefresh
                     ).getOrNull()
                     if (hzsRes != null) {
-                        slovakiaLiveFlow.update { it.copy(hzsResult = hzsRes) }
+                        slovakiaLiveFlow.update { current ->
+                            if (current.targetKey == targetKey) current.copy(hzsResult = hzsRes) else current
+                        }
                     }
                 }
             }
@@ -822,7 +846,7 @@ class SnowForecastViewModel @Inject constructor(
                 launch {
                     val bitmaps = loadWebcamsForPreset(matchedPreset, forceRefresh = forceRefresh)
                     slovakiaLiveFlow.update { current ->
-                        if (current.matchedPreset?.id == matchedPreset.id) {
+                        if (current.targetKey == targetKey && current.matchedPreset?.id == matchedPreset.id) {
                             current.copy(webcamBitmaps = bitmaps, isLoadingWebcams = false)
                         } else {
                             current
@@ -876,7 +900,7 @@ class SnowForecastViewModel @Inject constructor(
         slovakiaLive: SlovakiaLivePanelState,
         measurementSystem: MeasurementSystem
     ): SnowForecastUiState {
-        val locale = Locale.getDefault()
+        val locale = UnitFormatter.activeAppLocale()
         val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, locale)
 
         val selected = controls.selectedResort

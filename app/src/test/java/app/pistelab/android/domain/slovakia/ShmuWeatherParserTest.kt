@@ -19,6 +19,10 @@ class ShmuWeatherParserTest {
             </body></html>
         """.trimIndent()
         assertEquals("20261214", ShmuWeatherParser.extractLatestDateDirectory(rootHtml))
+        assertEquals(
+            listOf("20261214", "20261213", "20261212"),
+            ShmuWeatherParser.extractDateDirectoriesDescending(rootHtml)
+        )
 
         val dayHtml = """
             <html><body>

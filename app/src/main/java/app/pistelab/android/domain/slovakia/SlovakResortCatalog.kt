@@ -231,7 +231,7 @@ object SlovakResortCatalog {
             "zahradky",
             "srdiecko",
             "krupova",
-            "lucky"
+            "jasna lucky"
         ),
         mountainRange = "Nízke Tatry",
         latitude = 48.9438,
@@ -551,8 +551,10 @@ object SlovakResortCatalog {
             // 2. Containment match (e.g. "Jasná Chopok Sever" or "Ski Štrbské Pleso")
             ALL_PRESETS.firstOrNull { preset ->
                 val pNorm = normalize(preset.shortName)
-                normName.contains(pNorm) ||
-                    preset.aliases.any { alias -> alias.length >= 5 && normName.contains(alias) }
+                containsWholePhrase(normName, pNorm) ||
+                    preset.aliases.any { alias ->
+                        alias.length >= 5 && containsWholePhrase(normName, alias)
+                    }
             }?.let { return it }
         }
 
@@ -639,6 +641,11 @@ object SlovakResortCatalog {
         return EawsAvalancheRegion.entries.minByOrNull { region ->
             GeoMath.haversineDistanceMeters(lat, lon, region.centerLat, region.centerLon)
         }
+    }
+
+    private fun containsWholePhrase(haystack: String, needle: String): Boolean {
+        if (needle.isEmpty() || haystack.length < needle.length) return false
+        return " $haystack ".contains(" $needle ")
     }
 
     internal fun normalize(raw: String?): String {

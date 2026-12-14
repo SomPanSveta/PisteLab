@@ -21,7 +21,9 @@ object LiveStatusFeatureMatcher {
 
     private val DIACRITICS_REGEX = Regex("""\p{InCombiningDiacriticalMarks}+""")
     private val NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
+    private val PAREN_SUFFIX_REGEX = Regex("""\([^)]{2,40}\)""")
     private val LEADING_REF_REGEX = Regex("""^([a-z]{0,2}\d{1,3}[a-z]?)(?:\s+|$)""")
+    private val SINGLE_LETTER_REF_REGEX = Regex("""^([A-Z])(?:\s+|[-–—]\s*)(?=[\p{Lu}\d])""")
 
     // Generic ski facility words stripped when computing semantic token overlap
     private val GENERIC_STOPWORDS = setOf(
@@ -87,6 +89,14 @@ object LiveStatusFeatureMatcher {
                 facility to normalizeEntry(rawName = facility.name, rawRef = facility.ref)
             }
         }
+        val refCountsByKind = normalizedFacilitiesByKind.mapValues { (_, entries) ->
+            val counts = HashMap<String, Int>()
+            for ((_, norm) in entries) {
+                val ref = norm.explicitOrLeadingRef ?: continue
+                counts[ref] = (counts[ref] ?: 0) + 1
+            }
+            counts
+        }
 
         val matches = ArrayList<MatchedOsmStatusFeature>()
         val seenFeatureIds = HashSet<String>(dataset.features.size)
@@ -95,6 +105,7 @@ object LiveStatusFeatureMatcher {
             if (!seenFeatureIds.add(feature.osmFeatureId)) continue
             val candidates = normalizedFacilitiesByKind[feature.kind].orEmpty()
             if (candidates.isEmpty()) continue
+            val refCounts = refCountsByKind[feature.kind].orEmpty()
 
             val osmNorm = normalizeEntry(rawName = feature.displayName, rawRef = feature.ref)
             if (osmNorm.fullNormalized.isEmpty() && osmNorm.explicitOrLeadingRef == null) continue
@@ -103,7 +114,13 @@ object LiveStatusFeatureMatcher {
             var bestScore = 0f
 
             for ((facility, facilityNorm) in candidates) {
-                val score = scoreMatch(osm = osmNorm, facility = facilityNorm)
+                val isUniqueFeedRef = facilityNorm.explicitOrLeadingRef != null &&
+                    (refCounts[facilityNorm.explicitOrLeadingRef] ?: 0) == 1
+                val score = scoreMatch(
+                    osm = osmNorm,
+                    facility = facilityNorm,
+                    isUniqueFeedRef = isUniqueFeedRef
+                )
                 if (score >= minScore && score > bestScore + 1e-4f) {
                     bestScore = score
                     bestFacility = facility
@@ -138,13 +155,26 @@ object LiveStatusFeatureMatcher {
         val targetNorm = normalizeEntry(rawName = rawName, rawRef = rawRef)
         if (targetNorm.fullNormalized.isEmpty() && targetNorm.explicitOrLeadingRef == null) return null
 
+        val candidates = facilities
+            .filter { it.kind == kind && it.status != OperationalStatus.UNKNOWN }
+            .map { it to normalizeEntry(rawName = it.name, rawRef = it.ref) }
+        val refCounts = HashMap<String, Int>()
+        for ((_, norm) in candidates) {
+            val ref = norm.explicitOrLeadingRef ?: continue
+            refCounts[ref] = (refCounts[ref] ?: 0) + 1
+        }
+
         var best: LiveFacilityStatus? = null
         var bestScore = 0f
 
-        for (facility in facilities) {
-            if (facility.kind != kind || facility.status == OperationalStatus.UNKNOWN) continue
-            val facilityNorm = normalizeEntry(rawName = facility.name, rawRef = facility.ref)
-            val score = scoreMatch(osm = targetNorm, facility = facilityNorm)
+        for ((facility, facilityNorm) in candidates) {
+            val isUniqueFeedRef = facilityNorm.explicitOrLeadingRef != null &&
+                (refCounts[facilityNorm.explicitOrLeadingRef] ?: 0) == 1
+            val score = scoreMatch(
+                osm = targetNorm,
+                facility = facilityNorm,
+                isUniqueFeedRef = isUniqueFeedRef
+            )
             if (score >= minScore && score > bestScore + 1e-4f) {
                 bestScore = score
                 best = facility
@@ -161,8 +191,17 @@ object LiveStatusFeatureMatcher {
     }
 
     private fun normalizeEntry(rawName: String?, rawRef: String?): NormalizedCandidate {
-        val normName = normalizeText(rawName)
+        val trimmedRawName = rawName?.trim().orEmpty()
+        val strippedParenName = PAREN_SUFFIX_REGEX.replace(trimmedRawName, " ").trim()
+            .ifEmpty { trimmedRawName }
+        val normName = normalizeText(strippedParenName)
         val normExplicitRef = normalizeText(rawRef).replace(" ", "").takeIf { it.isNotEmpty() }
+        val singleLetterPrefixRef = if (normExplicitRef == null) {
+            SINGLE_LETTER_REF_REGEX.find(strippedParenName)?.groupValues?.getOrNull(1)
+                ?.lowercase(Locale.ROOT)
+        } else {
+            null
+        }
 
         val fullNormalized = when {
             normExplicitRef != null && normName.isNotEmpty() -> {
@@ -180,6 +219,7 @@ object LiveStatusFeatureMatcher {
         val detectedRef = normExplicitRef
             ?: LEADING_REF_REGEX.find(fullNormalized)?.groupValues?.getOrNull(1)
                 ?.takeIf { it.isNotEmpty() }
+            ?: singleLetterPrefixRef
 
         val descriptive = when {
             detectedRef == null -> fullNormalized
@@ -202,7 +242,11 @@ object LiveStatusFeatureMatcher {
         )
     }
 
-    private fun scoreMatch(osm: NormalizedCandidate, facility: NormalizedCandidate): Float {
+    private fun scoreMatch(
+        osm: NormalizedCandidate,
+        facility: NormalizedCandidate,
+        isUniqueFeedRef: Boolean = false
+    ): Float {
         // 1. Exact full normalized name match (including ref if present)
         if (osm.fullNormalized.isNotEmpty() && osm.fullNormalized == facility.fullNormalized) {
             return 1.0f
@@ -243,7 +287,11 @@ object LiveStatusFeatureMatcher {
                     // Still allow ref-only match ONLY if ref has an alpha prefix/suffix like "A1" or "1a",
                     // avoiding accidental cross-sector numeric collisions when names clearly disagree.
                     val hasAlpha = osm.explicitOrLeadingRef!!.any { it.isLetter() }
-                    if (hasAlpha) 0.72f else 0.45f
+                    when {
+                        hasAlpha -> 0.72f
+                        isUniqueFeedRef -> 0.64f
+                        else -> 0.45f
+                    }
                 }
             }
         }

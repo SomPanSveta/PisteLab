@@ -85,7 +85,14 @@ class WebcamPreviewRepository @Inject constructor(
         val fetched = fetchRemoteImageBytes(webcam.previewImageUrl)
         if (fetched != null) {
             memoryCache[cacheKey] = CachedBytes(fetched, nowMs)
-            runCatching { diskFile.writeBytes(fetched) }
+            runCatching {
+                val tmp = File(cacheDir, "$cacheKey.jpg.tmp")
+                tmp.writeBytes(fetched)
+                if (!tmp.renameTo(diskFile)) {
+                    diskFile.writeBytes(fetched)
+                    tmp.delete()
+                }
+            }
             return fetched
         }
 

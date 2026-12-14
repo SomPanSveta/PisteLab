@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -85,6 +87,7 @@ class ResortLiveStatusRepository @Inject constructor(
     }
 
     private val memoryCache = ConcurrentHashMap<String, ResortLiveStatusSnapshot>()
+    private val fetchLocks = ConcurrentHashMap<String, Mutex>()
 
     private val _latestSnapshot = MutableStateFlow<ResortLiveStatusSnapshot?>(null)
     val latestSnapshot: StateFlow<ResortLiveStatusSnapshot?> = _latestSnapshot.asStateFlow()
@@ -96,7 +99,8 @@ class ResortLiveStatusRepository @Inject constructor(
         resortName: String,
         latitude: Double? = null,
         longitude: Double? = null,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        publishToMapOverlay: Boolean = true
     ): ResortLiveStatusSnapshot = withContext(ioDispatcher) {
         val nowMs = System.currentTimeMillis()
         val prefs = liveStatusPreferencesRepository.preferences.first()
@@ -125,123 +129,211 @@ class ResortLiveStatusRepository @Inject constructor(
                 latitude = effectiveLat,
                 longitude = effectiveLon
             )?.tmrResortKey
+        val snapshotCenterLat = resolvedTmrKey?.let { SlovakResortCatalog.findByTmrKey(it).latitude }
+            ?: effectiveLat
+        val snapshotCenterLon = resolvedTmrKey?.let { SlovakResortCatalog.findByTmrKey(it).longitude }
+            ?: effectiveLon
 
         val cacheKey = buildCacheKey(
             resortName = resolvedTmrKey?.canonicalName ?: effectiveResortName,
             latitude = effectiveLat,
             longitude = effectiveLon,
-            customFeedUrl = prefs.customFeedUrl
+            customFeedUrl = prefs.customFeedUrl,
+            tmrResortKey = resolvedTmrKey
         )
 
         if (!forceRefresh) {
             val freshMem = memoryCache[cacheKey]?.takeIf { nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
             if (freshMem != null) {
-                publishSnapshot(freshMem, effectiveLat, effectiveLon, preloadedOverlappingCaches)
+                if (publishToMapOverlay) {
+                    publishSnapshot(freshMem, effectiveLat, effectiveLon, preloadedOverlappingCaches)
+                }
                 return@withContext freshMem
             }
+        }
 
-            val freshDisk = readDiskCache(cacheKey)?.takeIf { nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
-            if (freshDisk != null) {
-                memoryCache[cacheKey] = freshDisk
-                publishSnapshot(freshDisk, effectiveLat, effectiveLon, preloadedOverlappingCaches)
-                return@withContext freshDisk
+        val lock = fetchLocks.computeIfAbsent(cacheKey) { Mutex() }
+        lock.withLock {
+            val lockedNowMs = System.currentTimeMillis()
+            if (!forceRefresh) {
+                val freshMem = memoryCache[cacheKey]?.takeIf { lockedNowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
+                if (freshMem != null) {
+                    if (publishToMapOverlay) {
+                        publishSnapshot(freshMem, effectiveLat, effectiveLon, preloadedOverlappingCaches)
+                    }
+                    return@withLock freshMem
+                }
+
+                val freshDisk = readDiskCache(cacheKey)?.takeIf { lockedNowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
+                if (freshDisk != null) {
+                    memoryCache[cacheKey] = freshDisk
+                    if (publishToMapOverlay) {
+                        publishSnapshot(freshDisk, effectiveLat, effectiveLon, preloadedOverlappingCaches)
+                    }
+                    return@withLock freshDisk
+                }
+            }
+
+            val staleFallback = memoryCache[cacheKey] ?: readDiskCache(cacheKey)
+
+            coroutineScope {
+                // Best-effort summit wind advisory from Open-Meteo (m/s) fetched in parallel so it
+                // never stalls TMR or custom live operator tables.
+                val summitWindDeferred = if (snapshotCenterLat != null && snapshotCenterLon != null) {
+                    async(ioDispatcher) { fetchSummitWindAdvisoryMps(snapshotCenterLat, snapshotCenterLon) }
+                } else {
+                    null
+                }
+
+                // 1. User-configured custom Liftie / Resort JSON feed URL
+                if (prefs.customFeedUrl.isNotBlank()) {
+                    val customResult = fetchCustomFeedSnapshot(
+                        rawUrlTemplate = prefs.customFeedUrl,
+                        resortName = effectiveResortName,
+                        nowMs = lockedNowMs
+                    )
+                    if (customResult.isSuccess) {
+                        val snapshot = customResult.getOrThrow().copy(
+                            summitWindAdvisoryMps = summitWindDeferred?.await(),
+                            centerLatitude = snapshotCenterLat,
+                            centerLongitude = snapshotCenterLon
+                        )
+                        persistAndPublish(
+                            cacheKey = cacheKey,
+                            snapshot = snapshot,
+                            latitude = effectiveLat,
+                            longitude = effectiveLon,
+                            preloadedCaches = preloadedOverlappingCaches,
+                            publishToMapOverlay = publishToMapOverlay
+                        )
+                        return@coroutineScope snapshot
+                    } else if (staleFallback != null && staleFallback.isLiveOperatorFeed) {
+                        val summitWindMps = summitWindDeferred?.await()
+                        val offlineStale = staleFallback.copy(
+                            isStaleFromCache = true,
+                            summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps,
+                            centerLatitude = staleFallback.centerLatitude ?: snapshotCenterLat,
+                            centerLongitude = staleFallback.centerLongitude ?: snapshotCenterLon
+                        )
+                        if (publishToMapOverlay) {
+                            publishSnapshot(offlineStale, effectiveLat, effectiveLon, preloadedOverlappingCaches)
+                        }
+                        return@coroutineScope offlineStale
+                    }
+                }
+
+                // 2. Built-in Slovak TMR Live Provider (jasna.sk / vt.sk)
+                if (resolvedTmrKey != null) {
+                    val tmrResult = fetchTmrResortSnapshot(
+                        resortKey = resolvedTmrKey,
+                        nowMs = lockedNowMs
+                    )
+                    if (tmrResult.isSuccess) {
+                        val snapshot = tmrResult.getOrThrow().copy(
+                            summitWindAdvisoryMps = summitWindDeferred?.await(),
+                            centerLatitude = snapshotCenterLat,
+                            centerLongitude = snapshotCenterLon
+                        )
+                        persistAndPublish(
+                            cacheKey = cacheKey,
+                            snapshot = snapshot,
+                            latitude = effectiveLat,
+                            longitude = effectiveLon,
+                            preloadedCaches = preloadedOverlappingCaches,
+                            publishToMapOverlay = publishToMapOverlay
+                        )
+                        return@coroutineScope snapshot
+                    } else if (staleFallback != null && staleFallback.isLiveOperatorFeed) {
+                        val summitWindMps = summitWindDeferred?.await()
+                        val offlineStale = staleFallback.copy(
+                            isStaleFromCache = true,
+                            summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps,
+                            centerLatitude = staleFallback.centerLatitude ?: snapshotCenterLat,
+                            centerLongitude = staleFallback.centerLongitude ?: snapshotCenterLon
+                        )
+                        if (publishToMapOverlay) {
+                            publishSnapshot(offlineStale, effectiveLat, effectiveLon, preloadedOverlappingCaches)
+                        }
+                        return@coroutineScope offlineStale
+                    }
+                }
+
+                val summitWindMps = summitWindDeferred?.await()
+
+                // 3. OSM operational tags from cached OsmAreaDataset
+                val overlappingCaches = preloadedOverlappingCaches
+                    ?: loadOverlappingCaches(effectiveResortName, effectiveLat, effectiveLon, lockedNowMs)
+                val osmStatuses = extractMergedOsmStatuses(overlappingCaches)
+                val hadConfiguredLiveSource = prefs.customFeedUrl.isNotBlank() || resolvedTmrKey != null
+                if (osmStatuses.isNotEmpty()) {
+                    val osmSnapshot = LiftieAndResortStatusParser.buildSnapshot(
+                        resortName = effectiveResortName,
+                        fetchedAtEpochMs = lockedNowMs,
+                        providerName = "OpenStreetMap",
+                        isLiveOperatorFeed = false,
+                        facilities = osmStatuses,
+                        summitWindAdvisoryMps = summitWindMps
+                    ).copy(
+                        centerLatitude = snapshotCenterLat,
+                        centerLongitude = snapshotCenterLon
+                    )
+                    if (!hadConfiguredLiveSource) {
+                        persistAndPublish(
+                            cacheKey = cacheKey,
+                            snapshot = osmSnapshot,
+                            latitude = effectiveLat,
+                            longitude = effectiveLon,
+                            preloadedCaches = overlappingCaches,
+                            publishToMapOverlay = publishToMapOverlay
+                        )
+                    } else if (publishToMapOverlay) {
+                        publishSnapshot(osmSnapshot, effectiveLat, effectiveLon, overlappingCaches)
+                    }
+                    return@coroutineScope osmSnapshot
+                }
+
+                // 4. Honest fallback: no live operator feed available (enriched with summit wind advisory)
+                val honestFallback = if (staleFallback != null && staleFallback.facilities.isNotEmpty()) {
+                    staleFallback.copy(
+                        isStaleFromCache = true,
+                        summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps,
+                        centerLatitude = staleFallback.centerLatitude ?: snapshotCenterLat,
+                        centerLongitude = staleFallback.centerLongitude ?: snapshotCenterLon
+                    )
+                } else {
+                    ResortLiveStatusSnapshot(
+                        resortName = effectiveResortName,
+                        fetchedAtEpochMs = lockedNowMs,
+                        providerName = null,
+                        isLiveOperatorFeed = false,
+                        openLiftsCount = 0,
+                        totalLiftsCount = 0,
+                        openPistesCount = 0,
+                        totalPistesCount = 0,
+                        summitWindAdvisoryMps = summitWindMps,
+                        facilities = emptyList(),
+                        isStaleFromCache = false,
+                        centerLatitude = snapshotCenterLat,
+                        centerLongitude = snapshotCenterLon
+                    )
+                }
+                // Never poison the 10-minute cache with an empty fallback when a live operator feed
+                // (TMR or Custom URL) was expected and simply failed due to a transient outage.
+                if (!hadConfiguredLiveSource) {
+                    persistAndPublish(
+                        cacheKey = cacheKey,
+                        snapshot = honestFallback,
+                        latitude = effectiveLat,
+                        longitude = effectiveLon,
+                        preloadedCaches = overlappingCaches,
+                        publishToMapOverlay = publishToMapOverlay
+                    )
+                } else if (publishToMapOverlay) {
+                    publishSnapshot(honestFallback, effectiveLat, effectiveLon, overlappingCaches)
+                }
+                honestFallback
             }
         }
-
-        val staleFallback = memoryCache[cacheKey] ?: readDiskCache(cacheKey)
-
-        // Best-effort summit wind advisory from Open-Meteo (m/s)
-        val summitWindMps = if (effectiveLat != null && effectiveLon != null) {
-            fetchSummitWindAdvisoryMps(effectiveLat, effectiveLon)
-        } else {
-            null
-        }
-
-        // 1. User-configured custom Liftie / Resort JSON feed URL
-        if (prefs.customFeedUrl.isNotBlank()) {
-            val customResult = fetchCustomFeedSnapshot(
-                rawUrlTemplate = prefs.customFeedUrl,
-                resortName = effectiveResortName,
-                nowMs = nowMs
-            )
-            if (customResult.isSuccess) {
-                val snapshot = customResult.getOrThrow().copy(
-                    summitWindAdvisoryMps = summitWindMps
-                )
-                persistAndPublish(cacheKey, snapshot, effectiveLat, effectiveLon, preloadedOverlappingCaches)
-                return@withContext snapshot
-            } else if (staleFallback != null && staleFallback.isLiveOperatorFeed) {
-                val offlineStale = staleFallback.copy(
-                    isStaleFromCache = true,
-                    summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps
-                )
-                publishSnapshot(offlineStale, effectiveLat, effectiveLon, preloadedOverlappingCaches)
-                return@withContext offlineStale
-            }
-        }
-
-        // 2. Built-in Slovak TMR Live Provider (jasna.sk / vt.sk)
-        if (resolvedTmrKey != null) {
-            val tmrResult = fetchTmrResortSnapshot(
-                resortKey = resolvedTmrKey,
-                nowMs = nowMs
-            )
-            if (tmrResult.isSuccess) {
-                val snapshot = tmrResult.getOrThrow().copy(
-                    summitWindAdvisoryMps = summitWindMps
-                )
-                persistAndPublish(cacheKey, snapshot, effectiveLat, effectiveLon, preloadedOverlappingCaches)
-                return@withContext snapshot
-            } else if (staleFallback != null && staleFallback.isLiveOperatorFeed) {
-                val offlineStale = staleFallback.copy(
-                    isStaleFromCache = true,
-                    summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps
-                )
-                publishSnapshot(offlineStale, effectiveLat, effectiveLon, preloadedOverlappingCaches)
-                return@withContext offlineStale
-            }
-        }
-
-        // 3. OSM operational tags from cached OsmAreaDataset
-        val overlappingCaches = preloadedOverlappingCaches
-            ?: loadOverlappingCaches(effectiveResortName, effectiveLat, effectiveLon, nowMs)
-        val osmStatuses = extractMergedOsmStatuses(overlappingCaches)
-        if (osmStatuses.isNotEmpty()) {
-            val osmSnapshot = LiftieAndResortStatusParser.buildSnapshot(
-                resortName = effectiveResortName,
-                fetchedAtEpochMs = nowMs,
-                providerName = "OpenStreetMap",
-                isLiveOperatorFeed = false,
-                facilities = osmStatuses,
-                summitWindAdvisoryMps = summitWindMps
-            )
-            persistAndPublish(cacheKey, osmSnapshot, effectiveLat, effectiveLon, overlappingCaches)
-            return@withContext osmSnapshot
-        }
-
-        // 4. Honest fallback: no live operator feed available (enriched with summit wind advisory)
-        val honestFallback = if (staleFallback != null && staleFallback.facilities.isNotEmpty()) {
-            staleFallback.copy(
-                isStaleFromCache = true,
-                summitWindAdvisoryMps = summitWindMps ?: staleFallback.summitWindAdvisoryMps
-            )
-        } else {
-            ResortLiveStatusSnapshot(
-                resortName = effectiveResortName,
-                fetchedAtEpochMs = nowMs,
-                providerName = null,
-                isLiveOperatorFeed = false,
-                openLiftsCount = 0,
-                totalLiftsCount = 0,
-                openPistesCount = 0,
-                totalPistesCount = 0,
-                summitWindAdvisoryMps = summitWindMps,
-                facilities = emptyList(),
-                isStaleFromCache = false
-            )
-        }
-        persistAndPublish(cacheKey, honestFallback, effectiveLat, effectiveLon, overlappingCaches)
-        honestFallback
     }
 
     private fun resolveResortNameFromCaches(caches: List<OsmAreaCache>): String? {
@@ -285,11 +377,14 @@ class ResortLiveStatusRepository @Inject constructor(
         snapshot: ResortLiveStatusSnapshot,
         latitude: Double?,
         longitude: Double?,
-        preloadedCaches: List<OsmAreaCache>? = null
+        preloadedCaches: List<OsmAreaCache>? = null,
+        publishToMapOverlay: Boolean = true
     ) {
         memoryCache[cacheKey] = snapshot
         writeDiskCache(cacheKey, snapshot)
-        publishSnapshot(snapshot, latitude, longitude, preloadedCaches)
+        if (publishToMapOverlay) {
+            publishSnapshot(snapshot, latitude, longitude, preloadedCaches)
+        }
     }
 
     private suspend fun publishSnapshot(
@@ -527,12 +622,16 @@ class ResortLiveStatusRepository @Inject constructor(
     private fun writeDiskCache(cacheKey: String, snapshot: ResortLiveStatusSnapshot) {
         runCatching {
             val file = File(cacheDir, "$cacheKey.json")
-            file.writeText(
-                json.encodeToString(
-                    CachedStatusSnapshotDto.serializer(),
-                    snapshot.toCacheDto()
-                )
+            val payload = json.encodeToString(
+                CachedStatusSnapshotDto.serializer(),
+                snapshot.toCacheDto()
             )
+            val tmp = File(cacheDir, "$cacheKey.json.tmp")
+            tmp.writeText(payload, Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(payload, Charsets.UTF_8)
+                tmp.delete()
+            }
         }
     }
 
@@ -540,8 +639,12 @@ class ResortLiveStatusRepository @Inject constructor(
         resortName: String,
         latitude: Double?,
         longitude: Double?,
-        customFeedUrl: String
+        customFeedUrl: String,
+        tmrResortKey: TmrResortKey? = null
     ): String {
+        if (tmrResortKey != null && customFeedUrl.isBlank()) {
+            return "status_tmr_${tmrResortKey.name.lowercase(Locale.ROOT)}"
+        }
         val slug = toResortSlug(resortName).ifEmpty { "area" }
         val coordPart = if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
             String.format(Locale.US, "%.2f_%.2f", latitude, longitude).replace('.', 'p').replace('-', 'm')
@@ -603,7 +706,9 @@ class ResortLiveStatusRepository @Inject constructor(
         val maxSnowDepthMeters: Float? = null,
         val minSnowDepthMeters: Float? = null,
         val bestSnowConditionGrade: String? = null,
-        val maxWaitTimeMinutes: Int? = null
+        val maxWaitTimeMinutes: Int? = null,
+        val centerLatitude: Double? = null,
+        val centerLongitude: Double? = null
     ) {
         fun toDomain(): ResortLiveStatusSnapshot = ResortLiveStatusSnapshot(
             resortName = resortName,
@@ -621,6 +726,8 @@ class ResortLiveStatusRepository @Inject constructor(
                 runCatching { SnowConditionGrade.valueOf(raw) }.getOrNull()
             },
             maxWaitTimeMinutes = maxWaitTimeMinutes,
+            centerLatitude = centerLatitude,
+            centerLongitude = centerLongitude,
             facilities = facilities.mapNotNull { dto ->
                 val kind = runCatching { OsmFeatureKind.valueOf(dto.kind) }.getOrNull() ?: return@mapNotNull null
                 val status = runCatching { OperationalStatus.valueOf(dto.status) }.getOrNull()
@@ -663,6 +770,8 @@ class ResortLiveStatusRepository @Inject constructor(
         minSnowDepthMeters = minSnowDepthMeters,
         bestSnowConditionGrade = bestSnowConditionGrade?.name,
         maxWaitTimeMinutes = maxWaitTimeMinutes,
+        centerLatitude = centerLatitude,
+        centerLongitude = centerLongitude,
         facilities = facilities.map { f ->
             CachedFacilityDto(
                 name = f.name,

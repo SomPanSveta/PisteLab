@@ -79,7 +79,9 @@ data class ResortLiveStatusSnapshot(
     val maxSnowDepthMeters: Float? = null,
     val minSnowDepthMeters: Float? = null,
     val bestSnowConditionGrade: SnowConditionGrade? = null,
-    val maxWaitTimeMinutes: Int? = null
+    val maxWaitTimeMinutes: Int? = null,
+    val centerLatitude: Double? = null,
+    val centerLongitude: Double? = null
 ) {
     val windHoldCount: Int
         get() = facilities.count { it.status == OperationalStatus.WIND_HOLD }

@@ -117,6 +117,7 @@ fun openExternalWebPage(context: Context, url: String) {
  * Live TMR Slovak Resort operational status summary Bento card (lifts, pistes, snow depth &
  * condition quality, queue waiting time, 1-tap full status sheet & Resort Explorer).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SlovakLiveStatusSummaryCard(
     status: SlovakLiveStatusCardUi,
@@ -216,10 +217,10 @@ fun SlovakLiveStatusSummaryCard(
             }
 
             if (status.maxWaitText != null || (status.snowDepthText == null && status.snowConditionLabel != null)) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (status.snowDepthText == null && status.snowConditionLabel != null) {
                         CompactBadgePill(

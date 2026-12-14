@@ -515,6 +515,18 @@ class SnowForecastRepository @Inject constructor(
             val normB = normalizeResortName(b.name)
             if (normA.isNotEmpty() && normA == normB) return true
 
+            val presetA = SlovakResortCatalog.findById(a.id)
+                ?: SlovakResortCatalog.matchPreset(resortName = a.name, latitude = a.latitude, longitude = a.longitude)
+            val presetB = SlovakResortCatalog.findById(b.id)
+                ?: SlovakResortCatalog.matchPreset(resortName = b.name, latitude = b.latitude, longitude = b.longitude)
+            if (presetA != null && presetB != null && presetA.id == presetB.id) {
+                val aNameMatched = a.source == ResortSource.PRESET ||
+                    SlovakResortCatalog.matchPreset(resortName = a.name)?.id == presetA.id
+                val bNameMatched = b.source == ResortSource.PRESET ||
+                    SlovakResortCatalog.matchPreset(resortName = b.name)?.id == presetB.id
+                if (aNameMatched || bNameMatched) return true
+            }
+
             val distMeters = GeoMath.haversineDistanceMeters(
                 lat1 = a.latitude,
                 lon1 = a.longitude,

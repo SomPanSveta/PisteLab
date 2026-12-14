@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -106,6 +108,7 @@ import app.pistelab.android.data.remote.status.LiveStatusPreferences
 import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.domain.engine.GeoCoordinate
+import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.model.OsmAreaCache
 import app.pistelab.android.domain.model.ResolvedPisteColorScheme
@@ -1401,26 +1404,6 @@ fun SkiMapView(
     }
     val repoLiveStatusSnapshot by repoLiveStatusSnapshotFlow.collectAsStateWithLifecycle(initialValue = null)
 
-    val effectiveLiveStatusFeatures = remember(
-        liveStatusFeatures,
-        repoLiveStatusFeatures,
-        liveStatusPrefs.showStatusOverlayOnMap
-    ) {
-        if (!liveStatusPrefs.showStatusOverlayOnMap && liveStatusFeatures == null) {
-            emptyList()
-        } else {
-            liveStatusFeatures ?: repoLiveStatusFeatures
-        }
-    }
-    val effectiveLiveStatusSnapshot = liveStatusSnapshot ?: repoLiveStatusSnapshot
-
-    // Automatic raster fallback if OpenFreeMap vector TileJSON cannot load (e.g. offline cold start)
-    var vectorFallbackOverride by remember { mutableStateOf<SkiMapBaseStyle?>(null) }
-    LaunchedEffect(selectedBaseStyle) {
-        vectorFallbackOverride = null
-    }
-    val effectiveBaseStyle = vectorFallbackOverride ?: selectedBaseStyle
-
     val refCoord = remember(allPoints.firstOrNull(), liveUserLocation) {
         val pt = allPoints.firstOrNull()
         when {
@@ -1429,9 +1412,43 @@ fun SkiMapView(
             else -> null
         }
     }
-    val autoTmrPresetId = remember(refCoord, cameraBoundsCoordinates.firstOrNull()) {
-        val coord = refCoord ?: cameraBoundsCoordinates.firstOrNull()?.let { it.latitude to it.longitude }
-        coord?.let { (lat, lon) ->
+    var cameraIdleCoord by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    val activeMapCoord = remember(cameraIdleCoord, refCoord, cameraBoundsCoordinates.firstOrNull()) {
+        cameraIdleCoord
+            ?: refCoord
+            ?: cameraBoundsCoordinates.firstOrNull()?.let { it.latitude to it.longitude }
+    }
+    val isRepoSnapshotRelevant = remember(repoLiveStatusSnapshot, activeMapCoord) {
+        isLiveStatusSnapshotRelevantForCoordinate(
+            snapshot = repoLiveStatusSnapshot,
+            mapCoordinate = activeMapCoord
+        )
+    }
+    val effectiveLiveStatusFeatures = remember(
+        liveStatusFeatures,
+        repoLiveStatusFeatures,
+        liveStatusPrefs.showStatusOverlayOnMap,
+        isRepoSnapshotRelevant
+    ) {
+        when {
+            liveStatusFeatures != null -> liveStatusFeatures
+            !liveStatusPrefs.showStatusOverlayOnMap -> emptyList()
+            !isRepoSnapshotRelevant -> emptyList()
+            else -> repoLiveStatusFeatures
+        }
+    }
+    val effectiveLiveStatusSnapshot = liveStatusSnapshot
+        ?: repoLiveStatusSnapshot?.takeIf { isRepoSnapshotRelevant }
+
+    // Automatic raster fallback if OpenFreeMap vector TileJSON cannot load (e.g. offline cold start)
+    var vectorFallbackOverride by remember { mutableStateOf<SkiMapBaseStyle?>(null) }
+    LaunchedEffect(selectedBaseStyle) {
+        vectorFallbackOverride = null
+    }
+    val effectiveBaseStyle = vectorFallbackOverride ?: selectedBaseStyle
+
+    val autoTmrPresetId = remember(activeMapCoord) {
+        activeMapCoord?.let { (lat, lon) ->
             SlovakResortCatalog.matchPreset(latitude = lat, longitude = lon)
                 ?.takeIf { it.tmrResortKey != null }
                 ?.id
@@ -1445,7 +1462,8 @@ fun SkiMapView(
                 resortName = preset.name,
                 latitude = preset.latitude,
                 longitude = preset.longitude,
-                forceRefresh = false
+                forceRefresh = false,
+                publishToMapOverlay = true
             )
         }
     }
@@ -1644,7 +1662,8 @@ fun SkiMapView(
             }
             map.addOnCameraIdleListener {
                 val target = map.cameraPosition.target
-                if (target != null) {
+                if (target != null && target.latitude.isFinite() && target.longitude.isFinite()) {
+                    cameraIdleCoord = target.latitude to target.longitude
                     currentCameraCenterCallback.value?.invoke(target.latitude, target.longitude)
                 }
             }
@@ -2409,6 +2428,7 @@ private fun SkiFeatureDetailSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InspectedLiveStatusCard(
     liveStatus: InspectedOperationalStatus
@@ -2479,9 +2499,9 @@ private fun InspectedLiveStatusCard(
                 liveStatus.snowConditionText != null ||
                 liveStatus.waitTimeText != null
             ) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     liveStatus.snowDepthText?.let { depthUi ->
                         CompactBadgePill(
@@ -2526,6 +2546,34 @@ private fun InspectedLiveStatusCard(
             }
         }
     }
+}
+
+internal fun isLiveStatusSnapshotRelevantForCoordinate(
+    snapshot: ResortLiveStatusSnapshot?,
+    mapCoordinate: Pair<Double, Double>?
+): Boolean {
+    if (snapshot == null) return false
+    val (mapLat, mapLon) = mapCoordinate ?: return true
+    if (!mapLat.isFinite() || !mapLon.isFinite()) return true
+
+    val snapLat = snapshot.centerLatitude
+    val snapLon = snapshot.centerLongitude
+    val snapPreset = SlovakResortCatalog.matchPreset(
+        resortName = snapshot.resortName,
+        latitude = snapLat,
+        longitude = snapLon
+    )
+    if (snapPreset != null) {
+        val mapPreset = SlovakResortCatalog.matchPreset(latitude = mapLat, longitude = mapLon)
+        return mapPreset?.id == snapPreset.id
+    }
+
+    if (snapLat != null && snapLon != null && snapLat.isFinite() && snapLon.isFinite()) {
+        val distMeters = GeoMath.haversineDistanceMeters(mapLat, mapLon, snapLat, snapLon)
+        return distMeters <= 25_000.0
+    }
+
+    return true
 }
 
 @Composable

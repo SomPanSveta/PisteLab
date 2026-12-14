@@ -332,4 +332,167 @@ class TmrResortStatusParserTest {
         assertNotNull(matchedSlope)
         assertEquals(0.60f, matchedSlope!!.facilityStatus.snowDepthMeters!!, 0.001f)
     }
+
+    @Test
+    fun `section filter strictly drops rows appearing before section header or in unheaded tables`() {
+        val unheadedTable = """
+            <table><tbody>
+            <tr>
+                <td class="stav"><img src="/lanovky/prev1.png" alt="Open"></td>
+                <td class="typ"></td>
+                <td class="cislo"><span>A</span></td>
+                <td class="name">Solisko Expres</td>
+                <td class="number">2030</td>
+                <td class="number">428</td>
+                <td class="number">1386</td>
+                <td class="number">1814</td>
+                <td class="number">1600</td>
+                <td class="number">-</td>
+            </tr>
+            </tbody></table>
+        """.trimIndent()
+        val leaked = TmrResortStatusParser.parseTmrResort(
+            resortKey = TmrResortKey.TATRANSKA_LOMNICA,
+            liftsHtml = unheadedTable,
+            slopesHtml = null
+        )
+        assertTrue(leaked.isFailure, "Rows without matching section header must never leak into sub-resort")
+
+        val prefacedTable = """
+            <table><tbody>
+            <tr>
+                <td class="stav"><img src="/lanovky/prev1.png" alt="Open"></td>
+                <td class="typ"></td>
+                <td class="cislo"><span>X</span></td>
+                <td class="name">Orphan Pre-Header Lift</td>
+                <td class="number">1000</td>
+                <td class="number">200</td>
+                <td class="number">1000</td>
+                <td class="number">1200</td>
+                <td class="number">1000</td>
+                <td class="number">-</td>
+            </tr>
+            <tr class="title"><td></td><td></td><td colspan="9">Tatranská Lomnica</td></tr>
+            <tr>
+                <td class="stav"><img src="/lanovky/prev1.png" alt="Open"></td>
+                <td class="typ"></td>
+                <td class="cislo"><span>B</span></td>
+                <td class="name">Štart - Skalnaté pleso</td>
+                <td class="number">2000</td>
+                <td class="number">580</td>
+                <td class="number">1173</td>
+                <td class="number">1751</td>
+                <td class="number">2400</td>
+                <td class="number">-</td>
+            </tr>
+            </tbody></table>
+        """.trimIndent()
+        val tl = TmrResortStatusParser.parseTmrResort(
+            resortKey = TmrResortKey.TATRANSKA_LOMNICA,
+            liftsHtml = prefacedTable,
+            slopesHtml = null
+        ).getOrThrow()
+        assertEquals(1, tl.totalLiftsCount)
+        assertEquals("Štart - Skalnaté pleso", tl.facilities.single().name)
+    }
+
+    @Test
+    fun `matches commercial slope renames sponsor suffixes and single-letter VT lift refs cleanly`() {
+        val jasnaFacilities = listOf(
+            LiveFacilityStatus(
+                name = "Petra Vlhová",
+                ref = "1",
+                kind = OsmFeatureKind.PISTE,
+                status = OperationalStatus.CLOSED,
+                sourceName = "TMR Live (jasna.sk)"
+            ),
+            LiveFacilityStatus(
+                name = "Grand - Brhliská (T5G SUPERJET)",
+                ref = "A3",
+                kind = OsmFeatureKind.AERIALWAY,
+                status = OperationalStatus.OPEN,
+                sourceName = "TMR Live (jasna.sk)"
+            ),
+            LiveFacilityStatus(
+                name = "Chaletová (Vrchol zábavy)",
+                ref = "10",
+                kind = OsmFeatureKind.PISTE,
+                status = OperationalStatus.OPEN,
+                snowDepthMeters = 0.40f,
+                sourceName = "TMR Live (jasna.sk)"
+            )
+        )
+        val jasnaOsm = OsmAreaDataset(
+            resortName = "Jasná",
+            features = listOf(
+                OsmFeature(
+                    osmFeatureId = "way/1",
+                    kind = OsmFeatureKind.PISTE,
+                    displayName = "1 Pretekárska",
+                    ref = "1",
+                    polyline = listOf(GeoCoordinate(48.95, 19.59), GeoCoordinate(48.96, 19.59))
+                ),
+                OsmFeature(
+                    osmFeatureId = "way/2",
+                    kind = OsmFeatureKind.AERIALWAY,
+                    displayName = "Grand - Brhliská",
+                    ref = null,
+                    polyline = listOf(GeoCoordinate(48.96, 19.58), GeoCoordinate(48.97, 19.58))
+                ),
+                OsmFeature(
+                    osmFeatureId = "way/3",
+                    kind = OsmFeatureKind.PISTE,
+                    displayName = "Chaletová",
+                    ref = null,
+                    polyline = listOf(GeoCoordinate(48.96, 19.58), GeoCoordinate(48.965, 19.58))
+                )
+            )
+        )
+        val matchedJasna = LiveStatusFeatureMatcher.matchDataset(jasnaOsm, jasnaFacilities)
+            .associateBy { it.osmFeature.osmFeatureId }
+        assertEquals(OperationalStatus.CLOSED, matchedJasna["way/1"]?.facilityStatus?.status)
+        assertEquals("Petra Vlhová", matchedJasna["way/1"]?.facilityStatus?.name)
+        assertEquals(OperationalStatus.OPEN, matchedJasna["way/2"]?.facilityStatus?.status)
+        assertEquals("A3", matchedJasna["way/2"]?.facilityStatus?.ref)
+        assertEquals(0.40f, matchedJasna["way/3"]?.facilityStatus?.snowDepthMeters!!, 0.001f)
+
+        // Single-letter VT lift refs distinguish parallel lifts with identical names ("A" vs "F")
+        val vtFacilities = listOf(
+            LiveFacilityStatus(
+                name = "Tatranská Lomnica - Štart",
+                ref = "A",
+                kind = OsmFeatureKind.AERIALWAY,
+                status = OperationalStatus.OPEN
+            ),
+            LiveFacilityStatus(
+                name = "Tatranská Lomnica - Štart",
+                ref = "F",
+                kind = OsmFeatureKind.AERIALWAY,
+                status = OperationalStatus.CLOSED
+            )
+        )
+        val matchedF = LiveStatusFeatureMatcher.findBestStatusMatch(
+            kind = OsmFeatureKind.AERIALWAY,
+            rawName = "F Tatranská Lomnica - Štart",
+            rawRef = null,
+            facilities = vtFacilities
+        )
+        assertNotNull(matchedF)
+        assertEquals("F", matchedF!!.ref)
+        assertEquals(OperationalStatus.CLOSED, matchedF.status)
+
+        // Multi-sector ambiguous numeric ref ("1 Panorama" + "1 Turisticka") must NOT match unrelated "1 Random"
+        val ambiguousFeed = listOf(
+            LiveFacilityStatus(name = "Panorama", ref = "1", kind = OsmFeatureKind.PISTE, status = OperationalStatus.OPEN),
+            LiveFacilityStatus(name = "Turistická", ref = "1", kind = OsmFeatureKind.PISTE, status = OperationalStatus.CLOSED)
+        )
+        assertNull(
+            LiveStatusFeatureMatcher.findBestStatusMatch(
+                kind = OsmFeatureKind.PISTE,
+                rawName = "Random Trail",
+                rawRef = "1",
+                facilities = ambiguousFeed
+            )
+        )
+    }
 }

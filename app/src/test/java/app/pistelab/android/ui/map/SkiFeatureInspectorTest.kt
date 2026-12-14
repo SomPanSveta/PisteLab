@@ -16,6 +16,7 @@ import app.pistelab.android.ui.i18n.PisteMarkerShape
 import app.pistelab.android.ui.i18n.UiText
 import java.util.Locale
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -295,6 +296,29 @@ class SkiFeatureInspectorTest {
         ) as InspectedSkiFeature.Lift
         assertEquals(OperationalStatus.OPEN, inspectedLift.liveStatus?.status)
         assertTrue(inspectedLift.liveStatus?.waitTimeText != null)
+    }
+
+    @Test
+    fun `isLiveStatusSnapshotRelevantForCoordinate blocks cross-resort leakage between nearby Tatras resorts and Alps`() {
+        val tlSnap = ResortLiveStatusSnapshot(
+            resortName = "Tatranská Lomnica",
+            fetchedAtEpochMs = 1_765_700_000_000L,
+            providerName = "TMR Live (vt.sk)",
+            isLiveOperatorFeed = true,
+            openLiftsCount = 5,
+            totalLiftsCount = 10,
+            openPistesCount = 6,
+            totalPistesCount = 12,
+            centerLatitude = 49.1806,
+            centerLongitude = 20.2333
+        )
+        // Same resort (Tatranská Lomnica) -> relevant
+        assertTrue(isLiveStatusSnapshotRelevantForCoordinate(tlSnap, 49.1890 to 20.2340))
+        // Nearby Štrbské Pleso (13.7 km away) and Starý Smokovec (2.6 km away) -> MUST NOT leak!
+        assertFalse(isLiveStatusSnapshotRelevantForCoordinate(tlSnap, 49.1362 to 20.0569))
+        assertFalse(isLiveStatusSnapshotRelevantForCoordinate(tlSnap, 49.1583 to 20.2236))
+        // Foreign resort (Zermatt) -> MUST NOT leak!
+        assertFalse(isLiveStatusSnapshotRelevantForCoordinate(tlSnap, 46.0207 to 7.7491))
     }
 
     private fun sampleSegment(

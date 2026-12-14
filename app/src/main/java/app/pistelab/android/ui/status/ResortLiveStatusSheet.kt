@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Air
@@ -90,7 +91,6 @@ import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextPrimary
 import app.pistelab.android.ui.theme.TextSecondary
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -189,7 +189,7 @@ class ResortLiveStatusViewModel @Inject constructor(
         liveStatusPreferencesRepository.preferences,
         userPreferencesRepository.userPreferences
     ) { local, statusPrefs, userPrefs ->
-        val locale = Locale.getDefault()
+        val locale = UnitFormatter.activeAppLocale()
         val measurement = userPrefs.measurementSystem
         val windFormatted = local.snapshot?.summitWindAdvisoryMps?.let { mps ->
             UnitFormatter.formatLiveSpeed(
@@ -302,7 +302,7 @@ class ResortLiveStatusViewModel @Inject constructor(
                 async {
                     hzsAvalancheRepository.getBulletinForRegion(
                         region = resolvedRegion,
-                        languageTag = Locale.getDefault().language,
+                        languageTag = UnitFormatter.activeAppLocale().language,
                         forceRefresh = forceRefresh
                     ).getOrNull()?.bulletin?.maxDangerLevel?.takeIf { it in 1..5 }
                 }
@@ -372,7 +372,9 @@ fun ResortLiveStatusSheet(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    LaunchedEffect(resortName, latitude, longitude) {
+    // Capture initial coordinates when the sheet opens (or explicit resortName changes) so live
+    // 1 Hz GPS updates do not continuously reset a manually tapped Slovak preset chip.
+    LaunchedEffect(resortName) {
         viewModel.load(
             resortName = resortName,
             latitude = latitude,
@@ -900,10 +902,10 @@ fun ResortLiveStatusSheetContent(
                         .heightIn(max = 320.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(
+                    itemsIndexed(
                         items = rows,
-                        key = { "${it.kind.name}_${it.ref.orEmpty()}_${it.name}" }
-                    ) { facility ->
+                        key = { index, item -> "${index}_${item.kind.name}_${item.ref.orEmpty()}_${item.name}" }
+                    ) { _, facility ->
                         LiveFacilityStatusRow(
                             facility = facility,
                             measurementSystem = state.measurementSystem
@@ -983,9 +985,10 @@ private fun LiveFacilityStatusRow(
         OperationalStatus.SCHEDULED -> R.string.live_status_state_scheduled to GlacierCyan
         OperationalStatus.UNKNOWN -> R.string.live_status_state_unknown to TextSecondary
     }
-    val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, Locale.getDefault())
+    val activeLocale = UnitFormatter.activeAppLocale()
+    val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, activeLocale)
     val snowDepthUi = facility.snowDepthMeters?.takeIf { it.isFinite() && it > 0f }?.let { meters ->
-        UnitFormatter.formatSnowDepthMeters(meters.toDouble(), resolvedSystem).toUiText()
+        UnitFormatter.formatSnowDepthMeters(meters.toDouble(), resolvedSystem, activeLocale).toUiText()
     }
     val snowCondRes = facility.snowConditionGrade?.let(SlovakiaLiveUiMappers::snowConditionLabelRes)
     val waitTimeUi = SlovakiaLiveUiMappers.formatFacilityWaitTime(facility)

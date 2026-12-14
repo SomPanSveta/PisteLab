@@ -168,6 +168,7 @@ class ResortExplorerViewModel @Inject constructor(
     private var activeResortName: String = ""
     private var explicitCentroid: GeoCentroid? = null
     private var activeSeason: SkiSeasonKey? = null
+    private var dataLoadJob: Job? = null
     private var slovakiaLiveJob: Job? = null
     private var webcamRefreshJob: Job? = null
 
@@ -212,6 +213,7 @@ class ResortExplorerViewModel @Inject constructor(
         ) {
             return
         }
+        webcamRefreshJob?.cancel()
         initializedKey = "${preset.name}|${preset.latitude}|${preset.longitude}"
         activeResortName = preset.name
         explicitCentroid = GeoCentroid(preset.latitude, preset.longitude)
@@ -240,7 +242,22 @@ class ResortExplorerViewModel @Inject constructor(
         webcamRefreshJob = viewModelScope.launch {
             val prefs = runCatching { userPreferencesRepository.userPreferences.first() }
                 .getOrDefault(UserPreferences())
-            val locale = Locale.getDefault()
+            val locale = UnitFormatter.activeAppLocale()
+            _uiState.update { current ->
+                if (current.activeSlovakPresetId == preset.id) {
+                    current.copy(
+                        webcams = SlovakiaLiveUiMappers.mapWebcams(
+                            webcams = preset.webcams,
+                            bitmapsById = emptyMap(),
+                            isLoading = true,
+                            measurementSystem = prefs.measurementSystem,
+                            locale = locale
+                        )
+                    )
+                } else {
+                    current
+                }
+            }
             val bitmaps = loadWebcamsForPreset(preset, forceRefresh = true)
             _uiState.update { current ->
                 if (current.activeSlovakPresetId == preset.id) {
@@ -260,10 +277,18 @@ class ResortExplorerViewModel @Inject constructor(
         }
     }
 
-    private fun loadSlovakiaLiveDetails(forceRefresh: Boolean) {
+    private fun loadSlovakiaLiveDetails(
+        forceRefresh: Boolean,
+        overrideCentroid: GeoCentroid? = null
+    ) {
         slovakiaLiveJob?.cancel()
-        val targetLat = explicitCentroid?.latitude ?: _uiState.value.resolvedCentroid?.latitude
-        val targetLon = explicitCentroid?.longitude ?: _uiState.value.resolvedCentroid?.longitude
+        webcamRefreshJob?.cancel()
+        val targetLat = overrideCentroid?.latitude
+            ?: explicitCentroid?.latitude
+            ?: _uiState.value.resolvedCentroid?.latitude
+        val targetLon = overrideCentroid?.longitude
+            ?: explicitCentroid?.longitude
+            ?: _uiState.value.resolvedCentroid?.longitude
         val matchedPreset = SlovakResortCatalog.matchPreset(
             resortName = activeResortName,
             latitude = targetLat,
@@ -298,7 +323,7 @@ class ResortExplorerViewModel @Inject constructor(
             val prefs = runCatching { userPreferencesRepository.userPreferences.first() }
                 .getOrDefault(UserPreferences())
             val measurement = prefs.measurementSystem
-            val locale = Locale.getDefault()
+            val locale = UnitFormatter.activeAppLocale()
 
             if (matchedPreset != null && matchedPreset.webcams.isNotEmpty()) {
                 _uiState.update {
@@ -321,7 +346,8 @@ class ResortExplorerViewModel @Inject constructor(
                             resortName = matchedPreset.name,
                             latitude = matchedPreset.latitude,
                             longitude = matchedPreset.longitude,
-                            forceRefresh = forceRefresh
+                            forceRefresh = forceRefresh,
+                            publishToMapOverlay = false
                         )
                     }.getOrNull()
                     val cardUi = snap?.let {
@@ -421,6 +447,7 @@ class ResortExplorerViewModel @Inject constructor(
 
     fun onRefreshOsmClick() {
         if (_uiState.value.isRefreshingOsm) return
+        loadSlovakiaLiveDetails(forceRefresh = true)
         val targetCentroid = explicitCentroid ?: _uiState.value.resolvedCentroid
         if (targetCentroid == null || !targetCentroid.isValid()) {
             eventChannel.trySend(
@@ -434,10 +461,13 @@ class ResortExplorerViewModel @Inject constructor(
     }
 
     private fun loadData(forceRefreshOsm: Boolean) {
-        viewModelScope.launch {
+        dataLoadJob?.cancel()
+        val hadCentroidBefore = explicitCentroid != null || _uiState.value.resolvedCentroid != null
+        val requestedResortName = activeResortName
+        dataLoadJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    resortName = activeResortName,
+                    resortName = requestedResortName,
                     isLoading = !forceRefreshOsm && !it.hasOsmData,
                     isRefreshingOsm = forceRefreshOsm
                 )
@@ -446,12 +476,14 @@ class ResortExplorerViewModel @Inject constructor(
                 .getOrDefault(UserPreferences())
             val result = runCatching {
                 resortExplorerRepository.loadResortExplorer(
-                    resortName = activeResortName,
+                    resortName = requestedResortName,
                     centroid = explicitCentroid ?: _uiState.value.resolvedCentroid,
                     selectedSeason = activeSeason,
                     forceRefreshOsm = forceRefreshOsm
                 )
             }.getOrNull()
+
+            if (activeResortName != requestedResortName) return@launch
 
             if (result == null) {
                 _uiState.update { it.copy(isLoading = false, isRefreshingOsm = false) }
@@ -491,6 +523,13 @@ class ResortExplorerViewModel @Inject constructor(
                 pisteColorScheme = prefs.pisteColorScheme
             )
             _uiState.value = mapped
+
+            if (!hadCentroidBefore && result.resolvedCentroid != null && result.resolvedCentroid.isValid()) {
+                loadSlovakiaLiveDetails(
+                    forceRefresh = false,
+                    overrideCentroid = result.resolvedCentroid
+                )
+            }
         }
     }
 
@@ -500,7 +539,7 @@ class ResortExplorerViewModel @Inject constructor(
         measurement: MeasurementSystem,
         pisteColorScheme: PisteColorScheme
     ): ResortExplorerUiState {
-        val locale = Locale.getDefault()
+        val locale = UnitFormatter.activeAppLocale()
         val summary = result.summary
         val centroid = result.resolvedCentroid
         val lat = centroid?.latitude
