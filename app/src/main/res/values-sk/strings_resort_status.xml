@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Prieskumník strediska a dokončenie zjazdoviek -->
+    <string name="resort_explorer_title">Prieskumník strediska</string>
+    <string name="resort_explorer_hero_pistes_format">%1$s: %2$d z %3$d zjazdoviek – %4$d %%</string>
+    <string name="resort_explorer_badge_compact_format">%1$d/%2$d · %3$d %%</string>
+    <string name="resort_explorer_scope_all_time">Všetky sezóny</string>
+    <string name="resort_explorer_tab_pistes">Zjazdovky (%1$d)</string>
+    <string name="resort_explorer_tab_lifts">Lanovky (%1$d)</string>
+    <string name="resort_explorer_filter_all">Všetky</string>
+    <string name="resort_explorer_filter_unskied">Nezjazdené</string>
+    <string name="resort_explorer_filter_completed">Zjazdené</string>
+    <string name="resort_explorer_metric_pistes">Zjazdovky</string>
+    <string name="resort_explorer_metric_lifts">Lanovky</string>
+    <string name="resort_explorer_metric_distance">Dĺžka zjazdoviek</string>
+    <string name="resort_explorer_distance_ratio_format">%1$s / %2$s</string>
+    <string name="resort_explorer_count_ratio_format">%1$d/%2$d</string>
+    <string name="resort_explorer_pct_format">%1$d %%</string>
+    <string name="resort_explorer_difficulty_section_title">Dokončenie podľa náročnosti</string>
+    <string name="resort_explorer_map_title">Mapa dokončenia zjazdoviek</string>
+    <string name="resort_explorer_legend_completed">Zjazdené</string>
+    <string name="resort_explorer_legend_unskied">Nezjazdené</string>
+    <string name="resort_explorer_refresh_osm">Obnoviť OSM dáta</string>
+    <string name="resort_explorer_download_osm_cta">Stiahnuť zjazdovky strediska (OSM)</string>
+    <string name="resort_explorer_empty_osm_title">Zatiaľ chýba lokálna mapa zjazdoviek</string>
+    <string name="resort_explorer_empty_osm_body">Stiahnite zjazdovky a lanovky z OpenStreetMap v okolí strediska (~6 km), aby ste mohli sledovať svoje dokončenie aj offline.</string>
+    <string name="resort_explorer_empty_filter_pistes">Žiadne zjazdovky nezodpovedajú filtru</string>
+    <string name="resort_explorer_empty_filter_lifts">Žiadne lanovky nezodpovedajú filtru</string>
+    <string name="resort_explorer_open_forecast">Predpoveď</string>
+    <string name="resort_explorer_open_live_status">Stav lanoviek</string>
+    <string name="resort_explorer_osm_refresh_success">Aktualizovaných %1$d zjazdoviek a %2$d lanoviek z OpenStreetMap</string>
+    <string name="resort_explorer_osm_refresh_failed">Nepodarilo sa obnoviť OSM dáta zjazdoviek</string>
+    <string name="resort_explorer_osm_no_centroid">Pre toto stredisko zatiaľ chýbajú GPS súradnice</string>
+    <string name="resort_explorer_unskied_badge">Nezjazdená</string>
+    <string name="resort_explorer_unridden_badge">Nepoužitá</string>
+    <string name="resort_explorer_completed_badge">Zjazdená</string>
+    <string name="resort_explorer_ridden_badge">Použitá</string>
+    <string name="resort_explorer_best_speed_format">Max %1$s</string>
+    <string name="resort_explorer_last_skied_format">Naposledy %1$s</string>
+    <string name="resort_explorer_piste_unnamed">Nepomenovaná zjazdovka</string>
+    <string name="resort_explorer_lift_unnamed">Nepomenovaná lanovka</string>
+
+    <plurals name="resort_explorer_piste_runs">
+        <item quantity="one">%1$d jazda</item>
+        <item quantity="few">%1$d jazdy</item>
+        <item quantity="many">%1$d jazdy</item>
+        <item quantity="other">%1$d jázd</item>
+    </plurals>
+    <plurals name="resort_explorer_lift_rides">
+        <item quantity="one">%1$d vývoz</item>
+        <item quantity="few">%1$d vývozy</item>
+        <item quantity="many">%1$d vývozu</item>
+        <item quantity="other">%1$d vývozov</item>
+    </plurals>
+
+    <!-- Aktuálny stav lanoviek a zjazdoviek -->
+    <string name="live_status_sheet_title">Aktuálny stav lanoviek a zjazdoviek</string>
+    <string name="live_status_state_open">Otvorené</string>
+    <string name="live_status_state_closed">Zatvorené</string>
+    <string name="live_status_state_wind_hold">Odstávka – vietor</string>
+    <string name="live_status_state_scheduled">Plánované</string>
+    <string name="live_status_state_unknown">Neznámy</string>
+    <string name="live_status_summary_open_lifts">Otvorené lanovky</string>
+    <string name="live_status_summary_open_pistes">Otvorené zjazdovky</string>
+    <string name="live_status_summary_wind_hold">Pre vietor</string>
+    <string name="live_status_summary_closed">Zatvorené</string>
+    <string name="live_status_filter_all">Všetko</string>
+    <string name="live_status_filter_lifts">Lanovky</string>
+    <string name="live_status_filter_pistes">Zjazdovky</string>
+    <string name="live_status_filter_status_all">Všetky stavy</string>
+    <string name="live_status_filter_status_open">Len otvorené</string>
+    <string name="live_status_filter_status_issues">Zatvorené a vietor</string>
+    <string name="live_status_refresh_desc">Obnoviť aktuálny stav</string>
+    <string name="live_status_map_overlay_toggle">Zobraziť stav na mape</string>
+    <string name="live_status_no_operator_feed_title">Pre toto stredisko chýba živý zdroj prevádzkovateľa</string>
+    <string name="live_status_no_operator_feed_body">PisteLab nikdy nevymýšľa stavy otvorenia. Nastavte vlastnú URL adresu Liftie alebo JSON zdroja v Nastaveniach pre živé zobrazenie na mape.</string>
+    <string name="live_status_osm_tags_only_title">Zobrazené stavové značky z OpenStreetMap</string>
+    <string name="live_status_osm_tags_only_body">Nie je nastavený živý zdroj prevádzkovateľa. Zobrazené stavy pochádzajú z komunitných značiek OpenStreetMap.</string>
+    <string name="live_status_configure_feed_action">Nastaviť vlastnú URL zdroja</string>
+    <string name="live_status_stale_cache_banner">Offline — zobrazený posledný uložený stav</string>
+    <string name="live_status_wind_advisory_high_title">Výstraha pred silným vetrom na vrchole (%1$s)</string>
+    <string name="live_status_wind_advisory_high_body">Nárazy vetra na vrchole presahujú bezpečné limity. Vrcholové lanovky môžu byť odstavené pre vietor.</string>
+    <string name="live_status_wind_advisory_normal">Aktuálny vietor na vrchole (Open-Meteo): %1$s</string>
+    <string name="live_status_source_updated_format">%1$s · %2$s</string>
+    <string name="live_status_age_just_now">práve teraz</string>
+    <string name="live_status_age_minutes">pred %1$d min</string>
+    <string name="live_status_age_hours">pred %1$d h</string>
+    <string name="live_status_empty_filtered">Žiadne zariadenia nezodpovedajú zvolenému filtru</string>
+    <string name="live_status_inspector_section_title">Prevádzkový stav</string>
+
+    <!-- Nastavenia: Vlastný zdroj aktuálneho stavu -->
+    <string name="live_status_settings_section_title">Živý stav strediska</string>
+    <string name="live_status_settings_card_title">Vlastný Liftie / JSON zdroj strediska</string>
+    <string name="live_status_settings_card_subtitle">Pripojte otvorený Liftie alebo JSON zdroj strediska pre zobrazenie otvorených, zatvorených a vetrom odstavených lanoviek a zjazdoviek na mape.</string>
+    <string name="live_status_settings_url_label">URL zdroja (voliteľný zástupca {resort})</string>
+    <string name="live_status_settings_url_placeholder">https://liftie.info/api/resort/{resort}</string>
+    <string name="live_status_settings_save">Uložiť</string>
+    <string name="live_status_settings_test">Otestovať</string>
+    <string name="live_status_settings_clear">Vymazať</string>
+    <string name="live_status_settings_saved_status">URL zdroja uložená</string>
+    <string name="live_status_settings_cleared_status">Vlastný zdroj vymazaný</string>
+    <string name="live_status_settings_test_success">Pripojené (%1$s): %2$d lanoviek, %3$d zjazdoviek</string>
+    <string name="live_status_settings_test_failed">Test zdroja zlyhal: %1$s</string>
+    <string name="live_status_settings_invalid_url">Zadajte platnú adresu http:// alebo https://</string>
+</resources>

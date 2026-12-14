@@ -102,6 +102,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
+import app.pistelab.android.data.remote.status.LiveStatusPreferences
+import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
+import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
+import app.pistelab.android.domain.engine.GeoCoordinate
+import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.model.OsmAreaCache
 import app.pistelab.android.domain.model.ResolvedPisteColorScheme
 import app.pistelab.android.domain.model.SessionSegment
@@ -109,6 +114,9 @@ import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
+import app.pistelab.android.domain.status.MatchedOsmStatusFeature
+import app.pistelab.android.domain.status.OperationalStatus
+import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.PisteMarkerShape
 import app.pistelab.android.ui.i18n.PisteVisualSpec
@@ -122,6 +130,7 @@ import app.pistelab.android.ui.theme.MapLiftLine
 import app.pistelab.android.ui.theme.OledBlack
 import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.PisteLabDimens
+import app.pistelab.android.ui.theme.RescueRed
 import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.SpeedGradientFast
 import app.pistelab.android.ui.theme.SpeedGradientMedium
@@ -167,6 +176,8 @@ import org.maplibre.geojson.Point
 interface SkiMapDependenciesEntryPoint {
     fun osmAreaCacheRepository(): OsmAreaCacheRepository
     fun userPreferencesRepository(): UserPreferencesRepository
+    fun resortLiveStatusRepository(): ResortLiveStatusRepository
+    fun liveStatusPreferencesRepository(): LiveStatusPreferencesRepository
 }
 
 internal const val SOURCE_LOCAL_OSM_RUNS = "pistelab-local-osm-runs-source"
@@ -178,6 +189,19 @@ internal const val SOURCE_LOCAL_OSM_LIFTS = "pistelab-local-osm-lifts-source"
 internal const val LAYER_LOCAL_OSM_LIFTS_CASING = "pistelab-local-osm-lifts-casing"
 internal const val LAYER_LOCAL_OSM_LIFTS = "pistelab-local-osm-lifts"
 internal const val LAYER_LOCAL_OSM_LIFTS_LABEL = "pistelab-local-osm-lifts-label"
+
+internal const val SOURCE_COMPLETION_UNSKIED = "pistelab-completion-unskied-source"
+internal const val LAYER_COMPLETION_UNSKIED = "pistelab-completion-unskied-layer"
+internal const val SOURCE_COMPLETION_DONE = "pistelab-completion-done-source"
+internal const val LAYER_COMPLETION_DONE_CASING = "pistelab-completion-done-casing"
+internal const val LAYER_COMPLETION_DONE = "pistelab-completion-done-layer"
+
+internal const val SOURCE_STATUS_OPEN = "pistelab-status-open-source"
+internal const val LAYER_STATUS_OPEN = "pistelab-status-open-layer"
+internal const val SOURCE_STATUS_WIND_HOLD = "pistelab-status-wind-hold-source"
+internal const val LAYER_STATUS_WIND_HOLD = "pistelab-status-wind-hold-layer"
+internal const val SOURCE_STATUS_CLOSED = "pistelab-status-closed-source"
+internal const val LAYER_STATUS_CLOSED = "pistelab-status-closed-layer"
 
 private const val SOURCE_TRIMMED = "pistelab-trimmed-source"
 private const val LAYER_TRIMMED = "pistelab-trimmed-layer"
@@ -1304,7 +1328,12 @@ fun SkiMapView(
     followUserLocation: Boolean = false,
     onUserMapGesture: (() -> Unit)? = null,
     onCameraCenterChanged: ((Double, Double) -> Unit)? = null,
-    onMapTapCoordinate: ((Double, Double) -> Unit)? = null
+    onMapTapCoordinate: ((Double, Double) -> Unit)? = null,
+    completedPisteFeatureIds: Set<String> = emptySet(),
+    completionPisteFeatures: List<OsmFeature> = emptyList(),
+    liveStatusFeatures: List<MatchedOsmStatusFeature>? = null,
+    liveStatusSnapshot: ResortLiveStatusSnapshot? = null,
+    cameraBoundsCoordinates: List<GeoCoordinate> = emptyList()
 ) {
     if (LocalInspectionMode.current) {
         Box(
@@ -1352,6 +1381,36 @@ fun SkiMapView(
     }
     val validOsmCaches by validOsmCachesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
+    val liveStatusPrefsFlow = remember(entryPoint) {
+        entryPoint?.liveStatusPreferencesRepository()?.preferences ?: flowOf(LiveStatusPreferences())
+    }
+    val liveStatusPrefs by liveStatusPrefsFlow.collectAsStateWithLifecycle(initialValue = LiveStatusPreferences())
+
+    val repoLiveStatusFeaturesFlow = remember(entryPoint) {
+        entryPoint?.resortLiveStatusRepository()?.matchedStatusFeatures
+            ?: flowOf(emptyList<MatchedOsmStatusFeature>())
+    }
+    val repoLiveStatusFeatures by repoLiveStatusFeaturesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val repoLiveStatusSnapshotFlow = remember(entryPoint) {
+        entryPoint?.resortLiveStatusRepository()?.latestSnapshot
+            ?: flowOf<ResortLiveStatusSnapshot?>(null)
+    }
+    val repoLiveStatusSnapshot by repoLiveStatusSnapshotFlow.collectAsStateWithLifecycle(initialValue = null)
+
+    val effectiveLiveStatusFeatures = remember(
+        liveStatusFeatures,
+        repoLiveStatusFeatures,
+        liveStatusPrefs.showStatusOverlayOnMap
+    ) {
+        if (!liveStatusPrefs.showStatusOverlayOnMap && liveStatusFeatures == null) {
+            emptyList()
+        } else {
+            liveStatusFeatures ?: repoLiveStatusFeatures
+        }
+    }
+    val effectiveLiveStatusSnapshot = liveStatusSnapshot ?: repoLiveStatusSnapshot
+
     // Automatic raster fallback if OpenFreeMap vector TileJSON cannot load (e.g. offline cold start)
     var vectorFallbackOverride by remember { mutableStateOf<SkiMapBaseStyle?>(null) }
     LaunchedEffect(selectedBaseStyle) {
@@ -1385,6 +1444,10 @@ fun SkiMapView(
     currentSegmentsRef.value = segments
     val currentPrefsRef = remember { mutableStateOf(userPreferences) }
     currentPrefsRef.value = userPreferences
+    val currentLiveStatusFeaturesRef = remember { mutableStateOf(effectiveLiveStatusFeatures) }
+    currentLiveStatusFeaturesRef.value = effectiveLiveStatusFeatures
+    val currentLiveStatusSnapshotRef = remember { mutableStateOf(effectiveLiveStatusSnapshot) }
+    currentLiveStatusSnapshotRef.value = effectiveLiveStatusSnapshot
 
     var inspectedFeature by remember { mutableStateOf<InspectedSkiFeature?>(null) }
 
@@ -1517,6 +1580,35 @@ fun SkiMapView(
         }
     }
 
+    // Build Resort Explorer completion highlight layers off main thread (constant-paint separate layers)
+    var completionOverlays by remember { mutableStateOf<PisteCompletionOverlayCollections?>(null) }
+    LaunchedEffect(completedPisteFeatureIds, completionPisteFeatures, validOsmCaches) {
+        if (completedPisteFeatureIds.isEmpty() && completionPisteFeatures.isEmpty()) {
+            completionOverlays = null
+            return@LaunchedEffect
+        }
+        val payloads = validOsmCaches.map { it.geoJsonPayload }
+        completionOverlays = withContext(Dispatchers.Default) {
+            SkiFeatureInspector.buildPisteCompletionOverlayCollections(
+                completedPisteFeatureIds = completedPisteFeatureIds,
+                cachedGeoJsonPayloads = payloads,
+                explicitPisteFeatures = completionPisteFeatures
+            )
+        }
+    }
+
+    // Build 3-layer live operational status collections (OPEN / WIND_HOLD / CLOSED) off main thread
+    var liveStatusOverlays by remember { mutableStateOf<LiveStatusOverlayCollections?>(null) }
+    LaunchedEffect(effectiveLiveStatusFeatures) {
+        if (effectiveLiveStatusFeatures.isEmpty()) {
+            liveStatusOverlays = null
+            return@LaunchedEffect
+        }
+        liveStatusOverlays = withContext(Dispatchers.Default) {
+            SkiFeatureInspector.buildLiveStatusOverlayCollections(effectiveLiveStatusFeatures)
+        }
+    }
+
     // Acquire MapLibreMap instance once, enabling 2-finger rotate + tilt gestures & Tap-to-Inspect
     LaunchedEffect(lifecycleHolder) {
         lifecycleHolder.mapView.getMapAsync { map ->
@@ -1562,7 +1654,9 @@ fun SkiMapView(
                     pisteColorScheme = prefs.pisteColorScheme,
                     measurementSystem = prefs.measurementSystem,
                     referenceLatitude = latLng.latitude,
-                    referenceLongitude = latLng.longitude
+                    referenceLongitude = latLng.longitude,
+                    liveStatusSnapshot = currentLiveStatusSnapshotRef.value,
+                    matchedStatusFeatures = currentLiveStatusFeaturesRef.value
                 )
                 if (inspected != null) {
                     inspectedFeature = inspected
@@ -1637,6 +1731,71 @@ fun SkiMapView(
                 ?.setGeoJson(overlays?.runsCollection ?: emptyCollection)
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_LOCAL_OSM_LIFTS)
                 ?.setGeoJson(overlays?.liftsCollection ?: emptyCollection)
+        }
+    }
+
+    // Push Resort Explorer completed vs unskied piste overlay layers (constant-paint separate sources)
+    LaunchedEffect(mapLibreMap, styleReadyEpoch, completionOverlays) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (styleReadyEpoch == 0) return@LaunchedEffect
+        val overlays = completionOverlays
+
+        map.getStyle { activeStyle ->
+            ensureOverlayLayersInstalled(
+                style = activeStyle,
+                hideLifts = hideLifts,
+                isDarkMap = effectiveBaseStyle.isDarkTheme
+            )
+            val emptyCollection = FeatureCollection.fromFeatures(emptyList())
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_COMPLETION_UNSKIED)
+                ?.setGeoJson(overlays?.unskiedCollection ?: emptyCollection)
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_COMPLETION_DONE)
+                ?.setGeoJson(overlays?.completedCollection ?: emptyCollection)
+        }
+    }
+
+    // Push 3-layer Live Operational Status overlay (OPEN / WIND_HOLD / CLOSED) strictly below user tracks
+    LaunchedEffect(mapLibreMap, styleReadyEpoch, liveStatusOverlays) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (styleReadyEpoch == 0) return@LaunchedEffect
+        val overlays = liveStatusOverlays
+
+        map.getStyle { activeStyle ->
+            ensureOverlayLayersInstalled(
+                style = activeStyle,
+                hideLifts = hideLifts,
+                isDarkMap = effectiveBaseStyle.isDarkTheme
+            )
+            val emptyCollection = FeatureCollection.fromFeatures(emptyList())
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_STATUS_OPEN)
+                ?.setGeoJson(overlays?.openCollection ?: emptyCollection)
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_STATUS_WIND_HOLD)
+                ?.setGeoJson(overlays?.windHoldCollection ?: emptyCollection)
+            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_STATUS_CLOSED)
+                ?.setGeoJson(overlays?.closedCollection ?: emptyCollection)
+        }
+    }
+
+    // Fit camera to explicit resort bounds (e.g. Resort Explorer completion preview) when no GPS track is active
+    LaunchedEffect(mapLibreMap, styleReadyEpoch, cameraBoundsCoordinates, recenterTrigger) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (styleReadyEpoch == 0 || cameraBoundsCoordinates.isEmpty()) return@LaunchedEffect
+        if (allPoints.isNotEmpty() || followUserLocation || annotationPins.isNotEmpty()) return@LaunchedEffect
+
+        val recenterRequested = lastAppliedRecenter != recenterTrigger
+        if (!initialCameraFitted || recenterRequested) {
+            val desiredTilt = if (is3dPitchEnabled) PITCH_3D_DEGREES else PITCH_2D_DEGREES
+            val animate = initialCameraFitted
+            fitGeoCoordinatesAfterLayout(
+                mapView = lifecycleHolder.mapView,
+                map = map,
+                coords = cameraBoundsCoordinates,
+                paddingPx = cameraPaddingPx,
+                targetTilt = desiredTilt,
+                animate = animate
+            )
+            initialCameraFitted = true
+            lastAppliedRecenter = recenterTrigger
         }
     }
 
@@ -2049,6 +2208,10 @@ private fun SkiFeatureDetailSheet(
                     }
                 }
 
+                feature.liveStatus?.let { liveStatus ->
+                    InspectedLiveStatusCard(liveStatus = liveStatus)
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     FeatureMetadataRow(
                         label = stringResource(R.string.map_feature_piste_type_label),
@@ -2156,8 +2319,16 @@ private fun SkiFeatureDetailSheet(
                     }
                 }
 
+                feature.liveStatus?.let { liveStatus ->
+                    InspectedLiveStatusCard(liveStatus = liveStatus)
+                }
+
                 if (feature.lengthText != null || feature.capacityText != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    feature.liveStatus?.let { liveStatus ->
+                    InspectedLiveStatusCard(liveStatus = liveStatus)
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (feature.lengthText != null) {
                             FeatureMetadataRow(
                                 label = stringResource(R.string.map_feature_length_label),
@@ -2216,6 +2387,94 @@ private fun SkiFeatureDetailSheet(
         }
 
         Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun InspectedLiveStatusCard(
+    liveStatus: InspectedOperationalStatus
+) {
+    val (statusLabelRes, accentColor) = when (liveStatus.status) {
+        OperationalStatus.OPEN -> R.string.live_status_state_open to AlpineGreen
+        OperationalStatus.CLOSED -> R.string.live_status_state_closed to RescueRed
+        OperationalStatus.WIND_HOLD -> R.string.live_status_state_wind_hold to SignalAmber
+        OperationalStatus.SCHEDULED -> R.string.live_status_state_scheduled to GlacierCyan
+        OperationalStatus.UNKNOWN -> R.string.live_status_state_unknown to TextSecondary
+    }
+    val ageText = liveStatus.updatedAtEpochMs?.let { updatedMs ->
+        val ageMin = ((System.currentTimeMillis() - updatedMs).coerceAtLeast(0L) / 60_000L).toInt()
+        when {
+            ageMin < 1 -> stringResource(R.string.live_status_age_just_now)
+            ageMin < 60 -> stringResource(R.string.live_status_age_minutes, ageMin)
+            else -> stringResource(R.string.live_status_age_hours, (ageMin / 60).coerceAtLeast(1))
+        }
+    }
+    val metaText = when {
+        !liveStatus.sourceName.isNullOrBlank() && ageText != null ->
+            stringResource(R.string.live_status_source_updated_format, liveStatus.sourceName, ageText)
+        !liveStatus.sourceName.isNullOrBlank() -> liveStatus.sourceName
+        ageText != null -> ageText
+        else -> null
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.live_status_inspector_section_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = accentColor.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, accentColor)
+                ) {
+                    Text(
+                        text = stringResource(statusLabelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            if (!liveStatus.reasonMessage.isNullOrBlank()) {
+                Text(
+                    text = liveStatus.reasonMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (metaText != null) {
+                Text(
+                    text = metaText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -2433,6 +2692,11 @@ private fun ensureOverlayLayersInstalled(
     val emptyCollection = FeatureCollection.fromFeatures(emptyList())
     style.addSource(GeoJsonSource(SOURCE_LOCAL_OSM_RUNS, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_LOCAL_OSM_LIFTS, emptyCollection))
+    style.addSource(GeoJsonSource(SOURCE_COMPLETION_UNSKIED, emptyCollection))
+    style.addSource(GeoJsonSource(SOURCE_COMPLETION_DONE, emptyCollection))
+    style.addSource(GeoJsonSource(SOURCE_STATUS_OPEN, emptyCollection))
+    style.addSource(GeoJsonSource(SOURCE_STATUS_WIND_HOLD, emptyCollection))
+    style.addSource(GeoJsonSource(SOURCE_STATUS_CLOSED, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_TRIMMED, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_CONNECTOR, emptyCollection))
     style.addSource(GeoJsonSource(SOURCE_LIFTS, emptyCollection))
@@ -2519,6 +2783,69 @@ private fun ensureOverlayLayersInstalled(
             PropertyFactory.textColor(localLiftHex),
             PropertyFactory.textHaloColor(localLabelHaloHex),
             PropertyFactory.textHaloWidth(1.5f)
+        )
+    )
+
+    // 0b. Resort Explorer Piste Completion Overlay (2 separate constant-paint GeoJSON layers)
+    style.addLayer(
+        LineLayer(LAYER_COMPLETION_UNSKIED, SOURCE_COMPLETION_UNSKIED).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineColor("#94A3B8"),
+            PropertyFactory.lineOpacity(0.58f),
+            PropertyFactory.lineDasharray(arrayOf(1.8f, 1.8f)),
+            PropertyFactory.lineWidth(2.8f)
+        )
+    )
+    style.addLayer(
+        LineLayer(LAYER_COMPLETION_DONE_CASING, SOURCE_COMPLETION_DONE).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineColor("#001A1F"),
+            PropertyFactory.lineOpacity(0.86f),
+            PropertyFactory.lineWidth(6.6f)
+        )
+    )
+    style.addLayer(
+        LineLayer(LAYER_COMPLETION_DONE, SOURCE_COMPLETION_DONE).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineColor("#00E5FF"),
+            PropertyFactory.lineOpacity(0.98f),
+            PropertyFactory.lineWidth(3.8f)
+        )
+    )
+
+    // 0c. Live Open/Wind-Hold/Closed Status Overlay (3 separate constant-paint GeoJSON layers;
+    // MapLibre C++ does NOT support data-driven line-dasharray! Strictly BELOW user GPS tracks.)
+    style.addLayer(
+        LineLayer(LAYER_STATUS_OPEN, SOURCE_STATUS_OPEN).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineColor("#22C55E"),
+            PropertyFactory.lineOpacity(0.90f),
+            PropertyFactory.lineGapWidth(3.2f),
+            PropertyFactory.lineWidth(2.2f)
+        )
+    )
+    style.addLayer(
+        LineLayer(LAYER_STATUS_WIND_HOLD, SOURCE_STATUS_WIND_HOLD).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineColor("#F59E0B"),
+            PropertyFactory.lineOpacity(0.96f),
+            PropertyFactory.lineDasharray(arrayOf(2.0f, 2.0f)),
+            PropertyFactory.lineWidth(3.6f)
+        )
+    )
+    style.addLayer(
+        LineLayer(LAYER_STATUS_CLOSED, SOURCE_STATUS_CLOSED).withProperties(
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+            PropertyFactory.lineColor("#EF4444"),
+            PropertyFactory.lineOpacity(0.72f),
+            PropertyFactory.lineDasharray(arrayOf(1.2f, 2.4f)),
+            PropertyFactory.lineWidth(3.6f)
         )
     )
 
@@ -2826,6 +3153,78 @@ private fun createHeadingArrowBitmap(): Bitmap {
     canvas.drawPath(path, fillPaint)
     canvas.drawPath(path, strokePaint)
     return bitmap
+}
+
+private fun fitGeoCoordinatesAfterLayout(
+    mapView: MapView,
+    map: MapLibreMap,
+    coords: List<GeoCoordinate>,
+    paddingPx: Int,
+    targetTilt: Double,
+    animate: Boolean
+) {
+    if (coords.isEmpty()) return
+
+    val executeFit = {
+        runCatching {
+            var minLat = Double.POSITIVE_INFINITY
+            var maxLat = Double.NEGATIVE_INFINITY
+            var minLon = Double.POSITIVE_INFINITY
+            var maxLon = Double.NEGATIVE_INFINITY
+            for (c in coords) {
+                if (c.latitude < minLat) minLat = c.latitude
+                if (c.latitude > maxLat) maxLat = c.latitude
+                if (c.longitude < minLon) minLon = c.longitude
+                if (c.longitude > maxLon) maxLon = c.longitude
+            }
+            val center = LatLng((minLat + maxLat) / 2.0, (minLon + maxLon) / 2.0)
+            val latSpan = maxLat - minLat
+            val lonSpan = maxLon - minLon
+            val safePadding = if (mapView.width > 0 && mapView.height > 0) {
+                paddingPx.coerceAtMost((minOf(mapView.width, mapView.height) / 4).coerceAtLeast(16))
+            } else {
+                32
+            }
+            if (latSpan < 0.00035 && lonSpan < 0.00035 || mapView.width <= safePadding * 2) {
+                val update = CameraUpdateFactory.newCameraPosition(
+                    CameraPosition.Builder(map.cameraPosition)
+                        .target(center)
+                        .zoom(13.8)
+                        .tilt(targetTilt)
+                        .build()
+                )
+                if (animate) map.easeCamera(update, 420) else map.moveCamera(update)
+            } else {
+                val latPad = max(latSpan * 0.08, 0.0005)
+                val lonPad = max(lonSpan * 0.08, 0.0005)
+                val bounds = LatLngBounds.from(
+                    (maxLat + latPad).coerceAtMost(85.0),
+                    (maxLon + lonPad).coerceAtMost(179.999),
+                    (minLat - latPad).coerceAtLeast(-85.0),
+                    (minLon - lonPad).coerceAtLeast(-179.999)
+                )
+                val paddingArr = intArrayOf(safePadding, safePadding, safePadding, safePadding)
+                val fittedPosition = map.getCameraForLatLngBounds(
+                    bounds,
+                    paddingArr,
+                    map.cameraPosition.bearing,
+                    targetTilt
+                )
+                val update = if (fittedPosition != null) {
+                    CameraUpdateFactory.newCameraPosition(fittedPosition)
+                } else {
+                    CameraUpdateFactory.newLatLngBounds(bounds, safePadding)
+                }
+                if (animate) map.easeCamera(update, 460) else map.moveCamera(update)
+            }
+        }
+    }
+
+    if (mapView.width > paddingPx * 2 + 24 && mapView.height > paddingPx * 2 + 24) {
+        executeFit()
+    } else {
+        mapView.post { executeFit() }
+    }
 }
 
 private fun fitCameraAfterLayout(
