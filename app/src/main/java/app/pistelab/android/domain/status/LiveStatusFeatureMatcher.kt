@@ -43,6 +43,12 @@ object LiveStatusFeatureMatcher {
         "bahn",
         "seilbahn",
         "sesselbahn",
+        "gondelbahn",
+        "kabinenbahn",
+        "sessellift",
+        "schlepplift",
+        "ubungslift",
+        "uebungslift",
         "lanovka",
         "vlek",
         "kabinka",
@@ -51,6 +57,7 @@ object LiveStatusFeatureMatcher {
         "trail",
         "run",
         "abfahrt",
+        "talabfahrt",
         "zjazdovka",
         "sjezdovka",
         "trasa",
@@ -239,7 +246,10 @@ object LiveStatusFeatureMatcher {
 
     internal fun normalizeText(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        val decomposed = Normalizer.normalize(raw.trim(), Normalizer.Form.NFD)
+        val preNormalized = raw.trim()
+            .replace("ß", "ss")
+            .replace("ẞ", "ss")
+        val decomposed = Normalizer.normalize(preNormalized, Normalizer.Form.NFD)
         val ascii = DIACRITICS_REGEX.replace(decomposed, "")
         return NON_ALNUM_REGEX.replace(ascii.lowercase(Locale.ROOT), " ").trim()
     }

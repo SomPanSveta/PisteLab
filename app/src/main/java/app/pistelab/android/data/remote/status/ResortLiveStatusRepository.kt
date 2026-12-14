@@ -14,6 +14,7 @@ import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
 import app.pistelab.android.domain.status.CzechHtmlResortStatusParser
+import app.pistelab.android.domain.status.IntermapsResortStatusParser
 import app.pistelab.android.domain.status.LiftieAndResortStatusParser
 import app.pistelab.android.domain.status.LiveFacilityStatus
 import app.pistelab.android.domain.status.LiveStatusFeatureMatcher
@@ -437,6 +438,7 @@ class ResortLiveStatusRepository @Inject constructor(
         is BuiltInLiveFeedTarget.TmrSite -> fetchTmrSiteSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.SkiResortDataHub -> fetchSkiResortDataHubSnapshot(target, nowMs, forceRefresh)
         is BuiltInLiveFeedTarget.CzechHtmlResort -> fetchCzechHtmlResortSnapshot(target, nowMs)
+        is BuiltInLiveFeedTarget.IntermapsResort -> fetchIntermapsResortSnapshot(target, nowMs, forceRefresh)
     }
 
     private suspend fun fetchTmrSiteSnapshot(
@@ -550,6 +552,31 @@ class ResortLiveStatusRepository @Inject constructor(
             key = target.key,
             statusHtml = statusHtml,
             snowHtml = snowHtml,
+            fetchedAtEpochMs = nowMs
+        )
+    }
+
+    private suspend fun fetchIntermapsResortSnapshot(
+        target: BuiltInLiveFeedTarget.IntermapsResort,
+        nowMs: Long,
+        forceRefresh: Boolean
+    ): Result<ResortLiveStatusSnapshot> = withContext(ioDispatcher) {
+        val rawJson = fetchCachedJsonPayload(
+            cacheKey = target.cacheKeySlug,
+            url = target.dataUrl,
+            ttlMs = CACHE_TTL_MS,
+            nowMs = nowMs,
+            forceRefresh = forceRefresh,
+            persistToDisk = false
+        )
+        if (rawJson.isNullOrBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("Intermaps status feed unreachable for ${target.canonicalName}")
+            )
+        }
+        IntermapsResortStatusParser.parse(
+            target = target,
+            rawJson = rawJson,
             fetchedAtEpochMs = nowMs
         )
     }

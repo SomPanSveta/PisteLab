@@ -271,4 +271,67 @@ class LiveStatusFeatureMatcherTest {
         assertEquals("Ford Černohorská", directMatch!!.name)
         assertEquals(OperationalStatus.OPEN, directMatch.status)
     }
+
+    @Test
+    fun `normalizes German eszett to ss and strips German lift and piste stopwords cleanly`() {
+        assertEquals("weisssee", LiveStatusFeatureMatcher.normalizeText("Weißsee"))
+        assertEquals("weisssee", LiveStatusFeatureMatcher.normalizeText("WEIẞSEE"))
+        assertEquals("grossglockner", LiveStatusFeatureMatcher.normalizeText("Großglockner"))
+
+        val austrianFacilities = listOf(
+            LiveFacilityStatus(
+                name = "Weißsee Talabfahrt",
+                ref = null,
+                kind = OsmFeatureKind.PISTE,
+                status = OperationalStatus.OPEN,
+                sourceName = "Intermaps Live"
+            ),
+            LiveFacilityStatus(
+                name = "Gaislachkogl Abfahrt",
+                ref = null,
+                kind = OsmFeatureKind.PISTE,
+                status = OperationalStatus.CLOSED,
+                reasonMessage = "Avalanche closure",
+                sourceName = "Intermaps Live"
+            ),
+            LiveFacilityStatus(
+                name = "Gaislachkogl Gondelbahn",
+                ref = null,
+                kind = OsmFeatureKind.AERIALWAY,
+                status = OperationalStatus.WIND_HOLD,
+                reasonMessage = "Weather / wind hold",
+                sourceName = "Intermaps Live"
+            )
+        )
+
+        val matchedWeisssee = LiveStatusFeatureMatcher.findBestStatusMatch(
+            kind = OsmFeatureKind.PISTE,
+            rawName = "Weisssee Piste",
+            rawRef = null,
+            facilities = austrianFacilities
+        )
+        assertNotNull(matchedWeisssee)
+        assertEquals("Weißsee Talabfahrt", matchedWeisssee!!.name)
+        assertEquals(OperationalStatus.OPEN, matchedWeisssee.status)
+
+        val matchedGaislachPiste = LiveStatusFeatureMatcher.findBestStatusMatch(
+            kind = OsmFeatureKind.PISTE,
+            rawName = "Gaislachkogl",
+            rawRef = null,
+            facilities = austrianFacilities
+        )
+        assertNotNull(matchedGaislachPiste)
+        assertEquals("Gaislachkogl Abfahrt", matchedGaislachPiste!!.name)
+        assertEquals(OperationalStatus.CLOSED, matchedGaislachPiste.status)
+
+        val matchedGaislachLift = LiveStatusFeatureMatcher.findBestStatusMatch(
+            kind = OsmFeatureKind.AERIALWAY,
+            rawName = "Gaislachkogl Kabinenbahn",
+            rawRef = null,
+            facilities = austrianFacilities
+        )
+        assertNotNull(matchedGaislachLift)
+        assertEquals("Gaislachkogl Gondelbahn", matchedGaislachLift!!.name)
+        assertEquals(OperationalStatus.WIND_HOLD, matchedGaislachLift.status)
+    }
 }

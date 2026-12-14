@@ -86,7 +86,8 @@ data class RegionalAvalancheBulletin(
     val validFromEpochMs: Long? = null,
     val validUntilEpochMs: Long? = null,
     val reportedAtEpochMs: Long? = null,
-    val language: String = "en"
+    val language: String = "en",
+    val regionName: String? = null
 ) {
     val region: EawsAvalancheRegion?
         get() = EawsAvalancheRegion.fromCode(regionCode)

@@ -730,4 +730,160 @@ class TmrResortStatusParserTest {
         assertEquals("advanced", slalomak.difficultyTag)
         assertEquals(OperationalStatus.CLOSED, slalomak.status)
     }
+
+    @Test
+    fun `parses Austrian TMR Moelltaler Gletscher and Muttereralm German labels for difficulty and snow grades`() {
+        val moelltalerLiftsHtml = """
+            <table class="contenttable table_api" id="lanovky_table">
+            <tbody>
+            <tr id="item_301">
+                <td class="stav"><img src="/data-cube/lanovky/prev1.png" alt="Geöffnet" title="Geöffnet"></td>
+                <td class="typ"><img src="/data-cube/lanovky/vl3.png" alt="Gondelbahn"></td>
+                <td class="cislo"><span>A</span></td>
+                <td class="name">Gletscher Express</td>
+                <td class="number">4718</td>
+                <td class="number">1014</td>
+                <td class="number">1220</td>
+                <td class="number">2234</td>
+                <td class="number">1600</td>
+            </tr>
+            <tr id="item_302">
+                <td class="stav"><img src="/data-cube/lanovky/prev4.png" alt="Sturm" title="Sturm"></td>
+                <td class="typ"><img src="/data-cube/lanovky/vl2.png" alt="Sessellift"></td>
+                <td class="cislo"><span>D</span></td>
+                <td class="name">Gletscher Jet</td>
+                <td class="number">1300</td>
+                <td class="number">322</td>
+                <td class="number">2800</td>
+                <td class="number">3122</td>
+                <td class="number">2400</td>
+            </tr>
+            </tbody>
+            </table>
+        """.trimIndent()
+
+        val moelltalerSlopesHtml = """
+            <table class="contenttable table_api" id="zjazdovky_table">
+            <tbody>
+            <tr id="item_401">
+                <td class="stav status-1"><img src="/data-cube/zjazdovky/prev1.png" alt="Geöffnet"></td>
+                <td class="typ"><img src="/icons/diff_blue.png" alt="Leicht" title="Leicht"></td>
+                <td class="cislo"><span>1</span></td>
+                <td>Schareck Eissee</td>
+                <td class="snow"></td>
+                <td><img src="/icons/cond_a.png" title="Sehr gut" /></td>
+                <td class="number">140</td>
+                <td class="number">2600</td>
+                <td class="number">322</td>
+                <td class="number">3122</td>
+                <td class="number">2800</td>
+            </tr>
+            <tr id="item_402">
+                <td class="stav status-1"><img src="/data-cube/zjazdovky/prev1.png" alt="Geöffnet"></td>
+                <td class="typ"><img src="/icons/diff_red.png" alt="Mittel" title="Mittel"></td>
+                <td class="cislo"><span>2</span></td>
+                <td>Alteck</td>
+                <td class="snow"></td>
+                <td><img src="/icons/cond_b.png" title="Gut" /></td>
+                <td class="number">110</td>
+                <td class="number">1950</td>
+                <td class="number">410</td>
+                <td class="number">2800</td>
+                <td class="number">2390</td>
+            </tr>
+            <tr id="item_403">
+                <td class="stav status-3"><img src="/data-cube/zjazdovky/prev3.png" alt="Eingeschränkt geöffnet"></td>
+                <td class="typ"><img src="/icons/diff_black.png" alt="Sehr schwer" title="Sehr schwer"></td>
+                <td class="cislo"><span>3</span></td>
+                <td>FIS Abfahrt</td>
+                <td class="snow"></td>
+                <td><img src="/icons/cond_c.png" title="Eingeschränkt" /></td>
+                <td class="number">70</td>
+                <td class="number">1500</td>
+                <td class="number">400</td>
+                <td class="number">2800</td>
+                <td class="number">2400</td>
+            </tr>
+            <tr id="item_404">
+                <td class="stav status-2"><img src="/data-cube/zjazdovky/prev2.png" alt="Geschlossen"></td>
+                <td class="typ"><img src="/icons/diff_black2.png" alt="Schwer" title="Schwer"></td>
+                <td class="cislo"><span>9</span></td>
+                <td>Talabfahrt</td>
+                <td class="snow"></td>
+                <td><img src="/icons/cond_d.png" title="Ungeeignet" /></td>
+                <td class="number">0</td>
+                <td class="number">3000</td>
+                <td class="number">600</td>
+                <td class="number">2200</td>
+                <td class="number">1600</td>
+            </tr>
+            </tbody>
+            </table>
+        """.trimIndent()
+
+        val snap = TmrResortStatusParser.parseTmrSite(
+            site = BuiltInLiveFeedTarget.TmrSite.MOELLTALER_GLETSCHER,
+            liftsHtml = moelltalerLiftsHtml,
+            slopesHtml = moelltalerSlopesHtml,
+            fetchedAtEpochMs = 1_765_950_000_000L
+        ).getOrThrow()
+
+        assertEquals("Mölltaler Gletscher", snap.resortName)
+        assertEquals("TMR Live (moelltaler-gletscher.at)", snap.providerName)
+        assertEquals(1, snap.openLiftsCount)
+        assertEquals(2, snap.totalLiftsCount)
+        assertEquals(1, snap.windHoldCount)
+        assertEquals(3, snap.openPistesCount)
+        assertEquals(4, snap.totalPistesCount)
+        assertEquals(1.40f, snap.maxSnowDepthMeters!!, 0.001f)
+        assertEquals(SnowConditionGrade.VERY_GOOD, snap.bestSnowConditionGrade)
+
+        val slope1 = snap.facilities.first { it.ref == "1" }
+        assertEquals("easy", slope1.difficultyTag)
+        assertEquals(SnowConditionGrade.VERY_GOOD, slope1.snowConditionGrade)
+
+        val slope2 = snap.facilities.first { it.ref == "2" }
+        assertEquals("intermediate", slope2.difficultyTag)
+        assertEquals(SnowConditionGrade.GOOD, slope2.snowConditionGrade)
+
+        val slope3 = snap.facilities.first { it.ref == "3" }
+        assertEquals(OperationalStatus.OPEN, slope3.status)
+        assertEquals("Eingeschränkt geöffnet", slope3.reasonMessage)
+        assertEquals("advanced", slope3.difficultyTag)
+        assertEquals(SnowConditionGrade.LIMITED, slope3.snowConditionGrade)
+
+        val slope9 = snap.facilities.first { it.ref == "9" }
+        assertEquals(OperationalStatus.CLOSED, slope9.status)
+        assertEquals("advanced", slope9.difficultyTag)
+        assertEquals(SnowConditionGrade.UNSUITABLE, slope9.snowConditionGrade)
+
+        // Muttereralm with "Most difficult" English label and no xobtiaz icon
+        val muttereralmSlopesHtml = """
+            <table><tbody>
+            <tr>
+                <td class="stav status-1"><img src="/icons/ok.png" alt="Open"></td>
+                <td class="typ"><img src="/icons/black.png" alt="Most difficult"></td>
+                <td class="cislo"><span>4</span></td>
+                <td>Pfriemesköpfl</td>
+                <td class="snow"></td>
+                <td><img src="/icons/s.png" title="Good" /></td>
+                <td class="number">55</td>
+                <td class="number">1100</td>
+                <td class="number">280</td>
+                <td class="number">1800</td>
+                <td class="number">1520</td>
+            </tr>
+            </tbody></table>
+        """.trimIndent()
+
+        val muttereralmSnap = TmrResortStatusParser.parseTmrSite(
+            site = BuiltInLiveFeedTarget.TmrSite.MUTTERERALM,
+            liftsHtml = null,
+            slopesHtml = muttereralmSlopesHtml
+        ).getOrThrow()
+        assertEquals("Muttereralm", muttereralmSnap.resortName)
+        assertEquals("TMR Live (muttereralm.at)", muttereralmSnap.providerName)
+        assertEquals("advanced", muttereralmSnap.facilities.single().difficultyTag)
+        assertEquals(SnowConditionGrade.GOOD, muttereralmSnap.facilities.single().snowConditionGrade)
+    }
 }

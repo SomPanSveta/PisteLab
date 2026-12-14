@@ -294,7 +294,9 @@ object TmrResortStatusParser {
                 normLabel.contains("obmedz") ||
                 normLabel.contains("partial") ||
                 normLabel.contains("castecn") ||
-                normLabel.contains("ciastocn")
+                normLabel.contains("ciastocn") ||
+                normLabel.contains("teilweis") ||
+                normLabel.contains("eingeschrankt")
             )
         val isRestrictedClassOrIcon = tdAttrs.contains("status-3", ignoreCase = true) || src.contains("prev3")
 
@@ -342,9 +344,15 @@ object TmrResortStatusParser {
             ?.let(SlovakResortCatalog::normalize)
             .orEmpty()
         return when {
-            label.contains("easy") || label.contains("lahk") || label.contains("lehk") -> "easy"
-            label.contains("medium") || label.contains("stredn") -> "intermediate"
-            label.contains("difficult") || label.contains("hard") || label.contains("tazk") || label.contains("tezk") -> "advanced"
+            label.contains("most difficult") ||
+                label.contains("sehr schwer") ||
+                label.contains("schwer") ||
+                label.contains("difficult") ||
+                label.contains("hard") ||
+                label.contains("tazk") ||
+                label.contains("tezk") -> "advanced"
+            label.contains("medium") || label.contains("mittel") || label.contains("stredn") -> "intermediate"
+            label.contains("easy") || label.contains("leicht") || label.contains("lahk") || label.contains("lehk") -> "easy"
             else -> null
         }
     }
@@ -363,10 +371,10 @@ object TmrResortStatusParser {
             ?.let(SlovakResortCatalog::normalize)
             .orEmpty()
         return when {
-            title.contains("very good") || title.contains("velmi dobr") -> SnowConditionGrade.VERY_GOOD
-            title.contains("good") || title.contains("dobr") -> SnowConditionGrade.GOOD
-            title.contains("limited") || title.contains("obmedz") || title.contains("omezen") -> SnowConditionGrade.LIMITED
-            title.contains("unsuitable") || title.contains("nevhod") -> SnowConditionGrade.UNSUITABLE
+            title.contains("very good") || title.contains("sehr gut") || title.contains("velmi dobr") -> SnowConditionGrade.VERY_GOOD
+            title.contains("good") || title.contains("gut") || title.contains("dobr") -> SnowConditionGrade.GOOD
+            title.contains("limited") || title.contains("eingeschrankt") || title.contains("obmedz") || title.contains("omezen") -> SnowConditionGrade.LIMITED
+            title.contains("unsuitable") || title.contains("ungeeignet") || title.contains("nevhod") -> SnowConditionGrade.UNSUITABLE
             else -> null
         }
     }

@@ -92,6 +92,33 @@ sealed interface BuiltInLiveFeedTarget {
                 providerName = "TMR Live (skijested.cz)"
             )
 
+            val MOELLTALER_GLETSCHER = TmrSite(
+                siteSlug = "moelltaler",
+                liftsUrl = "https://laravel.moelltaler-gletscher.at/api/molltaler/lanovky",
+                slopesUrl = "https://laravel.moelltaler-gletscher.at/api/molltaler/snehove-zjazdovky",
+                sectionTitleFilter = null,
+                canonicalName = "Mölltaler Gletscher",
+                providerName = "TMR Live (moelltaler-gletscher.at)"
+            )
+
+            val ANKOGEL = TmrSite(
+                siteSlug = "ankogel",
+                liftsUrl = "https://laravel.moelltaler-gletscher.at/api/ankogel/lanovky",
+                slopesUrl = "https://laravel.moelltaler-gletscher.at/api/ankogel/snehove-zjazdovky",
+                sectionTitleFilter = null,
+                canonicalName = "Ankogel – Mallnitz",
+                providerName = "TMR Live (ankogel-ski.at)"
+            )
+
+            val MUTTERERALM = TmrSite(
+                siteSlug = "muttereralm",
+                liftsUrl = "https://laravel.muttereralm.at/api/muttereralm/lanovky",
+                slopesUrl = "https://laravel.muttereralm.at/api/muttereralm/snehove-zjazdovky",
+                sectionTitleFilter = null,
+                canonicalName = "Muttereralm",
+                providerName = "TMR Live (muttereralm.at)"
+            )
+
             fun fromSlovakKey(key: TmrResortKey): TmrSite = TmrSite(
                 siteSlug = key.name.lowercase(Locale.ROOT),
                 liftsUrl = key.liftsUrl,
@@ -170,5 +197,170 @@ sealed interface BuiltInLiveFeedTarget {
         override val cacheKeySlug: String = "cz_html_${key.slug}"
         override val canonicalName: String = key.canonicalName
         override val providerName: String = key.providerName
+    }
+
+    /**
+     * Intermaps Austria live resort status JSON API (`/data?lang=en`).
+     */
+    data class IntermapsResort(
+        val slug: String,
+        val dataUrl: String,
+        override val canonicalName: String,
+        override val providerName: String = "Intermaps Live"
+    ) : BuiltInLiveFeedTarget {
+        override val cacheKeySlug: String
+            get() = "at_intermaps_$slug"
+
+        companion object {
+            val STUHLECK = IntermapsResort(
+                slug = "stuhleck",
+                dataUrl = "https://winter.intermaps.com/stuhleck/data?lang=en",
+                canonicalName = "Stuhleck"
+            )
+
+            val SEMMERING = IntermapsResort(
+                slug = "semmering",
+                dataUrl = "https://winter.intermaps.com/semmering/data?lang=en",
+                canonicalName = "Semmering – Hirschenkogel"
+            )
+
+            val HOCHKAR = IntermapsResort(
+                slug = "hochkar",
+                dataUrl = "https://winter.intermaps.com/hochkar/data?lang=en",
+                canonicalName = "Hochkar"
+            )
+
+            val OETSCHER = IntermapsResort(
+                slug = "oetscher",
+                dataUrl = "https://winter.intermaps.com/oetscher/data?lang=en",
+                canonicalName = "Lackenhof am Ötscher"
+            )
+
+            val SCHLADMING_DACHSTEIN = IntermapsResort(
+                slug = "schladming_dachstein",
+                dataUrl = "https://winter.intermaps.com/schladming_dachstein/data?lang=en",
+                canonicalName = "Schladming – Dachstein"
+            )
+
+            val KREISCHBERG = IntermapsResort(
+                slug = "kreischberg",
+                dataUrl = "https://winter.intermaps.com/kreischberg/data?lang=en",
+                canonicalName = "Kreischberg"
+            )
+
+            val OBERTAUERN = IntermapsResort(
+                slug = "obertauern",
+                dataUrl = "https://winter.intermaps.com/obertauern/data?lang=en",
+                canonicalName = "Obertauern"
+            )
+
+            val DACHSTEIN_WEST = IntermapsResort(
+                slug = "dachstein_west",
+                dataUrl = "https://winter.intermaps.com/dachstein_west/data?lang=en",
+                canonicalName = "Dachstein West"
+            )
+
+            val HINTERSTODER = IntermapsResort(
+                slug = "hinterstoder",
+                dataUrl = "https://winter.intermaps.com/hinterstoder/data?lang=en",
+                canonicalName = "Hinterstoder"
+            )
+
+            val SNOW_SPACE_SALZBURG = IntermapsResort(
+                slug = "salzburger_sportwelt",
+                dataUrl = "https://winter.intermaps.com/salzburger_sportwelt/data?lang=en",
+                canonicalName = "Snow Space Salzburg (Ski amadé)"
+            )
+
+            val SAALBACH = IntermapsResort(
+                slug = "saalbach_hinterglemm_leogang_fieberbrunn",
+                dataUrl = "https://winter.intermaps.com/saalbach_hinterglemm_leogang_fieberbrunn/data?lang=en",
+                canonicalName = "Saalbach Hinterglemm Leogang Fieberbrunn"
+            )
+
+            val KITZSTEINHORN = IntermapsResort(
+                slug = "kitzsteinhorn",
+                dataUrl = "https://winter.intermaps.com/kitzsteinhorn/data?lang=en",
+                canonicalName = "Kitzsteinhorn – Kaprun"
+            )
+
+            val ZELL_AM_SEE = IntermapsResort(
+                slug = "zell_am_see",
+                dataUrl = "https://winter.intermaps.com/zell_am_see/data?lang=en",
+                canonicalName = "Zell am See – Kaprun"
+            )
+
+            val KITZSKI = IntermapsResort(
+                slug = "kitzski",
+                dataUrl = "https://winter.intermaps.com/kitzski/data?lang=en",
+                canonicalName = "Kitzbühel (KitzSki)"
+            )
+
+            val SOELDEN = IntermapsResort(
+                slug = "soelden",
+                dataUrl = "https://winter.intermaps.com/soelden/data?lang=en",
+                canonicalName = "Sölden"
+            )
+
+            val ISCHGL = IntermapsResort(
+                slug = "silvretta_arena",
+                dataUrl = "https://winter.intermaps.com/silvretta_arena/data?lang=en",
+                canonicalName = "Ischgl – Silvretta Arena"
+            )
+
+            val SKI_ARLBERG = IntermapsResort(
+                slug = "skiarlberg",
+                dataUrl = "https://winter.intermaps.com/skiarlberg/data?lang=en",
+                canonicalName = "Ski Arlberg"
+            )
+
+            val ZILLERTAL_ARENA = IntermapsResort(
+                slug = "zillertalarena",
+                dataUrl = "https://zillertal.intermaps.com/zillertalarena/data?lang=en",
+                canonicalName = "Zillertal Arena"
+            )
+
+            val HINTERTUX = IntermapsResort(
+                slug = "hintertuxer_gletscher",
+                dataUrl = "https://winter.intermaps.com/hintertuxer_gletscher/data?lang=en",
+                canonicalName = "Hintertuxer Gletscher"
+            )
+
+            val NASSFELD = IntermapsResort(
+                slug = "nassfeld",
+                dataUrl = "https://winter.intermaps.com/nassfeld/data?lang=en",
+                canonicalName = "Nassfeld"
+            )
+
+            val SKIWELT = IntermapsResort(
+                slug = "skiwelt",
+                dataUrl = "https://winter.intermaps.com/skiwelt/data?lang=en",
+                canonicalName = "SkiWelt Wilder Kaiser – Brixental"
+            )
+
+            val ALL_AUSTRIAN: List<IntermapsResort> = listOf(
+                STUHLECK,
+                SEMMERING,
+                HOCHKAR,
+                OETSCHER,
+                SCHLADMING_DACHSTEIN,
+                KREISCHBERG,
+                OBERTAUERN,
+                DACHSTEIN_WEST,
+                HINTERSTODER,
+                SNOW_SPACE_SALZBURG,
+                SAALBACH,
+                KITZSTEINHORN,
+                ZELL_AM_SEE,
+                KITZSKI,
+                SOELDEN,
+                ISCHGL,
+                SKI_ARLBERG,
+                ZILLERTAL_ARENA,
+                HINTERTUX,
+                NASSFELD,
+                SKIWELT
+            )
+        }
     }
 }
