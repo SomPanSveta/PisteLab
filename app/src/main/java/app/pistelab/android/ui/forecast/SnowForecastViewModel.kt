@@ -5,27 +5,20 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
-import app.pistelab.android.data.remote.czechia.ChmuWeatherRepository
-import app.pistelab.android.data.remote.czechia.HsCzAvalancheRepository
-import app.pistelab.android.data.remote.czechia.HsCzRegionalBulletinResult
-import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
-import app.pistelab.android.data.remote.slovakia.HzsRegionalBulletinResult
-import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
+import app.pistelab.android.data.remote.regional.RegionalAvalancheResult
+import app.pistelab.android.data.remote.regional.RegionalMountainDataCoordinator
+import app.pistelab.android.data.remote.regional.RegionalWeatherResult
 import app.pistelab.android.data.remote.slovakia.WebcamPreviewRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.data.remote.weather.SnowForecastRepository
 import app.pistelab.android.data.sensor.LocationDataSource
 import app.pistelab.android.di.DefaultDispatcher
-import app.pistelab.android.domain.czechia.ChmuStationsSnapshot
-import app.pistelab.android.domain.czechia.CzechResortCatalog
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.ResolvedMeasurementSystem
 import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.regional.RegionalSkiResortPreset
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.repository.UserPreferencesRepository
-import app.pistelab.android.domain.slovakia.ShmuStationsSnapshot
-import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.weather.FavoriteResort
 import app.pistelab.android.domain.weather.ResortSnowForecast
@@ -205,10 +198,8 @@ private data class RegionalLivePanelState(
     val country: ResortCountry? = null,
     val matchedPreset: RegionalSkiResortPreset? = null,
     val liveStatusSnapshot: ResortLiveStatusSnapshot? = null,
-    val shmuSnapshot: ShmuStationsSnapshot? = null,
-    val chmuSnapshot: ChmuStationsSnapshot? = null,
-    val hzsResult: HzsRegionalBulletinResult? = null,
-    val hsCzResult: HsCzRegionalBulletinResult? = null,
+    val weatherResult: RegionalWeatherResult? = null,
+    val avalancheResult: RegionalAvalancheResult? = null,
     val webcamBitmaps: Map<String, Bitmap?> = emptyMap(),
     val isLoadingWebcams: Boolean = false
 )
@@ -239,10 +230,7 @@ class SnowForecastViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val locationDataSource: LocationDataSource,
     private val resortLiveStatusRepository: ResortLiveStatusRepository,
-    private val shmuWeatherRepository: ShmuWeatherRepository,
-    private val hzsAvalancheRepository: HzsAvalancheRepository,
-    private val chmuWeatherRepository: ChmuWeatherRepository,
-    private val hsCzAvalancheRepository: HsCzAvalancheRepository,
+    private val regionalMountainDataCoordinator: RegionalMountainDataCoordinator,
     private val webcamPreviewRepository: WebcamPreviewRepository,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
@@ -824,94 +812,37 @@ class SnowForecastViewModel @Inject constructor(
                 }
             }
 
-            // 2. Country-routed real-time mountain weather stations + EAWS avalanche bulletin
-            when (country) {
-                ResortCountry.SK -> {
-                    val skPreset = matchedPreset?.slovakPreset
-                    val hasShmuCoverage = SlovakResortCatalog.resolveShmuStations(
-                        preset = skPreset,
+            // 2. Country-routed real-time mountain weather stations + EAWS avalanche bulletin (SK / CZ / AT)
+            if (country != null) {
+                launch {
+                    val weatherResult = regionalMountainDataCoordinator.getWeatherStations(
+                        country = country,
+                        preset = matchedPreset,
                         latitude = resort.latitude,
-                        longitude = resort.longitude
-                    ).isNotEmpty()
-                    val skAvalancheRegion = SlovakResortCatalog.resolveAvalancheRegion(
-                        preset = skPreset,
-                        latitude = resort.latitude,
-                        longitude = resort.longitude
+                        longitude = resort.longitude,
+                        forceRefresh = forceRefresh
                     )
-                    if (hasShmuCoverage) {
-                        launch {
-                            val shmuSnap = shmuWeatherRepository.getStationsForResort(
-                                preset = skPreset,
-                                latitude = resort.latitude,
-                                longitude = resort.longitude,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()
-                            if (shmuSnap != null && shmuSnap.readings.isNotEmpty()) {
-                                regionalLiveFlow.update { current ->
-                                    if (current.targetKey == targetKey) current.copy(shmuSnapshot = shmuSnap) else current
-                                }
-                            }
-                        }
-                    }
-                    if (skAvalancheRegion != null) {
-                        launch {
-                            val hzsRes = hzsAvalancheRepository.getBulletinForRegion(
-                                region = skAvalancheRegion,
-                                languageTag = appLocale.language,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()
-                            if (hzsRes != null) {
-                                regionalLiveFlow.update { current ->
-                                    if (current.targetKey == targetKey) current.copy(hzsResult = hzsRes) else current
-                                }
-                            }
+                    if (weatherResult != null) {
+                        regionalLiveFlow.update { current ->
+                            if (current.targetKey == targetKey) current.copy(weatherResult = weatherResult) else current
                         }
                     }
                 }
-
-                ResortCountry.CZ -> {
-                    val czPreset = matchedPreset?.czechPreset
-                    val czStations = CzechResortCatalog.resolveChmuStations(
-                        preset = czPreset,
+                launch {
+                    val avalancheResult = regionalMountainDataCoordinator.getAvalancheBulletin(
+                        country = country,
+                        preset = matchedPreset,
                         latitude = resort.latitude,
-                        longitude = resort.longitude
+                        longitude = resort.longitude,
+                        languageTag = appLocale.toLanguageTag(),
+                        forceRefresh = forceRefresh
                     )
-                    val czAvalancheRegion = CzechResortCatalog.resolveAvalancheRegion(
-                        preset = czPreset,
-                        latitude = resort.latitude,
-                        longitude = resort.longitude
-                    )
-                    if (czStations.isNotEmpty()) {
-                        launch {
-                            val chmuSnap = chmuWeatherRepository.getStationsForLocation(
-                                preferredWsis = czPreset?.chmuStationWsis.orEmpty(),
-                                latitude = resort.latitude,
-                                longitude = resort.longitude,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()
-                            if (chmuSnap != null && chmuSnap.readings.isNotEmpty()) {
-                                regionalLiveFlow.update { current ->
-                                    if (current.targetKey == targetKey) current.copy(chmuSnapshot = chmuSnap) else current
-                                }
-                            }
-                        }
-                    }
-                    if (czAvalancheRegion != null) {
-                        launch {
-                            val hsCzRes = hsCzAvalancheRepository.getBulletinForRegion(
-                                region = czAvalancheRegion,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()
-                            if (hsCzRes != null) {
-                                regionalLiveFlow.update { current ->
-                                    if (current.targetKey == targetKey) current.copy(hsCzResult = hsCzRes) else current
-                                }
-                            }
+                    if (avalancheResult != null) {
+                        regionalLiveFlow.update { current ->
+                            if (current.targetKey == targetKey) current.copy(avalancheResult = avalancheResult) else current
                         }
                     }
                 }
-
-                null -> Unit
             }
 
             // 3. Live webcam previews
@@ -1091,23 +1022,11 @@ class SnowForecastViewModel @Inject constructor(
         val slovakLiveStatusUi = regionalLive.liveStatusSnapshot?.let {
             SlovakiaLiveUiMappers.mapLiveStatusSummary(it, measurementSystem, locale)
         }
-        val stationsCardUi = when (regionalLive.country) {
-            ResortCountry.CZ -> regionalLive.chmuSnapshot?.let {
-                SlovakiaLiveUiMappers.mapChmuStations(it, measurementSystem, locale)
-            }
-            ResortCountry.SK -> regionalLive.shmuSnapshot?.let {
-                SlovakiaLiveUiMappers.mapShmuStations(it, measurementSystem, locale)
-            }
-            null -> null
+        val stationsCardUi = regionalLive.weatherResult?.let {
+            SlovakiaLiveUiMappers.mapRegionalStations(it, measurementSystem, locale)
         }
-        val avalancheCardUi = when (regionalLive.country) {
-            ResortCountry.CZ -> regionalLive.hsCzResult?.let {
-                SlovakiaLiveUiMappers.mapHsCzBulletin(it, measurementSystem, locale)
-            }
-            ResortCountry.SK -> regionalLive.hzsResult?.let {
-                SlovakiaLiveUiMappers.mapHzsBulletin(it, measurementSystem, locale)
-            }
-            null -> null
+        val avalancheCardUi = regionalLive.avalancheResult?.let {
+            SlovakiaLiveUiMappers.mapRegionalAvalanche(it, measurementSystem, locale)
         }
         val presetWebcams = regionalLive.matchedPreset?.webcams.orEmpty()
         val webcamsUi = presetWebcams.takeIf { it.isNotEmpty() }?.let { cams ->

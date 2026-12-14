@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Air
@@ -57,20 +58,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
-import app.pistelab.android.data.remote.czechia.ChmuWeatherRepository
-import app.pistelab.android.data.remote.czechia.HsCzAvalancheRepository
-import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
-import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
+import app.pistelab.android.data.remote.regional.RegionalMountainDataCoordinator
+import app.pistelab.android.data.remote.regional.RegionalWeatherResult
 import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
-import app.pistelab.android.domain.czechia.CzechResortCatalog
 import app.pistelab.android.domain.engine.OsmFeatureKind
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.regional.RegionalSkiResortPreset
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.repository.UserPreferencesRepository
-import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.status.LiveFacilityStatus
 import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
@@ -82,6 +79,7 @@ import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.slovakia.CompactBadgePill
+import app.pistelab.android.ui.slovakia.RegionalCountryFilterRow
 import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
@@ -131,6 +129,7 @@ data class LiveSheetShmuSummaryUi(
 data class ResortLiveStatusUiState(
     val resortName: String = "",
     val activePresetId: String? = null,
+    val selectedCountryFilter: ResortCountry? = null,
     val liveFeedPresets: List<RegionalSkiResortPreset> = RegionalResortCatalog.LIVE_FEED_PRESETS,
     val isLoading: Boolean = false,
     val snapshot: ResortLiveStatusSnapshot? = null,
@@ -171,10 +170,7 @@ class ResortLiveStatusViewModel @Inject constructor(
     private val resortLiveStatusRepository: ResortLiveStatusRepository,
     private val liveStatusPreferencesRepository: LiveStatusPreferencesRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val shmuWeatherRepository: ShmuWeatherRepository,
-    private val hzsAvalancheRepository: HzsAvalancheRepository,
-    private val chmuWeatherRepository: ChmuWeatherRepository,
-    private val hsCzAvalancheRepository: HsCzAvalancheRepository
+    private val regionalMountainDataCoordinator: RegionalMountainDataCoordinator
 ) : ViewModel() {
 
     private data class CompactStationReading(
@@ -190,6 +186,8 @@ class ResortLiveStatusViewModel @Inject constructor(
         val longitude: Double? = null,
         val activePresetId: String? = null,
         val activeCountry: ResortCountry? = null,
+        val selectedCountryFilter: ResortCountry? = null,
+        val hasManualCountryFilter: Boolean = false,
         val isLoading: Boolean = false,
         val snapshot: ResortLiveStatusSnapshot? = null,
         val primaryStationReading: CompactStationReading? = null,
@@ -234,10 +232,10 @@ class ResortLiveStatusViewModel @Inject constructor(
             )
         }
         val avalancheBadgeUi = local.avalancheDangerLevel?.let { level ->
-            val badgeRes = if (local.avalancheCountry == ResortCountry.CZ) {
-                R.string.hscz_compact_badge_format
-            } else {
-                R.string.hzs_compact_badge_format
+            val badgeRes = when (local.avalancheCountry) {
+                ResortCountry.CZ -> R.string.hscz_compact_badge_format
+                ResortCountry.AT -> R.string.at_avalanche_compact_badge_format
+                else -> R.string.hzs_compact_badge_format
             }
             UiText.StringResource(badgeRes, listOf(level))
         }
@@ -245,7 +243,11 @@ class ResortLiveStatusViewModel @Inject constructor(
         ResortLiveStatusUiState(
             resortName = local.snapshot?.resortName?.ifBlank { local.resortName } ?: local.resortName,
             activePresetId = local.activePresetId,
-            liveFeedPresets = RegionalResortCatalog.orderedLiveFeedPresetsForLocale(locale.toLanguageTag()),
+            selectedCountryFilter = local.selectedCountryFilter,
+            liveFeedPresets = RegionalResortCatalog.orderedLiveFeedPresetsForLocale(
+                languageTag = locale.toLanguageTag(),
+                countryFilter = local.selectedCountryFilter
+            ),
             isLoading = local.isLoading,
             snapshot = local.snapshot,
             showStatusOverlayOnMap = statusPrefs.showStatusOverlayOnMap,
@@ -270,7 +272,8 @@ class ResortLiveStatusViewModel @Inject constructor(
         resortName: String,
         latitude: Double?,
         longitude: Double?,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        autoSeedCountryFilter: Boolean = true
     ) {
         val cleanName = resortName.trim()
         val safeLat = latitude?.takeIf { it.isFinite() }
@@ -288,12 +291,18 @@ class ResortLiveStatusViewModel @Inject constructor(
 
         localState.update {
             val switchingPreset = matchedPreset?.id != it.activePresetId || resolvedCountry != it.activeCountry
+            val seededCountryFilter = if (autoSeedCountryFilter && !it.hasManualCountryFilter && resolvedCountry != null) {
+                resolvedCountry
+            } else {
+                it.selectedCountryFilter
+            }
             it.copy(
                 resortName = cleanName.ifBlank { matchedPreset?.name.orEmpty() },
                 latitude = safeLat ?: matchedPreset?.latitude,
                 longitude = safeLon ?: matchedPreset?.longitude,
                 activePresetId = matchedPreset?.id,
                 activeCountry = resolvedCountry,
+                selectedCountryFilter = seededCountryFilter,
                 isLoading = true,
                 primaryStationReading = if (switchingPreset) null else it.primaryStationReading,
                 avalancheDangerLevel = if (switchingPreset) null else it.avalancheDangerLevel,
@@ -305,6 +314,7 @@ class ResortLiveStatusViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             val effectiveLat = safeLat ?: matchedPreset?.latitude
             val effectiveLon = safeLon ?: matchedPreset?.longitude
+            val appLanguageTag = UnitFormatter.activeAppLocale().toLanguageTag()
 
             val statusDeferred = async {
                 runCatching {
@@ -317,76 +327,61 @@ class ResortLiveStatusViewModel @Inject constructor(
                 }.getOrNull()
             }
 
-            val stationDeferred = when (resolvedCountry) {
-                ResortCountry.SK -> async {
-                    shmuWeatherRepository.getStationsForResort(
-                        preset = matchedPreset?.slovakPreset,
-                        latitude = effectiveLat,
-                        longitude = effectiveLon,
-                        forceRefresh = forceRefresh
-                    ).getOrNull()?.readings?.firstOrNull()?.let { r ->
-                        CompactStationReading(
-                            stationName = r.stationName,
-                            temperatureC = r.temperatureC,
-                            windSpeedMps = r.windSpeedMps,
-                            isWindHoldRisk = r.isWindHoldRisk
-                        )
-                    }
-                }
-                ResortCountry.CZ -> async {
-                    chmuWeatherRepository.getStationsForLocation(
-                        preferredWsis = matchedPreset?.czechPreset?.chmuStationWsis.orEmpty(),
+            val stationDeferred = resolvedCountry?.let { country ->
+                async {
+                    val weather = regionalMountainDataCoordinator.getWeatherStations(
+                        country = country,
+                        preset = matchedPreset,
                         latitude = effectiveLat,
                         longitude = effectiveLon,
                         maxCount = 1,
                         forceRefresh = forceRefresh
-                    ).getOrNull()?.readings?.firstOrNull()?.let { r ->
-                        CompactStationReading(
-                            stationName = r.stationName,
-                            temperatureC = r.temperatureC,
-                            windSpeedMps = r.windSpeedMps,
-                            isWindHoldRisk = r.isWindHoldRisk
-                        )
+                    )
+                    when (weather) {
+                        is RegionalWeatherResult.Slovakia -> weather.snapshot.readings.firstOrNull()?.let { r ->
+                            CompactStationReading(
+                                stationName = r.stationName,
+                                temperatureC = r.temperatureC,
+                                windSpeedMps = r.windSpeedMps,
+                                isWindHoldRisk = r.isWindHoldRisk
+                            )
+                        }
+                        is RegionalWeatherResult.Czechia -> weather.snapshot.readings.firstOrNull()?.let { r ->
+                            CompactStationReading(
+                                stationName = r.stationName,
+                                temperatureC = r.temperatureC,
+                                windSpeedMps = r.windSpeedMps,
+                                isWindHoldRisk = r.isWindHoldRisk
+                            )
+                        }
+                        is RegionalWeatherResult.Austria -> weather.snapshot.readings.firstOrNull()?.let { r ->
+                            CompactStationReading(
+                                stationName = r.stationName,
+                                temperatureC = r.temperatureC,
+                                windSpeedMps = r.windSpeedMps,
+                                isWindHoldRisk = r.isWindHoldRisk
+                            )
+                        }
+                        null -> null
                     }
                 }
-                null -> null
             }
 
-            val avalancheDeferred = when (resolvedCountry) {
-                ResortCountry.SK -> {
-                    val skRegion = SlovakResortCatalog.resolveAvalancheRegion(
-                        preset = matchedPreset?.slovakPreset,
+            val avalancheDeferred = resolvedCountry?.let { country ->
+                async {
+                    regionalMountainDataCoordinator.getAvalancheBulletin(
+                        country = country,
+                        preset = matchedPreset,
                         latitude = effectiveLat,
-                        longitude = effectiveLon
-                    )
-                    skRegion?.let { region ->
-                        async {
-                            hzsAvalancheRepository.getBulletinForRegion(
-                                region = region,
-                                languageTag = UnitFormatter.activeAppLocale().language,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()?.bulletin?.maxDangerLevel?.takeIf { it in 1..5 }
-                                ?.let { it to ResortCountry.SK }
+                        longitude = effectiveLon,
+                        languageTag = appLanguageTag,
+                        forceRefresh = forceRefresh
+                    )?.let { res ->
+                        res.bulletin.maxDangerLevel.takeIf { it in 1..5 }?.let { level ->
+                            level to res.country
                         }
                     }
                 }
-                ResortCountry.CZ -> {
-                    val czRegion = CzechResortCatalog.resolveAvalancheRegion(
-                        preset = matchedPreset?.czechPreset,
-                        latitude = effectiveLat,
-                        longitude = effectiveLon
-                    )
-                    czRegion?.let { region ->
-                        async {
-                            hsCzAvalancheRepository.getBulletinForRegion(
-                                region = region,
-                                forceRefresh = forceRefresh
-                            ).getOrNull()?.bulletin?.maxDangerLevel?.takeIf { it in 1..5 }
-                                ?.let { it to ResortCountry.CZ }
-                        }
-                    }
-                }
-                null -> null
             }
 
             val snap = statusDeferred.await()
@@ -405,12 +400,22 @@ class ResortLiveStatusViewModel @Inject constructor(
         }
     }
 
+    fun onSelectCountryFilter(country: ResortCountry?) {
+        localState.update {
+            it.copy(
+                selectedCountryFilter = country,
+                hasManualCountryFilter = true
+            )
+        }
+    }
+
     fun selectRegionalPreset(preset: RegionalSkiResortPreset) {
         load(
             resortName = preset.name,
             latitude = preset.latitude,
             longitude = preset.longitude,
-            forceRefresh = false
+            forceRefresh = false,
+            autoSeedCountryFilter = false
         )
     }
 
@@ -420,7 +425,8 @@ class ResortLiveStatusViewModel @Inject constructor(
             resortName = cur.resortName,
             latitude = cur.latitude,
             longitude = cur.longitude,
-            forceRefresh = true
+            forceRefresh = true,
+            autoSeedCountryFilter = false
         )
     }
 
@@ -475,6 +481,7 @@ fun ResortLiveStatusSheet(
             onToggleOverlay = viewModel::onToggleOverlay,
             onSelectKindFilter = viewModel::onSelectKindFilter,
             onSelectStateFilter = viewModel::onSelectStateFilter,
+            onSelectCountryFilter = viewModel::onSelectCountryFilter,
             onSelectRegionalPreset = viewModel::selectRegionalPreset,
             onConfigureCustomFeed = onConfigureCustomFeed
         )
@@ -489,6 +496,7 @@ fun ResortLiveStatusSheetContent(
     onToggleOverlay: (Boolean) -> Unit,
     onSelectKindFilter: (LiveStatusKindFilter) -> Unit,
     onSelectStateFilter: (LiveStatusStateFilter) -> Unit,
+    onSelectCountryFilter: ((ResortCountry?) -> Unit)? = null,
     onSelectRegionalPreset: ((RegionalSkiResortPreset) -> Unit)? = null,
     onConfigureCustomFeed: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -577,9 +585,26 @@ fun ResortLiveStatusSheetContent(
             }
         }
 
-        // Quick 1-tap SK + CZ live resort switcher (locale-prioritized)
+        // Compact country filter strip (All / SK / CZ / AT) + 1-tap regional live resort switcher
+        if (onSelectCountryFilter != null) {
+            RegionalCountryFilterRow(
+                selected = state.selectedCountryFilter,
+                onSelect = onSelectCountryFilter,
+                compact = true
+            )
+        }
+
         if (onSelectRegionalPreset != null) {
+            val presetListState = rememberLazyListState()
+            LaunchedEffect(state.activePresetId, state.liveFeedPresets) {
+                val activeId = state.activePresetId ?: return@LaunchedEffect
+                val activeIdx = state.liveFeedPresets.indexOfFirst { it.id == activeId }
+                if (activeIdx >= 0) {
+                    presetListState.animateScrollToItem(activeIdx)
+                }
+            }
             LazyRow(
+                state = presetListState,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {

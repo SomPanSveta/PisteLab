@@ -2,6 +2,11 @@ package app.pistelab.android.ui.slovakia
 
 import app.pistelab.android.R
 import app.pistelab.android.data.remote.czechia.HsCzAvalancheRepository
+import app.pistelab.android.domain.austria.AustriaStationReading
+import app.pistelab.android.domain.austria.AustriaStationsSnapshot
+import app.pistelab.android.domain.austria.AustriaWeatherSource
+import app.pistelab.android.domain.austria.AustrianFederalState
+import app.pistelab.android.domain.austria.AustrianStationsAndWebcams
 import app.pistelab.android.domain.czechia.ChmuStationReading
 import app.pistelab.android.domain.czechia.ChmuStationsSnapshot
 import app.pistelab.android.domain.czechia.CzechStationsAndWebcams
@@ -131,6 +136,151 @@ class SlovakiaLiveUiMappersTest {
         )
         assertNull(
             SlovakiaLiveUiMappers.resolveWebcamAttribution(SlovakResortCatalog.JASNA.webcams)
+        )
+    }
+
+    @Test
+    fun `mapAustriaStations maps GeoSphere and LWD readings with newSnow24h sourceTag and CC BY attribution`() {
+        val geoReading = AustriaStationReading(
+            stationId = "11318",
+            stationName = "Brunnenkogel / Ötztaler Alpen",
+            elevationMeters = 3437,
+            latitude = 46.91278,
+            longitude = 10.86167,
+            observedAtEpochMs = 1_765_700_000_000L,
+            source = AustriaWeatherSource.GEOSPHERE_TAWES,
+            temperatureC = -11.5f,
+            windSpeedMps = 12.0f,
+            windGustMps = 19.5f,
+            windDirectionDeg = 315f,
+            snowDepthMeters = 1.45f
+        )
+        val lwdReading = AustriaStationReading(
+            stationId = "lwd_daunferner",
+            stationName = "Stubaier Daunferner",
+            elevationMeters = 3120,
+            latitude = 46.985,
+            longitude = 11.160,
+            observedAtEpochMs = 1_765_700_000_000L,
+            source = AustriaWeatherSource.LWD_TIROL,
+            temperatureC = -9.8f,
+            snowDepthMeters = 1.18f,
+            newSnow24hMeters = 0.22f
+        )
+
+        val combined = SlovakiaLiveUiMappers.mapAustriaStations(
+            snapshot = AustriaStationsSnapshot(
+                fetchedAtEpochMs = 1_765_700_000_000L,
+                readings = listOf(geoReading, lwdReading),
+                isStale = false
+            ),
+            measurementSystem = MeasurementSystem.METRIC,
+            locale = Locale.US
+        )
+        assertNotNull(combined)
+        assertEquals(UiText.StringResource(R.string.at_stations_section_title), combined!!.title)
+        assertEquals(
+            UiText.StringResource(R.string.at_stations_source_attribution_combined),
+            combined.sourceAttribution
+        )
+        assertEquals(2, combined.stations.size)
+        assertEquals("GeoSphere", combined.stations[0].sourceTag)
+        assertTrue(combined.stations[0].isWindHoldRisk)
+        assertNull(combined.stations[0].newSnow24h)
+        assertEquals("LWD", combined.stations[1].sourceTag)
+        assertNotNull(combined.stations[1].newSnow24h)
+        assertEquals("22", combined.stations[1].newSnow24h!!.numericText)
+
+        val geoOnly = SlovakiaLiveUiMappers.mapAustriaStations(
+            snapshot = AustriaStationsSnapshot(
+                fetchedAtEpochMs = 1_765_700_000_000L,
+                readings = listOf(geoReading)
+            ),
+            measurementSystem = MeasurementSystem.METRIC,
+            locale = Locale.US
+        )
+        assertEquals(
+            UiText.StringResource(R.string.at_stations_source_attribution_geosphere),
+            geoOnly!!.sourceAttribution
+        )
+    }
+
+    @Test
+    fun `mapAustriaAvalancheBulletin formats regionName with state label and EAWS portal metadata`() {
+        val withRegionName = RegionalAvalancheBulletin(
+            regionCode = "AT-07-20-01",
+            regionName = "Zentrale Ötztaler Alpen",
+            maxDangerLevel = 3,
+            ratings = listOf(
+                AvalancheElevationRating(3, ElevationBandKind.ABOVE_METERS, 2200),
+                AvalancheElevationRating(2, ElevationBandKind.BELOW_METERS, 2200)
+            ),
+            problems = listOf(
+                AvalancheProblem(
+                    type = AvalancheProblemType.WIND_SLAB,
+                    aspects = setOf(CompassAspect.N, CompassAspect.NE)
+                )
+            ),
+            tendency = AvalancheTendency.STEADY,
+            highlights = "Fresh wind slabs at high altitudes."
+        )
+
+        val card = SlovakiaLiveUiMappers.mapAustriaAvalancheBulletin(
+            bulletin = withRegionName,
+            state = AustrianFederalState.AT_07,
+            measurementSystem = MeasurementSystem.METRIC,
+            isStale = false,
+            locale = Locale.US
+        )
+        assertEquals("AT-07-20-01", card.regionCode)
+        assertEquals(
+            UiText.StringResource(
+                R.string.at_avalanche_region_with_state_format,
+                listOf("Zentrale Ötztaler Alpen", UiText.StringResource(R.string.at_state_at_07))
+            ),
+            card.regionLabel
+        )
+        assertEquals(UiText.StringResource(R.string.at_avalanche_section_title), card.sectionTitle)
+        assertEquals(UiText.StringResource(R.string.at_avalanche_source_attribution), card.sourceAttribution)
+        assertEquals(AustrianFederalState.AT_07.portalUrl, card.portalUrl)
+
+        val withoutRegionName = withRegionName.copy(regionName = null)
+        val stateOnlyCard = SlovakiaLiveUiMappers.mapAustriaAvalancheBulletin(
+            bulletin = withoutRegionName,
+            state = AustrianFederalState.AT_05,
+            measurementSystem = MeasurementSystem.METRIC,
+            isStale = true,
+            locale = Locale.US
+        )
+        assertEquals(UiText.StringResource(R.string.at_state_at_05), stateOnlyCard.regionLabel)
+        assertEquals(AustrianFederalState.AT_05.portalUrl, stateOnlyCard.portalUrl)
+        assertTrue(stateOnlyCard.isStale)
+    }
+
+    @Test
+    fun `resolveWebcamAttribution detects Austrian foto-webcam eu Feratel and Panomax providers`() {
+        assertEquals(
+            UiText.StringResource(R.string.webcams_attribution_foto_webcam_eu),
+            SlovakiaLiveUiMappers.resolveWebcamAttribution(AustrianStationsAndWebcams.webcamsForResort("at_soelden"))
+        )
+        assertEquals(
+            UiText.StringResource(R.string.webcams_attribution_foto_webcam_feratel),
+            SlovakiaLiveUiMappers.resolveWebcamAttribution(AustrianStationsAndWebcams.webcamsForResort("at_kitzski"))
+        )
+        assertEquals(
+            UiText.StringResource(R.string.webcams_attribution_foto_webcam_panomax),
+            SlovakiaLiveUiMappers.resolveWebcamAttribution(AustrianStationsAndWebcams.webcamsForResort("at_skiwelt"))
+        )
+        assertEquals(
+            UiText.StringResource(R.string.webcams_attribution_feratel_panomax),
+            SlovakiaLiveUiMappers.resolveWebcamAttribution(AustrianStationsAndWebcams.webcamsForResort("at_zillertal_arena"))
+        )
+        assertEquals(
+            UiText.StringResource(R.string.webcams_attribution_feratel),
+            SlovakiaLiveUiMappers.resolveWebcamAttribution(AustrianStationsAndWebcams.webcamsForResort("at_nassfeld"))
+        )
+        assertNull(
+            SlovakiaLiveUiMappers.resolveWebcamAttribution(AustrianStationsAndWebcams.webcamsForResort("at_muttereralm"))
         )
     }
 }

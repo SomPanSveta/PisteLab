@@ -6,15 +6,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import app.pistelab.android.R
+import app.pistelab.android.data.remote.austria.AustriaRegionalBulletinResult
 import app.pistelab.android.data.remote.czechia.HsCzAvalancheRepository
 import app.pistelab.android.data.remote.czechia.HsCzRegionalBulletinResult
+import app.pistelab.android.data.remote.regional.RegionalAvalancheResult
+import app.pistelab.android.data.remote.regional.RegionalWeatherResult
 import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
 import app.pistelab.android.data.remote.slovakia.HzsRegionalBulletinResult
+import app.pistelab.android.domain.austria.AustriaStationReading
+import app.pistelab.android.domain.austria.AustriaStationsSnapshot
+import app.pistelab.android.domain.austria.AustriaWeatherSource
+import app.pistelab.android.domain.austria.AustrianFederalState
+import app.pistelab.android.domain.austria.AustrianStationsAndWebcams
+import app.pistelab.android.domain.austria.WebcamSourceProvider
 import app.pistelab.android.domain.czechia.ChmuStationReading
 import app.pistelab.android.domain.czechia.ChmuStationsSnapshot
 import app.pistelab.android.domain.czechia.CzechAvalancheRegion
-import app.pistelab.android.domain.czechia.CzechStationsAndWebcams
 import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.slovakia.AvalancheElevationRating
 import app.pistelab.android.domain.slovakia.AvalancheProblemType
 import app.pistelab.android.domain.slovakia.AvalancheTendency
@@ -69,7 +78,9 @@ data class ShmuStationItemUi(
     val pressure: FormattedQuantity?,
     val humidityPct: Int?,
     val snowDepth: FormattedQuantity?,
-    val visibility: FormattedQuantity?
+    val visibility: FormattedQuantity?,
+    val newSnow24h: FormattedQuantity? = null,
+    val sourceTag: String? = null
 )
 
 @Immutable
@@ -172,6 +183,17 @@ object SlovakiaLiveUiMappers {
         CzechAvalancheRegion.CZ_06 -> R.string.hscz_region_cz_06
         CzechAvalancheRegion.CZ_07 -> R.string.hscz_region_cz_07
         null -> null
+    }
+
+    @StringRes
+    fun austrianFederalStateLabelRes(state: AustrianFederalState): Int = when (state) {
+        AustrianFederalState.AT_02 -> R.string.at_state_at_02
+        AustrianFederalState.AT_03 -> R.string.at_state_at_03
+        AustrianFederalState.AT_04 -> R.string.at_state_at_04
+        AustrianFederalState.AT_05 -> R.string.at_state_at_05
+        AustrianFederalState.AT_06 -> R.string.at_state_at_06
+        AustrianFederalState.AT_07 -> R.string.at_state_at_07
+        AustrianFederalState.AT_08 -> R.string.at_state_at_08
     }
 
     @StringRes
@@ -387,6 +409,78 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapAustriaStations(
+        snapshot: AustriaStationsSnapshot,
+        measurementSystem: MeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): ShmuStationsCardUi? {
+        if (snapshot.readings.isEmpty()) return null
+        val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, locale)
+
+        val items = snapshot.readings.map { r: AustriaStationReading ->
+            ShmuStationItemUi(
+                stationId = r.stationId.hashCode(),
+                stationName = r.stationName,
+                elevation = UnitFormatter.formatAltitude(
+                    meters = r.elevationMeters.toDouble(),
+                    preference = measurementSystem,
+                    locale = locale
+                ),
+                observedAtEpochMs = r.observedAtEpochMs,
+                temperature = r.temperatureC?.let {
+                    UnitFormatter.formatTemperature(it, measurementSystem, locale)
+                },
+                windSpeed = r.windSpeedMps?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windGust = r.windGustMps?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windDirectionResId = r.windDirectionDeg?.let(UnitFormatter::compassDirectionResId),
+                isWindHoldRisk = r.isWindHoldRisk,
+                pressure = r.pressureHpa?.let { UnitFormatter.formatPressureHpa(it, locale) },
+                humidityPct = r.humidityPct,
+                snowDepth = r.snowDepthMeters?.takeIf { it >= 0.005f }?.let {
+                    UnitFormatter.formatSnowDepthMeters(it.toDouble(), resolvedSystem, locale)
+                },
+                visibility = null,
+                newSnow24h = r.newSnow24hMeters?.takeIf { it >= 0.005f }?.let {
+                    UnitFormatter.formatSnowfall(it.toDouble() * 100.0, resolvedSystem, locale)
+                },
+                sourceTag = when (r.source) {
+                    AustriaWeatherSource.GEOSPHERE_TAWES -> "GeoSphere"
+                    AustriaWeatherSource.LWD_TIROL -> "LWD"
+                }
+            )
+        }
+
+        val hasGeoSphere = snapshot.readings.any { it.source == AustriaWeatherSource.GEOSPHERE_TAWES }
+        val hasLwd = snapshot.readings.any { it.source == AustriaWeatherSource.LWD_TIROL }
+        val attributionRes = when {
+            hasGeoSphere && hasLwd -> R.string.at_stations_source_attribution_combined
+            hasLwd -> R.string.at_stations_source_attribution_lwd
+            else -> R.string.at_stations_source_attribution_geosphere
+        }
+
+        return ShmuStationsCardUi(
+            fetchedAtEpochMs = snapshot.fetchedAtEpochMs,
+            isStale = snapshot.isStale,
+            stations = items,
+            title = UiText.StringResource(R.string.at_stations_section_title),
+            sourceAttribution = UiText.StringResource(attributionRes)
+        )
+    }
+
+    fun mapRegionalStations(
+        result: RegionalWeatherResult,
+        measurementSystem: MeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): ShmuStationsCardUi? = when (result) {
+        is RegionalWeatherResult.Slovakia -> mapShmuStations(result.snapshot, measurementSystem, locale)
+        is RegionalWeatherResult.Czechia -> mapChmuStations(result.snapshot, measurementSystem, locale)
+        is RegionalWeatherResult.Austria -> mapAustriaStations(result.snapshot, measurementSystem, locale)
+    }
+
     fun mapHzsBulletin(
         result: HzsRegionalBulletinResult,
         measurementSystem: MeasurementSystem,
@@ -526,14 +620,154 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapAustriaAvalancheBulletin(
+        result: AustriaRegionalBulletinResult,
+        measurementSystem: MeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): HzsAvalancheCardUi = mapAustriaAvalancheBulletin(
+        bulletin = result.bulletin,
+        state = result.state,
+        measurementSystem = measurementSystem,
+        isStale = result.isStale,
+        locale = locale
+    )
+
+    fun mapAustriaAvalancheBulletin(
+        bulletin: RegionalAvalancheBulletin,
+        state: AustrianFederalState,
+        measurementSystem: MeasurementSystem,
+        isStale: Boolean,
+        locale: Locale = Locale.getDefault()
+    ): HzsAvalancheCardUi {
+        val stateUi = UiText.StringResource(austrianFederalStateLabelRes(state))
+        val regionLabel = if (!bulletin.regionName.isNullOrBlank()) {
+            UiText.StringResource(
+                R.string.at_avalanche_region_with_state_format,
+                listOf(bulletin.regionName, stateUi)
+            )
+        } else {
+            stateUi
+        }
+
+        val ratingUis = mapElevationRatings(
+            ratings = bulletin.ratings,
+            measurementSystem = measurementSystem,
+            locale = locale
+        )
+        val problemUis = bulletin.problems
+            .map { it.type }
+            .distinct()
+            .map { UiText.StringResource(avalancheProblemLabelRes(it)) }
+
+        return HzsAvalancheCardUi(
+            regionCode = bulletin.regionCode,
+            regionLabel = regionLabel,
+            maxDangerLevel = bulletin.maxDangerLevel,
+            dangerLabel = UiText.StringResource(eawsDangerLabelRes(bulletin.maxDangerLevel)),
+            ratings = ratingUis,
+            problemLabels = problemUis,
+            dangerousAspects = bulletin.allDangerousAspects,
+            tendency = bulletin.tendency,
+            tendencyLabel = tendencyLabelRes(bulletin.tendency)?.let { UiText.StringResource(it) },
+            tendencyComment = bulletin.tendencyComment,
+            highlights = bulletin.highlights,
+            activityComment = bulletin.activityComment,
+            snowpackComment = bulletin.snowpackComment,
+            validUntilEpochMs = bulletin.validUntilEpochMs,
+            isStale = isStale,
+            sectionTitle = UiText.StringResource(R.string.at_avalanche_section_title),
+            sourceAttribution = UiText.StringResource(R.string.at_avalanche_source_attribution),
+            expandDetailsLabel = UiText.StringResource(R.string.at_avalanche_expand_details),
+            openPortalLabel = UiText.StringResource(R.string.at_avalanche_open_portal_action),
+            portalUrl = state.portalUrl
+        )
+    }
+
+    fun mapRegionalAvalanche(
+        result: RegionalAvalancheResult,
+        measurementSystem: MeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): HzsAvalancheCardUi? = when (result.country) {
+        ResortCountry.SK -> mapHzsBulletin(
+            result = HzsRegionalBulletinResult(
+                bulletin = result.bulletin,
+                fetchedAtEpochMs = result.bulletin.reportedAtEpochMs ?: 0L,
+                isStale = result.isStale
+            ),
+            measurementSystem = measurementSystem,
+            locale = locale
+        )
+        ResortCountry.CZ -> mapHsCzBulletin(
+            bulletin = result.bulletin,
+            measurementSystem = measurementSystem,
+            isStale = result.isStale,
+            locale = locale
+        )
+        ResortCountry.AT -> {
+            val state = result.austrianState
+                ?: AustrianFederalState.fromRegionCode(result.bulletin.regionCode)
+            state?.let {
+                mapAustriaAvalancheBulletin(
+                    bulletin = result.bulletin,
+                    state = it,
+                    measurementSystem = measurementSystem,
+                    isStale = result.isStale,
+                    locale = locale
+                )
+            }
+        }
+    }
+
+    private fun mapElevationRatings(
+        ratings: List<AvalancheElevationRating>,
+        measurementSystem: MeasurementSystem,
+        locale: Locale
+    ): List<HzsElevationRatingUi> = ratings.map { rating ->
+        val bandLabel = when (rating.bandKind) {
+            ElevationBandKind.ALL -> UiText.StringResource(R.string.hzs_elevation_all)
+            ElevationBandKind.ABOVE_TREELINE -> UiText.StringResource(R.string.hzs_elevation_above_treeline)
+            ElevationBandKind.BELOW_TREELINE -> UiText.StringResource(R.string.hzs_elevation_below_treeline)
+            ElevationBandKind.ABOVE_METERS -> {
+                val alt = UnitFormatter.formatAltitude(
+                    meters = (rating.thresholdMeters ?: 0).toDouble(),
+                    preference = measurementSystem,
+                    locale = locale
+                ).toUiText()
+                UiText.StringResource(R.string.hzs_elevation_above_alt, listOf(alt))
+            }
+            ElevationBandKind.BELOW_METERS -> {
+                val alt = UnitFormatter.formatAltitude(
+                    meters = (rating.thresholdMeters ?: 0).toDouble(),
+                    preference = measurementSystem,
+                    locale = locale
+                ).toUiText()
+                UiText.StringResource(R.string.hzs_elevation_below_alt, listOf(alt))
+            }
+        }
+        HzsElevationRatingUi(
+            dangerLevel = rating.dangerLevel,
+            bandLabel = bandLabel
+        )
+    }
+
     fun resolveWebcamAttribution(webcams: List<ResortWebcam>): UiText? {
         if (webcams.isEmpty()) return null
-        val hasHolidayinfo = CzechStationsAndWebcams.hasHolidayinfoWebcams(webcams)
-        val hasChmu = CzechStationsAndWebcams.hasChmuWebcams(webcams)
+        val providers = AustrianStationsAndWebcams.detectWebcamProviders(webcams)
+        val hasHolidayinfo = WebcamSourceProvider.HOLIDAYINFO in providers
+        val hasChmu = WebcamSourceProvider.CHMU in providers
+        val hasFotoWebcam = WebcamSourceProvider.FOTO_WEBCAM_EU in providers
+        val hasFeratel = WebcamSourceProvider.FERATEL in providers
+        val hasPanomax = WebcamSourceProvider.PANOMAX in providers
         return when {
             hasHolidayinfo && hasChmu -> UiText.StringResource(R.string.webcams_attribution_holidayinfo_chmu)
             hasHolidayinfo -> UiText.StringResource(R.string.webcams_attribution_holidayinfo)
             hasChmu -> UiText.StringResource(R.string.webcams_attribution_chmu)
+            hasFotoWebcam && hasFeratel -> UiText.StringResource(R.string.webcams_attribution_foto_webcam_feratel)
+            hasFotoWebcam && hasPanomax -> UiText.StringResource(R.string.webcams_attribution_foto_webcam_panomax)
+            hasFotoWebcam -> UiText.StringResource(R.string.webcams_attribution_foto_webcam_eu)
+            hasFeratel && hasPanomax -> UiText.StringResource(R.string.webcams_attribution_feratel_panomax)
+            hasFeratel -> UiText.StringResource(R.string.webcams_attribution_feratel)
+            hasPanomax -> UiText.StringResource(R.string.webcams_attribution_panomax)
             else -> null
         }
     }

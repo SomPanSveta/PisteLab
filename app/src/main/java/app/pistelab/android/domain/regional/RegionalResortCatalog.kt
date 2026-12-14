@@ -1,5 +1,9 @@
 package app.pistelab.android.domain.regional
 
+import app.pistelab.android.domain.austria.AustrianAvalancheCatalog
+import app.pistelab.android.domain.austria.AustrianResortCatalog
+import app.pistelab.android.domain.austria.AustrianSkiResortPreset
+import app.pistelab.android.domain.austria.AustrianStationsAndWebcams
 import app.pistelab.android.domain.czechia.CzechResortCatalog
 import app.pistelab.android.domain.czechia.CzechSkiResortPreset
 import app.pistelab.android.domain.czechia.CzechStationsAndWebcams
@@ -9,6 +13,7 @@ import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.slovakia.SlovakSkiResortPreset
 import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
 import app.pistelab.android.domain.weather.FavoriteResort
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -17,7 +22,8 @@ import java.util.Locale
  */
 enum class ResortCountry(val isoCode: String) {
     SK("SK"),
-    CZ("CZ");
+    CZ("CZ"),
+    AT("AT");
 
     companion object {
         fun fromIsoCode(code: String?): ResortCountry? {
@@ -28,9 +34,9 @@ enum class ResortCountry(val isoCode: String) {
 }
 
 /**
- * Unified regional ski resort preset wrapping either a [SlovakSkiResortPreset] or a
- * [CzechSkiResortPreset] with common coordinates, SI elevations, built-in live feed target,
- * and verified live webcams.
+ * Unified regional ski resort preset wrapping a [SlovakSkiResortPreset], [CzechSkiResortPreset],
+ * or [AustrianSkiResortPreset] with common coordinates, SI elevations, aliases, built-in live feed
+ * target, and verified live webcams.
  *
  * Strictly pure Kotlin (zero `android.*` imports) and SI units.
  */
@@ -47,12 +53,15 @@ data class RegionalSkiResortPreset(
     val matchRadiusMeters: Double,
     val liveFeedTarget: BuiltInLiveFeedTarget?,
     val webcams: List<ResortWebcam>,
+    val aliases: List<String> = emptyList(),
     val slovakPreset: SlovakSkiResortPreset? = null,
-    val czechPreset: CzechSkiResortPreset? = null
+    val czechPreset: CzechSkiResortPreset? = null,
+    val austrianPreset: AustrianSkiResortPreset? = null
 ) {
     fun toFavoriteResort(): FavoriteResort = when {
         slovakPreset != null -> slovakPreset.toFavoriteResort()
         czechPreset != null -> czechPreset.toFavoriteResort()
+        austrianPreset != null -> austrianPreset.toFavoriteResort()
         else -> FavoriteResort(
             id = id,
             name = name,
@@ -81,8 +90,10 @@ data class RegionalSkiResortPreset(
                 matchRadiusMeters = preset.matchRadiusMeters,
                 liveFeedTarget = preset.tmrResortKey?.let(BuiltInLiveFeedTarget.TmrSite::fromSlovakKey),
                 webcams = preset.webcams,
+                aliases = preset.aliases,
                 slovakPreset = preset,
-                czechPreset = null
+                czechPreset = null,
+                austrianPreset = null
             )
 
         fun fromCzech(preset: CzechSkiResortPreset): RegionalSkiResortPreset =
@@ -99,19 +110,45 @@ data class RegionalSkiResortPreset(
                 matchRadiusMeters = preset.matchRadiusMeters,
                 liveFeedTarget = preset.liveFeedTarget,
                 webcams = preset.webcams,
+                aliases = preset.aliases,
                 slovakPreset = null,
-                czechPreset = preset
+                czechPreset = preset,
+                austrianPreset = null
+            )
+
+        fun fromAustria(preset: AustrianSkiResortPreset): RegionalSkiResortPreset =
+            RegionalSkiResortPreset(
+                id = preset.id,
+                country = ResortCountry.AT,
+                name = preset.name,
+                shortName = preset.shortName,
+                mountainRange = preset.mountainRange,
+                latitude = preset.latitude,
+                longitude = preset.longitude,
+                summitElevationMeters = preset.summitElevationMeters,
+                baseElevationMeters = preset.baseElevationMeters,
+                matchRadiusMeters = preset.matchRadiusMeters,
+                liveFeedTarget = preset.liveFeedTarget,
+                webcams = preset.webcams,
+                aliases = preset.aliases,
+                slovakPreset = null,
+                czechPreset = null,
+                austrianPreset = preset
             )
     }
 }
 
 /**
- * Unified SK + CZ regional ski resort catalog providing locale-aware ordering, country filtering,
- * cross-country resort matching, and live feed target resolution.
+ * Unified SK + CZ + AT regional ski resort catalog providing locale-aware country ordering,
+ * country filtering, cross-country resort matching (with German `ß -> ss` normalization), and
+ * live feed target resolution.
  *
  * Pure Kotlin domain object (zero `android.*` imports).
  */
 object RegionalResortCatalog {
+
+    private val DIACRITICS_REGEX = Regex("""\p{InCombiningDiacriticalMarks}+""")
+    private val NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
 
     val SK_PRESETS: List<RegionalSkiResortPreset> =
         SlovakResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromSlovak)
@@ -119,7 +156,10 @@ object RegionalResortCatalog {
     val CZ_PRESETS: List<RegionalSkiResortPreset> =
         CzechResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromCzech)
 
-    val ALL_PRESETS: List<RegionalSkiResortPreset> = SK_PRESETS + CZ_PRESETS
+    val AT_PRESETS: List<RegionalSkiResortPreset> =
+        AustrianResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromAustria)
+
+    val ALL_PRESETS: List<RegionalSkiResortPreset> = SK_PRESETS + CZ_PRESETS + AT_PRESETS
 
     val LIVE_FEED_PRESETS: List<RegionalSkiResortPreset> =
         ALL_PRESETS.filter { it.liveFeedTarget != null }
@@ -130,29 +170,51 @@ object RegionalResortCatalog {
     fun presetsForCountry(country: ResortCountry?): List<RegionalSkiResortPreset> = when (country) {
         ResortCountry.SK -> SK_PRESETS
         ResortCountry.CZ -> CZ_PRESETS
+        ResortCountry.AT -> AT_PRESETS
         null -> ALL_PRESETS
     }
 
     /**
-     * Returns presets filtered by [countryFilter] (or all SK+CZ when `null`), prioritized by
-     * [languageTag]: Czech (`cs`) places Czech resorts first, while all other locales place
-     * Slovak resorts first.
+     * Returns the locale-prioritized country order:
+     * - German (`de*`): `[AT, SK, CZ]`
+     * - Czech (`cs*`): `[CZ, SK, AT]`
+     * - Slovak (`sk*`) and all other locales: `[SK, CZ, AT]`
+     */
+    fun countryOrderForLocale(languageTag: String): List<ResortCountry> {
+        val norm = languageTag.trim().replace('_', '-').lowercase(Locale.ROOT)
+        return when {
+            norm == "de" || norm.startsWith("de-") -> listOf(
+                ResortCountry.AT,
+                ResortCountry.SK,
+                ResortCountry.CZ
+            )
+            norm == "cs" || norm.startsWith("cs-") -> listOf(
+                ResortCountry.CZ,
+                ResortCountry.SK,
+                ResortCountry.AT
+            )
+            else -> listOf(
+                ResortCountry.SK,
+                ResortCountry.CZ,
+                ResortCountry.AT
+            )
+        }
+    }
+
+    /**
+     * Returns presets filtered by [countryFilter] (or all SK+CZ+AT when `null`), prioritized by
+     * [countryOrderForLocale].
      */
     fun orderedPresetsForLocale(
         languageTag: String,
         countryFilter: ResortCountry? = null
     ): List<RegionalSkiResortPreset> {
         if (countryFilter != null) return presetsForCountry(countryFilter)
-        return if (isCzechLocale(languageTag)) {
-            CZ_PRESETS + SK_PRESETS
-        } else {
-            SK_PRESETS + CZ_PRESETS
-        }
+        return countryOrderForLocale(languageTag).flatMap(::presetsForCountry)
     }
 
     /**
-     * Returns built-in live-feed presets prioritized by [languageTag] (`cs` -> CZ first;
-     * otherwise SK first).
+     * Returns built-in live-feed presets prioritized by [countryOrderForLocale].
      */
     fun orderedLiveFeedPresetsForLocale(
         languageTag: String,
@@ -171,45 +233,51 @@ object RegionalResortCatalog {
         LIVE_FEED_PRESETS.firstOrNull { it.liveFeedTarget == target }
 
     /**
-     * Resolves a regional SK or CZ preset by explicit resort name/alias first (preferring exact
-     * match over containment across both countries), then by closest GPS proximity within each
-     * preset's [RegionalSkiResortPreset.matchRadiusMeters].
+     * Uniform 3-pass matching across ALL SK + CZ + AT presets with `ß -> ss` pre-NFD normalization:
+     * 1. Exact name / shortName / alias match (GPS tie-breaker if multiple match),
+     * 2. Whole-phrase containment match against shortName or alias (>= 5 chars) (GPS tie-breaker),
+     * 3. Closest GPS proximity within each preset's [RegionalSkiResortPreset.matchRadiusMeters].
      */
     fun matchPreset(
         resortName: String? = null,
         latitude: Double? = null,
         longitude: Double? = null
     ): RegionalSkiResortPreset? {
-        val trimmedName = resortName?.trim().orEmpty()
-        if (trimmedName.isNotEmpty()) {
-            // 1. Check exact matches in both catalogs first so exact alias in CZ isn't shadowed by SK containment
-            CzechResortCatalog.matchByNameExact(trimmedName)?.let { return findById(it.id) }
-            SlovakResortCatalog.matchPreset(resortName = trimmedName)?.let { sk ->
-                // Verify whether SK matched via exact or containment; if exact, return immediately
-                val normTarget = SlovakResortCatalog.normalize(trimmedName)
-                val isExactSk = SlovakResortCatalog.normalize(sk.name) == normTarget ||
-                    SlovakResortCatalog.normalize(sk.shortName) == normTarget ||
-                    sk.aliases.any { it == normTarget }
-                if (isExactSk) return findById(sk.id)
-                // Otherwise check if CZ has a containment match; if coords disambiguate, prefer closer
-                val czContain = CzechResortCatalog.matchByNameContainment(trimmedName)
-                if (czContain == null) return findById(sk.id)
-                if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
-                    val distSk = GeoMath.haversineDistanceMeters(latitude, longitude, sk.latitude, sk.longitude)
-                    val distCz = GeoMath.haversineDistanceMeters(latitude, longitude, czContain.latitude, czContain.longitude)
-                    return findById(if (distCz < distSk) czContain.id else sk.id)
-                }
-                return findById(sk.id)
+        val hasCoords = latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()
+        val normName = normalize(resortName)
+
+        if (normName.isNotEmpty()) {
+            // Pass 1: Exact name, shortName, or alias match across all countries
+            val exactMatches = ALL_PRESETS.filter { preset ->
+                normalize(preset.name) == normName ||
+                    normalize(preset.shortName) == normName ||
+                    preset.aliases.any { normalize(it) == normName }
             }
-            CzechResortCatalog.matchByNameContainment(trimmedName)?.let { return findById(it.id) }
+            if (exactMatches.isNotEmpty()) {
+                return pickClosestOrFirst(exactMatches, latitude, longitude, hasCoords)
+            }
+
+            // Pass 2: Whole-phrase containment match across all countries
+            val containmentMatches = ALL_PRESETS.filter { preset ->
+                val shortNorm = normalize(preset.shortName)
+                containsWholePhrase(normName, shortNorm) ||
+                    preset.aliases.any { alias ->
+                        val aliasNorm = normalize(alias)
+                        aliasNorm.length >= 5 && containsWholePhrase(normName, aliasNorm)
+                    }
+            }
+            if (containmentMatches.isNotEmpty()) {
+                return pickClosestOrFirst(containmentMatches, latitude, longitude, hasCoords)
+            }
         }
 
-        if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
+        // Pass 3: GPS proximity within matchRadiusMeters
+        if (hasCoords) {
             return ALL_PRESETS
                 .map { preset ->
                     preset to GeoMath.haversineDistanceMeters(
-                        lat1 = latitude,
-                        lon1 = longitude,
+                        lat1 = latitude!!,
+                        lon1 = longitude!!,
                         lat2 = preset.latitude,
                         lon2 = preset.longitude
                     )
@@ -223,25 +291,27 @@ object RegionalResortCatalog {
     }
 
     /**
-     * Searches SK and CZ presets locally (optionally narrowed by [countryFilter]).
+     * Searches SK, CZ, and AT presets locally (optionally narrowed by [countryFilter]).
      */
     fun searchPresets(
         query: String,
         countryFilter: ResortCountry? = null
-    ): List<RegionalSkiResortPreset> = when (countryFilter) {
-        ResortCountry.SK -> SlovakResortCatalog.searchPresets(query).mapNotNull { findById(it.id) }
-        ResortCountry.CZ -> CzechResortCatalog.searchPresets(query).mapNotNull { findById(it.id) }
-        null -> {
-            val sk = SlovakResortCatalog.searchPresets(query).mapNotNull { findById(it.id) }
-            val cz = CzechResortCatalog.searchPresets(query).mapNotNull { findById(it.id) }
-            sk + cz
+    ): List<RegionalSkiResortPreset> {
+        val norm = normalize(query)
+        if (norm.length < 2) return emptyList()
+        return presetsForCountry(countryFilter).filter { preset ->
+            normalize(preset.name).contains(norm) ||
+                normalize(preset.shortName).contains(norm) ||
+                normalize(preset.mountainRange).contains(norm) ||
+                preset.aliases.any { normalize(it).contains(norm) }
         }
     }
 
     /**
      * Resolves whether a coordinate (with optional matched [preset] or [countryCodeHint]) belongs
-     * to the Slovak or Czech mountain coverage zone. Uses nearest official station distance to
-     * disambiguate the Beskydy/Malá Fatra border overlap cleanly.
+     * to the Slovak, Czech, or Austrian mountain coverage zone. Disambiguates cross-border zones
+     * (Beskydy/Malá Fatra SK–CZ, Lipno/Šumava CZ vs Oberösterreich AT, SK vs Niederösterreich AT)
+     * using [countryCodeHint] first and then nearest official weather station distance.
      */
     fun resolveMountainCountry(
         preset: RegionalSkiResortPreset? = null,
@@ -254,27 +324,72 @@ object RegionalResortCatalog {
         if (latitude == null || longitude == null || !latitude.isFinite() || !longitude.isFinite()) {
             return hintCountry
         }
-        val inSk = SlovakResortCatalog.isInSlovakMountains(latitude, longitude)
-        val inCz = CzechStationsAndWebcams.isInCzechMountains(latitude, longitude)
-        return when {
-            inSk && !inCz -> ResortCountry.SK
-            inCz && !inSk -> ResortCountry.CZ
-            inSk && inCz -> {
-                if (hintCountry != null) return hintCountry
-                val nearestSk = SlovakResortCatalog.ALL_SHMU_STATIONS.minOf { st ->
-                    GeoMath.haversineDistanceMeters(latitude, longitude, st.latitude, st.longitude)
+
+        val candidates = ArrayList<ResortCountry>(3)
+        if (SlovakResortCatalog.isInSlovakMountains(latitude, longitude)) {
+            candidates.add(ResortCountry.SK)
+        }
+        if (CzechStationsAndWebcams.isInCzechMountains(latitude, longitude)) {
+            candidates.add(ResortCountry.CZ)
+        }
+        if (AustrianStationsAndWebcams.isInAustrianAlps(latitude, longitude) ||
+            AustrianAvalancheCatalog.resolveStateForCoordinate(latitude, longitude) != null
+        ) {
+            candidates.add(ResortCountry.AT)
+        }
+
+        return when (candidates.size) {
+            0 -> null
+            1 -> candidates[0]
+            else -> {
+                if (hintCountry != null && hintCountry in candidates) {
+                    return hintCountry
                 }
-                val nearestCz = CzechStationsAndWebcams.ALL_CHMU_STATIONS.minOf { st ->
-                    GeoMath.haversineDistanceMeters(latitude, longitude, st.latitude, st.longitude)
+                candidates.minByOrNull { candidate ->
+                    nearestOfficialStationDistanceMeters(candidate, latitude, longitude)
                 }
-                if (nearestCz < nearestSk) ResortCountry.CZ else ResortCountry.SK
             }
-            else -> null
         }
     }
 
-    private fun isCzechLocale(languageTag: String): Boolean {
-        val norm = languageTag.trim().lowercase(Locale.ROOT)
-        return norm == "cs" || norm.startsWith("cs-") || norm.startsWith("cs_")
+    private fun nearestOfficialStationDistanceMeters(
+        country: ResortCountry,
+        latitude: Double,
+        longitude: Double
+    ): Double = when (country) {
+        ResortCountry.SK -> SlovakResortCatalog.ALL_SHMU_STATIONS.minOf { st ->
+            GeoMath.haversineDistanceMeters(latitude, longitude, st.latitude, st.longitude)
+        }
+        ResortCountry.CZ -> CzechStationsAndWebcams.ALL_CHMU_STATIONS.minOf { st ->
+            GeoMath.haversineDistanceMeters(latitude, longitude, st.latitude, st.longitude)
+        }
+        ResortCountry.AT -> AustrianStationsAndWebcams.ALL_GEOSPHERE_STATIONS.minOf { st ->
+            GeoMath.haversineDistanceMeters(latitude, longitude, st.latitude, st.longitude)
+        }
+    }
+
+    private fun pickClosestOrFirst(
+        candidates: List<RegionalSkiResortPreset>,
+        latitude: Double?,
+        longitude: Double?,
+        hasCoords: Boolean
+    ): RegionalSkiResortPreset {
+        if (candidates.size == 1 || !hasCoords) return candidates.first()
+        return candidates.minByOrNull { preset ->
+            GeoMath.haversineDistanceMeters(latitude!!, longitude!!, preset.latitude, preset.longitude)
+        } ?: candidates.first()
+    }
+
+    private fun containsWholePhrase(haystack: String, needle: String): Boolean {
+        if (needle.isEmpty() || haystack.length < needle.length) return false
+        return " $haystack ".contains(" $needle ")
+    }
+
+    internal fun normalize(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val expanded = raw.trim().replace("ß", "ss").replace("ẞ", "ss")
+        val decomposed = Normalizer.normalize(expanded, Normalizer.Form.NFD)
+        val ascii = DIACRITICS_REGEX.replace(decomposed, "")
+        return NON_ALNUM_REGEX.replace(ascii.lowercase(Locale.ROOT), " ").trim()
     }
 }
