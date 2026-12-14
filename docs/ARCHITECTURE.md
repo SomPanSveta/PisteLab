@@ -1,10 +1,10 @@
-# Architektúra aplikácie PisteLab (`v0.15.0`)
+# Architektúra aplikácie PisteLab (`v0.16.0`)
 
 ## 1. Architektonické princípy
 - **Clean Architecture + MVI + 2 moduly (`:app` a `:wear`):** Prísne oddelenie čistej Kotlin doménovej vrstvy (`domain/` bez akýchkoľvek `android.*` importov), dátovej vrstvy (`data/`) a Jetpack Compose prezentačnej vrstvy (`ui/`), doplnené o samostatný Wear OS modul `:wear` zdieľajúci rovnaký `applicationId` (`app.pistelab.android`) pre Wearable Data Layer.
 - **SI jednotky v jadre, lokalizácia v UI:** Všetky výpočty a Room entity pracujú výlučne v SI (`m`, `m/s`, `°C`, `degrees`, `hPa`) a surových OSM tagoch; konverzie do metrických/imperiálnych jednotiek (vrátane `cm`/`in` pre sneženie) a EU/US/JP farieb prebiehajú cez `UnitFormatter` a `PisteDifficultyMapper`.
 - **Stabilita schémy Room DB (`version = 1`):** Schéma databázy sa udržiava spätne kompatibilná vo verzii `1` bez deštruktívnych migrácií (6 zimných disciplín využíva textový stĺpec `mode`, doplnkové metadáta ako fotky dňa, pripnuté strediská predpovede, cloud backup DataStore a live status DataStore sú uložené oddelene).
-- **100 % bez API kľúčov out-of-the-box:** Všetky mapové podklady (OpenFreeMap, OpenTopoMap, OpenStreetMap, Esri Satellite, AWS Terrarium DEM, OpenSnowMap / Waymarked Trails), počasie & 10-dňová predpoveď snehu (Open-Meteo), Slovakia Live Pack (TMR `jasna.sk`/`vt.sk`, SHMÚ Open Data vysokohorské stanice, HZS `laviny.sk` CAAML XML, živé webkamery), Overpass OSM, automatická cloudová záloha (SAF/WebDAV bez proprietárnych SDK), Strava Web Upload aj E2EE živé skupiny (`ntfy.sh` + AES-256-GCM) fungujú ihneď bez nastavovania kľúčov.
+- **100 % bez API kľúčov out-of-the-box:** Všetky mapové podklady (OpenFreeMap, OpenTopoMap, OpenStreetMap, Esri Satellite, AWS Terrarium DEM, OpenSnowMap / Waymarked Trails), počasie & 10-dňová predpoveď snehu (Open-Meteo), Slovakia & Czechia Live Packs (SK+CZ TMR, SkiResort ČERNÁ HORA – PEC Data Hub v2, CZ HTML zdroje, SHMÚ & ČHMÚ Open Data horské stanice, HZS `laviny.sk` & HS ČR EAWS lavínové bulletiny, živé webkamery), Overpass OSM, automatická cloudová záloha (SAF/WebDAV bez proprietárnych SDK), Strava Web Upload aj E2EE živé skupiny (`ntfy.sh` + AES-256-GCM) fungujú ihneď bez nastavovania kľúčov.
 
 ---
 
@@ -31,11 +31,12 @@ app.pistelab.android/
 │   │   ├── PmTilesClient.kt / PmTilesInterceptor.kt # HTTP Range čítačka pre voliteľné OpenSkiData PMTiles v3
 │   │   └── TerrariumDemElevationSampler.kt  # Perzistentná offline cache AWS Terrarium DEM dlaždíc (z13–14)
 │   ├── remote/
+│   │   ├── czechia/                      # ChmuWeatherRepository (24 staníc ČHMÚ) & HsCzAvalancheRepository (HS ČR EAWS)
 │   │   ├── group/                        # Zero-config AES-256-GCM E2EE relay (ntfy.sh) + Meet-up/statusy/rebríček
 │   │   ├── offline/                      # 1-klik offline sťahovanie strediska (MapLibre + DEM + Overpass OSM)
 │   │   ├── osm/                          # Multi-mirror Overpass klient, OsmPisteMatchingService, ResortExplorerRepository
 │   │   ├── slovakia/                     # ShmuWeatherRepository, HzsAvalancheRepository, WebcamPreviewRepository
-│   │   ├── status/                       # ResortLiveStatusRepository (TMR jasna.sk/vt.sk, Liftie/JSON, OSM tagy, Open-Meteo vietor)
+│   │   ├── status/                       # ResortLiveStatusRepository (SK+CZ TMR, SkiResort Data Hub v2, CZ HTML, Liftie/JSON, OSM, Open-Meteo)
 │   │   ├── strava/                       # Asistovaný Strava Web Upload + voliteľný Strava OAuth2 Direct API
 │   │   ├── update/                       # 1-klik In-App APK Self-Updater (SHA-256 overenie + FileProvider install)
 │   │   ├── weather/                      # Open-Meteo historické počasie, 10-dňová SnowForecastRepository & geocoding
@@ -49,6 +50,7 @@ app.pistelab.android/
 │       └── WearStandaloneSessionIngester.kt # Dekódovanie GZIP + Geoid/DEM/TrimProcessor Physics v2 + ACK
 ├── domain/                               # Čistý Kotlin (0 android.* importov, iba SI jednotky)
 │   ├── backup/                           # AutoBackupModels, AutoBackupPolicy & WebDAV URL validácia
+│   ├── czechia/                          # CzechResortCatalog (12 CZ stredísk), CzechStationsAndWebcams (24 ČHMÚ), ChmuWeatherParser, HsCzAvalancheParser, CzechAvalancheRegion
 │   ├── engine/                           # ElevationFilter, SegmentationEngine (6 disciplín), MetricsCalculator,
 │   │                                     # TrimProcessor, SessionMerger, LiveCarDriveDetector, LivePisteMatcher,
 │   │                                     # LiveCurrentRunTracker, TurnAnalyzer, OsmPisteMatcher, GhostComparator,
@@ -58,11 +60,12 @@ app.pistelab.android/
 │   ├── export/                           # GpxGenerator/GpxParser, FitGenerator/FitParser, SeasonBackupArchiveCodec
 │   ├── health/                           # HealthConnectRecordMapper (6 disciplín & MET tabuľka)
 │   ├── model/                            # Kanonické doménové modely (SI, 6 SkiMode, 8 GearCategory)
+│   ├── regional/                         # RegionalResortCatalog (zjednotený SK + CZ katalóg, ResortCountry, locale poradie)
 │   ├── repository/                       # Rozhrania repozitárov
 │   ├── resort/                           # ResortExplorerCalculator & modely dokončenia zjazdoviek/lanoviek
 │   ├── season/                           # SeasonPassportCalculator & RFC 4180 SeasonCsvExporter
-│   ├── slovakia/                         # SlovakResortCatalog (9 SK stredísk + webkamery), ShmuWeatherParser, HzsAvalancheParser
-│   ├── status/                           # LiftieAndResortStatusParser, TmrResortStatusParser & LiveStatusFeatureMatcher
+│   ├── slovakia/                         # SlovakResortCatalog (9 SK stredísk + 14 webkamier), ShmuWeatherParser, HzsAvalancheParser
+│   ├── status/                           # BuiltInLiveFeedTarget, SkiResortDataHubParser, TmrResortStatusParser, CzechHtmlResortStatusParser, LiftieAndResortStatusParser & OSM Way ID matcher
 │   ├── wear/                             # WearSyncCodec & WearStandaloneSessionCodec (NDJSON+CSV+GZIP)
 │   └── weather/                          # SnowForecastCalculator (10 dní, nočný/denný sneh, 0 °C, vietor)
 ├── ui/
@@ -79,7 +82,7 @@ app.pistelab.android/
 │   ├── resort/                           # Prieskumník strediska (% dokončenia zjazdoviek/lanoviek + mapa)
 │   ├── season/                           # Sezónny pas, mapa stredísk s % odznakmi, zimný kalendár & CSV export
 │   ├── settings/                         # Jazyk, téma, jednotky, BLE HR, Wear sync, Cloud Backup, Live Status feed, Strava, výbava
-│   ├── slovakia/                         # SlovakiaLiveUiMappers & Bento karty (TMR súhrn, SHMÚ stanice, HZS ružica, Webkamery)
+│   ├── slovakia/                         # Regionálne SK+CZ UI mappery & Bento karty (All/SK/CZ filter, SHMÚ/ČHMÚ stanice, HZS/HS ČR ružica, Webkamery)
 │   ├── sos/                              # Vysoko-kontrastná offline SOS karta Horskej služby
 │   ├── status/                           # Filtrovateľný spodný hárok ResortLiveStatusSheet
 │   ├── theme/                            # Svetlý aj čistý OLED tmavý režim + adaptívna typografia
@@ -250,7 +253,7 @@ data class OsmAreaCacheEntity(
 - **EXIF fotky dňa:** JSON sidecar súbory v `filesDir/session_photos/<sessionId>.json` (`SessionPhotoPin`).
 - **Pripnuté strediská & cache predpovede snehu:** `filesDir/favorite_resorts.json` + 2-hodinová JSON cache v `cacheDir/snow_forecast_cache/`.
 - **Živý stav lanoviek a zjazdoviek:** 10-minútová pamäťová + disková cache v `cacheDir/live_status_cache/` (vrátane TMR snehu a čakania) a izolovaný DataStore `pistelab_live_status_prefs` (vylúčený z Android Auto Backup).
-- **Slovakia Live Pack cache (SHMÚ, HZS, Webkamery):** Disková + pamäťová cache v `cacheDir/slovakia_live_cache/` (5 min SHMÚ a webkamery, 1 h HZS bulletin) s offline stale fallbackom.
+- **Slovakia & Czechia Live Packs cache (SHMÚ/ČHMÚ, HZS/HS ČR, Webkamery):** Disková + pamäťová cache v `cacheDir/slovakia_live_cache/` a `cacheDir/czechia_live_cache/` (5 min meteorologické stanice a webkamery, 1 h lavínový bulletin) s offline stale fallbackom a automatickým polnočným (UTC/CET) prechodom.
 - **Automatická cloudová záloha:** Izolovaný DataStore `pistelab_cloud_backup_prefs` (vylúčený z Android Auto Backup) s AES-256-GCM šifrovaným heslom WebDAV v Android Keystore.
 - **Samostatné záznamy z hodiniek (`:wear`):** Odolné inkrementálne NDJSON súbory v `filesDir/standalone_sessions/<sessionId>.ndjson` na hodinkách a GZIP `Asset` prenos cez `/pistelab/standalone_session/<id>` s ACK potvrdením `/pistelab/standalone_ack`.
 - **Offline DEM reliéf:** Perzistentné AWS Terrarium PNG dlaždice v `noBackupFilesDir/terrarium_dem_tiles/`.

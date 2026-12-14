@@ -1,0 +1,4 @@
+- Czechia Live Pack: 11 built-in live lift, slope & snow feeds (SkiResort Černá hora – Pec Data Hub with OSM Way ID matching, Špindlerův Mlýn, Ještěd, Klínovec, Dolní Morava, Lipno, Tanvaldský Špičák & Bílá).
+- 24 official ČHMÚ mountain stations (10-min temp, wind, gusts & ultrasonic snow depth).
+- Official Horská služba ČR / EAWS avalanche bulletins (Krkonoše, Jeseníky, Beskydy) with 3-day trend & aspect rose.
+- 12 Czech resort presets (All / SK / CZ filter) & live Czech webcams.

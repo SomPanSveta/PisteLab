@@ -3,6 +3,27 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.16.0] - 2026-12-14
+
+### Added
+- **Czechia Live Pack — Built-In Live Lift, Slope & Snow Feeds (`BuiltInLiveFeedTarget`, `SkiResortDataHubParser`, `CzechHtmlResortStatusParser`, `TmrResortStatusParser`, `LiveStatusFeatureMatcher`, `ResortLiveStatusRepository`):**
+  - Added **11 built-in zero-config Czech resort live operational feeds** (zero API keys, 10-minute memory + disk cache with offline stale fallback, auto-loaded on MapLibre map pan & `ResortLiveStatusSheet`):
+    - **SkiResort ČERNÁ HORA – PEC** (5 areas: **Černá hora – Janské Lázně**, **Pec pod Sněžkou**, **Velká Úpa**, **Černý Důl**, and **Svoboda nad Úpou**) via the official OpenAPI 3.1 JSON Data Hub (`data.skiresort.cz/api/v2/{status,lifts,slopes,weather}`) featuring **Priority 0 deterministic OSM Way ID matching (`externalIds.osm[]`)**, live open/partial/wind-hold/closed/scheduled states, closure reasons, operating hours, SI snow depth (`m`), and mandatory provider attribution (`Data Hub SkiResort ČERNÁ HORA – PEC · Zdroj dat: www.holidayinfo.cz, (c) Sitour CZ`).
+    - **Špindlerův Mlýn** (`laravel.skiareal.cz`) and **Ski Ještěd** (`laravel.skijested.cz`) via generalized TMR Live feeds (`BuiltInLiveFeedTarget.TmrSite`) with `Open restricted` handling, snow depth, and surface quality grades.
+    - **Klínovec**, **Dolní Morava**, **Skiareál Lipno**, **Tanvaldský Špičák**, and **Ski Bílá** via resilient pure-Kotlin HTML parsers (`CzechHtmlResortStatusParser`) with graceful fallback on layout/network errors.
+- **Live Official ČHMÚ Mountain Weather Stations (`ChmuWeatherModels`, `ChmuWeatherParser`, `ChmuWeatherRepository`, `CzechStationsAndWebcams`):**
+  - Added official **ČHMÚ Open Data** (CC BY 4.0) 10-minute automatic station telemetry (`opendata.chmi.cz/meteorology/climate/now/`) across **24 verified Czech mountain stations** spanning Krkonoše (*Sněžka, Luční bouda, Labská bouda, Černá hora, Pec pod Sněžkou, Harrachov*), Jeseníky & Králický Sněžník (*Praděd, Malý Děd, Šerák, Dolní Morava – Slaměnka, Červenohorské sedlo*), Krušné hory (*Klínovec, Měděnec*), Šumava (*Churáňov, Horská Kvilda, Volary*), Beskydy (*Lysá hora, Bílý Kříž, Bílá – Salajka*), Jizerské hory (*Kořenov – Jizerka, Bedřichov, Desná – Souš, Liberec*), and Orlické hory (*Velká Deštná*).
+  - Displays live temperature, wind speed & gusts (with `>= 18 m/s` wind-hold risk highlight), wind direction, humidity, pressure, 10-min precipitation, and ultrasonic snow depth (`SCEa`, converted to SI `m`) with automatic UTC midnight rollover and a 5-minute memory + disk cache (`cacheDir/czechia_live_cache/`).
+- **Official Horská služba ČR / EAWS Daily Avalanche Bulletins (`CzechAvalancheRegion`, `HsCzAvalancheParser`, `HsCzAvalancheRepository`):**
+  - Added pure-Kotlin EAWS CAAMLv6 JSON (`static.avalanche.report/eaws_bulletins/{date}/{date}-CZ.json`) + HS ČR raw JSON (`{date}-CZ.raw.json`) parsing covering **Krkonoše (`CZ-04`)**, **Jeseníky (`CZ-06`)**, and **Beskydy (`CZ-07`)** (cleanly returning `null` with 0 HTTP calls for non-avalanche ranges).
+  - Surfaces official 1–5 EAWS danger shields, 3-day danger trend (`d1 → d2 → d3`) and EAWS danger patterns (`DP1`..`DP10`), avalanche problems, critical elevation thresholds, dangerous aspects on `AvalancheAspectRose`, CET (`Europe/Prague`) rollover fallback, and a 1-hour offline cache.
+- **12 Built-In Czech Ski Resort Presets, `SK + CZ` Regional Architecture & Live Czech Webcams (`CzechResortCatalog`, `RegionalResortCatalog`, `RegionalCountryFilterRow`, `SnowForecastScreen`, `ResortExplorerScreen`, `ResortLiveStatusSheet`):**
+  - Added 12 built-in 1-tap Czech ski resort presets (**Špindlerův Mlýn**, **Černá hora – Janské Lázně**, **Pec pod Sněžkou**, **Velká Úpa**, **Černý Důl**, **Ski Ještěd**, **Klínovec**, **Dolní Morava**, **Skiareál Lipno**, **Tanvaldský Špičák**, **Kouty nad Desnou**, **Ski Bílá**) unified with the 9 Slovak presets under `RegionalResortCatalog` with OLED **`All / SK / CZ`** country filter chips and locale-prioritized ordering (`cs` puts CZ first, other locales put SK first).
+  - Added verified live Czech webcams combining official **ČHMÚ** CC BY 4.0 observatory cameras (`produkty.chmi.cz`), native `kouty.cz` JPEGs, and resort-embedded slope cameras via `exports.holidayinfo.cz` with explicit Sitour CZ / ČHMÚ attributions.
+- **Architecture, Stability & 10-Language Localization:**
+  - Room database schema remains unchanged at `version = 1`; all new parsers and catalogs live in pure Kotlin `domain/` (`domain/czechia/`, `domain/regional/`, `domain/status/`) using strict SI units (`m`, `m/s`, `°C`, `degrees`, `hPa`).
+  - Localized all new Czechia & SK+CZ regional strings across all 10 Android languages (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and updated the 10-language landing page, Fastlane metadata, and GitHub Wiki.
+
 ## [0.15.0] - 2026-12-14
 
 ### Added
