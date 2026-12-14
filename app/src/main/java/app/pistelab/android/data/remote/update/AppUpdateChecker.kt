@@ -92,6 +92,9 @@ class AppUpdateChecker @Inject constructor(
 
     private val appScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
+    @Volatile
+    private var lastLaunchTriggerMs: Long = 0L
+
     private val _state = MutableStateFlow(
         AppUpdateState(
             installedVersion = AppVersionComparator.normalizeVersion(BuildConfig.VERSION_NAME),
@@ -102,18 +105,27 @@ class AppUpdateChecker @Inject constructor(
     val state: StateFlow<AppUpdateState> = _state.asStateFlow()
 
     /**
-     * Triggers a silent background check on app startup if at least [AUTO_CHECK_INTERVAL_MS]
-     * has elapsed since the previous check.
+     * Triggers a silent background check on every app launch (cold start or foreground resume),
+     * guarded only by a short in-memory debounce so simultaneous `Application.onCreate` and
+     * `MainActivity.onStart` calls do not fire duplicate requests. Uses conditional `If-None-Match`
+     * ETags so unchanged checks return HTTP 304 without counting toward GitHub API rate limits.
      */
-    fun checkOnStartupIfDue() {
+    fun checkOnAppLaunch() {
         val now = System.currentTimeMillis()
-        val lastChecked = prefs.getLong(KEY_LAST_CHECK_EPOCH_MS, 0L)
-        if (now - lastChecked < AUTO_CHECK_INTERVAL_MS) {
+        if (now - lastLaunchTriggerMs < LAUNCH_DEBOUNCE_MS) {
             return
         }
+        lastLaunchTriggerMs = now
         appScope.launch {
             performCheck(forceNotify = false)
         }
+    }
+
+    /**
+     * Backwards-compatible alias for [checkOnAppLaunch].
+     */
+    fun checkOnStartupIfDue() {
+        checkOnAppLaunch()
     }
 
     /**
@@ -132,85 +144,107 @@ class AppUpdateChecker @Inject constructor(
         if (_state.value.isChecking) return
         _state.update { it.copy(isChecking = true, lastCheckFailed = false) }
 
-        val fetchResult = runCatching { fetchLatestRelease() }
+        val fetchResult = runCatching { fetchLatestRelease(useConditionalEtag = !forceNotify) }
         val installed = AppVersionComparator.normalizeVersion(BuildConfig.VERSION_NAME)
 
-        fetchResult.onSuccess { dto ->
+        fetchResult.onSuccess { outcome ->
             val now = System.currentTimeMillis()
             prefs.edit { putLong(KEY_LAST_CHECK_EPOCH_MS, now) }
 
-            val remoteTag = dto.tagName.trim()
-            val remoteVersion = AppVersionComparator.normalizeVersion(remoteTag)
-            val isEligible = !dto.draft &&
-                !dto.prerelease &&
-                remoteVersion.isNotEmpty() &&
-                AppVersionComparator.isNewerVersion(installed, remoteTag)
-
-            if (isEligible) {
-                val releasePageUrl = dto.htmlUrl
-                    .takeIf { it.startsWith("https://", ignoreCase = true) }
-                    ?: FALLBACK_RELEASES_URL
-                val assetPairs = dto.assets.map { it.name to it.browserDownloadUrl }
-                val directApkUrl = AppVersionComparator.selectPreferredDownloadUrl(
-                    assets = assetPairs,
-                    releaseHtmlUrl = releasePageUrl
-                )
-                val selectedAsset = dto.assets.firstOrNull { it.browserDownloadUrl == directApkUrl }
-                val apkFileName = selectedAsset?.name?.takeIf { it.endsWith(".apk", ignoreCase = true) }
-                val expectedSha256 = ApkIntegrityVerifier.parseDigest(selectedAsset?.digest)
-                val checksumAssetUrl = ApkIntegrityVerifier.selectChecksumAssetUrl(
-                    assets = assetPairs,
-                    apkAssetName = apkFileName
-                )
-                val summary = AppVersionComparator.extractShortReleaseSummary(dto.body)
-                val update = AvailableAppUpdate(
-                    versionName = remoteVersion,
-                    tagName = remoteTag.ifEmpty { "v$remoteVersion" },
-                    directApkUrl = directApkUrl,
-                    releasePageUrl = releasePageUrl,
-                    releaseSummary = summary,
-                    apkFileName = apkFileName,
-                    expectedSizeBytes = selectedAsset?.size?.takeIf { it > 0L },
-                    expectedSha256 = expectedSha256,
-                    checksumAssetUrl = checksumAssetUrl
-                )
-                persistCachedUpdate(update)
-
-                val previouslyNotifiedTag = prefs.getString(KEY_LAST_NOTIFIED_TAG, null)
-                if (forceNotify || previouslyNotifiedTag != update.tagName) {
-                    val posted = notificationHelper.showUpdateAvailableNotification(update)
-                    if (posted) {
-                        prefs.edit { putString(KEY_LAST_NOTIFIED_TAG, update.tagName) }
+            when (outcome) {
+                is LatestReleaseFetchOutcome.NotModified -> {
+                    val cached = loadCachedUpdateIfStillNewer()
+                    _state.update {
+                        it.copy(
+                            installedVersion = installed,
+                            availableUpdate = cached,
+                            isChecking = false,
+                            hasCheckedSuccessfully = true,
+                            lastCheckFailed = false,
+                            dismissedBannerTag = prefs.getString(KEY_DISMISSED_BANNER_TAG, null)
+                        )
                     }
+                    return
                 }
+                is LatestReleaseFetchOutcome.Release -> {
+                    val dto = outcome.dto
+                    outcome.etag?.takeIf { it.isNotBlank() }?.let { etag ->
+                        prefs.edit { putString(KEY_LAST_ETAG, etag) }
+                    }
+                    val remoteTag = dto.tagName.trim()
+                    val remoteVersion = AppVersionComparator.normalizeVersion(remoteTag)
+                    val isEligible = !dto.draft &&
+                        !dto.prerelease &&
+                        remoteVersion.isNotEmpty() &&
+                        AppVersionComparator.isNewerVersion(installed, remoteTag)
 
-                val dismissedTag = if (forceNotify) {
-                    prefs.edit { remove(KEY_DISMISSED_BANNER_TAG) }
-                    null
-                } else {
-                    prefs.getString(KEY_DISMISSED_BANNER_TAG, null)
-                }
+                    if (isEligible) {
+                        val releasePageUrl = dto.htmlUrl
+                            .takeIf { it.startsWith("https://", ignoreCase = true) }
+                            ?: FALLBACK_RELEASES_URL
+                        val assetPairs = dto.assets.map { it.name to it.browserDownloadUrl }
+                        val directApkUrl = AppVersionComparator.selectPreferredDownloadUrl(
+                            assets = assetPairs,
+                            releaseHtmlUrl = releasePageUrl
+                        )
+                        val selectedAsset = dto.assets.firstOrNull { it.browserDownloadUrl == directApkUrl }
+                        val apkFileName = selectedAsset?.name?.takeIf { it.endsWith(".apk", ignoreCase = true) }
+                        val expectedSha256 = ApkIntegrityVerifier.parseDigest(selectedAsset?.digest)
+                        val checksumAssetUrl = ApkIntegrityVerifier.selectChecksumAssetUrl(
+                            assets = assetPairs,
+                            apkAssetName = apkFileName
+                        )
+                        val summary = AppVersionComparator.extractShortReleaseSummary(dto.body)
+                        val update = AvailableAppUpdate(
+                            versionName = remoteVersion,
+                            tagName = remoteTag.ifEmpty { "v$remoteVersion" },
+                            directApkUrl = directApkUrl,
+                            releasePageUrl = releasePageUrl,
+                            releaseSummary = summary,
+                            apkFileName = apkFileName,
+                            expectedSizeBytes = selectedAsset?.size?.takeIf { it > 0L },
+                            expectedSha256 = expectedSha256,
+                            checksumAssetUrl = checksumAssetUrl
+                        )
+                        persistCachedUpdate(update)
 
-                _state.update {
-                    it.copy(
-                        installedVersion = installed,
-                        availableUpdate = update,
-                        isChecking = false,
-                        hasCheckedSuccessfully = true,
-                        lastCheckFailed = false,
-                        dismissedBannerTag = dismissedTag
-                    )
-                }
-            } else {
-                clearCachedUpdate()
-                _state.update {
-                    it.copy(
-                        installedVersion = installed,
-                        availableUpdate = null,
-                        isChecking = false,
-                        hasCheckedSuccessfully = true,
-                        lastCheckFailed = false
-                    )
+                        val previouslyNotifiedTag = prefs.getString(KEY_LAST_NOTIFIED_TAG, null)
+                        if (forceNotify || previouslyNotifiedTag != update.tagName) {
+                            val posted = notificationHelper.showUpdateAvailableNotification(update)
+                            if (posted) {
+                                prefs.edit { putString(KEY_LAST_NOTIFIED_TAG, update.tagName) }
+                            }
+                        }
+
+                        val dismissedTag = if (forceNotify) {
+                            prefs.edit { remove(KEY_DISMISSED_BANNER_TAG) }
+                            null
+                        } else {
+                            prefs.getString(KEY_DISMISSED_BANNER_TAG, null)
+                        }
+
+                        _state.update {
+                            it.copy(
+                                installedVersion = installed,
+                                availableUpdate = update,
+                                isChecking = false,
+                                hasCheckedSuccessfully = true,
+                                lastCheckFailed = false,
+                                dismissedBannerTag = dismissedTag
+                            )
+                        }
+                    } else {
+                        clearCachedUpdate()
+                        _state.update {
+                            it.copy(
+                                installedVersion = installed,
+                                availableUpdate = null,
+                                isChecking = false,
+                                hasCheckedSuccessfully = true,
+                                lastCheckFailed = false
+                            )
+                        }
+                    }
                 }
             }
         }.onFailure {
@@ -224,20 +258,37 @@ class AppUpdateChecker @Inject constructor(
         }
     }
 
-    private suspend fun fetchLatestRelease(): GitHubReleaseDto = withContext(ioDispatcher) {
-        val request = Request.Builder()
+    private sealed interface LatestReleaseFetchOutcome {
+        data object NotModified : LatestReleaseFetchOutcome
+        data class Release(val dto: GitHubReleaseDto, val etag: String?) : LatestReleaseFetchOutcome
+    }
+
+    private suspend fun fetchLatestRelease(
+        useConditionalEtag: Boolean
+    ): LatestReleaseFetchOutcome = withContext(ioDispatcher) {
+        val requestBuilder = Request.Builder()
             .url(LATEST_RELEASE_API_URL)
             .header("Accept", "application/vnd.github+json")
             .get()
-            .build()
+        if (useConditionalEtag) {
+            prefs.getString(KEY_LAST_ETAG, null)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { requestBuilder.header("If-None-Match", it) }
+        }
 
-        okHttpClient.newCall(request).execute().use { response ->
+        okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+            if (response.code == 304) {
+                return@use LatestReleaseFetchOutcome.NotModified
+            }
             if (!response.isSuccessful) {
                 throw IllegalStateException("GitHub releases API returned HTTP ${response.code}")
             }
             val bodyStr = response.body?.string()
                 ?: throw IllegalStateException("Empty GitHub releases response")
-            json.decodeFromString<GitHubReleaseDto>(bodyStr)
+            LatestReleaseFetchOutcome.Release(
+                dto = json.decodeFromString<GitHubReleaseDto>(bodyStr),
+                etag = response.header("ETag")
+            )
         }
     }
 
@@ -310,9 +361,10 @@ class AppUpdateChecker @Inject constructor(
             "https://github.com/SomPanSveta/PisteLab/releases/latest"
 
         private const val PREFS_NAME = "pistelab_app_updates"
-        private const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L // 6 hours
+        private const val LAUNCH_DEBOUNCE_MS = 15_000L // Prevents duplicate back-to-back calls within 15s
 
         private const val KEY_LAST_CHECK_EPOCH_MS = "last_check_epoch_ms"
+        private const val KEY_LAST_ETAG = "last_etag"
         private const val KEY_LAST_NOTIFIED_TAG = "last_notified_tag"
         private const val KEY_DISMISSED_BANNER_TAG = "dismissed_banner_tag"
         private const val KEY_CACHED_VERSION = "cached_version"

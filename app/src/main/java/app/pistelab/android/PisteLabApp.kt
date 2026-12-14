@@ -40,7 +40,7 @@ class PisteLabApp : Application() {
         sessionEnrichmentWorkScheduler.enqueuePendingSweep()
         // Reconcile 24h Automatic Cloud Backup periodic WorkManager schedule from persisted config.
         autoBackupWorkScheduler.syncPeriodicScheduleOnStartup()
-        // Silently checks GitHub Releases (throttled to 6h) and notifies when a newer APK is ready.
-        appUpdateChecker.checkOnStartupIfDue()
+        // Silently checks GitHub Releases on every app launch (using conditional ETag / 304) and notifies when a newer APK is ready.
+        appUpdateChecker.checkOnAppLaunch()
     }
 }

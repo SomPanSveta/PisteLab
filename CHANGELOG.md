@@ -24,6 +24,10 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
   - Extracted shared pure-Kotlin **`EawsCaamlv6AvalancheParser`** (shared by CZ & AT) and **`RegionalMountainDataCoordinator`** unifying SK + CZ + AT station, avalanche, and webcam orchestration; Room database remains unchanged at `version = 1`; pure Kotlin `domain/` (`domain/austria/`, `domain/regional/`, `domain/status/`) strictly uses SI units.
   - Localized all new Austria & `SK + CZ + AT` regional strings across all 10 Android locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`) and updated the 10-language landing page, Fastlane changelogs, Obtainium manifest, and GitHub Wiki.
 
+### Changed
+- **History Discipline Dropdown (`HistoryScreen`, `HistoryViewModel`):** Replaced the horizontally scrolling winter-discipline chip bar with a compact dropdown selector defaulting to Alpine Skiing (`SkiMode.ALPINE`), while keeping all 6 winter disciplines and *All* one tap away.
+- **Every-Launch Update Check (`AppUpdateChecker`, `MainActivity`, `PisteLabApp`):** Removed the 6-hour startup update-check cooldown and hooked `MainActivity.onStart()` so PisteLab checks GitHub Releases on every app launch using conditional `If-None-Match` ETags (`HTTP 304 Not Modified`) to stay fast and rate-limit safe.
+
 ## [0.16.0] - 2026-12-14
 
 ### Added

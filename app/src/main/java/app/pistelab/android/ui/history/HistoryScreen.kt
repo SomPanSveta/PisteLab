@@ -1485,6 +1485,14 @@ private fun HistoryFiltersAndCompareRow(
     onOpenGhostCompare: () -> Unit,
     onOpenResortExplorer: (String) -> Unit
 ) {
+    var modeMenuExpanded by remember { mutableStateOf(false) }
+    val activeModeAccent = selectedMode?.let { SkiModeUiMapper.accentColorFor(it) } ?: GlacierCyan
+    val activeModeLabel = if (selectedMode != null) {
+        stringResource(SkiModeUiMapper.labelResId(selectedMode))
+    } else {
+        stringResource(R.string.history_filter_mode_all)
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1494,71 +1502,122 @@ private fun HistoryFiltersAndCompareRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item(key = "filter_all") {
-                    val isSelected = selectedMode == null
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelectMode(null) },
-                        label = {
+            Box(modifier = Modifier.weight(1f, fill = false)) {
+                Surface(
+                    onClick = { modeMenuExpanded = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = SurfaceElevated,
+                    border = BorderStroke(1.dp, activeModeAccent.copy(alpha = 0.7f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = selectedMode?.let { SkiModeUiMapper.iconFor(it) }
+                                ?: Icons.Outlined.DownhillSkiing,
+                            contentDescription = null,
+                            tint = activeModeAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = activeModeLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = if (modeMenuExpanded) {
+                                Icons.Outlined.ExpandLess
+                            } else {
+                                Icons.Outlined.ExpandMore
+                            },
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = modeMenuExpanded,
+                    onDismissRequest = { modeMenuExpanded = false },
+                    containerColor = SurfaceElevated
+                ) {
+                    SkiMode.entries.forEach { mode ->
+                        val isSelected = selectedMode == mode
+                        val accent = SkiModeUiMapper.accentColorFor(mode)
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(SkiModeUiMapper.labelResId(mode)),
+                                    color = if (isSelected) accent else TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = SkiModeUiMapper.iconFor(mode),
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CheckCircle,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                modeMenuExpanded = false
+                                onSelectMode(mode)
+                            }
+                        )
+                    }
+                    val allSelected = selectedMode == null
+                    DropdownMenuItem(
+                        text = {
                             Text(
                                 text = stringResource(R.string.history_filter_mode_all),
+                                color = if (allSelected) GlacierCyan else TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = SurfaceElevated,
-                            labelColor = TextSecondary,
-                            selectedContainerColor = GlacierCyan,
-                            selectedLabelColor = OnGlacierCyan
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = BorderSubtle,
-                            selectedBorderColor = GlacierCyan
-                        )
-                    )
-                }
-                items(SkiMode.entries, key = { it.dbValue }) { mode ->
-                    val isSelected = selectedMode == mode
-                    val accent = SkiModeUiMapper.accentColorFor(mode)
-                    val onAccent = SkiModeUiMapper.onAccentColorFor(mode)
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelectMode(mode) },
                         leadingIcon = {
                             Icon(
-                                imageVector = SkiModeUiMapper.iconFor(mode),
+                                imageVector = Icons.Outlined.AcUnit,
                                 contentDescription = null,
-                                tint = if (isSelected) onAccent else accent,
-                                modifier = Modifier.size(15.dp)
+                                tint = GlacierCyan,
+                                modifier = Modifier.size(18.dp)
                             )
                         },
-                        label = {
-                            Text(
-                                text = stringResource(SkiModeUiMapper.labelResId(mode)),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        trailingIcon = if (allSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Outlined.CheckCircle,
+                                    contentDescription = null,
+                                    tint = GlacierCyan,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else {
+                            null
                         },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = SurfaceElevated,
-                            labelColor = TextSecondary,
-                            selectedContainerColor = accent,
-                            selectedLabelColor = onAccent,
-                            selectedLeadingIconColor = onAccent
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = BorderSubtle,
-                            selectedBorderColor = accent
-                        )
+                        onClick = {
+                            modeMenuExpanded = false
+                            onSelectMode(null)
+                        }
                     )
                 }
             }

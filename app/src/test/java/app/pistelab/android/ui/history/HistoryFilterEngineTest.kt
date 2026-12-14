@@ -72,4 +72,9 @@ class HistoryFilterEngineTest {
             HistoryFilterEngine.filterSessions(sessions, selectedMode = SkiMode.SNOWSHOE, resortFilter = "Jasná").map { it.id }
         )
     }
+
+    @Test
+    fun `history default selected mode is alpine skiing`() {
+        assertEquals(SkiMode.ALPINE, HistoryUiState().selectedMode)
+    }
 }

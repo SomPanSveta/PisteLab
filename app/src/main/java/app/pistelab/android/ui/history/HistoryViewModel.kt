@@ -171,7 +171,7 @@ data class HistoryUiState(
     val hasAnyRecordedSessions: Boolean = false,
     val canOpenGhostCompare: Boolean = false,
     val canMergeSessions: Boolean = false,
-    val selectedMode: SkiMode? = null,
+    val selectedMode: SkiMode? = SkiMode.ALPINE,
     val disciplineBreakdown: List<DisciplineBreakdownItemUi> = emptyList(),
     val availableResorts: List<String> = emptyList(),
     val allKnownResorts: List<String> = emptyList(),
@@ -201,7 +201,7 @@ private sealed interface SeasonFilterSelection {
 
 private data class LocalHistoryControls(
     val seasonSelection: SeasonFilterSelection = SeasonFilterSelection.DefaultLatest,
-    val selectedMode: SkiMode? = null,
+    val selectedMode: SkiMode? = SkiMode.ALPINE,
     val resortFilter: String? = null,
     val pendingDeleteId: String? = null,
     val pendingRenameId: String? = null,
