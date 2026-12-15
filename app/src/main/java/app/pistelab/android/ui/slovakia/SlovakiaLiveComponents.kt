@@ -154,6 +154,7 @@ fun RegionalCountryFilterRow(
                     ResortCountry.DE -> R.string.regional_country_filter_de
                     ResortCountry.CH -> R.string.regional_country_filter_ch
                     ResortCountry.IT -> R.string.regional_country_filter_it
+                    ResortCountry.PL -> R.string.regional_country_filter_pl
                 }
                 add(country to labelRes)
             }

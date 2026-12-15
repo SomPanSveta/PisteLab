@@ -16,6 +16,10 @@ import app.pistelab.android.domain.italy.ItalianAvalancheCatalog
 import app.pistelab.android.domain.italy.ItalianResortCatalog
 import app.pistelab.android.domain.italy.ItalianSkiResortPreset
 import app.pistelab.android.domain.italy.ItalianStationsAndWebcams
+import app.pistelab.android.domain.poland.PolishAvalancheCatalog
+import app.pistelab.android.domain.poland.PolishResortCatalog
+import app.pistelab.android.domain.poland.PolishSkiResortPreset
+import app.pistelab.android.domain.poland.PolishStationsAndWebcams
 import app.pistelab.android.domain.slovakia.ResortWebcam
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.slovakia.SlovakSkiResortPreset
@@ -38,7 +42,8 @@ enum class ResortCountry(val isoCode: String) {
     AT("AT"),
     DE("DE"),
     CH("CH"),
-    IT("IT");
+    IT("IT"),
+    PL("PL");
 
     companion object {
         fun fromIsoCode(code: String?): ResortCountry? {
@@ -74,7 +79,8 @@ data class RegionalSkiResortPreset(
     val austrianPreset: AustrianSkiResortPreset? = null,
     val germanPreset: GermanSkiResortPreset? = null,
     val swissPreset: SwissSkiResortPreset? = null,
-    val italianPreset: ItalianSkiResortPreset? = null
+    val italianPreset: ItalianSkiResortPreset? = null,
+    val polishPreset: PolishSkiResortPreset? = null
 ) {
     fun toFavoriteResort(): FavoriteResort = when {
         slovakPreset != null -> slovakPreset.toFavoriteResort()
@@ -83,6 +89,7 @@ data class RegionalSkiResortPreset(
         germanPreset != null -> germanPreset.toFavoriteResort()
         swissPreset != null -> swissPreset.toFavoriteResort()
         italianPreset != null -> italianPreset.toFavoriteResort()
+        polishPreset != null -> polishPreset.toFavoriteResort()
         else -> FavoriteResort(
             id = id,
             name = name,
@@ -226,6 +233,30 @@ data class RegionalSkiResortPreset(
                 swissPreset = null,
                 italianPreset = preset
             )
+
+        fun fromPoland(preset: PolishSkiResortPreset): RegionalSkiResortPreset =
+            RegionalSkiResortPreset(
+                id = preset.id,
+                country = ResortCountry.PL,
+                name = preset.name,
+                shortName = preset.shortName,
+                mountainRange = preset.mountainRange,
+                latitude = preset.latitude,
+                longitude = preset.longitude,
+                summitElevationMeters = preset.summitElevationMeters,
+                baseElevationMeters = preset.baseElevationMeters,
+                matchRadiusMeters = preset.matchRadiusMeters,
+                liveFeedTarget = preset.liveFeedTarget,
+                webcams = preset.webcams,
+                aliases = preset.aliases,
+                slovakPreset = null,
+                czechPreset = null,
+                austrianPreset = null,
+                germanPreset = null,
+                swissPreset = null,
+                italianPreset = null,
+                polishPreset = preset
+            )
     }
 }
 
@@ -259,8 +290,11 @@ object RegionalResortCatalog {
     val IT_PRESETS: List<RegionalSkiResortPreset> =
         ItalianResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromItaly)
 
+    val PL_PRESETS: List<RegionalSkiResortPreset> =
+        PolishResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromPoland)
+
     val ALL_PRESETS: List<RegionalSkiResortPreset> =
-        SK_PRESETS + CZ_PRESETS + AT_PRESETS + DE_PRESETS + CH_PRESETS + IT_PRESETS
+        SK_PRESETS + CZ_PRESETS + AT_PRESETS + DE_PRESETS + CH_PRESETS + IT_PRESETS + PL_PRESETS
 
     val LIVE_FEED_PRESETS: List<RegionalSkiResortPreset> =
         ALL_PRESETS.filter { it.liveFeedTarget != null }
@@ -275,6 +309,7 @@ object RegionalResortCatalog {
         ResortCountry.DE -> DE_PRESETS
         ResortCountry.CH -> CH_PRESETS
         ResortCountry.IT -> IT_PRESETS
+        ResortCountry.PL -> PL_PRESETS
         null -> ALL_PRESETS
     }
 
@@ -290,6 +325,15 @@ object RegionalResortCatalog {
     fun countryOrderForLocale(languageTag: String): List<ResortCountry> {
         val norm = languageTag.trim().replace('_', '-').lowercase(Locale.ROOT)
         return when {
+            norm == "pl" || norm.startsWith("pl-") -> listOf(
+                ResortCountry.PL,
+                ResortCountry.SK,
+                ResortCountry.CZ,
+                ResortCountry.AT,
+                ResortCountry.IT,
+                ResortCountry.DE,
+                ResortCountry.CH
+            )
             norm == "de-ch" || norm.startsWith("de-ch-") ||
                 norm == "fr-ch" || norm.startsWith("fr-ch-") ||
                 norm == "it-ch" || norm.startsWith("it-ch-") ||
@@ -299,7 +343,8 @@ object RegionalResortCatalog {
                 ResortCountry.AT,
                 ResortCountry.DE,
                 ResortCountry.SK,
-                ResortCountry.CZ
+                ResortCountry.CZ,
+                ResortCountry.PL
             )
             norm == "it" || norm.startsWith("it-") -> listOf(
                 ResortCountry.IT,
@@ -307,7 +352,8 @@ object RegionalResortCatalog {
                 ResortCountry.AT,
                 ResortCountry.DE,
                 ResortCountry.SK,
-                ResortCountry.CZ
+                ResortCountry.CZ,
+                ResortCountry.PL
             )
             norm == "de-at" || norm.startsWith("de-at-") -> listOf(
                 ResortCountry.AT,
@@ -315,7 +361,8 @@ object RegionalResortCatalog {
                 ResortCountry.CH,
                 ResortCountry.DE,
                 ResortCountry.SK,
-                ResortCountry.CZ
+                ResortCountry.CZ,
+                ResortCountry.PL
             )
             norm == "de" || norm.startsWith("de-") -> listOf(
                 ResortCountry.DE,
@@ -323,11 +370,13 @@ object RegionalResortCatalog {
                 ResortCountry.CH,
                 ResortCountry.IT,
                 ResortCountry.SK,
-                ResortCountry.CZ
+                ResortCountry.CZ,
+                ResortCountry.PL
             )
             norm == "cs" || norm.startsWith("cs-") -> listOf(
                 ResortCountry.CZ,
                 ResortCountry.SK,
+                ResortCountry.PL,
                 ResortCountry.AT,
                 ResortCountry.IT,
                 ResortCountry.DE,
@@ -336,6 +385,7 @@ object RegionalResortCatalog {
             else -> listOf(
                 ResortCountry.SK,
                 ResortCountry.CZ,
+                ResortCountry.PL,
                 ResortCountry.AT,
                 ResortCountry.IT,
                 ResortCountry.DE,
@@ -468,7 +518,7 @@ object RegionalResortCatalog {
             return hintCountry
         }
 
-        val candidates = ArrayList<ResortCountry>(6)
+        val candidates = ArrayList<ResortCountry>(7)
         if (SlovakResortCatalog.isInSlovakMountains(latitude, longitude)) {
             candidates.add(ResortCountry.SK)
         }
@@ -494,6 +544,11 @@ object RegionalResortCatalog {
             ItalianAvalancheCatalog.resolveScopeForCoordinate(latitude, longitude) != null
         ) {
             candidates.add(ResortCountry.IT)
+        }
+        if (PolishStationsAndWebcams.isInPolishMountains(latitude, longitude) ||
+            PolishAvalancheCatalog.resolveRegion(latitude, longitude) != null
+        ) {
+            candidates.add(ResortCountry.PL)
         }
 
         return when (candidates.size) {
@@ -543,6 +598,9 @@ object RegionalResortCatalog {
             latitude = latitude,
             longitude = longitude
         )
+        ResortCountry.PL -> PolishStationsAndWebcams.ALL_STATIONS.minOf { st ->
+            GeoMath.haversineDistanceMeters(latitude, longitude, st.latitude, st.longitude)
+        }
     }
 
     private fun pickClosestOrFirst(
@@ -564,7 +622,11 @@ object RegionalResortCatalog {
 
     internal fun normalize(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        val expanded = raw.trim().replace("ß", "ss").replace("ẞ", "ss")
+        val expanded = raw.trim()
+            .replace("ß", "ss")
+            .replace("ẞ", "ss")
+            .replace("ł", "l")
+            .replace("Ł", "l")
         val decomposed = Normalizer.normalize(expanded, Normalizer.Form.NFD)
         val ascii = DIACRITICS_REGEX.replace(decomposed, "")
         return NON_ALNUM_REGEX.replace(ascii.lowercase(Locale.ROOT), " ").trim()

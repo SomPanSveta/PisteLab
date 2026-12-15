@@ -1421,6 +1421,18 @@
     <string name="it_avalanche_expand_details">Offizielle Euregio-/AINEVA-Details anzeigen</string>
     <string name="it_avalanche_open_portal_action">Offizielles Lawinenportal öffnen</string>
     <string name="it_avalanche_compact_badge">EAWS %1$d/5</string>
+
+    <!-- Poland Live Pack -->
+    <string name="regional_country_filter_pl">Polen</string>
+    <string name="pl_weather_section_title">Polnische Bergstationen (Live)</string>
+    <string name="pl_weather_source_attribution">Echtzeit-Bergdaten · IMGW-PIB</string>
+    <string name="pl_avalanche_section_title">Polnischer Lawinenbericht</string>
+    <string name="pl_avalanche_source_attribution">Offizieller Tagesbericht · TOPR / GOPR (EAWS)</string>
+    <string name="pl_avalanche_source_attribution_topr">Offizieller Tagesbericht · TOPR Tatra (EAWS)</string>
+    <string name="pl_avalanche_source_attribution_gopr">Offizieller Tagesbericht · GOPR (EAWS)</string>
+    <string name="pl_avalanche_expand_details">Offizielle TOPR-/GOPR-Details anzeigen</string>
+    <string name="pl_avalanche_open_portal_action">Offizielles Lawinenportal öffnen</string>
+    <string name="pl_avalanche_compact_badge">EAWS %1$d/5</string>
     <!-- Slovakia Pro Pack -->
     <string name="shmu_alerts_section_title">SHMÚ Wetterwarnungen</string>
     <string name="shmu_alerts_source_attribution">Offizielle Warnungen · SHMÚ / Meteoalarm</string>

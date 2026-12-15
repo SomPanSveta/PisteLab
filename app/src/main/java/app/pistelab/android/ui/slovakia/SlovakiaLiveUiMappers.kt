@@ -32,6 +32,10 @@ import app.pistelab.android.domain.italy.ItalianAvalancheScope
 import app.pistelab.android.domain.italy.ItalyStationReading
 import app.pistelab.android.domain.italy.ItalyStationsSnapshot
 import app.pistelab.android.domain.italy.ItalyWeatherSource
+import app.pistelab.android.domain.poland.ImgwStationReading
+import app.pistelab.android.domain.poland.PolandStationsSnapshot
+import app.pistelab.android.domain.poland.PolishAvalancheCatalog
+import app.pistelab.android.domain.poland.PolishAvalancheRegion
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.slovakia.AvalancheElevationRating
@@ -711,6 +715,52 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapPolandStations(
+        snapshot: PolandStationsSnapshot,
+        measurementSystem: MeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): ShmuStationsCardUi? {
+        if (snapshot.stations.isEmpty()) return null
+
+        val items = snapshot.stations.map { r: ImgwStationReading ->
+            ShmuStationItemUi(
+                stationId = r.station.id.hashCode(),
+                stationName = r.station.name,
+                elevation = UnitFormatter.formatAltitude(
+                    meters = r.station.elevationMeters.toDouble(),
+                    preference = measurementSystem,
+                    locale = locale
+                ),
+                observedAtEpochMs = r.observedAtEpochMs,
+                temperature = r.temperatureCelsius?.let {
+                    UnitFormatter.formatTemperature(it, measurementSystem, locale)
+                },
+                windSpeed = r.windSpeedMs?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windGust = r.windGustMs?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windDirectionResId = r.windDirectionDegrees?.let(UnitFormatter::compassDirectionResId),
+                isWindHoldRisk = r.isWindHoldRisk,
+                pressure = r.pressureHpa?.let { UnitFormatter.formatPressureHpa(it, locale) },
+                humidityPct = r.relativeHumidityPercent,
+                snowDepth = null,
+                visibility = null,
+                newSnow24h = null,
+                sourceTag = "IMGW-PIB"
+            )
+        }
+
+        return ShmuStationsCardUi(
+            fetchedAtEpochMs = snapshot.fetchedAtEpochMs,
+            isStale = snapshot.isStale,
+            stations = items,
+            title = UiText.StringResource(R.string.pl_weather_section_title),
+            sourceAttribution = UiText.StringResource(R.string.pl_weather_source_attribution)
+        )
+    }
+
     fun mapRegionalStations(
         result: RegionalWeatherResult,
         measurementSystem: MeasurementSystem,
@@ -722,6 +772,7 @@ object SlovakiaLiveUiMappers {
         is RegionalWeatherResult.Germany -> mapGermanyStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Switzerland -> mapSwitzerlandStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Italy -> mapItalyStations(result.snapshot, measurementSystem, locale)
+        is RegionalWeatherResult.Poland -> mapPolandStations(result.snapshot, measurementSystem, locale)
     }
 
     fun mapHzsBulletin(
@@ -1084,6 +1135,60 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapPolandAvalancheBulletin(
+        bulletin: RegionalAvalancheBulletin,
+        region: PolishAvalancheRegion?,
+        measurementSystem: MeasurementSystem,
+        isStale: Boolean,
+        locale: Locale = Locale.getDefault()
+    ): HzsAvalancheCardUi {
+        val resolvedRegion = region ?: PolishAvalancheCatalog.fromCode(bulletin.regionCode)
+        val regionLabel = when {
+            resolvedRegion != null -> UiText.DynamicString(resolvedRegion.displayName)
+            !bulletin.regionName.isNullOrBlank() -> UiText.DynamicString(bulletin.regionName)
+            else -> UiText.DynamicString(bulletin.regionCode)
+        }
+
+        val ratingUis = mapElevationRatings(
+            ratings = bulletin.ratings,
+            measurementSystem = measurementSystem,
+            locale = locale
+        )
+        val problemUis = bulletin.problems
+            .map { it.type }
+            .distinct()
+            .map { UiText.StringResource(avalancheProblemLabelRes(it)) }
+
+        val attributionRes = when {
+            resolvedRegion == null -> R.string.pl_avalanche_source_attribution
+            resolvedRegion.isTopr -> R.string.pl_avalanche_source_attribution_topr
+            else -> R.string.pl_avalanche_source_attribution_gopr
+        }
+
+        return HzsAvalancheCardUi(
+            regionCode = bulletin.regionCode,
+            regionLabel = regionLabel,
+            maxDangerLevel = bulletin.maxDangerLevel,
+            dangerLabel = UiText.StringResource(eawsDangerLabelRes(bulletin.maxDangerLevel)),
+            ratings = ratingUis,
+            problemLabels = problemUis,
+            dangerousAspects = bulletin.allDangerousAspects,
+            tendency = bulletin.tendency,
+            tendencyLabel = tendencyLabelRes(bulletin.tendency)?.let { UiText.StringResource(it) },
+            tendencyComment = bulletin.tendencyComment,
+            highlights = bulletin.highlights,
+            activityComment = bulletin.activityComment,
+            snowpackComment = bulletin.snowpackComment,
+            validUntilEpochMs = bulletin.validUntilEpochMs,
+            isStale = isStale,
+            sectionTitle = UiText.StringResource(R.string.pl_avalanche_section_title),
+            sourceAttribution = UiText.StringResource(attributionRes),
+            expandDetailsLabel = UiText.StringResource(R.string.pl_avalanche_expand_details),
+            openPortalLabel = UiText.StringResource(R.string.pl_avalanche_open_portal_action),
+            portalUrl = resolvedRegion?.portalUrl ?: PolishAvalancheRegion.TATRY.portalUrl
+        )
+    }
+
     fun mapRegionalAvalanche(
         result: RegionalAvalancheResult,
         measurementSystem: MeasurementSystem,
@@ -1134,6 +1239,13 @@ object SlovakiaLiveUiMappers {
         ResortCountry.IT -> mapItalyAvalancheBulletin(
             bulletin = result.bulletin,
             scope = result.italianScope,
+            measurementSystem = measurementSystem,
+            isStale = result.isStale,
+            locale = locale
+        )
+        ResortCountry.PL -> mapPolandAvalancheBulletin(
+            bulletin = result.bulletin,
+            region = result.polishRegion,
             measurementSystem = measurementSystem,
             isStale = result.isStale,
             locale = locale

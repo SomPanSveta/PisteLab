@@ -205,6 +205,15 @@ sealed interface BuiltInLiveFeedTarget {
                 providerName = "TMR Live (muttereralm.at)"
             )
 
+            val SZCZYRK = TmrSite(
+                siteSlug = "szczyrk",
+                liftsUrl = "https://laravel.szczyrkowski.pl/api/szczyrkowski/lanovky",
+                slopesUrl = "https://laravel.szczyrkowski.pl/api/szczyrkowski/snehove-zjazdovky",
+                sectionTitleFilter = null,
+                canonicalName = "Szczyrk Mountain Resort",
+                providerName = "TMR Live (szczyrkowski.pl)"
+            )
+
             fun fromSlovakKey(key: TmrResortKey): TmrSite = TmrSite(
                 siteSlug = key.name.lowercase(Locale.ROOT),
                 liftsUrl = key.liftsUrl,
@@ -326,6 +335,18 @@ sealed interface BuiltInLiveFeedTarget {
         val key: ItalianNativeResortKey
     ) : BuiltInLiveFeedTarget {
         override val cacheKeySlug: String = "it_native_${key.slug}"
+        override val canonicalName: String = key.canonicalName
+        override val providerName: String = key.providerName
+    }
+
+    /**
+     * Polish ski resort served via pure-Kotlin native JSON/HTML status parser
+     * (Tatry Super Ski JSON API, PKL HTML tables, and Sudety/Beskidy SSR HTML feeds).
+     */
+    data class PolishNativeResort(
+        val key: PolishNativeResortKey
+    ) : BuiltInLiveFeedTarget {
+        override val cacheKeySlug: String = "pl_native_${key.slug}"
         override val canonicalName: String = key.canonicalName
         override val providerName: String = key.providerName
     }

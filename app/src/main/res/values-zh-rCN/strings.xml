@@ -1408,6 +1408,18 @@
     <string name="it_avalanche_expand_details">查看 Euregio / AINEVA 官方详情</string>
     <string name="it_avalanche_open_portal_action">打开官方雪崩门户</string>
     <string name="it_avalanche_compact_badge">EAWS %1$d/5</string>
+
+    <!-- Poland Live Pack -->
+    <string name="regional_country_filter_pl">波兰</string>
+    <string name="pl_weather_section_title">波兰山地气象站 (实时)</string>
+    <string name="pl_weather_source_attribution">实时山地数据 · IMGW-PIB</string>
+    <string name="pl_avalanche_section_title">波兰雪崩预警公报</string>
+    <string name="pl_avalanche_source_attribution">官方每日公报 · TOPR / GOPR (EAWS)</string>
+    <string name="pl_avalanche_source_attribution_topr">官方每日公报 · TOPR 塔特拉 (EAWS)</string>
+    <string name="pl_avalanche_source_attribution_gopr">官方每日公报 · GOPR (EAWS)</string>
+    <string name="pl_avalanche_expand_details">查看 TOPR / GOPR 官方详情</string>
+    <string name="pl_avalanche_open_portal_action">打开官方雪崩门户</string>
+    <string name="pl_avalanche_compact_badge">EAWS %1$d/5</string>
     <!-- Slovakia Pro Pack -->
     <string name="shmu_alerts_section_title">SHMÚ 气象预警</string>
     <string name="shmu_alerts_source_attribution">官方预警 · SHMÚ / Meteoalarm</string>

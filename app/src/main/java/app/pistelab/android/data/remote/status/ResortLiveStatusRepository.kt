@@ -17,6 +17,7 @@ import app.pistelab.android.domain.status.CzechHtmlResortStatusParser
 import app.pistelab.android.domain.status.GermanHtmlResortStatusParser
 import app.pistelab.android.domain.status.IntermapsResortStatusParser
 import app.pistelab.android.domain.status.ItalianNativeResortStatusParser
+import app.pistelab.android.domain.status.PolishNativeResortStatusParser
 import app.pistelab.android.domain.status.LiftieAndResortStatusParser
 import app.pistelab.android.domain.status.LiveFacilityStatus
 import app.pistelab.android.domain.status.LiveStatusFeatureMatcher
@@ -396,6 +397,7 @@ class ResortLiveStatusRepository @Inject constructor(
         is BuiltInLiveFeedTarget.GermanHtmlResort -> fetchGermanHtmlResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.SwissNativeResort -> fetchSwissNativeResortSnapshot(target, nowMs, forceRefresh)
         is BuiltInLiveFeedTarget.ItalianNativeResort -> fetchItalianNativeResortSnapshot(target, nowMs)
+        is BuiltInLiveFeedTarget.PolishNativeResort -> fetchPolishNativeResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.IntermapsResort -> fetchIntermapsResortSnapshot(target, nowMs, forceRefresh)
     }
 
@@ -689,6 +691,32 @@ class ResortLiveStatusRepository @Inject constructor(
             payloads = payloads,
             fetchedAtEpochMs = nowMs,
             sourceName = key.providerName
+        )
+    }
+
+    private suspend fun fetchPolishNativeResortSnapshot(
+        target: BuiltInLiveFeedTarget.PolishNativeResort,
+        nowMs: Long
+    ): Result<ResortLiveStatusSnapshot> = coroutineScope {
+        val key = target.key
+        val primaryDeferred = async(ioDispatcher) { fetchHtmlTable(key.primaryUrl) }
+        val secondaryDeferred = key.secondaryUrl?.let { url ->
+            async(ioDispatcher) { fetchHtmlTable(url) }
+        }
+        val primaryBody = primaryDeferred.await()
+        val secondaryBody = secondaryDeferred?.await()
+
+        if (primaryBody.isNullOrBlank()) {
+            return@coroutineScope Result.failure(
+                IllegalStateException("Polish native resort status feed unreachable for ${target.canonicalName}")
+            )
+        }
+
+        PolishNativeResortStatusParser.parseResort(
+            key = key,
+            primaryBody = primaryBody,
+            secondaryBody = secondaryBody,
+            fetchedAtEpochMs = nowMs
         )
     }
 

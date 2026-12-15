@@ -3,6 +3,15 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.23.0] - 2026-12-15
+
+### Added
+- **Poland Live Pack (`PL`):**
+  - **20 Live Polish Ski Resorts:** Full coverage across Tatry/Podhale, Pieniny, Beskidy, and Sudety — including **Szczyrk Mountain Resort** (TMR Live), 8 **Tatry Super Ski** JSON resorts (*Kotelnica Białczańska*, *Rusiń-Ski*, *Jurgów*, *Szymoszkowa*, *Harenda*, *Czorsztyn-Ski*, *GrapaSki*, *Ski Suche*), 3 **PKL** resorts (*Kasprowy Wierch*, *Jaworzyna Krynicka*, *Mosorny Groń*), plus *Zieleniec*, *Czarna Góra*, *Szrenica*, *Karpacz Kopa*, *Świeradów Ski & Sun*, *Wisła Soszów*, *Wisła Nowa Osada*, and *Korbielów Pilsko*.
+  - **Official IMGW-PIB Mountain Weather Stations:** 30+ live Polish mountain weather stations powered by official IMGW-PIB `/synop` and `/meteo` feeds with wind gusts and SI telemetry.
+  - **Official Polish EAWS Avalanche Bulletins (TOPR & GOPR):** Daily official EAWS avalanche bulletins across all 4 Polish mountain regions — **TOPR** (`PL-12` Tatry) and **GOPR** (`PL-01` Karkonosze, `PL-02` Babia Góra, `PL-03` Bieszczady) — with expandable details and direct portal links.
+  - **Verified Live Webcams & `Poland` (`PL`) Filter:** Verified live HTTPS webcams and a new **Poland (`PL`)** regional country filter across **Live Status**, **Snow Forecast**, and **Resort Explorer** with full 10-language localization parity.
+
 ## [0.22.5] - 2026-12-14
 
 ### Fixed & Changed
