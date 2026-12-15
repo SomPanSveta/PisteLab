@@ -1524,4 +1524,17 @@
     <string name="snow_forecast_tab_mountains_empty">Nessuna stazione alpina o bollettino valanghe disponibile per questa località.</string>
     <string name="snow_forecast_tab_cameras_empty">Nessuno stato impianti live o webcam disponibile per questa località.</string>
     <string name="history_stats_and_records_toggle">Record e statistiche</string>
+    <string name="nav_snow">Neve</string>
+    <!-- UX & Delight v0.25.0 -->
+    <string name="detail_quick_action_replay">Replay 3D</string>
+    <string name="detail_quick_action_ghost">Ghost</string>
+    <string name="detail_quick_action_ski_card">Ski Card</string>
+    <string name="history_resort_explorer_entry_title">Esplora comprensorio</string>
+    <string name="history_resort_explorer_entry_subtitle">Scopri la quota di piste già sciate</string>
+    <string name="settings_advanced_display_toggle">Visualizzazione avanzata</string>
+    <string name="snow_forecast_morning_brief_wind">Attenzione al vento forte in vetta (%1$s) – impianti alti a rischio.</string>
+    <string name="snow_forecast_morning_brief_powder_lifts">Neve fresca (%1$s) · vento %2$s · %3$d/%4$d impianti aperti.</string>
+    <string name="snow_forecast_morning_brief_powder">Neve fresca (%1$s) · vento in vetta %2$s.</string>
+    <string name="snow_forecast_morning_brief_good_lifts">Buone condizioni · vento %1$s · %2$d/%3$d impianti aperti.</string>
+    <string name="snow_forecast_morning_brief_good">Buone condizioni · neve 24h %1$s · vento %2$s.</string>
 </resources>

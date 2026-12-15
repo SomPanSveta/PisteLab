@@ -1511,4 +1511,17 @@
     <string name="snow_forecast_tab_mountains_empty">Für dieses Skigebiet sind keine Bergwetterstationen oder Lawinenberichte verfügbar.</string>
     <string name="snow_forecast_tab_cameras_empty">Für dieses Skigebiet sind kein Live-Liftstatus und keine Webcams verfügbar.</string>
     <string name="history_stats_and_records_toggle">Rekorde &amp; Statistiken</string>
+    <string name="nav_snow">Schnee</string>
+    <!-- UX & Delight v0.25.0 -->
+    <string name="detail_quick_action_replay">3D Replay</string>
+    <string name="detail_quick_action_ghost">Ghost</string>
+    <string name="detail_quick_action_ski_card">Ski-Karte</string>
+    <string name="history_resort_explorer_entry_title">Skigebiet-Entdecker</string>
+    <string name="history_resort_explorer_entry_subtitle">Sieh deinen Anteil gefahrener Pisten</string>
+    <string name="settings_advanced_display_toggle">Erweiterte Anzeige</string>
+    <string name="snow_forecast_morning_brief_wind">Achtung: starker Gipfelwind (%1$s) – obere Lifte könnten stillstehen.</string>
+    <string name="snow_forecast_morning_brief_powder_lifts">Neuschnee (%1$s) · Wind %2$s · %3$d/%4$d Lifte offen.</string>
+    <string name="snow_forecast_morning_brief_powder">Neuschnee (%1$s) · Gipfelwind %2$s.</string>
+    <string name="snow_forecast_morning_brief_good_lifts">Gute Bedingungen · Wind %1$s · %2$d/%3$d Lifte offen.</string>
+    <string name="snow_forecast_morning_brief_good">Gute Bedingungen · 24h Schnee %1$s · Wind %2$s.</string>
 </resources>

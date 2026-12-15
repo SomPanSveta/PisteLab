@@ -719,15 +719,10 @@ fun ResortLiveStatusSheetContent(
                 }
                 val subtitle = snapshot?.let { snap ->
                     val ageMin = ((System.currentTimeMillis() - snap.fetchedAtEpochMs).coerceAtLeast(0L) / 60_000L).toInt()
-                    val ageStr = when {
+                    when {
                         ageMin < 1 -> stringResource(R.string.live_status_age_just_now)
                         ageMin < 60 -> stringResource(R.string.live_status_age_minutes, ageMin)
                         else -> stringResource(R.string.live_status_age_hours, (ageMin / 60).coerceAtLeast(1))
-                    }
-                    if (!snap.providerName.isNullOrBlank()) {
-                        stringResource(R.string.live_status_source_updated_format, snap.providerName, ageStr)
-                    } else {
-                        ageStr
                     }
                 } ?: stringResource(R.string.live_status_sheet_title)
 
@@ -738,17 +733,6 @@ fun ResortLiveStatusSheetContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-
-                val attribution = snapshot?.attributionText?.takeIf { it.isNotBlank() }
-                if (attribution != null) {
-                    Text(
-                        text = attribution,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
 
             Row(

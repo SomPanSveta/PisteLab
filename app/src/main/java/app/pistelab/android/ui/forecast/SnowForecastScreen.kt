@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -140,6 +142,7 @@ import app.pistelab.android.ui.theme.TextSecondary
 @Composable
 fun SnowForecastScreen(
     onNavigateBack: () -> Unit,
+    showBackButton: Boolean = true,
     initialResortName: String? = null,
     initialLatitude: Double? = null,
     initialLongitude: Double? = null,
@@ -183,6 +186,7 @@ fun SnowForecastScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = OledBlack,
+        contentWindowInsets = WindowInsets.statusBars,
         topBar = {
             TopAppBar(
                 title = {
@@ -192,11 +196,13 @@ fun SnowForecastScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = stringResource(R.string.snow_forecast_back_desc)
-                        )
+                    if (showBackButton) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = stringResource(R.string.snow_forecast_back_desc)
+                            )
+                        }
                     }
                 },
                 actions = {
@@ -383,6 +389,14 @@ fun SnowForecastScreen(
                                 }
                             }
 
+                            item(key = "smart_morning_brief") {
+                                SmartMorningBriefCard(
+                                    hero = hero,
+                                    openLiftsCount = state.slovakLiveStatus?.openLiftsCount,
+                                    totalLiftsCount = state.slovakLiveStatus?.totalLiftsCount
+                                )
+                            }
+
                             item(key = "hero_bento_card") {
                                 SnowForecastHeroCard(
                                     hero = hero,
@@ -564,6 +578,78 @@ private fun SnowForecastSectionTabs(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SmartMorningBriefCard(
+    hero: ForecastHeroUi,
+    openLiftsCount: Int?,
+    totalLiftsCount: Int?
+) {
+    val windText = "${hero.summitWindMax.numericText} ${stringResource(hero.summitWindMax.unitResId)}"
+    val snow24hText = "${hero.next24hSnowfall.numericText} ${stringResource(hero.next24hSnowfall.unitResId)}"
+    val hasLiftCounts = openLiftsCount != null && totalLiftsCount != null && totalLiftsCount > 0
+    val isHighWind = hero.windRiskTier == WindRiskTier.HIGH
+
+    val (accent, briefText) = when {
+        isHighWind -> SignalAmber to stringResource(
+            R.string.snow_forecast_morning_brief_wind,
+            windText
+        )
+        hero.hasPowderAlert && hasLiftCounts -> GlacierCyan to stringResource(
+            R.string.snow_forecast_morning_brief_powder_lifts,
+            snow24hText,
+            windText,
+            openLiftsCount!!,
+            totalLiftsCount!!
+        )
+        hero.hasPowderAlert -> GlacierCyan to stringResource(
+            R.string.snow_forecast_morning_brief_powder,
+            snow24hText,
+            windText
+        )
+        hasLiftCounts -> AlpineGreen to stringResource(
+            R.string.snow_forecast_morning_brief_good_lifts,
+            windText,
+            openLiftsCount!!,
+            totalLiftsCount!!
+        )
+        else -> AlpineGreen to stringResource(
+            R.string.snow_forecast_morning_brief_good,
+            snow24hText,
+            windText
+        )
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = accent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = if (isHighWind) Icons.Outlined.WarningAmber else Icons.Outlined.AcUnit,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = briefText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

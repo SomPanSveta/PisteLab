@@ -1498,4 +1498,17 @@
     <string name="snow_forecast_tab_mountains_empty">该雪场暂无官方山地气象站或雪崩公报数据。</string>
     <string name="snow_forecast_tab_cameras_empty">该雪场暂无实时缆车状态或实景摄像头。</string>
     <string name="history_stats_and_records_toggle">纪录与统计</string>
+    <string name="nav_snow">雪况</string>
+    <!-- UX & Delight v0.25.0 -->
+    <string name="detail_quick_action_replay">3D回放</string>
+    <string name="detail_quick_action_ghost">幽灵对比</string>
+    <string name="detail_quick_action_ski_card">滑雪卡片</string>
+    <string name="history_resort_explorer_entry_title">雪场探索进度</string>
+    <string name="history_resort_explorer_entry_subtitle">查看已滑过的雪道完成度</string>
+    <string name="settings_advanced_display_toggle">高级显示选项</string>
+    <string name="snow_forecast_morning_brief_wind">注意山顶大风（%1$s）— 高处缆车可能停运。</string>
+    <string name="snow_forecast_morning_brief_powder_lifts">新雪（%1$s）· 山顶风速 %2$s · 开放 %3$d/%4$d 条缆车。</string>
+    <string name="snow_forecast_morning_brief_powder">新雪（%1$s）· 山顶风速 %2$s。</string>
+    <string name="snow_forecast_morning_brief_good_lifts">雪况良好 · 风速 %1$s · 开放 %2$d/%3$d 条缆车。</string>
+    <string name="snow_forecast_morning_brief_good">雪况良好 · 24小时降雪 %1$s · 风速 %2$s。</string>
 </resources>

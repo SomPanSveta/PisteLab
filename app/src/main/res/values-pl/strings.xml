@@ -1537,4 +1537,17 @@
     <string name="snow_forecast_tab_mountains_empty">Brak oficjalnej stacji górskiej i komunikatu lawinowego dla tego ośrodka.</string>
     <string name="snow_forecast_tab_cameras_empty">Brak statusu wyciągów i kamer na żywo dla tego ośrodka.</string>
     <string name="history_stats_and_records_toggle">Rekordy i statystyki</string>
+    <string name="nav_snow">Śnieg</string>
+    <!-- UX & Delight v0.25.0 -->
+    <string name="detail_quick_action_replay">3D Replay</string>
+    <string name="detail_quick_action_ghost">Ghost</string>
+    <string name="detail_quick_action_ski_card">Karta dnia</string>
+    <string name="history_resort_explorer_entry_title">Odkrywca ośrodków</string>
+    <string name="history_resort_explorer_entry_subtitle">Sprawdź, jaką część tras już przejechałeś</string>
+    <string name="settings_advanced_display_toggle">Zaawansowane wyświetlanie</string>
+    <string name="snow_forecast_morning_brief_wind">Uwaga na silny wiatr na szczycie (%1$s) – górne wyciągi mogą stanąć.</string>
+    <string name="snow_forecast_morning_brief_powder_lifts">Świeży puch (%1$s) · wiatr %2$s · otwartych %3$d/%4$d wyciągów.</string>
+    <string name="snow_forecast_morning_brief_powder">Świeży puch (%1$s) · wiatr na szczycie %2$s.</string>
+    <string name="snow_forecast_morning_brief_good_lifts">Dobre warunki · wiatr %1$s · otwartych %2$d/%3$d wyciągów.</string>
+    <string name="snow_forecast_morning_brief_good">Dobre warunki · śnieg 24h %1$s · wiatr %2$s.</string>
 </resources>

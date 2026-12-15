@@ -1524,4 +1524,17 @@
     <string name="snow_forecast_tab_mountains_empty">No hay estación de montaña ni boletín de aludes disponible para esta estación.</string>
     <string name="snow_forecast_tab_cameras_empty">No hay estado en vivo de remontes ni cámaras disponible para esta estación.</string>
     <string name="history_stats_and_records_toggle">Récords y estadísticas</string>
+    <string name="nav_snow">Nieve</string>
+    <!-- UX & Delight v0.25.0 -->
+    <string name="detail_quick_action_replay">Replay 3D</string>
+    <string name="detail_quick_action_ghost">Ghost</string>
+    <string name="detail_quick_action_ski_card">Tarjeta</string>
+    <string name="history_resort_explorer_entry_title">Explorador de estación</string>
+    <string name="history_resort_explorer_entry_subtitle">Mira qué parte de pistas has esquiado</string>
+    <string name="settings_advanced_display_toggle">Visualización avanzada</string>
+    <string name="snow_forecast_morning_brief_wind">Atención al viento fuerte en cumbre (%1$s) – posibles cierres de remontes.</string>
+    <string name="snow_forecast_morning_brief_powder_lifts">Nieve polvo (%1$s) · viento %2$s · %3$d/%4$d remontes abiertos.</string>
+    <string name="snow_forecast_morning_brief_powder">Nieve polvo (%1$s) · viento en cumbre %2$s.</string>
+    <string name="snow_forecast_morning_brief_good_lifts">Buenas condiciones · viento %1$s · %2$d/%3$d remontes abiertos.</string>
+    <string name="snow_forecast_morning_brief_good">Buenas condiciones · nieve 24h %1$s · viento %2$s.</string>
 </resources>

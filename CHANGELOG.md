@@ -3,6 +3,19 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.25.0] - 2026-12-15
+
+### Added
+- **Smart Morning Brief (`Snow` tab)**: One-line human summary at the top of the Snow Forecast tab synthesizing fresh powder, summit wind warnings, and open lift counts from live data.
+- **Quick "Wow" Action Bar (`SessionDetail`)**: Added 1-tap **3D Replay**, **Ghost Compare**, and **Ski Card** buttons directly under the main KPI strip on every ski day.
+- **Resort Explorer Quick Entry (`History`)**: Surfaced a direct 1-tap **Resort Explorer** entry card in History so skiers immediately discover piste completion percentages.
+
+### Changed
+- **Bottom Navigation Bar (`Track · History · Snow · Settings`)**: Replaced the duplicate `Group` tab with **Snow** (3-tab forecast, mountains/avalanches, cameras/lifts) and placed **History** right beside **Track**; Group remains 1 tap away from the Track top bar with a back button.
+- **Post-Session Celebration & Auto Car-Drive Trim**: Promoted **Share Ski Card** as the primary action on the post-session summary sheet, and wired normal long-press **Stop** to automatically trim trailing car-drive segments whenever driving was detected.
+- **Cleaner Settings & Live Status**: Collapsed technical display options (**Slope unit** & **Piste color scheme**) behind an expandable **Advanced display options** toggle, and removed technical API provider names from the Live Status header subtitle.
+- **10-Language Localization Parity**: Added all new strings across all 10 supported locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`).
+
 ## [0.24.0] - 2026-12-15
 
 ### Changed

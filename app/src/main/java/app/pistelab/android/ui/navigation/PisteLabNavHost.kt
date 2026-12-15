@@ -20,8 +20,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -124,12 +122,12 @@ fun PisteLabAppScaffold(
         currentDestination?.hasRoute(RunCompareRoute::class) == true ||
         currentDestination?.hasRoute(RunReplayRoute::class) == true ||
         currentDestination?.hasRoute(SeasonPassportRoute::class) == true ||
-        currentDestination?.hasRoute(SnowForecastRoute::class) == true ||
+        currentDestination?.hasRoute(GroupRoute::class) == true ||
         currentDestination?.hasRoute(ResortExplorerRoute::class) == true ||
         currentDestination?.hasRoute(OnboardingRoute::class) == true
-    val isFullScreenSelfScaffolded = currentDestination?.hasRoute(SnowForecastRoute::class) == true
     val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
-        currentDestination?.hasRoute(RunReplayRoute::class) == true
+        currentDestination?.hasRoute(RunReplayRoute::class) == true ||
+        currentDestination?.hasRoute(SnowForecastRoute::class) == true
 
     if (openSosEvents != null) {
         LaunchedEffect(openSosEvents) {
@@ -181,23 +179,10 @@ fun PisteLabAppScaffold(
                                 }
                             },
                             icon = {
-                                if (destination == TopLevelDestination.GROUP && isInActiveGroup) {
-                                    BadgedBox(
-                                        badge = {
-                                            Badge(containerColor = AlpineGreen)
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = destination.icon,
-                                            contentDescription = label
-                                        )
-                                    }
-                                } else {
-                                    Icon(
-                                        imageVector = destination.icon,
-                                        contentDescription = label
-                                    )
-                                }
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = label
+                                )
                             },
                             label = {
                                 Text(
@@ -227,7 +212,6 @@ fun PisteLabAppScaffold(
                 .background(MaterialTheme.colorScheme.background)
                 .then(
                     when {
-                        isFullScreenSelfScaffolded -> Modifier
                         isEdgeToEdgeTopScreen -> Modifier.padding(bottom = innerPadding.calculateBottomPadding())
                         else -> Modifier.padding(innerPadding)
                     }
@@ -406,10 +390,12 @@ fun PisteLabAppScaffold(
             ) { backStackEntry ->
                 val route = runCatching { backStackEntry.toRoute<SnowForecastRoute>() }
                     .getOrDefault(SnowForecastRoute())
+                val isPushedWithTarget = route.initialResortName.isNotBlank() || route.initialLat.isFinite()
                 SnowForecastScreen(
                     onNavigateBack = {
                         navController.popBackStack()
                     },
+                    showBackButton = isPushedWithTarget,
                     initialResortName = route.initialResortName.takeIf { it.isNotBlank() },
                     initialLatitude = route.initialLat.takeIf { it.isFinite() },
                     initialLongitude = route.initialLon.takeIf { it.isFinite() },
@@ -584,7 +570,7 @@ fun PisteLabAppScaffold(
                     onNavigateBack = {
                         navController.popBackStack()
                     },
-                    showBackButton = false
+                    showBackButton = true
                 )
             }
         }

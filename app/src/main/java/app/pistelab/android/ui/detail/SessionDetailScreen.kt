@@ -6,11 +6,13 @@ import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,9 +22,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -32,6 +40,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -47,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -282,6 +292,42 @@ fun SessionDetailScreen(
                                         state = state,
                                         modifier = Modifier.padding(horizontal = hPad)
                                     )
+                                }
+
+                                item(key = "quick_wow_actions") {
+                                    val firstCompareId = state.runs.firstOrNull()?.compareSegmentId
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = hPad),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (state.activeTrackPoints.isNotEmpty()) {
+                                            SessionQuickActionPill(
+                                                icon = Icons.Outlined.PlayCircle,
+                                                label = stringResource(R.string.detail_quick_action_replay),
+                                                accent = GlacierCyan,
+                                                onClick = { onOpenReplay(state.sessionId, "", "") },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (state.runs.size >= 2 && firstCompareId != null) {
+                                            SessionQuickActionPill(
+                                                icon = Icons.AutoMirrored.Outlined.CompareArrows,
+                                                label = stringResource(R.string.detail_quick_action_ghost),
+                                                accent = app.pistelab.android.ui.theme.AlpineGreen,
+                                                onClick = { onOpenRunCompare(state.sessionId, firstCompareId, "") },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        SessionQuickActionPill(
+                                            icon = Icons.Outlined.PhotoCamera,
+                                            label = stringResource(R.string.detail_quick_action_ski_card),
+                                            accent = app.pistelab.android.ui.theme.SignalAmber,
+                                            onClick = viewModel::onOpenSkiCardStudio,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
 
                                 if (state.showCarTrimWarning && state.suggestedTrimEndEpochMs != null) {
@@ -663,6 +709,44 @@ fun SessionDetailScreen(
             onClearCustomCredentials = viewModel::onClearCustomStravaCredentials,
             onDismiss = viewModel::onDismissStravaCredentialsDialog
         )
+    }
+}
+
+@Composable
+private fun SessionQuickActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    accent: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = app.pistelab.android.ui.theme.SurfaceCard,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(17.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = app.pistelab.android.ui.theme.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

@@ -1534,4 +1534,17 @@
     <string name="snow_forecast_tab_mountains_empty">No official mountain station or avalanche bulletin available for this resort.</string>
     <string name="snow_forecast_tab_cameras_empty">No live lift status or webcams available for this resort.</string>
     <string name="history_stats_and_records_toggle">Records &amp; stats</string>
+    <string name="nav_snow">Snow</string>
+    <!-- UX & Delight v0.25.0 -->
+    <string name="detail_quick_action_replay">3D Replay</string>
+    <string name="detail_quick_action_ghost">Ghost</string>
+    <string name="detail_quick_action_ski_card">Ski Card</string>
+    <string name="history_resort_explorer_entry_title">Resort Explorer</string>
+    <string name="history_resort_explorer_entry_subtitle">See your piste completion across resorts</string>
+    <string name="settings_advanced_display_toggle">Advanced display options</string>
+    <string name="snow_forecast_morning_brief_wind">Watch out for strong summit wind (%1$s) — upper lifts may be on hold.</string>
+    <string name="snow_forecast_morning_brief_powder_lifts">Fresh powder (%1$s) · summit wind %2$s · %3$d/%4$d lifts open.</string>
+    <string name="snow_forecast_morning_brief_powder">Fresh powder (%1$s) · summit wind %2$s.</string>
+    <string name="snow_forecast_morning_brief_good_lifts">Good ski conditions · summit wind %1$s · %2$d/%3$d lifts open.</string>
+    <string name="snow_forecast_morning_brief_good">Good ski conditions · 24h snow %1$s · summit wind %2$s.</string>
 </resources>

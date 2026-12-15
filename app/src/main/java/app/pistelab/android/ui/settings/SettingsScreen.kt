@@ -322,42 +322,6 @@ fun SettingsScreen(
                 onSelectScale = viewModel::onSelectDisplayFontScale
             )
 
-            SettingsSectionCard(title = stringResource(R.string.settings_slope_unit)) {
-                SettingsRadioRow(
-                    label = stringResource(R.string.settings_slope_degrees),
-                    selected = state.slopeUnit == SlopeUnit.DEGREES,
-                    onClick = { viewModel.onSelectSlopeUnit(SlopeUnit.DEGREES) }
-                )
-                SettingsRadioRow(
-                    label = stringResource(R.string.settings_slope_percent),
-                    selected = state.slopeUnit == SlopeUnit.PERCENT,
-                    onClick = { viewModel.onSelectSlopeUnit(SlopeUnit.PERCENT) }
-                )
-            }
-
-            SettingsSectionCard(title = stringResource(R.string.settings_piste_color_scheme)) {
-                SettingsRadioRow(
-                    label = stringResource(R.string.settings_piste_scheme_auto),
-                    selected = state.pisteColorScheme == PisteColorScheme.AUTO_BY_GPS,
-                    onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.AUTO_BY_GPS) }
-                )
-                SettingsRadioRow(
-                    label = stringResource(R.string.settings_piste_scheme_europe),
-                    selected = state.pisteColorScheme == PisteColorScheme.EUROPE,
-                    onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.EUROPE) }
-                )
-                SettingsRadioRow(
-                    label = stringResource(R.string.settings_piste_scheme_north_america),
-                    selected = state.pisteColorScheme == PisteColorScheme.NORTH_AMERICA,
-                    onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.NORTH_AMERICA) }
-                )
-                SettingsRadioRow(
-                    label = stringResource(R.string.settings_piste_scheme_japan),
-                    selected = state.pisteColorScheme == PisteColorScheme.JAPAN,
-                    onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.JAPAN) }
-                )
-            }
-
             // Mountain Data Visibility toggles (Weather, Avalanche, Lifts, Pistes)
             Text(
                 text = stringResource(R.string.settings_section_mountain_display),
@@ -403,6 +367,80 @@ fun SettingsScreen(
                     checked = state.showPisteStatus,
                     onCheckedChange = viewModel::onToggleShowPisteStatus
                 )
+            }
+
+            // Advanced display options (slope unit, piste color scheme) collapsed by default
+            var showAdvancedDisplay by rememberSaveable { mutableStateOf(false) }
+            Surface(
+                onClick = { showAdvancedDisplay = !showAdvancedDisplay },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, BorderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_advanced_display_toggle),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = if (showAdvancedDisplay) {
+                            Icons.Outlined.ExpandLess
+                        } else {
+                            Icons.Outlined.ExpandMore
+                        },
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (showAdvancedDisplay) {
+                SettingsSectionCard(title = stringResource(R.string.settings_slope_unit)) {
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_slope_degrees),
+                        selected = state.slopeUnit == SlopeUnit.DEGREES,
+                        onClick = { viewModel.onSelectSlopeUnit(SlopeUnit.DEGREES) }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_slope_percent),
+                        selected = state.slopeUnit == SlopeUnit.PERCENT,
+                        onClick = { viewModel.onSelectSlopeUnit(SlopeUnit.PERCENT) }
+                    )
+                }
+
+                SettingsSectionCard(title = stringResource(R.string.settings_piste_color_scheme)) {
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_piste_scheme_auto),
+                        selected = state.pisteColorScheme == PisteColorScheme.AUTO_BY_GPS,
+                        onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.AUTO_BY_GPS) }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_piste_scheme_europe),
+                        selected = state.pisteColorScheme == PisteColorScheme.EUROPE,
+                        onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.EUROPE) }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_piste_scheme_north_america),
+                        selected = state.pisteColorScheme == PisteColorScheme.NORTH_AMERICA,
+                        onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.NORTH_AMERICA) }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_piste_scheme_japan),
+                        selected = state.pisteColorScheme == PisteColorScheme.JAPAN,
+                        onClick = { viewModel.onSelectPisteColorScheme(PisteColorScheme.JAPAN) }
+                    )
+                }
             }
         }
 

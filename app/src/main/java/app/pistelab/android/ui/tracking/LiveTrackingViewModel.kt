@@ -1384,8 +1384,13 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     fun onLongPressStopConfirmed() {
+        val carDriveStartMs = uiState.value.carDriveAlertStartTimestampMs
         isPocketLockedFlow.value = false
-        trackingController.stopTrackingService()
+        if (carDriveStartMs != null) {
+            trackingController.stopAndTrimCarDriveTrackingService(carDriveStartMs)
+        } else {
+            trackingController.stopTrackingService()
+        }
         viewModeFlow.value = ActiveTrackingViewMode.HUD
     }
 

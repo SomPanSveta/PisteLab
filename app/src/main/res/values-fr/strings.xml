@@ -1524,4 +1524,17 @@
     <string name="snow_forecast_tab_mountains_empty">Aucune station météo alpine ni bulletin d\'avalanche disponible pour cette station.</string>
     <string name="snow_forecast_tab_cameras_empty">Aucun état des remontées ni webcam disponible pour cette station.</string>
     <string name="history_stats_and_records_toggle">Records et stats</string>
+    <string name="nav_snow">Neige</string>
+    <!-- UX & Delight v0.25.0 -->
+    <string name="detail_quick_action_replay">Replay 3D</string>
+    <string name="detail_quick_action_ghost">Ghost</string>
+    <string name="detail_quick_action_ski_card">Carte du jour</string>
+    <string name="history_resort_explorer_entry_title">Explorateur de station</string>
+    <string name="history_resort_explorer_entry_subtitle">Vois la part de pistes déjà skiées</string>
+    <string name="settings_advanced_display_toggle">Affichage avancé</string>
+    <string name="snow_forecast_morning_brief_wind">Attention au vent fort au sommet (%1$s) – remontées hautes menacées.</string>
+    <string name="snow_forecast_morning_brief_powder_lifts">Poudreuse (%1$s) · vent %2$s · %3$d/%4$d remontées ouvertes.</string>
+    <string name="snow_forecast_morning_brief_powder">Poudreuse (%1$s) · vent au sommet %2$s.</string>
+    <string name="snow_forecast_morning_brief_good_lifts">Bonnes conditions · vent %1$s · %2$d/%3$d remontées ouvertes.</string>
+    <string name="snow_forecast_morning_brief_good">Bonnes conditions · neige 24h %1$s · vent %2$s.</string>
 </resources>

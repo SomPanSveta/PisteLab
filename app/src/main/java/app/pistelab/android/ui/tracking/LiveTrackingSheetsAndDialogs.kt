@@ -363,7 +363,7 @@ internal fun PostSessionSummaryAndSnowSheet(
         if (summary != null) {
             Spacer(modifier = Modifier.height(2.dp))
             Button(
-                onClick = { onOpenDetail(summary.sessionId, false) },
+                onClick = { onOpenDetail(summary.sessionId, true) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 54.dp),
@@ -373,10 +373,33 @@ internal fun PostSessionSummaryAndSnowSheet(
                     contentColor = OnGlacierCyan
                 )
             ) {
+                Icon(
+                    imageVector = Icons.Outlined.PhotoCamera,
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.tracking_saved_banner_action),
+                    text = stringResource(R.string.skicard_action_open_studio),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            OutlinedButton(
+                onClick = { onOpenDetail(summary.sessionId, false) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                border = BorderStroke(1.dp, BorderSubtle)
+            ) {
+                Text(
+                    text = stringResource(R.string.tracking_saved_banner_action),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -384,31 +407,8 @@ internal fun PostSessionSummaryAndSnowSheet(
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
                     contentDescription = null,
+                    tint = TextSecondary,
                     modifier = Modifier.size(18.dp)
-                )
-            }
-
-            OutlinedButton(
-                onClick = { onOpenDetail(summary.sessionId, true) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 50.dp),
-                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
-                border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.55f))
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.PhotoCamera,
-                    contentDescription = null,
-                    tint = GlacierCyan,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.skicard_action_open_studio),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = GlacierCyan,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

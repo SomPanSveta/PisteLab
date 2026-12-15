@@ -2,8 +2,8 @@ package app.pistelab.android.ui.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.DownhillSkiing
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,17 +100,17 @@ enum class TopLevelDestination(
         icon = Icons.Outlined.DownhillSkiing,
         deepLinkUriPattern = "pistelab://tracking"
     ),
-    GROUP(
-        route = GroupRoute(),
-        labelResId = R.string.nav_group,
-        icon = Icons.Outlined.Groups,
-        deepLinkUriPattern = GroupRoute.DEEP_LINK_PREFIX
-    ),
     HISTORY(
         route = HistoryRoute,
         labelResId = R.string.nav_history,
         icon = Icons.Outlined.History,
         deepLinkUriPattern = "pistelab://history"
+    ),
+    SNOW(
+        route = SnowForecastRoute(),
+        labelResId = R.string.nav_snow,
+        icon = Icons.Outlined.AcUnit,
+        deepLinkUriPattern = SnowForecastRoute.DEEP_LINK_URI
     ),
     SETTINGS(
         route = SettingsRoute,

@@ -1537,4 +1537,17 @@
     <string name="snow_forecast_tab_mountains_empty">Pre toto stredisko nie je dostupná horská meteostanica ani lavínový bulletin.</string>
     <string name="snow_forecast_tab_cameras_empty">Pre toto stredisko nie je dostupný živý stav lanoviek ani webkamery.</string>
     <string name="history_stats_and_records_toggle">Rekordy a štatistiky</string>
+    <string name="nav_snow">Sneh</string>
+    <!-- UX & Delight v0.25.0 -->
+    <string name="detail_quick_action_replay">3D Replay</string>
+    <string name="detail_quick_action_ghost">Ghost</string>
+    <string name="detail_quick_action_ski_card">Karta dňa</string>
+    <string name="history_resort_explorer_entry_title">Prieskumník stredísk</string>
+    <string name="history_resort_explorer_entry_subtitle">Pozri si podiel zlyžovaných zjazdoviek</string>
+    <string name="settings_advanced_display_toggle">Pokročilé zobrazenie</string>
+    <string name="snow_forecast_morning_brief_wind">Pozor na silný vietor na vrchole (%1$s) – horné lanovky môžu stáť.</string>
+    <string name="snow_forecast_morning_brief_powder_lifts">Čerstvý prašan (%1$s) · vietor %2$s · otvorených %3$d/%4$d lanoviek.</string>
+    <string name="snow_forecast_morning_brief_powder">Čerstvý prašan (%1$s) · vietor na vrchole %2$s.</string>
+    <string name="snow_forecast_morning_brief_good_lifts">Dobré podmienky · vietor %1$s · otvorených %2$d/%3$d lanoviek.</string>
+    <string name="snow_forecast_morning_brief_good">Dobré podmienky · sneh 24h %1$s · vietor %2$s.</string>
 </resources>

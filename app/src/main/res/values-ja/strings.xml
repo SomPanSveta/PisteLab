@@ -1498,4 +1498,17 @@
     <string name="snow_forecast_tab_mountains_empty">このスキー場の山岳観測所や雪崩情報はありません。</string>
     <string name="snow_forecast_tab_cameras_empty">このスキー場のライブ運行情報やカメラはありません。</string>
     <string name="history_stats_and_records_toggle">記録と統計</string>
+    <string name="nav_snow">雪</string>
+    <!-- UX & Delight v0.25.0 -->
+    <string name="detail_quick_action_replay">3Dリプレイ</string>
+    <string name="detail_quick_action_ghost">Ghost</string>
+    <string name="detail_quick_action_ski_card">スキーカード</string>
+    <string name="history_resort_explorer_entry_title">ゲレンデ達成率</string>
+    <string name="history_resort_explorer_entry_subtitle">滑走したコースの達成率を確認</string>
+    <string name="settings_advanced_display_toggle">高度な表示設定</string>
+    <string name="snow_forecast_morning_brief_wind">山頂の強風（%1$s）に注意 — 上部リフト運休の可能性。</string>
+    <string name="snow_forecast_morning_brief_powder_lifts">新雪（%1$s）· 山頂風 %2$s · リフト %3$d/%4$d 基運行中。</string>
+    <string name="snow_forecast_morning_brief_powder">新雪（%1$s）· 山頂風 %2$s。</string>
+    <string name="snow_forecast_morning_brief_good_lifts">良好なコンディション · 風 %1$s · リフト %2$d/%3$d 基運行中。</string>
+    <string name="snow_forecast_morning_brief_good">良好なコンディション · 24h降雪 %1$s · 風 %2$s。</string>
 </resources>
