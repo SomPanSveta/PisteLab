@@ -1547,4 +1547,13 @@
     <string name="snow_forecast_morning_brief_powder">Fresh powder (%1$s) · summit wind %2$s.</string>
     <string name="snow_forecast_morning_brief_good_lifts">Good ski conditions · summit wind %1$s · %2$d/%3$d lifts open.</string>
     <string name="snow_forecast_morning_brief_good">Good ski conditions · 24h snow %1$s · summit wind %2$s.</string>
+    <!-- Google Play Tip Jar v0.27.0 -->
+    <string name="play_tip_coffee_label">Coffee on the slope</string>
+    <string name="play_tip_beer_label">Après-ski beer</string>
+    <string name="play_tip_skipass_label">Ski pass contribution</string>
+    <string name="play_tip_supporter_badge">PisteLab Supporter</string>
+    <string name="play_tip_thank_you">Thank you for supporting PisteLab!</string>
+    <string name="play_tip_pending">Payment is pending confirmation in Google Play.</string>
+    <string name="play_tip_failed">Google Play payment could not be completed.</string>
+    <string name="play_tip_retry_load">Reload prices from Google Play</string>
 </resources>

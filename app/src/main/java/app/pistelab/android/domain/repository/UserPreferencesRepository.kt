@@ -52,5 +52,9 @@ interface UserPreferencesRepository {
 
     suspend fun setShowPisteStatus(enabled: Boolean) = Unit
 
+    suspend fun recordFirstInstallIfUnset(versionCode: Int, timestampMs: Long) = Unit
+
+    suspend fun setIsSupporter(supporter: Boolean) = Unit
+
     suspend fun restorePreferences(preferences: UserPreferences) = Unit
 }

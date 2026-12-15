@@ -1550,4 +1550,13 @@
     <string name="snow_forecast_morning_brief_powder">Čerstvý prašan (%1$s) · vietor na vrchole %2$s.</string>
     <string name="snow_forecast_morning_brief_good_lifts">Dobré podmienky · vietor %1$s · otvorených %2$d/%3$d lanoviek.</string>
     <string name="snow_forecast_morning_brief_good">Dobré podmienky · sneh 24h %1$s · vietor %2$s.</string>
+    <!-- Google Play Tip Jar v0.27.0 -->
+    <string name="play_tip_coffee_label">Káva na svahu</string>
+    <string name="play_tip_beer_label">Pivo v aprés-ski</string>
+    <string name="play_tip_skipass_label">Príspevok na skipas</string>
+    <string name="play_tip_supporter_badge">Podporovateľ PisteLab</string>
+    <string name="play_tip_thank_you">Ďakujem za podporu PisteLab!</string>
+    <string name="play_tip_pending">Platba čaká na potvrdenie v Google Play.</string>
+    <string name="play_tip_failed">Platbu cez Google Play sa nepodarilo dokončiť.</string>
+    <string name="play_tip_retry_load">Znovu načítať ceny z Google Play</string>
 </resources>

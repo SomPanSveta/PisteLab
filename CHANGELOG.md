@@ -3,6 +3,16 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.27.0] - 2026-12-15
+
+### Added
+- **Google Play In-App Tip Jar (`play` flavor only)**: Integrated **Google Play Billing Library v7.1.1** (`playImplementation`, zero Billing SDK footprint in the `github` APK) supporting 3 repeatable consumable tips (`tip_coffee`, `tip_beer`, `tip_skipass`) with localized Play Store pricing, immediate `consumeAsync`, unconsumed purchase reconciliation, and a **PisteLab Supporter** badge in Settings.
+- **Early-Adopter Grandfathering**: Persists `firstInstallVersionCode`, `firstInstallTimestampMs`, `isEarlyAdopter`, and `isSupporter` in DataStore (backed up via Android Auto Backup) so early adopters and supporters can automatically keep Pro features free in future releases.
+- **10-Language Localization Parity**: Added all 8 Tip Jar strings across all 10 locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`).
+
+### Fixed
+- **Snow Tab Startup Flash**: Initialized `SnowForecastUiState.isLoadingForecast = true` so opening the **Snow** tab shows a clean loading state instead of briefly flashing the "Search resort" empty state before the last/default resort loads.
+
 ## [0.26.0] - 2026-12-15
 
 ### Added

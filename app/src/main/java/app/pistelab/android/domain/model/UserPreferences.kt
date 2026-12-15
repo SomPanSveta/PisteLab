@@ -63,7 +63,11 @@ data class UserPreferences(
     val showWeatherInfo: Boolean = true,
     val showAvalancheInfo: Boolean = true,
     val showLiftStatus: Boolean = true,
-    val showPisteStatus: Boolean = true
+    val showPisteStatus: Boolean = true,
+    val firstInstallVersionCode: Int = 0,
+    val firstInstallTimestampMs: Long = 0L,
+    val isEarlyAdopter: Boolean = false,
+    val isSupporter: Boolean = false
 ) {
     val stravaDescriptionAlwaysEnglish: Boolean
         get() = stravaAlwaysEnglish

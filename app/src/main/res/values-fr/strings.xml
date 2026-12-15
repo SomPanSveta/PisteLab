@@ -1537,4 +1537,13 @@
     <string name="snow_forecast_morning_brief_powder">Poudreuse (%1$s) · vent au sommet %2$s.</string>
     <string name="snow_forecast_morning_brief_good_lifts">Bonnes conditions · vent %1$s · %2$d/%3$d remontées ouvertes.</string>
     <string name="snow_forecast_morning_brief_good">Bonnes conditions · neige 24h %1$s · vent %2$s.</string>
+    <!-- Google Play Tip Jar v0.27.0 -->
+    <string name="play_tip_coffee_label">Café sur les pistes</string>
+    <string name="play_tip_beer_label">Bière après-ski</string>
+    <string name="play_tip_skipass_label">Participation au forfait</string>
+    <string name="play_tip_supporter_badge">Soutien PisteLab</string>
+    <string name="play_tip_thank_you">Merci pour votre soutien à PisteLab !</string>
+    <string name="play_tip_pending">Paiement en attente de confirmation Google Play.</string>
+    <string name="play_tip_failed">Le paiement Google Play n\'a pas abouti.</string>
+    <string name="play_tip_retry_load">Recharger les prix Google Play</string>
 </resources>

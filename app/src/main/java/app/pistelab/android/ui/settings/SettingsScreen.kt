@@ -97,6 +97,9 @@ import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
 import app.pistelab.android.domain.model.PisteLabConfig
 import app.pistelab.android.data.health.HealthConnectManager
+import app.pistelab.android.domain.billing.TipJarProductId
+import app.pistelab.android.domain.billing.TipJarPurchaseEvent
+import app.pistelab.android.domain.billing.TipJarState
 import app.pistelab.android.domain.model.DisplayFontScale
 import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.domain.model.GearCategory
@@ -931,8 +934,10 @@ fun SettingsScreen(
             }
         }
 
-        // Group 5 — Support Development (disabled in Google Play builds for Payments Policy compliance)
-        if (PisteLabConfig.ENABLE_EXTERNAL_TIPS && BuildConfig.ENABLE_EXTERNAL_DONATIONS) {
+        // Group 5 — Support Development (Play Billing Tip Jar on Google Play, Ko-fi/Revolut on GitHub)
+        val showSupportGroup = BuildConfig.ENABLE_PLAY_TIP_JAR ||
+            (PisteLabConfig.ENABLE_EXTERNAL_TIPS && BuildConfig.ENABLE_EXTERNAL_DONATIONS)
+        if (showSupportGroup) {
             SettingsCategoryGroupCard(
                 icon = Icons.Outlined.FavoriteBorder,
                 title = stringResource(R.string.settings_section_support),
@@ -940,14 +945,40 @@ fun SettingsScreen(
                 expanded = expandedGroup == 4,
                 onToggle = { expandedGroup = if (expandedGroup == 4) null else 4 }
             ) {
-                SettingsSupportDevelopmentSection(
-                    onOpenSupportUrl = { url ->
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                if (BuildConfig.ENABLE_PLAY_TIP_JAR) {
+                    var tipFeedbackRes by rememberSaveable { mutableStateOf<Int?>(null) }
+                    LaunchedEffect(viewModel) {
+                        viewModel.tipJarEvents.collect { event ->
+                            tipFeedbackRes = when (event) {
+                                is TipJarPurchaseEvent.ThankYou -> R.string.play_tip_thank_you
+                                TipJarPurchaseEvent.PurchasePending -> R.string.play_tip_pending
+                                TipJarPurchaseEvent.PurchaseFailed -> R.string.play_tip_failed
+                                TipJarPurchaseEvent.UserCancelled -> null
+                            }
                         }
-                    },
-                    showSectionTitle = false
-                )
+                    }
+                    SettingsPlayTipJarSection(
+                        tipJarState = state.tipJarState,
+                        isSupporter = state.isSupporter,
+                        feedbackMessageRes = tipFeedbackRes,
+                        onSelectTip = { productId ->
+                            val activity = context as? android.app.Activity
+                            if (activity != null) {
+                                viewModel.onLaunchTipJarPurchase(activity, productId)
+                            }
+                        },
+                        onRetryLoad = viewModel::onRefreshTipJar
+                    )
+                } else {
+                    SettingsSupportDevelopmentSection(
+                        onOpenSupportUrl = { url ->
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+                            }
+                        },
+                        showSectionTitle = false
+                    )
+                }
             }
         }
 
@@ -1791,5 +1822,129 @@ private fun SettingsSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange
         )
+    }
+}
+
+@Composable
+private fun SettingsPlayTipJarSection(
+    tipJarState: TipJarState,
+    isSupporter: Boolean,
+    feedbackMessageRes: Int?,
+    onSelectTip: (TipJarProductId) -> Unit,
+    onRetryLoad: () -> Unit
+) {
+    SettingsSectionCard {
+        if (isSupporter) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = SignalAmber.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.6f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FavoriteBorder,
+                        contentDescription = null,
+                        tint = SignalAmber,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.play_tip_supporter_badge),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SignalAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.settings_support_card_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary
+        )
+
+        if (feedbackMessageRes != null) {
+            Text(
+                text = stringResource(feedbackMessageRes),
+                style = MaterialTheme.typography.labelMedium,
+                color = AlpineGreen
+            )
+        }
+
+        val anyAvailable = tipJarState.products.any { it.isAvailable }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            tipJarState.products.forEach { product ->
+                val labelRes = when (product.id) {
+                    TipJarProductId.COFFEE -> R.string.play_tip_coffee_label
+                    TipJarProductId.BEER -> R.string.play_tip_beer_label
+                    TipJarProductId.SKIPASS -> R.string.play_tip_skipass_label
+                }
+                val isBusy = tipJarState.activePurchaseProductId == product.id
+                Surface(
+                    onClick = { onSelectTip(product.id) },
+                    enabled = product.isAvailable && tipJarState.activePurchaseProductId == null,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (product.isAvailable) GlacierCyan.copy(alpha = 0.45f) else BorderSubtle
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (product.isAvailable) TextPrimary else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
+                        )
+                        if (isBusy || tipJarState.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = GlacierCyan
+                            )
+                        } else {
+                            Text(
+                                text = product.formattedPrice ?: "—",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (product.isAvailable) GlacierCyan else TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!tipJarState.isLoading && !anyAvailable) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onRetryLoad) {
+                    Text(
+                        text = stringResource(R.string.play_tip_retry_load),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GlacierCyan
+                    )
+                }
+            }
+        }
     }
 }

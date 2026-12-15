@@ -1,5 +1,6 @@
 package app.pistelab.android.ui.settings
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContract
@@ -8,8 +9,10 @@ import androidx.compose.runtime.Immutable
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
 import app.pistelab.android.data.backup.AutoBackupWorkScheduler
+import app.pistelab.android.data.billing.PlayTipJarManager
 import app.pistelab.android.data.export.SeasonBackupManager
 import app.pistelab.android.data.health.HealthConnectAvailability
 import app.pistelab.android.data.health.HealthConnectManager
@@ -24,6 +27,9 @@ import app.pistelab.android.data.remote.update.AppUpdateDownloader
 import app.pistelab.android.data.remote.update.AppUpdateInstaller
 import app.pistelab.android.data.remote.update.AppUpdateState
 import app.pistelab.android.data.remote.update.AvailableAppUpdate
+import app.pistelab.android.domain.billing.TipJarProductId
+import app.pistelab.android.domain.billing.TipJarPurchaseEvent
+import app.pistelab.android.domain.billing.TipJarState
 import app.pistelab.android.domain.engine.AppUpdateDownloadState
 import app.pistelab.android.data.sensor.BleHeartRateDataSource
 import app.pistelab.android.data.sensor.BleHeartRateState
@@ -155,6 +161,8 @@ data class SettingsUiState(
     val healthConnectAvailability: HealthConnectAvailability = HealthConnectAvailability.UNAVAILABLE,
     val hasHealthConnectPermissions: Boolean = false,
     val healthConnectAutoSync: Boolean = false,
+    val isSupporter: Boolean = false,
+    val tipJarState: TipJarState = TipJarState(),
     val isDebugSimulatorSupported: Boolean = false,
     val isDebugSimulationRunning: Boolean = false
 ) {
@@ -221,7 +229,8 @@ class SettingsViewModel @Inject constructor(
     private val appUpdateDownloader: AppUpdateDownloader,
     val updateInstaller: AppUpdateInstaller,
     private val healthConnectManager: HealthConnectManager,
-    private val autoBackupWorkScheduler: AutoBackupWorkScheduler
+    private val autoBackupWorkScheduler: AutoBackupWorkScheduler,
+    private val playTipJarManager: PlayTipJarManager
 ) : ViewModel() {
 
     private val selectedLanguageTagFlow = MutableStateFlow(readCurrentAppLanguageTag())
@@ -271,10 +280,14 @@ class SettingsViewModel @Inject constructor(
 
     private val oauthUrlChannel = Channel<String>(capacity = Channel.BUFFERED)
     val oauthLaunchUrls: Flow<String> = oauthUrlChannel.receiveAsFlow()
+    val tipJarEvents: Flow<TipJarPurchaseEvent> = playTipJarManager.events
 
     init {
         resortOfflineManager.refreshDownloadedPacks()
         refreshHealthConnectStatus()
+        if (BuildConfig.ENABLE_PLAY_TIP_JAR) {
+            playTipJarManager.startOrRefresh()
+        }
     }
 
     private data class GearAndOfflineSlice(
@@ -473,6 +486,7 @@ class SettingsViewModel @Inject constructor(
             appUpdateState = hwBackup.appUpdate,
             appUpdateDownloadState = hwBackup.appUpdateDownload,
             healthConnectAutoSync = prefs.healthConnectAutoSync,
+            isSupporter = prefs.isSupporter,
             isDebugSimulatorSupported = skiDaySimulator.isSupported,
             isDebugSimulationRunning = isSimRunning
         )
@@ -484,6 +498,10 @@ class SettingsViewModel @Inject constructor(
     }.combine(liveStatusPreferencesRepository.preferences) { baseState, liveStatusPrefs ->
         baseState.copy(
             showStatusOverlayOnMap = liveStatusPrefs.showStatusOverlayOnMap
+        )
+    }.combine(playTipJarManager.state) { baseState, tipJar ->
+        baseState.copy(
+            tipJarState = tipJar
         )
     }.stateIn(
         scope = viewModelScope,
@@ -896,6 +914,14 @@ class SettingsViewModel @Inject constructor(
 
     fun onCancelUpdateDownload() {
         appUpdateDownloader.cancelDownload()
+    }
+
+    fun onLaunchTipJarPurchase(activity: Activity, productId: TipJarProductId) {
+        playTipJarManager.launchPurchase(activity, productId)
+    }
+
+    fun onRefreshTipJar() {
+        playTipJarManager.startOrRefresh()
     }
 
     fun onSetDebugSimulationEnabled(enabled: Boolean) {

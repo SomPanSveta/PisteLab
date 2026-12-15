@@ -52,8 +52,8 @@ android {
         applicationId = "app.pistelab.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 52
-        versionName = "0.26.0"
+        versionCode = 53
+        versionName = "0.27.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -71,11 +71,13 @@ android {
             isDefault = true
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
             buildConfigField("boolean", "ENABLE_EXTERNAL_DONATIONS", "true")
+            buildConfigField("boolean", "ENABLE_PLAY_TIP_JAR", "false")
         }
         create("play") {
             dimension = "distribution"
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "false")
             buildConfigField("boolean", "ENABLE_EXTERNAL_DONATIONS", "false")
+            buildConfigField("boolean", "ENABLE_PLAY_TIP_JAR", "true")
         }
     }
 
@@ -186,6 +188,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.health.connect.client)
     implementation(libs.androidx.profileinstaller)
+    "playImplementation"("com.android.billingclient:billing-ktx:7.1.1")
 
     testImplementation(libs.junit4)
     testImplementation(libs.junit.jupiter.api)

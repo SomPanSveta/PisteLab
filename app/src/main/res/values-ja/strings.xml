@@ -1511,4 +1511,13 @@
     <string name="snow_forecast_morning_brief_powder">新雪（%1$s）· 山頂風 %2$s。</string>
     <string name="snow_forecast_morning_brief_good_lifts">良好なコンディション · 風 %1$s · リフト %2$d/%3$d 基運行中。</string>
     <string name="snow_forecast_morning_brief_good">良好なコンディション · 24h降雪 %1$s · 風 %2$s。</string>
+    <!-- Google Play Tip Jar v0.27.0 -->
+    <string name="play_tip_coffee_label">ゲレンデのコーヒー</string>
+    <string name="play_tip_beer_label">アプレスキーのビール</string>
+    <string name="play_tip_skipass_label">リフト券への応援</string>
+    <string name="play_tip_supporter_badge">PisteLab サポーター</string>
+    <string name="play_tip_thank_you">PisteLab の応援ありがとうございます！</string>
+    <string name="play_tip_pending">Google Play でお支払いを確認中です。</string>
+    <string name="play_tip_failed">Google Play のお支払いを完了できませんでした。</string>
+    <string name="play_tip_retry_load">Google Play の価格を再読み込み</string>
 </resources>

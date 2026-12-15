@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.pistelab.android.domain.model.DisplayFontScale
 import app.pistelab.android.domain.model.ThemeMode
@@ -72,7 +74,11 @@ class DataStoreUserPreferencesRepository @Inject constructor(
                 showWeatherInfo = prefs[Keys.SHOW_WEATHER_INFO] ?: true,
                 showAvalancheInfo = prefs[Keys.SHOW_AVALANCHE_INFO] ?: true,
                 showLiftStatus = prefs[Keys.SHOW_LIFT_STATUS] ?: true,
-                showPisteStatus = prefs[Keys.SHOW_PISTE_STATUS] ?: true
+                showPisteStatus = prefs[Keys.SHOW_PISTE_STATUS] ?: true,
+                firstInstallVersionCode = prefs[Keys.FIRST_INSTALL_VERSION_CODE] ?: 0,
+                firstInstallTimestampMs = prefs[Keys.FIRST_INSTALL_TIMESTAMP_MS] ?: 0L,
+                isEarlyAdopter = prefs[Keys.IS_EARLY_ADOPTER] ?: false,
+                isSupporter = prefs[Keys.IS_SUPPORTER] ?: false
             )
         }
 
@@ -208,6 +214,22 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         }
     }
 
+    override suspend fun recordFirstInstallIfUnset(versionCode: Int, timestampMs: Long) {
+        dataStore.edit { prefs ->
+            if ((prefs[Keys.FIRST_INSTALL_VERSION_CODE] ?: 0) == 0 && versionCode > 0) {
+                prefs[Keys.FIRST_INSTALL_VERSION_CODE] = versionCode
+                prefs[Keys.FIRST_INSTALL_TIMESTAMP_MS] = timestampMs
+                prefs[Keys.IS_EARLY_ADOPTER] = true
+            }
+        }
+    }
+
+    override suspend fun setIsSupporter(supporter: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.IS_SUPPORTER] = supporter
+        }
+    }
+
     override suspend fun restorePreferences(preferences: UserPreferences) {
         dataStore.edit { prefs ->
             prefs[Keys.MEASUREMENT_SYSTEM] = preferences.measurementSystem.name
@@ -272,5 +294,9 @@ class DataStoreUserPreferencesRepository @Inject constructor(
         val SHOW_AVALANCHE_INFO = booleanPreferencesKey("show_avalanche_info")
         val SHOW_LIFT_STATUS = booleanPreferencesKey("show_lift_status")
         val SHOW_PISTE_STATUS = booleanPreferencesKey("show_piste_status")
+        val FIRST_INSTALL_VERSION_CODE = intPreferencesKey("first_install_version_code")
+        val FIRST_INSTALL_TIMESTAMP_MS = longPreferencesKey("first_install_timestamp_ms")
+        val IS_EARLY_ADOPTER = booleanPreferencesKey("is_early_adopter")
+        val IS_SUPPORTER = booleanPreferencesKey("is_supporter")
     }
 }
