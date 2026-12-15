@@ -1502,4 +1502,13 @@
     <string name="prestart_setup_mode_section">Wintersportart</string>
     <string name="prestart_setup_gear_section">Ski- / Board-Ausrüstung</string>
     <string name="prestart_setup_change_cd">Aktivität oder Ausrüstung ändern</string>
+    <!-- UX Declutter v0.24.0 -->
+    <string name="resort_picker_title">Skigebiet wählen</string>
+    <string name="resort_picker_open_cd">Skigebiet wechseln</string>
+    <string name="snow_forecast_tab_forecast">Vorhersage</string>
+    <string name="snow_forecast_tab_mountains">Berg &amp; Lawinen</string>
+    <string name="snow_forecast_tab_cameras_status">Kameras &amp; Lifte</string>
+    <string name="snow_forecast_tab_mountains_empty">Für dieses Skigebiet sind keine Bergwetterstationen oder Lawinenberichte verfügbar.</string>
+    <string name="snow_forecast_tab_cameras_empty">Für dieses Skigebiet sind kein Live-Liftstatus und keine Webcams verfügbar.</string>
+    <string name="history_stats_and_records_toggle">Rekorde &amp; Statistiken</string>
 </resources>

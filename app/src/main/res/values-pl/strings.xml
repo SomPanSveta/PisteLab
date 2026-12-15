@@ -1528,4 +1528,13 @@
     <string name="prestart_setup_mode_section">Dyscyplina zimowa</string>
     <string name="prestart_setup_gear_section">Sprzęt narciarski</string>
     <string name="prestart_setup_change_cd">Zmień dyscyplinę lub sprzęt</string>
+    <!-- UX Declutter v0.24.0 -->
+    <string name="resort_picker_title">Wybierz ośrodek</string>
+    <string name="resort_picker_open_cd">Zmień ośrodek</string>
+    <string name="snow_forecast_tab_forecast">Prognoza</string>
+    <string name="snow_forecast_tab_mountains">Góry &amp; Lawiny</string>
+    <string name="snow_forecast_tab_cameras_status">Kamery &amp; Wyciągi</string>
+    <string name="snow_forecast_tab_mountains_empty">Brak oficjalnej stacji górskiej i komunikatu lawinowego dla tego ośrodka.</string>
+    <string name="snow_forecast_tab_cameras_empty">Brak statusu wyciągów i kamer na żywo dla tego ośrodka.</string>
+    <string name="history_stats_and_records_toggle">Rekordy i statystyki</string>
 </resources>

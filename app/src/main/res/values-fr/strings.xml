@@ -1515,4 +1515,13 @@
     <string name="prestart_setup_mode_section">Discipline hivernale</string>
     <string name="prestart_setup_gear_section">Matériel de ski / snowboard</string>
     <string name="prestart_setup_change_cd">Changer la discipline ou le matériel</string>
+    <!-- UX Declutter v0.24.0 -->
+    <string name="resort_picker_title">Choisir une station</string>
+    <string name="resort_picker_open_cd">Changer de station</string>
+    <string name="snow_forecast_tab_forecast">Prévisions</string>
+    <string name="snow_forecast_tab_mountains">Montagne</string>
+    <string name="snow_forecast_tab_cameras_status">Caméras &amp; État</string>
+    <string name="snow_forecast_tab_mountains_empty">Aucune station météo alpine ni bulletin d\'avalanche disponible pour cette station.</string>
+    <string name="snow_forecast_tab_cameras_empty">Aucun état des remontées ni webcam disponible pour cette station.</string>
+    <string name="history_stats_and_records_toggle">Records et stats</string>
 </resources>

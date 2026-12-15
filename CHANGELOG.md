@@ -3,6 +3,15 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.24.0] - 2026-12-15
+
+### Changed
+- **Shared Resort Picker Bottom Sheet (`RegionalResortPickerSheet`)**: Replaced the 3 always-visible top rows (country filter, search field, and resort chip strip) in both **Live Resort Status** and **Snow Forecast** with a single clickable resort title pill (`Resort Name ▾`) that opens a clean, searchable resort picker sheet with country filters, favorites, and GPS quick-select.
+- **Cleaner Live Resort Status Sheet**: Moved the "Show on map" toggle into a compact header icon button, shortened summary tile labels (`Lifts`, `Slopes`, `Snow`) with adaptive typography so snow depth ranges never truncate, and condensed the summit high-wind advisory into a crisp 1–2 line alert strip.
+- **3-Tab Snow Forecast Screen**: Organized the long single-column forecast scroll into 3 focused tabs — **Forecast** (hero summary, snowfall chart, 7–10 day list), **Mountains** (live regional stations, weather alerts, EAWS avalanche bulletin with alert indicator dot), and **Cameras & Lifts** (live lift summary + verified webcams).
+- **Decluttered Track Map & History**: Removed the duplicate floating "Lift status" badge from the pre-start map (keeping a single consistent resort/lift status pill beside the discipline selector), and collapsed **Discipline breakdown** and **Personal bests** behind a compact expandable **Records & stats** row in History so ski days appear immediately above the fold.
+- **10-Language Localization Parity**: Added all new UI labels across all 10 supported locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`).
+
 ## [0.23.0] - 2026-12-15
 
 ### Added

@@ -1489,4 +1489,13 @@
     <string name="prestart_setup_mode_section">冬季项目</string>
     <string name="prestart_setup_gear_section">雪具装备</string>
     <string name="prestart_setup_change_cd">更改项目或装备</string>
+    <!-- UX Declutter v0.24.0 -->
+    <string name="resort_picker_title">选择雪场</string>
+    <string name="resort_picker_open_cd">切换雪场</string>
+    <string name="snow_forecast_tab_forecast">预报</string>
+    <string name="snow_forecast_tab_mountains">山地与雪崩</string>
+    <string name="snow_forecast_tab_cameras_status">实况与缆车</string>
+    <string name="snow_forecast_tab_mountains_empty">该雪场暂无官方山地气象站或雪崩公报数据。</string>
+    <string name="snow_forecast_tab_cameras_empty">该雪场暂无实时缆车状态或实景摄像头。</string>
+    <string name="history_stats_and_records_toggle">纪录与统计</string>
 </resources>

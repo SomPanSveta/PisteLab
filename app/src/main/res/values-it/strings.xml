@@ -1515,4 +1515,13 @@
     <string name="prestart_setup_mode_section">Disciplina invernale</string>
     <string name="prestart_setup_gear_section">Attrezzatura sci / snowboard</string>
     <string name="prestart_setup_change_cd">Cambia attività o attrezzatura</string>
+    <!-- UX Declutter v0.24.0 -->
+    <string name="resort_picker_title">Seleziona comprensorio</string>
+    <string name="resort_picker_open_cd">Cambia comprensorio</string>
+    <string name="snow_forecast_tab_forecast">Previsioni</string>
+    <string name="snow_forecast_tab_mountains">Montagna</string>
+    <string name="snow_forecast_tab_cameras_status">Webcam &amp; Impianti</string>
+    <string name="snow_forecast_tab_mountains_empty">Nessuna stazione alpina o bollettino valanghe disponibile per questa località.</string>
+    <string name="snow_forecast_tab_cameras_empty">Nessuno stato impianti live o webcam disponibile per questa località.</string>
+    <string name="history_stats_and_records_toggle">Record e statistiche</string>
 </resources>

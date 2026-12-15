@@ -20,16 +20,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Air
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DownhillSkiing
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material.icons.outlined.Thermostat
@@ -42,8 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -51,6 +47,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -83,13 +83,14 @@ import app.pistelab.android.domain.status.OperationalStatus
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.status.SnowConditionGrade
 import app.pistelab.android.ui.components.BentoHairlineDivider
-import app.pistelab.android.ui.components.PisteLabSwitch
+import app.pistelab.android.ui.components.RegionalResortPickerBottomSheet
+import app.pistelab.android.ui.components.ResortHeaderSelectorButton
+import app.pistelab.android.ui.components.ResortPickerItemUi
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.slovakia.CompactBadgePill
-import app.pistelab.android.ui.slovakia.RegionalCountryFilterRow
 import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
 import app.pistelab.android.ui.slovakia.openExternalWebPage
 import app.pistelab.android.ui.theme.AlpineGreen
@@ -678,13 +679,14 @@ fun ResortLiveStatusSheetContent(
     modifier: Modifier = Modifier
 ) {
     val snapshot = state.snapshot
+    var showResortPicker by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
     ) {
-        // Fixed compact header row (resort title, freshness, pin & refresh)
+        // Fixed compact header row (clickable resort switcher, map overlay icon, pin & refresh)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -697,16 +699,24 @@ fun ResortLiveStatusSheetContent(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = state.resortName.ifBlank { stringResource(R.string.live_status_sheet_title) },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val resortTitle = state.resortName.ifBlank { stringResource(R.string.live_status_sheet_title) }
+                if (onSelectRegionalPreset != null) {
+                    ResortHeaderSelectorButton(
+                        title = resortTitle,
+                        onClick = { showResortPicker = true }
+                    )
+                } else {
+                    Text(
+                        text = resortTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 val subtitle = snapshot?.let { snap ->
                     val ageMin = ((System.currentTimeMillis() - snap.fetchedAtEpochMs).coerceAtLeast(0L) / 60_000L).toInt()
                     val ageStr = when {
@@ -735,13 +745,37 @@ fun ResortLiveStatusSheetContent(
                         text = attribution,
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                // Compact map overlay toggle right in the header (replaces full-width toggle row)
+                Surface(
+                    onClick = { onToggleOverlay(!state.showStatusOverlayOnMap) },
+                    modifier = Modifier.size(36.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (state.showStatusOverlayOnMap) GlacierCyan.copy(alpha = 0.16f) else SurfaceCard,
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.showStatusOverlayOnMap) GlacierCyan else BorderSubtle
+                    )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Layers,
+                            contentDescription = stringResource(R.string.live_status_map_overlay_toggle),
+                            tint = if (state.showStatusOverlayOnMap) GlacierCyan else TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
                 if (state.activePresetId != null && onTogglePinActivePreset != null) {
                     val isActivePinned = state.activePresetId in state.pinnedPresetIds
                     IconButton(onClick = onTogglePinActivePreset) {
@@ -788,156 +822,6 @@ fun ResortLiveStatusSheetContent(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Compact country filter strip (All / SK / CZ / AT / DE / CH / IT)
-            if (onSelectCountryFilter != null) {
-                item(key = "country_filter") {
-                    RegionalCountryFilterRow(
-                        selected = state.selectedCountryFilter,
-                        onSelect = onSelectCountryFilter,
-                        compact = true
-                    )
-                }
-            }
-
-            if (onSearchQueryChange != null) {
-                item(key = "resort_search") {
-                    OutlinedTextField(
-                        value = state.searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.resort_search_placeholder),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = null,
-                                tint = GlacierCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        trailingIcon = {
-                            if (state.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchQueryChange("") }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = stringResource(R.string.resort_search_clear_cd),
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = SurfaceCard,
-                            unfocusedContainerColor = SurfaceCard,
-                            focusedBorderColor = GlacierCyan,
-                            unfocusedBorderColor = BorderSubtle,
-                            cursorColor = GlacierCyan,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            if (onSelectRegionalPreset != null) {
-                item(key = "resort_presets") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val isSearching = state.searchQuery.trim().length >= 2
-                        val hasPrioritized = !isSearching && state.liveFeedPresets.any {
-                            it.id in state.pinnedPresetIds || it.id in state.recentPresetIds
-                        }
-                        if (hasPrioritized) {
-                            Text(
-                                text = stringResource(R.string.resort_section_favorites_recent),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        if (state.liveFeedPresets.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.resort_search_no_results),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            )
-                        } else {
-                            val presetListState = rememberLazyListState()
-                            LaunchedEffect(state.activePresetId, state.liveFeedPresets) {
-                                val activeId = state.activePresetId ?: return@LaunchedEffect
-                                val activeIdx = state.liveFeedPresets.indexOfFirst { it.id == activeId }
-                                if (activeIdx >= 0) {
-                                    presetListState.animateScrollToItem(activeIdx)
-                                }
-                            }
-                            LazyRow(
-                                state = presetListState,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(
-                                    items = state.liveFeedPresets,
-                                    key = { it.id }
-                                ) { preset ->
-                                    val selected = state.activePresetId == preset.id
-                                    val isPinned = preset.id in state.pinnedPresetIds
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { onSelectRegionalPreset(preset) },
-                                        leadingIcon = if (isPinned) {
-                                            {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Star,
-                                                    contentDescription = null,
-                                                    tint = if (selected) Color.Black else SignalAmber,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        label = {
-                                            Text(
-                                                text = preset.shortName,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = SurfaceCard,
-                                            labelColor = TextSecondary,
-                                            selectedContainerColor = AlpineGreen,
-                                            selectedLabelColor = Color.Black
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = selected,
-                                            borderColor = BorderSubtle,
-                                            selectedBorderColor = AlpineGreen
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // Compact SHMÚ/ČHMÚ station + SHMÚ alert + HZS/HS ČR avalanche danger badges
             val hasHeaderBadges = state.shmuSummary != null ||
                 (state.shmuAlertSeverity != null && state.shmuAlertBadgeText != null) ||
@@ -1056,39 +940,6 @@ fun ResortLiveStatusSheetContent(
                 }
             }
 
-            // Map overlay toggle
-            item(key = "map_overlay_toggle") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = SurfaceCard,
-                    border = BorderStroke(1.dp, BorderSubtle)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.live_status_map_overlay_toggle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 10.dp)
-                        )
-                        PisteLabSwitch(
-                            checked = state.showStatusOverlayOnMap,
-                            onCheckedChange = onToggleOverlay
-                        )
-                    }
-                }
-            }
-
             if (snapshot?.isStaleFromCache == true) {
                 item(key = "stale_cache_banner") {
                     Surface(
@@ -1127,34 +978,29 @@ fun ResortLiveStatusSheetContent(
                     if (snapshot.hasHighWindAdvisory) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = SignalAmber.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, SignalAmber)
+                            border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.7f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.Top
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.WarningAmber,
                                     contentDescription = null,
                                     tint = SignalAmber,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        text = stringResource(R.string.live_status_wind_advisory_high_title, windDisplay),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SignalAmber
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.live_status_wind_advisory_high_body),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextPrimary
-                                    )
-                                }
+                                Text(
+                                    text = stringResource(R.string.live_status_wind_advisory_high_title, windDisplay),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SignalAmber,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     } else {
@@ -1189,7 +1035,7 @@ fun ResortLiveStatusSheetContent(
                     ) {
                         if (state.showLiftStatus) {
                             StatusSummaryTile(
-                                label = stringResource(R.string.live_status_summary_open_lifts),
+                                label = stringResource(R.string.live_status_filter_lifts),
                                 value = "${snapshot.openLiftsCount}/${snapshot.totalLiftsCount}",
                                 accent = AlpineGreen,
                                 modifier = Modifier.weight(1f)
@@ -1197,7 +1043,7 @@ fun ResortLiveStatusSheetContent(
                         }
                         if (state.showPisteStatus && snapshot.totalPistesCount > 0) {
                             StatusSummaryTile(
-                                label = stringResource(R.string.live_status_summary_open_pistes),
+                                label = stringResource(R.string.live_status_filter_pistes),
                                 value = "${snapshot.openPistesCount}/${snapshot.totalPistesCount}",
                                 accent = GlacierCyan,
                                 modifier = Modifier.weight(1f)
@@ -1402,6 +1248,32 @@ fun ResortLiveStatusSheetContent(
             }
         }
     }
+
+    if (showResortPicker && onSelectRegionalPreset != null) {
+        val pickerItems = remember(state.liveFeedPresets, state.activePresetId, state.pinnedPresetIds) {
+            state.liveFeedPresets.map { preset ->
+                ResortPickerItemUi(
+                    id = preset.id,
+                    title = preset.name,
+                    subtitle = "${preset.mountainRange} · ${preset.country.isoCode}",
+                    isSelected = preset.id == state.activePresetId,
+                    isPinned = preset.id in state.pinnedPresetIds
+                )
+            }
+        }
+        RegionalResortPickerBottomSheet(
+            title = stringResource(R.string.resort_picker_title),
+            selectedCountryFilter = state.selectedCountryFilter,
+            searchQuery = state.searchQuery,
+            items = pickerItems,
+            onSelectCountryFilter = { country -> onSelectCountryFilter?.invoke(country) },
+            onSearchQueryChange = { q -> onSearchQueryChange?.invoke(q) },
+            onSelectResort = { resortId ->
+                state.liveFeedPresets.firstOrNull { it.id == resortId }?.let(onSelectRegionalPreset)
+            },
+            onDismiss = { showResortPicker = false }
+        )
+    }
 }
 
 @Composable
@@ -1413,6 +1285,11 @@ private fun StatusSummaryTile(
     subtitle: String? = null
 ) {
     val telemetryType = LocalTelemetryTypography.current
+    val valueStyle = if (value.length > 7) {
+        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+    } else {
+        telemetryType.bentoKpiValue
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
@@ -1432,7 +1309,7 @@ private fun StatusSummaryTile(
             )
             Text(
                 text = value,
-                style = telemetryType.bentoKpiValue,
+                style = valueStyle,
                 color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

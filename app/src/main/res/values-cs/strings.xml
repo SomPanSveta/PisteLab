@@ -1528,4 +1528,13 @@
     <string name="prestart_setup_mode_section">Zimní disciplína</string>
     <string name="prestart_setup_gear_section">Lyžařská výbava</string>
     <string name="prestart_setup_change_cd">Změnit disciplínu nebo výbavu</string>
+    <!-- UX Declutter v0.24.0 -->
+    <string name="resort_picker_title">Vybrat středisko</string>
+    <string name="resort_picker_open_cd">Změnit středisko</string>
+    <string name="snow_forecast_tab_forecast">Předpověď</string>
+    <string name="snow_forecast_tab_mountains">Hory &amp; Laviny</string>
+    <string name="snow_forecast_tab_cameras_status">Kamery &amp; Stav</string>
+    <string name="snow_forecast_tab_mountains_empty">Pro toto středisko není dostupná horská meteostanice ani lavinový bulletin.</string>
+    <string name="snow_forecast_tab_cameras_empty">Pro toto středisko není dostupný živý stav lanovek ani webkamery.</string>
+    <string name="history_stats_and_records_toggle">Rekordy a statistiky</string>
 </resources>

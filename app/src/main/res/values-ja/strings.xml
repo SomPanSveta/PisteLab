@@ -1489,4 +1489,13 @@
     <string name="prestart_setup_mode_section">ウィンター種目</string>
     <string name="prestart_setup_gear_section">スキー・ボードギア</string>
     <string name="prestart_setup_change_cd">種目またはギアを変更</string>
+    <!-- UX Declutter v0.24.0 -->
+    <string name="resort_picker_title">スキー場を選択</string>
+    <string name="resort_picker_open_cd">スキー場を変更</string>
+    <string name="snow_forecast_tab_forecast">予報</string>
+    <string name="snow_forecast_tab_mountains">山岳・雪崩</string>
+    <string name="snow_forecast_tab_cameras_status">カメラ・運行</string>
+    <string name="snow_forecast_tab_mountains_empty">このスキー場の山岳観測所や雪崩情報はありません。</string>
+    <string name="snow_forecast_tab_cameras_empty">このスキー場のライブ運行情報やカメラはありません。</string>
+    <string name="history_stats_and_records_toggle">記録と統計</string>
 </resources>

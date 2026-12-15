@@ -244,6 +244,37 @@ internal fun PreStartModeAndGearBar(
                     }
                 }
             }
+        } else {
+            Surface(
+                onClick = onOpenLiveStatusClick,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .heightIn(min = 42.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = SurfaceCard,
+                border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Sensors,
+                        contentDescription = null,
+                        tint = AlpineGreen,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.resort_explorer_open_live_status),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 
@@ -644,7 +675,7 @@ internal fun PreStartMapAndSensorBody(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Top-start floating Live Status (first) & One-Tap Offline Resort download pill
+                // Top-start floating One-Tap Offline Resort download pill
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -652,34 +683,6 @@ internal fun PreStartMapAndSensorBody(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ForceDarkPalette {
-                        Surface(
-                            onClick = onOpenLiveStatusClick,
-                            shape = RoundedCornerShape(20.dp),
-                            color = OledBlack.copy(alpha = 0.80f),
-                            border = BorderStroke(1.dp, AlpineGreen.copy(alpha = 0.65f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Sensors,
-                                    contentDescription = null,
-                                    tint = AlpineGreen,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.resort_explorer_open_live_status),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
                     OfflineResortDownloadPill(
                         ui = state.offlineResortUi,
                         onClick = onDownloadOfflineClick

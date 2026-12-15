@@ -69,6 +69,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,11 +102,13 @@ import app.pistelab.android.domain.weather.WindRiskTier
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
+import app.pistelab.android.ui.components.RegionalResortPickerBottomSheet
+import app.pistelab.android.ui.components.ResortHeaderSelectorButton
+import app.pistelab.android.ui.components.ResortPickerItemUi
 import app.pistelab.android.ui.detail.WmoWeatherMapper
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.slovakia.HzsAvalancheBulletinCard
-import app.pistelab.android.ui.slovakia.RegionalCountryFilterRow
 import app.pistelab.android.ui.slovakia.ResortWebcamsCard
 import app.pistelab.android.ui.slovakia.ShmuLiveStationsCard
 import app.pistelab.android.ui.slovakia.ShmuWeatherAlertsCard
@@ -150,6 +153,8 @@ fun SnowForecastScreen(
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     val snackbarHostState = remember { SnackbarHostState() }
     var showLiveStatusSheet by rememberSaveable { mutableStateOf(false) }
+    var showResortPicker by rememberSaveable { mutableStateOf(false) }
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(initialResortName, initialLatitude, initialLongitude, initialElevationMeters) {
         if ((initialLatitude != null && initialLongitude != null) || !initialResortName.isNullOrBlank()) {
@@ -172,16 +177,18 @@ fun SnowForecastScreen(
         }
     }
 
+    val headerResortTitle = state.selectedResort?.name?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.snow_forecast_title)
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = OledBlack,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = stringResource(R.string.snow_forecast_title),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    ResortHeaderSelectorButton(
+                        title = headerResortTitle,
+                        onClick = { showResortPicker = true }
                     )
                 },
                 navigationIcon = {
@@ -193,13 +200,6 @@ fun SnowForecastScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = viewModel::onOpenSearchSheet) {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = stringResource(R.string.snow_forecast_search_desc),
-                            tint = GlacierCyan
-                        )
-                    }
                     IconButton(
                         onClick = viewModel::onRefresh,
                         enabled = state.selectedResortId != null && !state.isRefreshing && !state.isLoadingForecast
@@ -254,54 +254,101 @@ fun SnowForecastScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(PisteLabDimens.CardSpacing)
             ) {
-                item(key = "regional_country_filter") {
-                    RegionalCountryFilterRow(
-                        selected = state.selectedCountryFilter,
-                        onSelect = viewModel::onSelectCountryFilter
+                item(key = "forecast_section_tabs") {
+                    val hasMountainAlert = (state.shmuAlerts?.alerts?.isNotEmpty() == true && state.showWeatherInfo) ||
+                        ((state.hzsAvalanche?.maxDangerLevel ?: 0) >= 3)
+                    SnowForecastSectionTabs(
+                        selectedTabIndex = selectedTabIndex,
+                        hasMountainAlert = hasMountainAlert,
+                        onSelectTab = { selectedTabIndex = it }
                     )
-                }
-
-                item(key = "local_resort_instant_search") {
-                    LocalResortInstantSearchField(
-                        query = state.localSearchQuery,
-                        onQueryChange = viewModel::onLocalSearchQueryChange
-                    )
-                }
-
-                item(key = "resort_selector_chips") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (state.hasPrioritizedResorts) {
-                            Text(
-                                text = stringResource(R.string.resort_section_favorites_recent),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (state.localSearchQuery.trim().length >= 2 && state.resortChips.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.resort_search_no_results),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            )
-                        } else {
-                            ResortSelectorRow(
-                                chips = state.resortChips,
-                                isCurrentLocationSelected = state.isCurrentLocationSelected,
-                                isLocatingGps = state.isLocatingGps,
-                                onUseCurrentLocation = viewModel::onUseCurrentLocation,
-                                onSelectResort = viewModel::onSelectResort
-                            )
-                        }
-                    }
                 }
 
                 val hero = state.hero
                 when {
+                    selectedTabIndex == 1 -> {
+                        val hasAlerts = state.shmuAlerts != null && state.showWeatherInfo
+                        val hasStations = state.shmuStations != null
+                        val hasAvalanche = state.hzsAvalanche != null
+                        if (!hasAlerts && !hasStations && !hasAvalanche) {
+                            item(key = "mountains_empty") {
+                                ForecastTabEmptyCard(
+                                    message = stringResource(R.string.snow_forecast_tab_mountains_empty)
+                                )
+                            }
+                        } else {
+                            state.shmuAlerts?.takeIf { state.showWeatherInfo }?.let { alertsUi ->
+                                item(key = "shmu_weather_alerts_card") {
+                                    ShmuWeatherAlertsCard(
+                                        alertsCard = alertsUi,
+                                        is24Hour = is24Hour
+                                    )
+                                }
+                            }
+                            state.shmuStations?.let { shmuUi ->
+                                item(key = "shmu_live_stations_card") {
+                                    ShmuLiveStationsCard(
+                                        shmu = shmuUi,
+                                        is24Hour = is24Hour
+                                    )
+                                }
+                            }
+                            state.hzsAvalanche?.let { hzsUi ->
+                                item(key = "hzs_avalanche_card") {
+                                    HzsAvalancheBulletinCard(
+                                        bulletin = hzsUi,
+                                        is24Hour = is24Hour
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    selectedTabIndex == 2 -> {
+                        val hasStatus = state.slovakLiveStatus != null
+                        val hasWebcams = state.webcams.isNotEmpty()
+                        if (!hasStatus && !hasWebcams) {
+                            item(key = "cameras_empty") {
+                                ForecastTabEmptyCard(
+                                    message = stringResource(R.string.snow_forecast_tab_cameras_empty)
+                                )
+                            }
+                        } else {
+                            state.slovakLiveStatus?.let { liveStatusUi ->
+                                item(key = "slovak_live_status_card") {
+                                    val activeResort = state.selectedResort
+                                    SlovakLiveStatusSummaryCard(
+                                        status = liveStatusUi,
+                                        is24Hour = is24Hour,
+                                        onOpenAllStatusClick = { showLiveStatusSheet = true },
+                                        showLiftStatus = state.showLiftStatus,
+                                        showPisteStatus = state.showPisteStatus,
+                                        onOpenResortExplorerClick = if (onOpenResortExplorer != null && activeResort != null) {
+                                            {
+                                                onOpenResortExplorer(
+                                                    activeResort.name,
+                                                    activeResort.latitude,
+                                                    activeResort.longitude
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        }
+                                    )
+                                }
+                            }
+                            if (state.webcams.isNotEmpty()) {
+                                item(key = "resort_webcams_card") {
+                                    ResortWebcamsCard(
+                                        webcams = state.webcams,
+                                        onRefreshWebcams = viewModel::onRefreshWebcams,
+                                        attributionText = state.webcamAttribution
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     state.isLoadingForecast && hero == null -> {
                         item(key = "loading_state") {
                             LoadingForecastCard()
@@ -311,53 +358,6 @@ fun SnowForecastScreen(
                     state.hasLoadError && hero == null -> {
                         item(key = "error_state") {
                             ForecastErrorCard(onRetry = viewModel::onRefresh)
-                        }
-                        state.slovakLiveStatus?.let { liveStatusUi ->
-                            item(key = "slovak_live_status_card_fallback") {
-                                val fallbackResort = state.selectedResort
-                                SlovakLiveStatusSummaryCard(
-                                    status = liveStatusUi,
-                                    is24Hour = is24Hour,
-                                    onOpenAllStatusClick = { showLiveStatusSheet = true },
-                                    showLiftStatus = state.showLiftStatus,
-                                    showPisteStatus = state.showPisteStatus,
-                                    onOpenResortExplorerClick = if (onOpenResortExplorer != null && fallbackResort != null) {
-                                        {
-                                            onOpenResortExplorer(
-                                                fallbackResort.name,
-                                                fallbackResort.latitude,
-                                                fallbackResort.longitude
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    }
-                                )
-                            }
-                        }
-                        state.shmuAlerts?.takeIf { state.showWeatherInfo }?.let { alertsUi ->
-                            item(key = "shmu_weather_alerts_card_fallback") {
-                                ShmuWeatherAlertsCard(alertsCard = alertsUi, is24Hour = is24Hour)
-                            }
-                        }
-                        state.shmuStations?.let { shmuUi ->
-                            item(key = "shmu_live_stations_card_fallback") {
-                                ShmuLiveStationsCard(shmu = shmuUi, is24Hour = is24Hour)
-                            }
-                        }
-                        state.hzsAvalanche?.let { hzsUi ->
-                            item(key = "hzs_avalanche_card_fallback") {
-                                HzsAvalancheBulletinCard(bulletin = hzsUi, is24Hour = is24Hour)
-                            }
-                        }
-                        if (state.webcams.isNotEmpty()) {
-                            item(key = "resort_webcams_card_fallback") {
-                                ResortWebcamsCard(
-                                    webcams = state.webcams,
-                                    onRefreshWebcams = viewModel::onRefreshWebcams,
-                                    attributionText = state.webcamAttribution
-                                )
-                            }
                         }
                     }
 
@@ -391,64 +391,6 @@ fun SnowForecastScreen(
                                         is24Hour = is24Hour
                                     ),
                                     onTogglePin = { viewModel.onTogglePinResort(hero.resort) }
-                                )
-                            }
-                        }
-
-                        state.slovakLiveStatus?.let { liveStatusUi ->
-                            item(key = "slovak_live_status_card") {
-                                SlovakLiveStatusSummaryCard(
-                                    status = liveStatusUi,
-                                    is24Hour = is24Hour,
-                                    onOpenAllStatusClick = { showLiveStatusSheet = true },
-                                    showLiftStatus = state.showLiftStatus,
-                                    showPisteStatus = state.showPisteStatus,
-                                    onOpenResortExplorerClick = onOpenResortExplorer?.let { openExplorer ->
-                                        {
-                                            openExplorer(
-                                                hero.resort.name,
-                                                hero.resort.latitude,
-                                                hero.resort.longitude
-                                            )
-                                        }
-                                    }
-                                )
-                            }
-                        }
-
-                        state.shmuAlerts?.takeIf { state.showWeatherInfo }?.let { alertsUi ->
-                            item(key = "shmu_weather_alerts_card") {
-                                ShmuWeatherAlertsCard(
-                                    alertsCard = alertsUi,
-                                    is24Hour = is24Hour
-                                )
-                            }
-                        }
-
-                        state.shmuStations?.let { shmuUi ->
-                            item(key = "shmu_live_stations_card") {
-                                ShmuLiveStationsCard(
-                                    shmu = shmuUi,
-                                    is24Hour = is24Hour
-                                )
-                            }
-                        }
-
-                        state.hzsAvalanche?.let { hzsUi ->
-                            item(key = "hzs_avalanche_card") {
-                                HzsAvalancheBulletinCard(
-                                    bulletin = hzsUi,
-                                    is24Hour = is24Hour
-                                )
-                            }
-                        }
-
-                        if (state.webcams.isNotEmpty()) {
-                            item(key = "resort_webcams_card") {
-                                ResortWebcamsCard(
-                                    webcams = state.webcams,
-                                    onRefreshWebcams = viewModel::onRefreshWebcams,
-                                    attributionText = state.webcamAttribution
                                 )
                             }
                         }
@@ -505,6 +447,44 @@ fun SnowForecastScreen(
         }
     }
 
+    if (showResortPicker) {
+        val pickerItems = remember(state.resortChips) {
+            state.resortChips.map { chip ->
+                val sub = listOfNotNull(
+                    chip.resort.adminRegion?.takeIf { it.isNotBlank() },
+                    chip.resort.countryCode?.takeIf { it.isNotBlank() }
+                ).joinToString(" · ")
+                ResortPickerItemUi(
+                    id = chip.resort.id,
+                    title = chip.resort.name,
+                    subtitle = sub.ifBlank { null },
+                    isSelected = chip.isSelected,
+                    isPinned = chip.isPinned
+                )
+            }
+        }
+        RegionalResortPickerBottomSheet(
+            title = stringResource(R.string.resort_picker_title),
+            selectedCountryFilter = state.selectedCountryFilter,
+            searchQuery = state.localSearchQuery,
+            items = pickerItems,
+            onSelectCountryFilter = viewModel::onSelectCountryFilter,
+            onSearchQueryChange = viewModel::onLocalSearchQueryChange,
+            onSelectResort = { resortId ->
+                state.resortChips.firstOrNull { it.resort.id == resortId }?.resort?.let(viewModel::onSelectResort)
+            },
+            onTogglePin = { resortId ->
+                state.resortChips.firstOrNull { it.resort.id == resortId }?.resort?.let(viewModel::onTogglePinResort)
+            },
+            showCurrentLocationOption = true,
+            isCurrentLocationSelected = state.isCurrentLocationSelected,
+            isLocatingGps = state.isLocatingGps,
+            onUseCurrentLocation = viewModel::onUseCurrentLocation,
+            onOpenWorldwideSearch = viewModel::onOpenSearchSheet,
+            onDismiss = { showResortPicker = false }
+        )
+    }
+
     if (showLiveStatusSheet) {
         val activeResort = state.selectedResort
         ResortLiveStatusSheet(
@@ -530,161 +510,78 @@ fun SnowForecastScreen(
 }
 
 @Composable
-private fun LocalResortInstantSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit
+private fun SnowForecastSectionTabs(
+    selectedTabIndex: Int,
+    hasMountainAlert: Boolean,
+    onSelectTab: (Int) -> Unit
 ) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
-        placeholder = {
-            Text(
-                text = stringResource(R.string.resort_search_placeholder),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = GlacierCyan,
-                modifier = Modifier.size(18.dp)
-            )
-        },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.resort_search_clear_cd),
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+    val tabs = listOf(
+        R.string.snow_forecast_tab_forecast,
+        R.string.snow_forecast_tab_mountains,
+        R.string.snow_forecast_tab_cameras_status
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = SurfaceCard,
+        border = BorderStroke(1.dp, BorderSubtle)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            tabs.forEachIndexed { index, labelRes ->
+                val isSelected = selectedTabIndex == index
+                Surface(
+                    onClick = { onSelectTab(index) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) GlacierCyan else Color.Transparent
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) OnGlacierCyan else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (index == 1 && hasMountainAlert) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) OnGlacierCyan else SignalAmber)
+                            )
+                        }
+                    }
                 }
             }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = SurfaceCard,
-            unfocusedContainerColor = SurfaceCard,
-            focusedBorderColor = GlacierCyan,
-            unfocusedBorderColor = BorderSubtle,
-            cursorColor = GlacierCyan,
-            focusedTextColor = TextPrimary,
-            unfocusedTextColor = TextPrimary
-        ),
-        modifier = Modifier.fillMaxWidth()
-    )
+        }
+    }
 }
 
 @Composable
-private fun ResortSelectorRow(
-    chips: List<ResortChipUi>,
-    isCurrentLocationSelected: Boolean,
-    isLocatingGps: Boolean,
-    onUseCurrentLocation: () -> Unit,
-    onSelectResort: (app.pistelab.android.domain.weather.FavoriteResort) -> Unit
+private fun ForecastTabEmptyCard(
+    message: String
 ) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        item(key = "current_gps_chip") {
-            FilterChip(
-                selected = isCurrentLocationSelected,
-                onClick = onUseCurrentLocation,
-                leadingIcon = {
-                    if (isLocatingGps) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                            color = if (isCurrentLocationSelected) OnGlacierCyan else GlacierCyan
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.MyLocation,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                },
-                label = {
-                    Text(
-                        text = stringResource(R.string.snow_forecast_current_location),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = SurfaceElevated,
-                    labelColor = TextSecondary,
-                    iconColor = GlacierCyan,
-                    selectedContainerColor = GlacierCyan,
-                    selectedLabelColor = OnGlacierCyan,
-                    selectedLeadingIconColor = OnGlacierCyan
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isCurrentLocationSelected,
-                    borderColor = BorderSubtle,
-                    selectedBorderColor = GlacierCyan
-                )
-            )
-        }
-
-        items(
-            items = chips,
-            key = { it.resort.id }
-        ) { chip ->
-            val iconVector = when {
-                chip.isPinned -> Icons.Filled.Star
-                chip.resort.source == ResortSource.OFFLINE_PACK -> Icons.Outlined.OfflinePin
-                chip.resort.source == ResortSource.PRESET -> Icons.Outlined.Landscape
-                else -> Icons.Outlined.DownhillSkiing
-            }
-            val iconTint = when {
-                chip.isSelected -> OnGlacierCyan
-                chip.isPinned -> SignalAmber
-                else -> GlacierCyan
-            }
-            FilterChip(
-                selected = chip.isSelected,
-                onClick = { onSelectResort(chip.resort) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = iconVector,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                label = {
-                    Text(
-                        text = chip.label.asString(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = SurfaceElevated,
-                    labelColor = TextSecondary,
-                    selectedContainerColor = GlacierCyan,
-                    selectedLabelColor = OnGlacierCyan
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = chip.isSelected,
-                    borderColor = BorderSubtle,
-                    selectedBorderColor = GlacierCyan
-                )
-            )
-        }
+    BentoCard(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 18.dp, horizontal = 8.dp)
+        )
     }
 }
 

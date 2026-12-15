@@ -1525,4 +1525,13 @@
     <string name="prestart_setup_mode_section">Winter Discipline</string>
     <string name="prestart_setup_gear_section">Ski / Board Gear</string>
     <string name="prestart_setup_change_cd">Change activity or gear</string>
+    <!-- UX Declutter v0.24.0 -->
+    <string name="resort_picker_title">Select Ski Resort</string>
+    <string name="resort_picker_open_cd">Change ski resort</string>
+    <string name="snow_forecast_tab_forecast">Forecast</string>
+    <string name="snow_forecast_tab_mountains">Mountains</string>
+    <string name="snow_forecast_tab_cameras_status">Cameras &amp; Lifts</string>
+    <string name="snow_forecast_tab_mountains_empty">No official mountain station or avalanche bulletin available for this resort.</string>
+    <string name="snow_forecast_tab_cameras_empty">No live lift status or webcams available for this resort.</string>
+    <string name="history_stats_and_records_toggle">Records &amp; stats</string>
 </resources>
