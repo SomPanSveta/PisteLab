@@ -76,9 +76,17 @@ object AppVersionComparator {
             lower.contains("wear-os")
     }
 
+    private fun isPlayStoreApkName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.contains("-play-") ||
+            lower.contains("_play_") ||
+            lower.startsWith("play-")
+    }
+
     /**
      * Selects the best direct phone APK download URL from GitHub Release assets
-     * `(assetName, downloadUrl)`, strictly excluding Wear OS companion APKs (`*-wear-*.apk`).
+     * `(assetName, downloadUrl)`, strictly excluding Wear OS companion APKs (`*-wear-*.apk`)
+     * and Google Play flavor APKs (`*-play-*.apk`).
      * Prefers `*-release.apk`, then any non-debug phone `.apk`, then any phone `.apk`, and finally
      * falls back to [releaseHtmlUrl].
      */
@@ -89,7 +97,8 @@ object AppVersionComparator {
         val phoneApkAssets = assets.filter { (name, url) ->
             name.endsWith(".apk", ignoreCase = true) &&
                 url.startsWith("https://", ignoreCase = true) &&
-                !isWearCompanionApkName(name)
+                !isWearCompanionApkName(name) &&
+                !isPlayStoreApkName(name)
         }
         val releaseApk = phoneApkAssets.firstOrNull { (name, _) ->
             name.contains("release", ignoreCase = true) && !name.contains("debug", ignoreCase = true)

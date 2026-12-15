@@ -52,7 +52,9 @@ data class AppUpdateState(
     val dismissedBannerTag: String? = null
 ) {
     val shouldShowInAppBanner: Boolean
-        get() = availableUpdate != null && dismissedBannerTag != availableUpdate.tagName
+        get() = BuildConfig.ENABLE_SELF_UPDATER &&
+            availableUpdate != null &&
+            dismissedBannerTag != availableUpdate.tagName
 }
 
 @Serializable
@@ -111,6 +113,7 @@ class AppUpdateChecker @Inject constructor(
      * ETags so unchanged checks return HTTP 304 without counting toward GitHub API rate limits.
      */
     fun checkOnAppLaunch() {
+        if (!BuildConfig.ENABLE_SELF_UPDATER) return
         val now = System.currentTimeMillis()
         if (now - lastLaunchTriggerMs < LAUNCH_DEBOUNCE_MS) {
             return
@@ -132,6 +135,7 @@ class AppUpdateChecker @Inject constructor(
      * Explicitly triggered by the user from Settings ("Check for updates").
      */
     suspend fun checkNowManual() {
+        if (!BuildConfig.ENABLE_SELF_UPDATER) return
         performCheck(forceNotify = true)
     }
 
@@ -141,6 +145,7 @@ class AppUpdateChecker @Inject constructor(
     }
 
     private suspend fun performCheck(forceNotify: Boolean) {
+        if (!BuildConfig.ENABLE_SELF_UPDATER) return
         if (_state.value.isChecking) return
         _state.update { it.copy(isChecking = true, lastCheckFailed = false) }
 

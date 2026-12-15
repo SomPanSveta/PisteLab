@@ -839,7 +839,7 @@ fun SettingsScreen(
             )
         }
 
-        // Group 4 — App, Updates & Support
+        // Group 4 — App, Updates & Info
         SettingsCategoryGroupCard(
             icon = Icons.Outlined.Info,
             title = stringResource(R.string.settings_group_app_support_title),
@@ -847,36 +847,49 @@ fun SettingsScreen(
             expanded = expandedGroup == 3,
             onToggle = { expandedGroup = if (expandedGroup == 3) null else 3 }
         ) {
-            SettingsAppUpdatesSection(
-                state = state,
-                showInstallPermissionHint = showInstallPermissionHint,
-                installLaunchFailed = installLaunchFailed,
-                onCheckForUpdatesClick = viewModel::onCheckForUpdatesClick,
-                onDownloadUpdateClick = { update ->
-                    installLaunchFailed = false
-                    showInstallPermissionHint = false
-                    if (update.hasDirectApkAsset) {
-                        viewModel.onStartInAppUpdateDownload(update)
-                    } else {
-                        viewModel.updateInstaller.openInBrowser(context, update.directApkUrl)
+            if (BuildConfig.ENABLE_SELF_UPDATER) {
+                SettingsAppUpdatesSection(
+                    state = state,
+                    showInstallPermissionHint = showInstallPermissionHint,
+                    installLaunchFailed = installLaunchFailed,
+                    onCheckForUpdatesClick = viewModel::onCheckForUpdatesClick,
+                    onDownloadUpdateClick = { update ->
+                        installLaunchFailed = false
+                        showInstallPermissionHint = false
+                        if (update.hasDirectApkAsset) {
+                            viewModel.onStartInAppUpdateDownload(update)
+                        } else {
+                            viewModel.updateInstaller.openInBrowser(context, update.directApkUrl)
+                        }
+                    },
+                    onCancelDownloadClick = {
+                        installLaunchFailed = false
+                        showInstallPermissionHint = false
+                        viewModel.onCancelUpdateDownload()
+                    },
+                    onInstallUpdateClick = { apkFile, fallbackUrl ->
+                        installLaunchFailed = false
+                        launchApkInstall(apkFile, fallbackUrl)
+                    },
+                    onOpenInBrowserClick = { url ->
+                        viewModel.updateInstaller.openInBrowser(context, url)
+                    },
+                    onOpenReleaseNotesClick = { url ->
+                        viewModel.updateInstaller.openInBrowser(context, url)
                     }
-                },
-                onCancelDownloadClick = {
-                    installLaunchFailed = false
-                    showInstallPermissionHint = false
-                    viewModel.onCancelUpdateDownload()
-                },
-                onInstallUpdateClick = { apkFile, fallbackUrl ->
-                    installLaunchFailed = false
-                    launchApkInstall(apkFile, fallbackUrl)
-                },
-                onOpenInBrowserClick = { url ->
-                    viewModel.updateInstaller.openInBrowser(context, url)
-                },
-                onOpenReleaseNotesClick = { url ->
-                    viewModel.updateInstaller.openInBrowser(context, url)
+                )
+            } else {
+                SettingsSectionCard {
+                    Text(
+                        text = stringResource(
+                            R.string.settings_current_version_format,
+                            state.appUpdateState.installedVersion
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary
+                    )
                 }
-            )
+            }
 
             if (BuildConfig.DEBUG && state.isDebugSimulatorSupported) {
                 Text(
@@ -918,8 +931,8 @@ fun SettingsScreen(
             }
         }
 
-        // Group 5 — Support Development (collapsible standalone category)
-        if (PisteLabConfig.ENABLE_EXTERNAL_TIPS) {
+        // Group 5 — Support Development (disabled in Google Play builds for Payments Policy compliance)
+        if (PisteLabConfig.ENABLE_EXTERNAL_TIPS && BuildConfig.ENABLE_EXTERNAL_DONATIONS) {
             SettingsCategoryGroupCard(
                 icon = Icons.Outlined.FavoriteBorder,
                 title = stringResource(R.string.settings_section_support),

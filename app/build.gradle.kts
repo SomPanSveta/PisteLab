@@ -52,8 +52,8 @@ android {
         applicationId = "app.pistelab.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 51
-        versionName = "0.25.0"
+        versionCode = 52
+        versionName = "0.26.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -62,6 +62,21 @@ android {
         buildConfigField("String", "SKI_PMTILES_URL", "\"$skiPmTilesUrl\"")
         buildConfigField("String", "GROUP_SYNC_URL", "\"$groupSyncUrl\"")
         buildConfigField("String", "GROUP_SYNC_API_KEY", "\"$groupSyncApiKey\"")
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("github") {
+            dimension = "distribution"
+            isDefault = true
+            buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")
+            buildConfigField("boolean", "ENABLE_EXTERNAL_DONATIONS", "true")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ENABLE_SELF_UPDATER", "false")
+            buildConfigField("boolean", "ENABLE_EXTERNAL_DONATIONS", "false")
+        }
     }
 
     buildTypes {

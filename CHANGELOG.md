@@ -3,6 +3,15 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.26.0] - 2026-12-15
+
+### Added
+- **Google Play Distribution Flavor (`play` vs. `github`)**: Added `distribution` Gradle product flavors so the same codebase builds both:
+  - **`github`** (default): retains the built-in GitHub Releases APK self-updater (`REQUEST_INSTALL_PACKAGES`) and Ko-fi/Revolut support links for GitHub Releases & Obtainium.
+  - **`play`** (100% Google Play compliant): strips `REQUEST_INSTALL_PACKAGES` from the merged `AndroidManifest.xml`, disables the in-app APK downloader/updater (`ENABLE_SELF_UPDATER = false`), and hides external payment links (`ENABLE_EXTERNAL_DONATIONS = false`).
+- **Google Play Privacy Policy Page (`docs/privacy.html`)**: Published bilingual (EN/SK) Privacy Policy for Google Play Console (`https://sompansveta.github.io/PisteLab/privacy.html`).
+- **Automated Play Store CI Packaging**: Updated `.github/workflows/release-apk.yml` to build and sign `PisteLab-play-vX.Y.Z-release.aab`, `PisteLab-play-vX.Y.Z-release.apk`, and `PisteLab-wear-vX.Y.Z-release.aab` alongside the standard GitHub Release APKs.
+
 ## [0.25.0] - 2026-12-15
 
 ### Added
