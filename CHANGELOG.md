@@ -3,6 +3,13 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.28.0] - 2026-12-16
+
+### Added
+- **Ski Group Room +24h Extension (`Group`)**: Added a live remaining-time indicator and **Extend +24 h** button in the active ski group room card so multi-day ski trips can keep the same room code and members without creating a new room or re-inviting everyone (repeatable up to 7 days from now).
+- **E2EE Peer-Synced Room Expiry**: Extending a room automatically broadcasts the new encrypted expiration timestamp (`roomExpiresAtMs` in beacons and standalone `GroupRoomExtensionEventPayload` when no GPS fix is active yet) so all connected peers in the room automatically receive the +24h extension with 100% backward compatibility.
+- **10-Language Localization Parity**: Added all 7 room-expiry and +24h extension strings across all 10 locales (`en`, `sk`, `cs`, `pl`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`).
+
 ## [0.27.0] - 2026-12-15
 
 ### Added

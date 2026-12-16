@@ -41,6 +41,7 @@ import app.pistelab.android.domain.group.CompassCardinal
 import app.pistelab.android.domain.group.GroupMeetupNavigator
 import app.pistelab.android.domain.group.GroupMeetupPin
 import app.pistelab.android.domain.group.GroupQuickStatus
+import app.pistelab.android.domain.group.GroupRoomExpiryCalculator
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.UiText
@@ -175,6 +176,26 @@ fun formatFreshnessUiText(updatedAtEpochMs: Long, nowEpochMs: Long): UiText {
         else -> {
             val hours = (minutes / 60).coerceAtLeast(1)
             UiText.StringResource(R.string.group_freshness_hours_ago, listOf(hours))
+        }
+    }
+}
+
+fun formatRoomRemainingUiText(expiresAtEpochMs: Long?, nowEpochMs: Long): UiText? {
+    if (expiresAtEpochMs == null) return null
+    val remainingMs = GroupRoomExpiryCalculator.remainingMs(expiresAtEpochMs, nowEpochMs)
+    val totalMinutes = (remainingMs / 60_000L).toInt()
+    return when {
+        totalMinutes < 1 -> UiText.StringResource(R.string.group_room_expires_less_than_min)
+        totalMinutes < 60 -> UiText.StringResource(R.string.group_room_expires_in_minutes, listOf(totalMinutes))
+        totalMinutes < 24 * 60 -> {
+            val hours = totalMinutes / 60
+            val mins = totalMinutes % 60
+            UiText.StringResource(R.string.group_room_expires_in_hours_minutes, listOf(hours, mins))
+        }
+        else -> {
+            val days = totalMinutes / (24 * 60)
+            val hours = (totalMinutes % (24 * 60)) / 60
+            UiText.StringResource(R.string.group_room_expires_in_days_hours, listOf(days, hours))
         }
     }
 }

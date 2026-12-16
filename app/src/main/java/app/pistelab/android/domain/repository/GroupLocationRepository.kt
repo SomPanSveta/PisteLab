@@ -66,5 +66,7 @@ interface GroupLocationRepository {
         timestampEpochMs: Long
     ) = Unit
 
+    suspend fun extendRoomBy24Hours(roomCode: String): Long? = null
+
     suspend fun leaveRoom(roomCode: String)
 }

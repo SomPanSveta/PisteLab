@@ -15,6 +15,7 @@ import app.pistelab.android.domain.group.GroupMeetupNavigator
 import app.pistelab.android.domain.group.GroupMeetupPin
 import app.pistelab.android.domain.group.GroupMeetupPinPayload
 import app.pistelab.android.domain.group.GroupQuickStatus
+import app.pistelab.android.domain.group.GroupRoomExpiryCalculator
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.repository.GroupLocationRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
@@ -80,7 +81,8 @@ private data class CustomBackendMemberPayload(
     val dailyVerticalDropM: Double? = null,
     val dailyMaxSpeedMs: Float? = null,
     val dailySkiDistanceM: Double? = null,
-    val meetupPin: GroupMeetupPinPayload? = null
+    val meetupPin: GroupMeetupPinPayload? = null,
+    val roomExpiresAtMs: Long? = null
 )
 
 /**
@@ -461,6 +463,47 @@ class HttpGroupLocationRepository internal constructor(
         manualRefreshSignals.tryEmit(Unit)
     }
 
+    override suspend fun extendRoomBy24Hours(roomCode: String): Long? {
+        val normalized = normalizeRoomCode(roomCode)
+        if (_activeRoomCode.value != normalized) return null
+
+        val now = nowEpochMsProvider()
+        val currentExpiry = _roomExpiresAtEpochMs.value
+        val newExpiresAt = GroupRoomExpiryCalculator.extendBy24Hours(
+            currentExpiresAtEpochMs = currentExpiry,
+            nowEpochMs = now
+        )
+        _roomExpiresAtEpochMs.value = newExpiresAt
+        prefs?.edit { putLong(KEY_EXPIRES_AT, newExpiresAt) }
+
+        val existingSelf = roomBeacons[normalized]?.get(localMemberId)?.takeIf { !it.left }
+        val ok = if (existingSelf != null && existingSelf.lat.isFinite() && existingSelf.lon.isFinite()) {
+            val state = ActivityState.entries.firstOrNull { it.name == existingSelf.state }
+                ?: ActivityState.IDLE
+            val beacon = buildLocalBeacon(
+                roomCode = normalized,
+                latitude = existingSelf.lat,
+                longitude = existingSelf.lon,
+                altitudeMeters = existingSelf.alt,
+                state = state,
+                timestampEpochMs = maxOf(now, existingSelf.ts + 1L)
+            )
+            applyBeaconToRoom(normalized, beacon)
+            if (isUsingCustomBackend) {
+                postToCustomBackend(normalized, beacon)
+            } else {
+                postBeaconToE2eeRelay(normalized, beacon)
+            }
+        } else if (!isUsingCustomBackend) {
+            postRoomExtensionEventToE2eeRelay(normalized, newExpiresAt, now)
+        } else {
+            true
+        }
+
+        updateSyncResult(ok)
+        return newExpiresAt
+    }
+
     override fun observeRoomMembers(roomCode: String): Flow<List<GroupLocationRepository.GroupMemberPin>> {
         val normalized = normalizeRoomCode(roomCode)
         return channelFlow {
@@ -605,7 +648,8 @@ class HttpGroupLocationRepository internal constructor(
             dailyVerticalDropM = dailyStats?.verticalDropMeters,
             dailyMaxSpeedMs = dailyStats?.maxSpeedMps,
             dailySkiDistanceM = dailyStats?.skiDistanceMeters,
-            meetupPin = currentMeetup
+            meetupPin = currentMeetup,
+            roomExpiresAtMs = _roomExpiresAtEpochMs.value
         )
     }
 
@@ -651,6 +695,25 @@ class HttpGroupLocationRepository internal constructor(
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             val ciphertext = GroupBeaconCodec.encryptMeetupEvent(roomCode, meetupPin)
+            postCiphertextToE2eeRelay(roomCode, ciphertext)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun postRoomExtensionEventToE2eeRelay(
+        roomCode: String,
+        roomExpiresAtMs: Long,
+        updatedAtMs: Long
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val ciphertext = GroupBeaconCodec.encryptRoomExtensionEvent(
+                roomCode = roomCode,
+                roomExpiresAtMs = roomExpiresAtMs,
+                updatedAtMs = updatedAtMs
+            )
             postCiphertextToE2eeRelay(roomCode, ciphertext)
         } catch (ce: CancellationException) {
             throw ce
@@ -724,6 +787,9 @@ class HttpGroupLocationRepository internal constructor(
                     is DecodedGroupPayload.MeetupEvent -> {
                         applyMeetupRecord(roomCode, decoded.meetupPin)
                     }
+                    is DecodedGroupPayload.RoomExtensionEvent -> {
+                        applyPeerRoomExpiryIfLonger(roomCode, decoded.roomExpiresAtMs)
+                    }
                     null -> Unit
                 }
             }
@@ -752,7 +818,8 @@ class HttpGroupLocationRepository internal constructor(
                     dailyVerticalDropM = beacon.dailyVerticalDropM,
                     dailyMaxSpeedMs = beacon.dailyMaxSpeedMs,
                     dailySkiDistanceM = beacon.dailySkiDistanceM,
-                    meetupPin = beacon.meetupPin
+                    meetupPin = beacon.meetupPin,
+                    roomExpiresAtMs = beacon.roomExpiresAtMs
                 )
                 val body = json.encodeToString(CustomBackendMemberPayload.serializer(), payload)
                     .toRequestBody(JSON_MEDIA_TYPE)
@@ -804,9 +871,11 @@ class HttpGroupLocationRepository internal constructor(
                             dailyVerticalDropM = p.dailyVerticalDropM,
                             dailyMaxSpeedMs = p.dailyMaxSpeedMs,
                             dailySkiDistanceM = p.dailySkiDistanceM,
-                            meetupPin = p.meetupPin
+                            meetupPin = p.meetupPin,
+                            roomExpiresAtMs = p.roomExpiresAtMs
                         )
                         p.meetupPin?.let { applyMeetupRecord(roomCode, it) }
+                        applyPeerRoomExpiryIfLonger(roomCode, p.roomExpiresAtMs)
                     }
                     pruneAndPublishPins(roomCode)
                     true
@@ -829,9 +898,21 @@ class HttpGroupLocationRepository internal constructor(
             roomMap[beacon.memberId] = beacon
         }
         beacon.meetupPin?.let { applyMeetupRecord(roomCode, it) }
+        applyPeerRoomExpiryIfLonger(roomCode, beacon.roomExpiresAtMs)
         if (emitNow) {
             pruneAndPublishPins(roomCode)
         }
+    }
+
+    private fun applyPeerRoomExpiryIfLonger(roomCode: String, incomingExpiresAtMs: Long?) {
+        if (_activeRoomCode.value != roomCode) return
+        val merged = GroupRoomExpiryCalculator.mergePeerExpiry(
+            localExpiresAtEpochMs = _roomExpiresAtEpochMs.value,
+            peerExpiresAtEpochMs = incomingExpiresAtMs,
+            nowEpochMs = nowEpochMsProvider()
+        ) ?: return
+        _roomExpiresAtEpochMs.value = merged
+        prefs?.edit { putLong(KEY_EXPIRES_AT, merged) }
     }
 
     private fun applyMeetupRecord(roomCode: String, incoming: GroupMeetupPinPayload) {
@@ -920,7 +1001,7 @@ class HttpGroupLocationRepository internal constructor(
         private const val KEY_QUICK_STATUS = "local_quick_status"
         private const val KEY_QUICK_STATUS_TS = "local_quick_status_ts"
 
-        private const val ROOM_TTL_MS = 24L * 60L * 60L * 1_000L
+        private const val ROOM_TTL_MS = GroupRoomExpiryCalculator.DEFAULT_ROOM_TTL_MS
         private const val POLL_INTERVAL_MS = 15_000L
         private const val MAX_MEMBER_STALE_MS = 4L * 60L * 60L * 1_000L
         private const val MAX_QUICK_STATUS_AGE_MS = 4L * 60L * 60L * 1_000L

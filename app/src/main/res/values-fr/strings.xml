@@ -1546,4 +1546,11 @@
     <string name="play_tip_pending">Paiement en attente de confirmation Google Play.</string>
     <string name="play_tip_failed">Le paiement Google Play n\'a pas abouti.</string>
     <string name="play_tip_retry_load">Recharger les prix Google Play</string>
+    <string name="group_room_expires_less_than_min">Expire dans &lt;1 min</string>
+    <string name="group_room_expires_in_minutes">Valide encore %1$d min</string>
+    <string name="group_room_expires_in_hours_minutes">Valide encore %1$d h %2$d min</string>
+    <string name="group_room_expires_in_days_hours">Valide encore %1$d j %2$d h</string>
+    <string name="group_extend_room_24h_action">Prolonger +24 h</string>
+    <string name="group_extend_room_max_reached">Max 7 j</string>
+    <string name="group_room_extended_snackbar">Salon prolongé de 24 h pour tout le groupe</string>
 </resources>

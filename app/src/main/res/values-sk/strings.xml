@@ -1559,4 +1559,11 @@
     <string name="play_tip_pending">Platba čaká na potvrdenie v Google Play.</string>
     <string name="play_tip_failed">Platbu cez Google Play sa nepodarilo dokončiť.</string>
     <string name="play_tip_retry_load">Znovu načítať ceny z Google Play</string>
+    <string name="group_room_expires_less_than_min">Vyprší za &lt;1 min</string>
+    <string name="group_room_expires_in_minutes">Platí ešte %1$d min</string>
+    <string name="group_room_expires_in_hours_minutes">Platí ešte %1$d h %2$d min</string>
+    <string name="group_room_expires_in_days_hours">Platí ešte %1$d d %2$d h</string>
+    <string name="group_extend_room_24h_action">Predĺžiť +24 h</string>
+    <string name="group_extend_room_max_reached">Max. 7 dní</string>
+    <string name="group_room_extended_snackbar">Miestnosť predĺžená o 24 h pre celú skupinu</string>
 </resources>

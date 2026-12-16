@@ -34,9 +34,11 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MoreTime
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,6 +58,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -122,6 +125,12 @@ fun GroupScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.group_code_copied_snackbar)
+
+    LaunchedEffect(viewModel, context) {
+        viewModel.snackbarEvents.collect { message ->
+            snackbarHostState.showSnackbar(message.asString(context))
+        }
+    }
 
     var fitAllTrigger by remember { mutableIntStateOf(0) }
     var focusedCoordinate by remember { mutableStateOf<Pair<Double, Double>?>(null) }
@@ -647,6 +656,96 @@ fun GroupScreen(
                                             color = TextPrimary,
                                             maxLines = 1
                                         )
+                                    }
+                                }
+                            }
+
+                            state.roomRemainingText?.let { remainingText ->
+                                val timerAccent = if (state.isRoomExpiringSoon) SignalAmber else TextSecondary
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SurfaceElevated,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (state.isRoomExpiringSoon) {
+                                            SignalAmber.copy(alpha = 0.7f)
+                                        } else {
+                                            BorderSubtle
+                                        }
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Schedule,
+                                            contentDescription = null,
+                                            tint = timerAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = remainingText.asString(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = if (state.isRoomExpiringSoon) {
+                                                FontWeight.SemiBold
+                                            } else {
+                                                FontWeight.Medium
+                                            },
+                                            color = if (state.isRoomExpiringSoon) SignalAmber else TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedButton(
+                                            onClick = viewModel::onExtendRoom24hClicked,
+                                            enabled = state.canExtendRoom && !state.isExtendingRoom && !state.isBusy,
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (state.canExtendRoom) {
+                                                    GlacierCyan.copy(alpha = 0.8f)
+                                                } else {
+                                                    BorderSubtle
+                                                }
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.height(40.dp)
+                                        ) {
+                                            if (state.isExtendingRoom) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = GlacierCyan
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.MoreTime,
+                                                    contentDescription = null,
+                                                    tint = if (state.canExtendRoom) GlacierCyan else TextSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.size(6.dp))
+                                                Text(
+                                                    text = stringResource(
+                                                        if (state.canExtendRoom) {
+                                                            R.string.group_extend_room_24h_action
+                                                        } else {
+                                                            R.string.group_extend_room_max_reached
+                                                        }
+                                                    ),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (state.canExtendRoom) GlacierCyan else TextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

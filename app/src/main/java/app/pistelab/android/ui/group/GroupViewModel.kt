@@ -18,6 +18,7 @@ import app.pistelab.android.domain.group.GroupLeaderboardCalculator
 import app.pistelab.android.domain.group.GroupLeaderboardMetric
 import app.pistelab.android.domain.group.GroupMeetupPin
 import app.pistelab.android.domain.group.GroupQuickStatus
+import app.pistelab.android.domain.group.GroupRoomExpiryCalculator
 import app.pistelab.android.domain.model.ActivityState
 import app.pistelab.android.domain.repository.GroupLocationRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
@@ -33,9 +34,12 @@ import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -104,7 +108,11 @@ data class GroupUiState(
     val leaderboardMetric: GroupLeaderboardMetric = GroupLeaderboardMetric.VERTICAL_DROP,
     val leaderboardEntries: List<GroupLeaderboardRowUi> = emptyList(),
     val isBusy: Boolean = false,
-    val isRefreshing: Boolean = false
+    val isRefreshing: Boolean = false,
+    val isExtendingRoom: Boolean = false,
+    val roomRemainingText: UiText? = null,
+    val isRoomExpiringSoon: Boolean = false,
+    val canExtendRoom: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -126,6 +134,9 @@ class GroupViewModel @Inject constructor(
     private val joinCodeFlow = MutableStateFlow(initialCode)
     private val isBusyFlow = MutableStateFlow(false)
     private val isRefreshingFlow = MutableStateFlow(false)
+    private val isExtendingRoomFlow = MutableStateFlow(false)
+    private val _snackbarEvents = MutableSharedFlow<UiText>(extraBufferCapacity = 2)
+    val snackbarEvents: SharedFlow<UiText> = _snackbarEvents.asSharedFlow()
     private val isScreenResumedFlow = MutableStateFlow(false)
     private val hasLocationPermissionFlow = MutableStateFlow(locationDataSource.hasLocationPermission())
     private val previewFixFlow = MutableStateFlow<RawLocationFix?>(null)
@@ -226,11 +237,13 @@ class GroupViewModel @Inject constructor(
         val joinCode: String,
         val isBusy: Boolean,
         val isRefreshing: Boolean,
+        val isExtendingRoom: Boolean,
         val hasPermission: Boolean
     )
 
     private data class SyncSlice(
         val activeRoomCode: String?,
+        val roomExpiresAtEpochMs: Long?,
         val connectionState: GroupSyncConnectionState,
         val lastSyncEpochMs: Long?,
         val previewFix: RawLocationFix?,
@@ -251,24 +264,38 @@ class GroupViewModel @Inject constructor(
         val controls: V2ControlsSlice
     )
 
+    private val busyFlagsFlow = combine(
+        isBusyFlow,
+        isRefreshingFlow,
+        isExtendingRoomFlow
+    ) { busy, refreshing, extending ->
+        Triple(busy, refreshing, extending)
+    }
+
     private val inputSliceFlow = combine(
         displayNameFlow,
         joinCodeFlow,
-        isBusyFlow,
-        isRefreshingFlow,
+        busyFlagsFlow,
         hasLocationPermissionFlow
-    ) { name, code, busy, refreshing, hasPerm ->
-        InputSlice(name, code, busy, refreshing, hasPerm)
+    ) { name, code, flags, hasPerm ->
+        InputSlice(name, code, flags.first, flags.second, flags.third, hasPerm)
+    }
+
+    private val roomIdentityFlow = combine(
+        groupRepository.activeRoomCode,
+        groupRepository.roomExpiresAtEpochMs
+    ) { roomCode, expiresAtMs ->
+        roomCode to expiresAtMs
     }
 
     private val syncSliceFlow = combine(
-        groupRepository.activeRoomCode,
+        roomIdentityFlow,
         groupRepository.connectionState,
         groupRepository.lastSyncEpochMs,
         previewFixFlow,
         nowTickerFlow
-    ) { roomCode, connState, lastSyncMs, previewFix, nowMs ->
-        SyncSlice(roomCode, connState, lastSyncMs, previewFix, nowMs)
+    ) { roomIdentity, connState, lastSyncMs, previewFix, nowMs ->
+        SyncSlice(roomIdentity.first, roomIdentity.second, connState, lastSyncMs, previewFix, nowMs)
     }
 
     private val v2ControlsFlow = combine(
@@ -424,6 +451,18 @@ class GroupViewModel @Inject constructor(
             )
         }
 
+        val remainingMs = GroupRoomExpiryCalculator.remainingMs(sync.roomExpiresAtEpochMs, nowMs)
+        val roomRemainingText = if (!activeCode.isNullOrBlank()) {
+            formatRoomRemainingUiText(sync.roomExpiresAtEpochMs, nowMs)
+        } else {
+            null
+        }
+        val isExpiringSoon = !activeCode.isNullOrBlank() &&
+            sync.roomExpiresAtEpochMs != null &&
+            remainingMs in 1L..ROOM_EXPIRING_SOON_THRESHOLD_MS
+        val canExtendRoom = !activeCode.isNullOrBlank() &&
+            GroupRoomExpiryCalculator.canExtend(sync.roomExpiresAtEpochMs, nowMs)
+
         GroupUiState(
             displayNameInput = input.displayName,
             joinCodeInput = input.joinCode,
@@ -444,7 +483,11 @@ class GroupViewModel @Inject constructor(
             leaderboardMetric = controls.leaderboardMetric,
             leaderboardEntries = rankedEntries,
             isBusy = input.isBusy,
-            isRefreshing = input.isRefreshing
+            isRefreshing = input.isRefreshing,
+            isExtendingRoom = input.isExtendingRoom,
+            roomRemainingText = roomRemainingText,
+            isRoomExpiringSoon = isExpiringSoon,
+            canExtendRoom = canExtendRoom
         )
     }.stateIn(
         scope = viewModelScope,
@@ -648,6 +691,22 @@ class GroupViewModel @Inject constructor(
         }
     }
 
+    fun onExtendRoom24hClicked() {
+        val active = groupRepository.activeRoomCode.value ?: return
+        if (isExtendingRoomFlow.value) return
+        viewModelScope.launch {
+            isExtendingRoomFlow.value = true
+            try {
+                val updated = groupRepository.extendRoomBy24Hours(active)
+                if (updated != null) {
+                    _snackbarEvents.tryEmit(UiText.StringResource(R.string.group_room_extended_snackbar))
+                }
+            } finally {
+                isExtendingRoomFlow.value = false
+            }
+        }
+    }
+
     fun onLeaveRoomClicked() {
         val active = groupRepository.activeRoomCode.value ?: return
         isPickingMeetupOnMapFlow.value = false
@@ -697,5 +756,9 @@ class GroupViewModel @Inject constructor(
         ActivityState.QUEUE -> UiText.StringResource(R.string.state_badge_queue)
         ActivityState.IDLE,
         ActivityState.UNKNOWN -> UiText.StringResource(R.string.state_badge_idle)
+    }
+
+    companion object {
+        private const val ROOM_EXPIRING_SOON_THRESHOLD_MS = 4L * 60L * 60L * 1_000L
     }
 }

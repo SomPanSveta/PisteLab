@@ -518,4 +518,138 @@ class GroupV2DomainTest {
             }
         )
     }
+
+    @Test
+    fun `GroupRoomExpiryCalculator extends by 24h, caps at 7 days, and merges peer expiry monotonically`() {
+        val now = 1_797_300_000_000L
+        val dayMs = GroupRoomExpiryCalculator.DEFAULT_ROOM_TTL_MS
+
+        // Extending a freshly created 24h room moves expiry to 48h
+        val afterFirst = GroupRoomExpiryCalculator.extendBy24Hours(now + dayMs, now)
+        assertEquals(now + 2 * dayMs, afterFirst)
+        assertTrue(GroupRoomExpiryCalculator.canExtend(afterFirst, now))
+
+        // Extending an already-expired room extends 24h from now
+        val fromExpired = GroupRoomExpiryCalculator.extendBy24Hours(now - 60_000L, now)
+        assertEquals(now + dayMs, fromExpired)
+
+        // Repeatedly extending caps cleanly at 7 days from now
+        var cursor: Long? = now + dayMs
+        repeat(10) {
+            cursor = GroupRoomExpiryCalculator.extendBy24Hours(cursor, now)
+        }
+        assertEquals(now + 7 * dayMs, cursor)
+        assertFalse(GroupRoomExpiryCalculator.canExtend(cursor, now))
+
+        // Peer merge is monotonic and clamps malformed far-future timestamps
+        val local = now + dayMs
+        assertNull(GroupRoomExpiryCalculator.mergePeerExpiry(local, now + dayMs / 2, now))
+        assertNull(GroupRoomExpiryCalculator.mergePeerExpiry(local, local, now))
+        assertEquals(now + 2 * dayMs, GroupRoomExpiryCalculator.mergePeerExpiry(local, now + 2 * dayMs, now))
+        assertEquals(now + 7 * dayMs, GroupRoomExpiryCalculator.mergePeerExpiry(local, now + 365 * dayMs, now))
+    }
+
+    @Test
+    fun `extendRoomBy24Hours encrypts and propagates new expiry to all joined peers`() = runTest {
+        data class StoredMsg(val id: String, val topic: String, val body: String)
+
+        val relayMessages = CopyOnWriteArrayList<StoredMsg>()
+        val idCounter = AtomicInteger(0)
+
+        val fakeNtfyInterceptor = Interceptor { chain ->
+            val req = chain.request()
+            val topic = req.url.pathSegments.firstOrNull().orEmpty()
+            if (req.method == "POST") {
+                val buf = Buffer()
+                req.body?.writeTo(buf)
+                val rawBody = buf.readUtf8()
+                val msgId = "msg-${idCounter.incrementAndGet()}"
+                relayMessages.add(StoredMsg(id = msgId, topic = topic, body = rawBody))
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"id":"$msgId","event":"message"}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            } else {
+                val since = req.url.queryParameter("since") ?: "all"
+                val topicMsgs = relayMessages.filter { it.topic == topic }
+                val filtered = if (since == "all") {
+                    topicMsgs
+                } else {
+                    val idx = topicMsgs.indexOfFirst { it.id == since }
+                    if (idx >= 0) topicMsgs.drop(idx + 1) else topicMsgs
+                }
+                val ndjson = filtered.joinToString("\n") { m ->
+                    val escaped = m.body.replace("\\", "\\\\").replace("\"", "\\\"")
+                    """{"id":"${m.id}","event":"message","time":1797176000,"message":"$escaped"}"""
+                }
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(ndjson.toResponseBody("application/x-ndjson".toMediaType()))
+                    .build()
+            }
+        }
+
+        val sharedClient = OkHttpClient.Builder().addInterceptor(fakeNtfyInterceptor).build()
+        val json = Json { ignoreUnknownKeys = true }
+        var fakeNow = 1_797_300_000_000L
+        val dayMs = GroupRoomExpiryCalculator.DEFAULT_ROOM_TTL_MS
+
+        val deviceA = HttpGroupLocationRepository(
+            okHttpClient = sharedClient,
+            json = json,
+            prefs = null,
+            customBackendUrlProvider = { "" },
+            customBackendApiKeyProvider = { "" },
+            relayBaseUrlProvider = { "https://relay.test" },
+            nowEpochMsProvider = { fakeNow }
+        )
+        val deviceB = HttpGroupLocationRepository(
+            okHttpClient = sharedClient,
+            json = json,
+            prefs = null,
+            customBackendUrlProvider = { "" },
+            customBackendApiKeyProvider = { "" },
+            relayBaseUrlProvider = { "https://relay.test" },
+            nowEpochMsProvider = { fakeNow }
+        )
+
+        val roomCode = deviceA.createTemporaryRoom("Marek")
+        deviceB.joinRoom(roomCode, "Zuzka")
+        assertEquals(fakeNow + dayMs, deviceA.roomExpiresAtEpochMs.value)
+        assertEquals(fakeNow + dayMs, deviceB.roomExpiresAtEpochMs.value)
+
+        // Extend BEFORE any GPS fix -> broadcasts standalone encrypted RoomExtensionEvent
+        fakeNow += 10_000L
+        val extendedOnce = deviceA.extendRoomBy24Hours(roomCode)
+        assertEquals(1_797_300_000_000L + 2 * dayMs, extendedOnce)
+        assertEquals(extendedOnce, deviceA.roomExpiresAtEpochMs.value)
+
+        assertTrue(deviceB.pollRoomOnce(roomCode))
+        assertEquals(extendedOnce, deviceB.roomExpiresAtEpochMs.value)
+
+        // Extend again AFTER publishing a GPS fix -> embeds updated roomExpiresAtMs in beacon
+        fakeNow += 10_000L
+        deviceB.publishLocation(
+            roomCode = roomCode,
+            latitude = 48.9436,
+            longitude = 19.5931,
+            altitudeMeters = 1850.0,
+            state = ActivityState.SKIING,
+            timestampEpochMs = fakeNow
+        )
+        val extendedTwice = deviceB.extendRoomBy24Hours(roomCode)
+        assertEquals(1_797_300_000_000L + 3 * dayMs, extendedTwice)
+
+        assertTrue(deviceA.pollRoomOnce(roomCode))
+        assertEquals(extendedTwice, deviceA.roomExpiresAtEpochMs.value)
+
+        // Verify all relay payloads remain encrypted
+        assertTrue(relayMessages.all { it.body.startsWith("pl1.") && !it.body.contains("room_extension") })
+    }
 }

@@ -64,7 +64,8 @@ data class GroupBeaconPayload(
     val dailyVerticalDropM: Double? = null,
     val dailyMaxSpeedMs: Float? = null,
     val dailySkiDistanceM: Double? = null,
-    val meetupPin: GroupMeetupPinPayload? = null
+    val meetupPin: GroupMeetupPinPayload? = null,
+    val roomExpiresAtMs: Long? = null
 ) {
     fun extractQuickStatus(): GroupQuickStatus = GroupQuickStatus.fromWire(quickStatus)
 
@@ -98,9 +99,29 @@ data class GroupMeetupEventPayload(
     }
 }
 
+/**
+ * Standalone encrypted room-extension event used when a member extends the room by +24h before
+ * acquiring a local GPS fix. Because it omits v1 beacon fields (`lat`/`lon`/`alt`), older clients
+ * safely skip it while updated clients extend their local room TTL immediately.
+ */
+@Serializable
+data class GroupRoomExtensionEventPayload(
+    val kind: String = KIND_ROOM_EXTENSION,
+    val roomExpiresAtMs: Long,
+    val updatedAtMs: Long
+) {
+    companion object {
+        const val KIND_ROOM_EXTENSION = "room_extension"
+    }
+}
+
 sealed interface DecodedGroupPayload {
     data class MemberBeacon(val beacon: GroupBeaconPayload) : DecodedGroupPayload
     data class MeetupEvent(val meetupPin: GroupMeetupPinPayload) : DecodedGroupPayload
+    data class RoomExtensionEvent(
+        val roomExpiresAtMs: Long,
+        val updatedAtMs: Long
+    ) : DecodedGroupPayload
 }
 
 /**
@@ -125,6 +146,15 @@ object GroupBeaconCodec {
             GroupMeetupEventPayload(meetupPin = meetupPin)
         )
 
+    fun encodeRoomExtensionEvent(roomExpiresAtMs: Long, updatedAtMs: Long): String =
+        wireJson.encodeToString(
+            GroupRoomExtensionEventPayload.serializer(),
+            GroupRoomExtensionEventPayload(
+                roomExpiresAtMs = roomExpiresAtMs,
+                updatedAtMs = updatedAtMs
+            )
+        )
+
     fun decodePayload(plaintext: String): DecodedGroupPayload? {
         val trimmed = plaintext.trim()
         if (trimmed.isEmpty()) return null
@@ -145,6 +175,17 @@ object GroupBeaconCodec {
             return DecodedGroupPayload.MeetupEvent(meetupEvent.meetupPin)
         }
 
+        // Standalone +24h room extension event (when sender had no GPS fix yet)
+        val extensionEvent = runCatching {
+            wireJson.decodeFromString(GroupRoomExtensionEventPayload.serializer(), trimmed)
+        }.getOrNull()
+        if (extensionEvent != null && extensionEvent.kind == GroupRoomExtensionEventPayload.KIND_ROOM_EXTENSION) {
+            return DecodedGroupPayload.RoomExtensionEvent(
+                roomExpiresAtMs = extensionEvent.roomExpiresAtMs,
+                updatedAtMs = extensionEvent.updatedAtMs
+            )
+        }
+
         return null
     }
 
@@ -153,6 +194,9 @@ object GroupBeaconCodec {
 
     fun encryptMeetupEvent(roomCode: String, meetupPin: GroupMeetupPinPayload): String =
         GroupRoomCrypto.encrypt(roomCode, encodeMeetupEvent(meetupPin))
+
+    fun encryptRoomExtensionEvent(roomCode: String, roomExpiresAtMs: Long, updatedAtMs: Long): String =
+        GroupRoomCrypto.encrypt(roomCode, encodeRoomExtensionEvent(roomExpiresAtMs, updatedAtMs))
 
     fun decryptPayload(roomCode: String, envelope: String): DecodedGroupPayload? {
         val plaintext = GroupRoomCrypto.decrypt(roomCode, envelope) ?: return null

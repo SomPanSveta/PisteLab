@@ -1533,4 +1533,11 @@
     <string name="play_tip_pending">Zahlung wartet auf Bestätigung bei Google Play.</string>
     <string name="play_tip_failed">Google Play-Zahlung konnte nicht abgeschlossen werden.</string>
     <string name="play_tip_retry_load">Preise von Google Play neu laden</string>
+    <string name="group_room_expires_less_than_min">Läuft in &lt;1 Min. ab</string>
+    <string name="group_room_expires_in_minutes">Gültig für %1$d Min.</string>
+    <string name="group_room_expires_in_hours_minutes">Gültig für %1$d Std. %2$d Min.</string>
+    <string name="group_room_expires_in_days_hours">Gültig für %1$d T %2$d Std.</string>
+    <string name="group_extend_room_24h_action">+24 Std. verlängern</string>
+    <string name="group_extend_room_max_reached">Max. 7 Tage</string>
+    <string name="group_room_extended_snackbar">Raum für die gesamte Gruppe um 24 Std. verlängert</string>
 </resources>

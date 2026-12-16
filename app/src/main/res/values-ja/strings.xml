@@ -1520,4 +1520,11 @@
     <string name="play_tip_pending">Google Play でお支払いを確認中です。</string>
     <string name="play_tip_failed">Google Play のお支払いを完了できませんでした。</string>
     <string name="play_tip_retry_load">Google Play の価格を再読み込み</string>
+    <string name="group_room_expires_less_than_min">残り1分未満</string>
+    <string name="group_room_expires_in_minutes">残り %1$d分</string>
+    <string name="group_room_expires_in_hours_minutes">残り %1$d時間%2$d分</string>
+    <string name="group_room_expires_in_days_hours">残り %1$d日%2$d時間</string>
+    <string name="group_extend_room_24h_action">+24時間延長</string>
+    <string name="group_extend_room_max_reached">最大7日間</string>
+    <string name="group_room_extended_snackbar">グループ全員のルーム有効期限を24時間延長しました</string>
 </resources>
