@@ -22,7 +22,7 @@ jobs:
   build-and-release:
     name: Test, Build & Publish APK
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -58,22 +58,17 @@ jobs:
       - name: Run JUnit 5 unit tests
         env:
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
-        run: ./gradlew :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :wear:testDebugUnitTest --no-daemon --console=plain
+        run: ./gradlew :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :wear:testDebugUnitTest --console=plain
 
       - name: Run Android Lint
         env:
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
-        run: ./gradlew :app:lintGithubDebug :app:lintPlayDebug --no-daemon --console=plain
-
-      - name: Assemble Debug APKs
-        env:
-          SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
-        run: ./gradlew :app:assembleGithubDebug :wear:assembleDebug --no-daemon --console=plain
+        run: ./gradlew :app:lintPlayDebug --console=plain
 
       - name: Assemble Release APKs & Google Play AABs
         env:
           SKI_PMTILES_URL: ${{ secrets.SKI_PMTILES_URL }}
-        run: ./gradlew :app:assembleGithubRelease :app:assemblePlayRelease :app:bundlePlayRelease :wear:assembleRelease :wear:bundleRelease --no-daemon --console=plain
+        run: ./gradlew :app:assembleGithubRelease :app:bundlePlayRelease :wear:assembleRelease :wear:bundleRelease --console=plain
 
       - name: Sign & package phone (GitHub + Google Play) and Wear OS artifacts
         id: package
@@ -89,16 +84,10 @@ jobs:
           mkdir -p "$OUT_DIR"
 
           TAG="${{ steps.version.outputs.tag }}"
-          DEBUG_OUT="${OUT_DIR}/PisteLab-${TAG}-debug.apk"
-          WEAR_DEBUG_OUT="${OUT_DIR}/PisteLab-wear-${TAG}-debug.apk"
           RELEASE_OUT="${OUT_DIR}/PisteLab-${TAG}-release.apk"
-          PLAY_RELEASE_APK_OUT="${OUT_DIR}/PisteLab-play-${TAG}-release.apk"
           PLAY_RELEASE_AAB_OUT="${OUT_DIR}/PisteLab-play-${TAG}-release.aab"
           WEAR_RELEASE_OUT="${OUT_DIR}/PisteLab-wear-${TAG}-release.apk"
           WEAR_RELEASE_AAB_OUT="${OUT_DIR}/PisteLab-wear-${TAG}-release.aab"
-
-          cp app/build/outputs/apk/github/debug/app-github-debug.apk "$DEBUG_OUT"
-          cp wear/build/outputs/apk/debug/wear-debug.apk "$WEAR_DEBUG_OUT"
 
           APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
           ZIPALIGN=$(find "${ANDROID_HOME}/build-tools" -name zipalign | sort -V | tail -n 1)
@@ -106,11 +95,6 @@ jobs:
           RAW_RELEASE="app/build/outputs/apk/github/release/app-github-release-unsigned.apk"
           if [[ ! -f "$RAW_RELEASE" ]]; then
             RAW_RELEASE="app/build/outputs/apk/github/release/app-github-release.apk"
-          fi
-
-          RAW_PLAY_RELEASE="app/build/outputs/apk/play/release/app-play-release-unsigned.apk"
-          if [[ ! -f "$RAW_PLAY_RELEASE" ]]; then
-            RAW_PLAY_RELEASE="app/build/outputs/apk/play/release/app-play-release.apk"
           fi
 
           RAW_PLAY_AAB="app/build/outputs/bundle/playRelease/app-play-release.aab"
@@ -122,10 +106,8 @@ jobs:
           fi
 
           ALIGNED_RELEASE="${OUT_DIR}/aligned-release.apk"
-          ALIGNED_PLAY_RELEASE="${OUT_DIR}/aligned-play-release.apk"
           ALIGNED_WEAR_RELEASE="${OUT_DIR}/aligned-wear-release.apk"
           "$ZIPALIGN" -f -p 4 "$RAW_RELEASE" "$ALIGNED_RELEASE"
-          "$ZIPALIGN" -f -p 4 "$RAW_PLAY_RELEASE" "$ALIGNED_PLAY_RELEASE"
           "$ZIPALIGN" -f -p 4 "$RAW_WEAR_RELEASE" "$ALIGNED_WEAR_RELEASE"
 
           # All phone and Wear OS artifacts MUST be signed with the exact same keystore so
@@ -166,14 +148,6 @@ jobs:
             --ks-key-alias "$KS_ALIAS" \
             --ks-pass "pass:${KS_STORE_PASS}" \
             --key-pass "pass:${KS_KEY_PASS}" \
-            --out "$PLAY_RELEASE_APK_OUT" \
-            "$ALIGNED_PLAY_RELEASE"
-
-          "$APKSIGNER" sign \
-            --ks "$KS_FILE" \
-            --ks-key-alias "$KS_ALIAS" \
-            --ks-pass "pass:${KS_STORE_PASS}" \
-            --key-pass "pass:${KS_KEY_PASS}" \
             --out "$WEAR_RELEASE_OUT" \
             "$ALIGNED_WEAR_RELEASE"
 
@@ -193,9 +167,8 @@ jobs:
             "$WEAR_RELEASE_AAB_OUT" \
             "$KS_ALIAS"
 
-          rm -f "$KS_FILE" "$ALIGNED_RELEASE" "$ALIGNED_PLAY_RELEASE" "$ALIGNED_WEAR_RELEASE"
+          rm -f "$KS_FILE" "$ALIGNED_RELEASE" "$ALIGNED_WEAR_RELEASE"
           "$APKSIGNER" verify --print-certs "$RELEASE_OUT"
-          "$APKSIGNER" verify --print-certs "$PLAY_RELEASE_APK_OUT"
           "$APKSIGNER" verify --print-certs "$WEAR_RELEASE_OUT"
           jarsigner -verify "$PLAY_RELEASE_AAB_OUT"
           jarsigner -verify "$WEAR_RELEASE_AAB_OUT"

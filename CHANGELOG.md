@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.28.3] - 2026-12-16
+
+### Fixed
+- **Release CI Timeout & Build Speedup**: Increased GitHub Actions release job timeout from `25` to `45` minutes, reused the warm Gradle daemon across steps, and dropped redundant debug APK + Play APK + duplicate lint passes so release builds (GitHub APK + Play AAB + Wear APK/AAB) complete roughly 2× faster without hitting timeouts.
+
 ## [0.28.2] - 2026-12-16
 
 ### Changed
