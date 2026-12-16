@@ -46,14 +46,14 @@ val prepareRobolectricOfflineDeps = tasks.register<Sync>("prepareRobolectricOffl
 
 android {
     namespace = "app.pistelab.android"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.pistelab.android"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 55
-        versionName = "0.28.1"
+        targetSdk = 36
+        versionCode = 56
+        versionName = "0.28.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -188,7 +188,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.health.connect.client)
     implementation(libs.androidx.profileinstaller)
-    "playImplementation"("com.android.billingclient:billing-ktx:7.1.1")
+    "playImplementation"("com.android.billingclient:billing-ktx:8.0.0")
 
     testImplementation(libs.junit4)
     testImplementation(libs.junit.jupiter.api)

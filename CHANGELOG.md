@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.28.2] - 2026-12-16
+
+### Changed
+- **Google Play 2026 Requirements (API 36 + Billing 8.0.0)**: Upgraded `compileSdk` and `targetSdk` to **36** (Android 16) in `:app` and `:wear`, and upgraded Google Play Billing Library in the `play` flavor from `7.1.1` to **`8.0.0`** (`QueryProductDetailsResult` API).
+
 ## [0.28.1] - 2026-12-16
 
 ### Fixed

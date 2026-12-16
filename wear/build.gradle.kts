@@ -5,13 +5,13 @@ plugins {
 
 android {
     namespace = "app.pistelab.wear"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         // Must match phone :app applicationId (+ .debug suffix in debug) for Wearable Data Layer sync.
         applicationId = "app.pistelab.android"
         minSdk = 30
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 38
         versionName = "0.17.0"
     }

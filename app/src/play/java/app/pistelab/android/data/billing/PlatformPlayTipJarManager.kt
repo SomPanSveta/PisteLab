@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Production Google Play Billing Library v7+ Tip Jar manager for the `play` flavor.
+ * Production Google Play Billing Library v8 Tip Jar manager for the `play` flavor.
  *
  * - Queries localized prices for `tip_coffee`, `tip_beer`, and `tip_skipass`.
  * - Launches native Play Billing purchase flows.
@@ -157,10 +157,10 @@ class PlatformPlayTipJarManager @Inject constructor(
             .setProductList(productList)
             .build()
 
-        billingClient.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
+        billingClient.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                 productDetailsMap.clear()
-                productDetailsList.forEach { details ->
+                queryProductDetailsResult.productDetailsList.forEach { details ->
                     TipJarProductId.fromProductId(details.productId)?.let { id ->
                         productDetailsMap[id] = details
                     }
