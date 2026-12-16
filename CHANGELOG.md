@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.28.1] - 2026-12-16
+
+### Fixed
+- **GitHub Releases APK Asset Selection (Legacy Updater Safety)**: Removed `PisteLab-play-vX.Y.Z-release.apk` from public GitHub Release assets (keeping `PisteLab-play-vX.Y.Z-release.aab` for Google Play Console and the Play APK inside CI workflow artifacts) so older app versions (`<= v0.25.0`) and Obtainium always select the standard GitHub release APK with in-app self-updates enabled.
+
 ## [0.28.0] - 2026-12-16
 
 ### Added

@@ -235,7 +235,6 @@ jobs:
           generate_release_notes: true
           files: |
             release-artifacts/PisteLab-${{ steps.version.outputs.tag }}-release.apk
-            release-artifacts/PisteLab-play-${{ steps.version.outputs.tag }}-release.apk
             release-artifacts/PisteLab-play-${{ steps.version.outputs.tag }}-release.aab
             release-artifacts/PisteLab-wear-${{ steps.version.outputs.tag }}-release.apk
             release-artifacts/PisteLab-wear-${{ steps.version.outputs.tag }}-release.aab
