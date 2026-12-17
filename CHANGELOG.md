@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [Unreleased]
+
+### Changed
+- **GitHub README, Wiki & Landing Page Refresh (`v0.30.0` parity)**: Updated `README.md`, `docs/index.html`, `docs/i18n.js`, and all GitHub Wiki pages (`Home`, `_Sidebar`, `_Footer`, `Maps-Offline-and-Live-Status`, `Features-and-Winter-Disciplines`, `Localization-and-Units`, `Installation-and-Updates`, `Architecture-and-Telemetry-Engine`) plus added dedicated Wiki pages for **Poland**, **Slovenia**, and **Croatia Live Packs** (9 countries, 156 resorts, 155 live feeds, 300+ webcams, 12 languages).
+
 ## [0.30.0] - 2026-12-17
 
 ### Added
