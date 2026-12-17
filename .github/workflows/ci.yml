@@ -3,8 +3,20 @@ name: Android CI
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+      - '.github/FUNDING.yml'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+      - '.github/FUNDING.yml'
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -12,9 +24,9 @@ concurrency:
 
 jobs:
   test:
-    name: Unit Tests (JUnit 5)
+    name: Unit Tests, Lint & Debug APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -30,11 +42,11 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon --console=plain
+      - name: Run unit tests (github, play & wear)
+        run: ./gradlew :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :wear:testDebugUnitTest --console=plain
 
-      - name: Run Android Lint
-        run: ./gradlew lintDebug --no-daemon --console=plain
+      - name: Run Android Lint (playDebug)
+        run: ./gradlew :app:lintPlayDebug --console=plain
 
-      - name: Assemble Debug APK
-        run: ./gradlew assembleDebug --no-daemon --console=plain
+      - name: Assemble Debug APKs (github, play & wear)
+        run: ./gradlew :app:assembleGithubDebug :app:assemblePlayDebug :wear:assembleDebug --console=plain

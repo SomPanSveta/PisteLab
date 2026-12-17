@@ -8,12 +8,24 @@
 
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/sompansveta)
 
-**PisteLab** is a native Android winter sports telemetry application (**Alpine Skiing, Snowboard, Telemark, Ski Touring, Cross-Country, and Snowshoeing**) built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow in direct sunlight (both Light Mode and pure `#000000` OLED Dark Mode) and glove-friendly operation in freezing temperatures, PisteLab delivers barometric + DEM sensor fusion, automatic 5-state segmentation, interactive 2D/3D vector ski maps, 10-day mountain snow forecast, Resort Explorer piste completion, live lift/piste status overlays, the zero-config **Slovakia, Czechia, Austria, Germany, Switzerland & Italy Live Packs** (113 built-in SK+CZ+AT+DE+CH+IT live resort feeds across 114 presets, SHMÚ stations & district weather warnings, RainViewer animated precipitation radar, ČHMÚ, GeoSphere Austria, LWD Tirol, LWD Bayern, DWD Open Data, SLF IMIS, MeteoSwiss, ODH South Tyrol, MeteoTrentino, Centro Funzionale Valle d'Aosta, ARPA Lombardia & ARPA Piemonte mountain stations, HZS, HS ČR, 7-state Austrian, Bavarian, WSL SLF Swiss & Italian Euregio/AINEVA/Livigno EAWS/ALBINA avalanche bulletins & 200+ live webcams), turn-technique IMU analytics, BLE heart-rate zones, standalone Wear OS GPS recording, zero-SDK automatic cloud backup (SAF/WebDAV), zero-config end-to-end encrypted live ski groups, and free Strava / GPX / FIT import & export.
+**PisteLab** is a native Android & Wear OS winter sports tracker (**Alpine Skiing, Snowboard, Telemark, Ski Touring, Cross-Country, and Snowshoeing**) built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow (Light Mode & pure `#000000` OLED Dark Mode) and glove-friendly operation in freezing temperatures, it combines precision barometric + DEM telemetry, offline 2D/3D ski maps, 10-day snow forecasts, **133 live European resort feeds across 7 countries**, standalone Wear OS recording, and zero-account E2EE ski groups — **100% free, ad-free, and private by design**.
 
-- **Website & 2-Step Install Guide:** [sompansveta.github.io/PisteLab](https://sompansveta.github.io/PisteLab/)
-- **Download Latest APK:** [GitHub Releases](https://github.com/SomPanSveta/PisteLab/releases/latest) *(built & published automatically by [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) on every `v*` tag)*
-- **Automatic Updates (In-App, Obtainium & IzzyOnDroid-Ready):** PisteLab includes a built-in 1-tap in-app APK updater (with live progress & SHA-256 verification), supports [Obtainium](https://obtainium.imranr.dev/) (`https://github.com/SomPanSveta/PisteLab` or [`obtainium-pistelab.json`](https://sompansveta.github.io/PisteLab/obtainium-pistelab.json)), and ships clean `dependenciesInfo`-free APKs with Fastlane metadata ready for [IzzyOnDroid / F-Droid](docs/IZZYONDROID_SUBMISSION.md).
-- **Per-Asset Download Stats (JSON):** [GitHub Releases API](https://api.github.com/repos/SomPanSveta/PisteLab/releases) (`download_count` per `.apk`) · [Repository Traffic](https://github.com/SomPanSveta/PisteLab/graphs/traffic) · [Report a Bug / Feature Request](https://github.com/SomPanSveta/PisteLab/issues)
+- **Website & Install Guide:** [sompansveta.github.io/PisteLab](https://sompansveta.github.io/PisteLab/) · [Privacy Policy](https://sompansveta.github.io/PisteLab/privacy.html)
+- **Download Latest Release:** [GitHub Releases](https://github.com/SomPanSveta/PisteLab/releases/latest) *(phone APK, Wear OS APK, and Google Play AABs built automatically on every `v*` tag)*
+- **Google Play & Distribution Flavors:** Ships two Gradle flavors from one codebase — `github` (built-in 1-tap APK updater + SHA-256 verification, [Obtainium](https://obtainium.imranr.dev/), and [IzzyOnDroid / F-Droid](docs/IZZYONDROID_SUBMISSION.md)) and `play` (100% Google Play compliant with Play Billing 8.0.0 voluntary Tip Jar).
+- **Community & Feedback:** [Report a Bug / Request a Resort](https://github.com/SomPanSveta/PisteLab/issues) · [Contributing Guide](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
+
+### Live European Mountain Coverage (134 Resorts · 133 Live Feeds · Zero API Keys)
+
+| Country | Resorts (Live) | Mountain Weather & Snow Stations | Official Avalanche Bulletins | Verified Webcams |
+| :--- | :---: | :--- | :--- | :---: |
+| **Slovakia (`SK`)** | 15 (15 live) | 20 SHMÚ 1-min stations + district warnings | HZS (`laviny.sk`, 8 regions) | 36 |
+| **Czechia (`CZ`)** | 12 (11 live) | 24 ČHMÚ 10-min stations | HS ČR / EAWS (3 regions) | 12+ |
+| **Austria (`AT`)** | 24 (24 live) | 31 GeoSphere TAWES + 266 LWD Tirol | ALBINA / EAWS (7 states, 141 micro-regions) | 35+ |
+| **Germany (`DE`)** | 18 (18 live) | 20 LWD Bayern + 13 DWD Open Data | LWD Bayern EAWS (`DE-BY-11..60`) | 40 |
+| **Switzerland (`CH`)** | 20 (20 live) | 207 SLF IMIS + 160 MeteoSwiss | WSL SLF EAWS (133 `CH-*` micro-regions) | 40 |
+| **Italy (`IT`)** | 25 (25 live) | 1,000+ ODH / MeteoTrentino / VdA / ARPA | Euregio + AINEVA + Livigno (119 micro-regions) | 50 |
+| **Poland (`PL`)** | 20 (20 live) | 37 IMGW-PIB mountain stations | TOPR (`PL-12`) & GOPR (`PL-01..03`) EAWS | 36 |
 
 ---
 
@@ -65,7 +77,7 @@
 - **One-Tap Offline Resort Packs & Deferred Enrichment (`ResortOfflineManager`, `SessionEnrichmentWorker`):** Caches valley maps, Terrarium DEM tiles (z13–14), and OSM pistes/lifts offline; `WorkManager` automatically completes historical weather, DEM re-fusion, and OSM matching once connectivity returns.
 
 ### Live Group Sharing, Photos, Safety & Integrations
-- **Zero-Config E2EE Live Ski Groups — "Where are you?" (`GroupRoomCrypto`, `HttpGroupLocationRepository`, `GroupScreen`):** Temporary 24-hour ski group rooms with 6-character codes, scannable ISO/IEC 18004 QR codes, `pistelab://group/{code}` deep links, live interactive Group Map + main map member pins, tap-member-to-focus camera, and foreground/background adaptive GPS publishing. Uses **AES-256-GCM end-to-end encryption** over a zero-config serverless HTTPS relay (`ntfy.sh`) by default (with optional custom `GROUP_SYNC_URL` override).
+- **Zero-Config E2EE Live Ski Groups — "Where are you?" (`GroupRoomCrypto`, `HttpGroupLocationRepository`, `GroupScreen`):** Temporary 24-hour ski group rooms with **1-tap `+24 h` extension** (repeatable up to 7 days with E2EE peer sync so multi-day trips never need re-inviting), 6-character codes, scannable ISO/IEC 18004 QR codes, `pistelab://group/{code}` deep links, shared Meet-up Pin with compass direction, glove-friendly quick statuses, opt-in daily leaderboard, and AES-256-GCM end-to-end encryption over a zero-config serverless HTTPS relay (`ntfy.sh`) by default (with optional custom `GROUP_SYNC_URL` override).
 - **EXIF Geo-Tagged Day Photos (`SessionPhotoMatcher`, `SessionPhotoRepository`):** Attach gallery photos to any ski day — EXIF GPS (`<= 2.5 km`) or capture timestamp (`<= 15 min`) pins them onto the ski map and allows 1-tap use as **Ski Card** background.
 - **Standalone Wear OS Watch Recording, Companion & Tile (`:wear`, `WearStandaloneTrackingService`, `WearStandaloneSessionIngester`, `WearDataLayerBridge`, `PisteLabWearTileService`):** `standalone="true"` pure `#000000` OLED Wear OS app supporting both phone-companion control (giant speed, piste/lift HUD, remote Start/Pause/Stop, wrist HR fallback) AND phone-free standalone 1 Hz GPS + barometer + wrist HR recording with crash-safe local storage, 6-discipline selection, automatic GZIP sync over Wearable Data Layer into PisteLab's full phone Physics v2 pipeline, and a glanceable ProtoLayout Tile — wrapped safely so non-GMS phones never crash.
 - **Automatic Cloud Backup (`AutoCloudBackupManager`, `AutoBackupWorker`, `SettingsAutoCloudBackupSection`):** Zero-SDK, zero-account background WorkManager backup (24h periodic + 30s debounced on mutations) supporting **SAF Google Drive / Cloud File**, **SAF Synced Folder** (3-snapshot rotation), and **HTTPS WebDAV** (Nextcloud/ownCloud/Synology with Android Keystore AES-256-GCM password encryption), Wi-Fi-only constraint, empty-history clobber guard, and merge restore.
@@ -185,10 +197,10 @@ See also:
 
 ### Prerequisites
 - Android Studio Ladybug / Meerkat or newer (JDK 17+)
-- Android SDK API 35 (`minSdk = 26`, `targetSdk = 35`)
+- Android SDK API 36 (`minSdk = 26`, `targetSdk = 36`, `compileSdk = 36`)
 
 ### Optional Local Configuration (`local.properties`)
-The project compiles and runs **100% out of the box without any API keys** (including maps, weather, OSM pistes, Slovakia, Czechia, Austria, Germany, Switzerland & Italy Live Pack feeds, Strava Web Upload, and E2EE live ski groups). Optional overrides can be added to the git-ignored `local.properties` in the project root:
+The project compiles and runs **100% out of the box without any API keys** (including maps, weather, OSM pistes, all 7 regional Live Packs, Strava Web Upload, and E2EE live ski groups). Optional overrides can be added to the git-ignored `local.properties` in the project root:
 
 ```properties
 # Optional: Self-hosted OpenSkiData PMTiles v3 archive (see tools/ski-tiles/README.md)
@@ -205,13 +217,13 @@ STRAVA_CLIENT_SECRET=your_strava_client_secret
 ```
 
 ### Build & Verification
-Run Gradle tasks sequentially:
+PisteLab defines two `distribution` product flavors (`github` default, `play` Google Play compliant). Run Gradle tasks sequentially:
 
 ```bash
-./gradlew testDebugUnitTest
-./gradlew lintDebug
-./gradlew assembleDebug
-./gradlew assembleRelease
+./gradlew :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :wear:testDebugUnitTest
+./gradlew :app:lintPlayDebug
+./gradlew :app:assembleGithubDebug :app:assemblePlayDebug :wear:assembleDebug
+./gradlew :app:assembleGithubRelease :app:bundlePlayRelease :wear:assembleRelease
 ```
 
 ### Self-Hosted Ski Vector Tiles (Optional)
@@ -249,3 +261,4 @@ PisteLab follows [Semantic Versioning](https://semver.org/). Every code change b
 - Germany Live Pack data: `Intermaps Live` (`winter.intermaps.com` across 13 German resorts) · `GermanHtmlResortStatusParser` (`winklmoosalm.de`, `bergbahnen-hindelang-oberjoch.de`, `skigebiet-willingen.de`, `wurmberg-seilbahn.de`, `wendelsteinbahn.de`) · `Lawinenwarndienst Bayern` (`api-la-dok.bayern.de` 20 high-alpine stations & `static.de-by.lawinen-warnung.eu` EAWS CAAMLv6 avalanche bulletins `DE-BY-11`..`DE-BY-60`) · `Deutscher Wetterdienst (DWD)` (`opendata.dwd.de` POI CSV, 13 mountain stations) · `www.foto-webcam.eu`, `Feratel`, and direct resort webcams (40 DE cameras)
 - Switzerland Live Pack data: `Intermaps Live` (`winter.intermaps.com` across 16 Swiss resorts) · `SwissNativeResortStatusParser` (Zermatt – Matterhorn, Flims Laax Falera, Adelboden–Lenk, Flumserberg) · `WSL Institute for Snow and Avalanche Research SLF` (`measurement-api.slf.ch` 207 IMIS high-alpine stations & `aws.slf.ch/api/bulletin/caaml/{en,de,fr,it}/json` EAWS CAAMLv6 avalanche bulletins across 133 `CH-*` micro-regions) · `MeteoSwiss / Federal Office of Meteorology and Climatology` (`data.geo.admin.ch` `VQHA80.csv` 160 SwissMetNet 10-min stations) · `Roundshot`, `Feratel`, `Panomax`, `sky-cam.ch`, and official resort webcams (40 CH cameras)
 - Italy Live Pack data: `Intermaps Live` (`winter.intermaps.com` across 6 Italian resorts) · `Open Data Hub South Tyrol` (CC0 JSON across 11 Dolomites & South Tyrol resorts, 274 live stations & 81 ski snow points) · `ItalianNativeResortStatusParser` (8 Tier-1 native feeds: Madonna di Campiglio, Ponte di Legno – Tonale, Paganella, Livigno, Bormio, Breuil-Cervinia, La Thuile, Pila) · `MeteoTrentino` (55 Trentino snow fields & weather stations) · `Centro Funzionale Valle d'Aosta` (92 stations up to 3,100 m) · `ARPA Lombardia` (317 active stations / 50 snow sensors) · `ARPA Piemonte` (374 stations / 79 snow sensors) · `Euregio Avalanche Report` (`IT-32-BZ` 29 + `IT-32-TN` 21 = 50 micro-regions) · `AINEVA` (`IT-21`, `IT-23`, `IT-25`, `IT-34`, `IT-36`, `IT-57` = 68 micro-regions) · `Livigno` (`IT-25-SO-LI`) · `Panomax`, `Feratel`, `www.foto-webcam.eu`, and official resort webcams (50 IT cameras)
+- Poland Live Pack data: `TMR` (`szczyrkowski.pl`) · `Tatry Super Ski` (8 Podhale resorts JSON) · `PKL` (Kasprowy Wierch, Jaworzyna Krynicka, Mosorny Groń) · `PolishNativeResortStatusParser` (8 Sudety & Beskidy resorts) · `IMGW-PIB Open Data` (37 mountain weather & snow stations) · `TOPR` (`PL-12`) & `GOPR` (`PL-01`..`PL-03`) official EAWS CAAMLv6 avalanche bulletins · Direct resort & `WebCamera.pl` webcams (36 PL cameras)
