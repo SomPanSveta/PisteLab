@@ -53,6 +53,7 @@ object EmergencyResolver {
         "FR" to EmergencyContactInfo("FR", "112", "PGHM / Secours en montagne", "15"),
         "DE" to EmergencyContactInfo("DE", "112", "Bergwacht", "112"),
         "SI" to EmergencyContactInfo("SI", "112", "GRZS", "112"),
+        "HR" to EmergencyContactInfo("HR", "112", "HGSS", "112"),
         "NO" to EmergencyContactInfo("NO", "112", "Fjellredning / Emergency", "112"),
         "SE" to EmergencyContactInfo("SE", "112", "Fjällräddningen / Emergency", "112"),
         "FI" to EmergencyContactInfo("FI", "112", "Emergency", "112"),
@@ -193,6 +194,22 @@ object EmergencyResolver {
             46.50 to 16.55,
             46.68 to 16.00,
             46.48 to 14.80
+        ),
+        // Croatia (evaluated after SI; covers Sljeme, Platak, Bjelolasica, Gorski Kotar, Dalmatia)
+        CountryPolygon.of(
+            "HR",
+            45.45 to 13.50,
+            44.80 to 13.85,
+            43.50 to 15.80,
+            42.40 to 18.55,
+            42.65 to 18.55,
+            43.55 to 17.15,
+            44.20 to 16.45,
+            45.20 to 15.95,
+            45.10 to 19.45,
+            45.90 to 18.95,
+            46.55 to 16.55,
+            45.48 to 15.25
         ),
         // Poland (evaluated after CZ and SK so Tatra & Krkonoše ridges are respected)
         CountryPolygon.of(

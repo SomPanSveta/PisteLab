@@ -1428,6 +1428,9 @@
     <string name="si_avalanche_expand_details">显示官方 ARSO 详情</string>
     <string name="si_avalanche_open_portal_action">打开官方 ARSO 雪崩门户</string>
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
+    <string name="regional_country_filter_hr">克罗地亚</string>
+    <string name="hr_weather_section_title">克罗地亚山地气象站（实时）</string>
+    <string name="hr_weather_source_attribution">实时山地数据 · DHMZ</string>
     <!-- Slovakia Pro Pack -->
     <string name="shmu_alerts_section_title">SHMÚ 气象预警</string>
     <string name="shmu_alerts_source_attribution">官方预警 · SHMÚ / Meteoalarm</string>

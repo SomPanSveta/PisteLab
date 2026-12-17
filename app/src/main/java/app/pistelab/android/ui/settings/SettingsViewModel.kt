@@ -174,6 +174,7 @@ data class SettingsUiState(
             LanguageOptionUi("cs", UiText.StringResource(R.string.language_name_cs)),
             LanguageOptionUi("pl", UiText.StringResource(R.string.language_name_pl)),
             LanguageOptionUi("sl", UiText.StringResource(R.string.language_name_sl)),
+            LanguageOptionUi("hr", UiText.StringResource(R.string.language_name_hr)),
             LanguageOptionUi("de", UiText.StringResource(R.string.language_name_de)),
             LanguageOptionUi("fr", UiText.StringResource(R.string.language_name_fr)),
             LanguageOptionUi("it", UiText.StringResource(R.string.language_name_it)),

@@ -82,6 +82,17 @@ class EmergencyResolverTest {
         assertEquals("SI", kranjska.countryIsoCode)
         assertEquals("112", kranjska.primaryNumber)
 
+        // Sljeme / Medvednica & Platak (Croatia) -> 112 (HGSS)
+        val sljeme = EmergencyResolver.resolve(latitude = 45.9000, longitude = 15.9500)
+        assertEquals("HR", sljeme.countryIsoCode)
+        assertEquals("112", sljeme.primaryNumber)
+        assertEquals("HGSS", sljeme.serviceName)
+
+        val platak = EmergencyResolver.resolve(latitude = 45.4300, longitude = 14.5700)
+        assertEquals("HR", platak.countryIsoCode)
+        assertEquals("112", platak.primaryNumber)
+        assertEquals("HGSS", platak.serviceName)
+
         // Whistler (Canada) -> 911
         val whistler = EmergencyResolver.resolve(latitude = 50.1163, longitude = -122.9574)
         assertEquals("CA", whistler.countryIsoCode)

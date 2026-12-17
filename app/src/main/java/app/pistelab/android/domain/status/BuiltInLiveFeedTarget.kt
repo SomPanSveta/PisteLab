@@ -1,5 +1,6 @@
 package app.pistelab.android.domain.status
 
+import app.pistelab.android.domain.croatia.CroatianResortKey
 import app.pistelab.android.domain.slovakia.TmrResortKey
 import app.pistelab.android.domain.slovenia.SlovenianResortKey
 import java.util.Locale
@@ -359,6 +360,17 @@ sealed interface BuiltInLiveFeedTarget {
         val key: SlovenianResortKey
     ) : BuiltInLiveFeedTarget {
         override val cacheKeySlug: String = "si_live_${key.slug}"
+        override val canonicalName: String = key.canonicalName
+        override val providerName: String = key.providerName
+    }
+
+    /**
+     * Croatian ski resort served via the single-request SkiResort.info batch live feed.
+     */
+    data class CroatianResort(
+        val key: CroatianResortKey
+    ) : BuiltInLiveFeedTarget {
+        override val cacheKeySlug: String = "hr_live_${key.slug}"
         override val canonicalName: String = key.canonicalName
         override val providerName: String = key.providerName
     }

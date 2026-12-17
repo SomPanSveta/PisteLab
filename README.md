@@ -8,14 +8,14 @@
 
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/sompansveta)
 
-**PisteLab** is a native Android & Wear OS winter sports tracker (**Alpine Skiing, Snowboard, Telemark, Ski Touring, Cross-Country, and Snowshoeing**) built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow (Light Mode & pure `#000000` OLED Dark Mode) and glove-friendly operation in freezing temperatures, it combines precision barometric + DEM telemetry, offline 2D/3D ski maps, 10-day snow forecasts, **149 live European resort feeds across 8 countries**, standalone Wear OS recording, and zero-account E2EE ski groups — **100% free, ad-free, and private by design**.
+**PisteLab** is a native Android & Wear OS winter sports tracker (**Alpine Skiing, Snowboard, Telemark, Ski Touring, Cross-Country, and Snowshoeing**) built with Kotlin, Jetpack Compose, Material 3, Room, Hilt, and MapLibre Native. Designed for high-contrast visibility on snow (Light Mode & pure `#000000` OLED Dark Mode) and glove-friendly operation in freezing temperatures, it combines precision barometric + DEM telemetry, offline 2D/3D ski maps, 10-day snow forecasts, **155 live European resort feeds across 9 countries**, standalone Wear OS recording, and zero-account E2EE ski groups — **100% free, ad-free, and private by design**.
 
 - **Website & Install Guide:** [sompansveta.github.io/PisteLab](https://sompansveta.github.io/PisteLab/) · [Privacy Policy](https://sompansveta.github.io/PisteLab/privacy.html)
 - **Download Latest Release:** [GitHub Releases](https://github.com/SomPanSveta/PisteLab/releases/latest) *(phone APK, Wear OS APK, and Google Play AABs built automatically on every `v*` tag)*
 - **Google Play & Distribution Flavors:** Ships two Gradle flavors from one codebase — `github` (built-in 1-tap APK updater + SHA-256 verification, [Obtainium](https://obtainium.imranr.dev/), and [IzzyOnDroid / F-Droid](docs/IZZYONDROID_SUBMISSION.md)) and `play` (100% Google Play compliant with Play Billing 8.0.0 voluntary Tip Jar).
 - **Community & Feedback:** [Report a Bug / Request a Resort](https://github.com/SomPanSveta/PisteLab/issues) · [Contributing Guide](CONTRIBUTING.md) · [Security Policy](SECURITY.md)
 
-### Live European Mountain Coverage (150 Resorts · 149 Live Feeds · Zero API Keys)
+### Live European Mountain Coverage (156 Resorts · 155 Live Feeds · Zero API Keys)
 
 | Country | Resorts (Live) | Mountain Weather & Snow Stations | Official Avalanche Bulletins | Verified Webcams |
 | :--- | :---: | :--- | :--- | :---: |
@@ -27,6 +27,7 @@
 | **Italy (`IT`)** | 25 (25 live) | 1,000+ ODH / MeteoTrentino / VdA / ARPA | Euregio + AINEVA + Livigno (119 micro-regions) | 50 |
 | **Poland (`PL`)** | 20 (20 live) | 37 IMGW-PIB mountain stations | TOPR (`PL-12`) & GOPR (`PL-01..03`) EAWS | 36 |
 | **Slovenia (`SI`)** | 16 (16 live) | 24 ARSO 10-min mountain & snow stations | ARSO / EAWS (8 `SI-*` micro-regions, SL/EN) | 46 |
+| **Croatia (`HR`)** | 6 (6 live) | 15 DHMZ hourly weather + daily snow stations | *None published officially in HR* | 16 |
 
 ---
 
@@ -87,7 +88,7 @@
 - **Glove-Ready UI, 1-Tap Pre-Start, Collapsible Settings, Endurance Mode & Live GNSS (`EnduranceMonitor`, `LocationDataSource`):** Light & pure `#000000` OLED Dark themes, tabular numerals (`tnum`), streamlined **1-tap Pre-Start screen** with a compact remembered **Discipline & Gear** pill (quick picker sheet on demand), Settings organized into **4 clean collapsible groups** (*Map & Display*, *Tracking, Watch & Safety*, *Backup, Offline & Integrations*, *App, Updates & Support*), `>= 64 dp` primary buttons, Long-Press Stop, Pocket Touch Lock, double-press volume pause/resume, `S` / `M` / `L` display scaling, live GNSS satellite / L1+L5 carrier diagnostics, and Cold-Weather Endurance Mode for all-day sub-zero battery life.
 - **Dynamic Voice Announcements (`VoiceAnnouncer`) & Global Offline Mountain Rescue SOS (`EmergencyResolver`):** Per-app-locale TTS run summaries (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`) and offline GPS-to-country rescue number lookup (SK `18300`, CZ `1210`, AT `140`, IT `118`, CH `1414`, PL `985`, US/CA `911`, JP `110`, AU `000`, NZ `111`, fallback `112`) with DD + DMS coordinates and `ACTION_DIAL`.
 - **GPX 1.1 & Native Binary `.fit` Batch Import/Export + Free Strava Upload + Full `.zip` Backup:** Multi-file batch import of `.gpx` and Garmin/Wahoo binary `.fit` files (`FitParser`, `GpxParser`, `GpxSessionImporter`) with 60 s duplicate detection; lossless GPX 1.1 export (`<pistelab:speed/accuracy/pressure>` + Garmin `TrackPointExtension v2`); assisted 1-click **Strava Web Upload** (from both Session Detail and History `⋮` menu) + optional Strava OAuth 2.0 API upload; portable full-season `.zip` export & merge restore (`SeasonBackupManager`).
-- **11-Language Localization (`Per-App Language`):** Full CLDR `<plurals>` and UI support for **English**, **Slovenčina**, **Čeština**, **Polski**, **Slovenščina**, **Deutsch**, **Français**, **Italiano**, **Español**, **日本語**, and **简体中文**, verified by `LocalizationIntegrityTest`.
+- **12-Language Localization (`Per-App Language`):** Full CLDR `<plurals>` and UI support for **English**, **Slovenčina**, **Čeština**, **Polski**, **Slovenščina**, **Hrvatski**, **Deutsch**, **Français**, **Italiano**, **Español**, **日本語**, and **简体中文**, verified by `LocalizationIntegrityTest`.
 
 ---
 

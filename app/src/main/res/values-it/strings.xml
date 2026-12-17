@@ -1454,6 +1454,9 @@
     <string name="si_avalanche_expand_details">Mostra dettagli ufficiali ARSO</string>
     <string name="si_avalanche_open_portal_action">Apri portale ufficiale valanghe ARSO</string>
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
+    <string name="regional_country_filter_hr">Croazia</string>
+    <string name="hr_weather_section_title">Stazioni montane croate (Live)</string>
+    <string name="hr_weather_source_attribution">Dati montani in tempo reale · DHMZ</string>
     <!-- Slovakia Pro Pack -->
     <string name="shmu_alerts_section_title">Allerte meteo SHMÚ</string>
     <string name="shmu_alerts_source_attribution">Allerte ufficiali · SHMÚ / Meteoalarm</string>

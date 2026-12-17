@@ -36,6 +36,8 @@ import app.pistelab.android.domain.poland.ImgwStationReading
 import app.pistelab.android.domain.poland.PolandStationsSnapshot
 import app.pistelab.android.domain.poland.PolishAvalancheCatalog
 import app.pistelab.android.domain.poland.PolishAvalancheRegion
+import app.pistelab.android.domain.croatia.CroatiaStationsSnapshot
+import app.pistelab.android.domain.croatia.DhmzStationReading
 import app.pistelab.android.domain.slovenia.ArsoStationReading
 import app.pistelab.android.domain.slovenia.SloveniaStationsSnapshot
 import app.pistelab.android.domain.slovenia.SlovenianAvalancheCatalog
@@ -814,6 +816,55 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapCroatiaStations(
+        snapshot: CroatiaStationsSnapshot,
+        measurementSystem: MeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): ShmuStationsCardUi? {
+        if (snapshot.stations.isEmpty()) return null
+        val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, locale)
+
+        val items = snapshot.stations.map { r: DhmzStationReading ->
+            ShmuStationItemUi(
+                stationId = r.station.id.hashCode(),
+                stationName = r.station.name,
+                elevation = UnitFormatter.formatAltitude(
+                    meters = r.station.elevationMeters.toDouble(),
+                    preference = measurementSystem,
+                    locale = locale
+                ),
+                observedAtEpochMs = r.observedAtEpochMs ?: snapshot.fetchedAtEpochMs,
+                temperature = r.temperatureC?.let {
+                    UnitFormatter.formatTemperature(it.toFloat(), measurementSystem, locale)
+                },
+                windSpeed = r.windSpeedMs?.let {
+                    UnitFormatter.formatLiveSpeed(it.toFloat(), measurementSystem, locale)
+                },
+                windGust = null,
+                windDirectionResId = r.windDirectionDeg?.toFloat()?.let(UnitFormatter::compassDirectionResId),
+                isWindHoldRisk = r.isWindHoldRisk,
+                pressure = r.pressureHpa?.let { UnitFormatter.formatPressureHpa(it.toFloat(), locale) },
+                humidityPct = r.humidityPercent,
+                snowDepth = r.snowDepthMeters?.takeIf { it >= 0.005 }?.let {
+                    UnitFormatter.formatSnowDepthMeters(it, resolvedSystem, locale)
+                },
+                visibility = null,
+                newSnow24h = r.newSnow24hMeters?.takeIf { it >= 0.005 }?.let {
+                    UnitFormatter.formatSnowDepthMeters(it, resolvedSystem, locale)
+                },
+                sourceTag = "DHMZ"
+            )
+        }
+
+        return ShmuStationsCardUi(
+            fetchedAtEpochMs = snapshot.fetchedAtEpochMs,
+            isStale = snapshot.isStale,
+            stations = items,
+            title = UiText.StringResource(R.string.hr_weather_section_title),
+            sourceAttribution = UiText.StringResource(R.string.hr_weather_source_attribution)
+        )
+    }
+
     fun mapRegionalStations(
         result: RegionalWeatherResult,
         measurementSystem: MeasurementSystem,
@@ -827,6 +878,7 @@ object SlovakiaLiveUiMappers {
         is RegionalWeatherResult.Italy -> mapItalyStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Poland -> mapPolandStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Slovenia -> mapSloveniaStations(result.snapshot, measurementSystem, locale)
+        is RegionalWeatherResult.Croatia -> mapCroatiaStations(result.snapshot, measurementSystem, locale)
     }
 
     fun mapHzsBulletin(
@@ -1362,6 +1414,7 @@ object SlovakiaLiveUiMappers {
             isStale = result.isStale,
             locale = locale
         )
+        ResortCountry.HR -> null
     }
 
     private fun mapElevationRatings(

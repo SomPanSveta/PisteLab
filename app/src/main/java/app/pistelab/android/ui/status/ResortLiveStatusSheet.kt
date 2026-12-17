@@ -518,6 +518,14 @@ class ResortLiveStatusViewModel @Inject constructor(
                                 isWindHoldRisk = r.isWindHoldRisk
                             )
                         }
+                        is RegionalWeatherResult.Croatia -> weather.snapshot.stations.firstOrNull()?.let { r ->
+                            CompactStationReading(
+                                stationName = r.station.name,
+                                temperatureC = r.temperatureC?.toFloat(),
+                                windSpeedMps = r.windSpeedMs?.toFloat(),
+                                isWindHoldRisk = r.isWindHoldRisk
+                            )
+                        }
                         null -> null
                     }
                 }

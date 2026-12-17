@@ -3,6 +3,19 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.30.0] - 2026-12-17
+
+### Added
+- **Croatia Live Pack (`HR` — 6 Active Ski Resorts, 15 DHMZ Mountain Stations & 16 Verified Webcams)**:
+  - **6 Built-In Active Croatian Ski Resort Presets — ALL 6 with Live Lift, Slope & Snow Status**: *Platak* (Gorski Kotar / Rijeka), *Sljeme – Medvednica* (Zagreb), *Čelimbaša – Mrkopalj*, *Mukinje – Plitvice*, *Vučići – Ogulin*, and *Petehovac – Delnice* — backed by a single 15-minute cached batch feed (`skiresort.info/livedatalist.json`) reporting live open/total lifts, open/total piste km, valley/summit snow depth, snow quality, and operating status (abandoned/permanently closed sites such as Bjelolasica are intentionally excluded).
+  - **15 Official DHMZ Mountain, Highland & Ski-Area Weather & Snow Stations**: Real-time hourly XML observations (`vrijeme.hr/hrvatska_n.xml`) merged with daily snow depth & 24h new snow XML (`vrijeme.hr/snijeg_n.xml`) across Zavižan (1,594 m), RC Puntijarka / Sljeme (988 m), Parg-Čabar (863 m), Crni Lug – NP Risnjak, NP Plitvička jezera, Gospić, Otočac, Ogulin, Plaški, Bosiljevo, Ličko Lešće, Knin, Rijeka, Zagreb-Maksimir, and Karlovac (SI units, mountain station pressure `*` normalization, 10-min cache with offline stale fallback).
+  - **16 Binary-Verified Live HTTPS JPEG Webcams**: Live resort & mountain cameras across Platak (Radeševo, Parking), Sljeme – Medvednica (3 views), Petehovac – Delnice, Fužine, Skrad – Zeleni Vir, Kamačnik, Ogulin (3 views), Korenica / Plitvice, Japetić, and Plešivica.
+  - **Honest Avalanche Handling**: Croatia publishes no official daily EAWS / CAAMLv6 avalanche bulletin, so PisteLab displays no fabricated avalanche banner for `HR` resorts.
+  - **Unified 9-Country Regional Coverage (`SK`, `CZ`, `AT`, `DE`, `CH`, `IT`, `PL`, `SI`, `HR`)**: Total catalog expanded to **156 resort presets** and **155 built-in live feeds** with `Croatia` (`HR`) filter chips and `hr-*` locale-prioritized country ordering.
+- **Croatian App Language (`hr` / Hrvatski — 12th Language) & HGSS Mountain Rescue**:
+  - Added complete `res/values-hr/strings.xml` with 100% key parity, natural Croatian skiing/mountaineering terminology, and full CLDR Croatian `<plurals>` (`one`, `few`, `other`).
+  - Wired `hr` into `locales_config.xml`, Settings language selector, `EmergencyResolver` (Croatia polygon + `112` / HGSS), and `LocalizationIntegrityTest` (verifying all 12 languages).
+
 ## [0.29.0] - 2026-12-17
 
 ### Added

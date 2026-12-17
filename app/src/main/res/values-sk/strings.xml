@@ -1467,6 +1467,9 @@
     <string name="si_avalanche_expand_details">Zobraziť oficiálne detaily ARSO</string>
     <string name="si_avalanche_open_portal_action">Otvoriť oficiálny lavínový portál ARSO</string>
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
+    <string name="regional_country_filter_hr">Chorvátsko</string>
+    <string name="hr_weather_section_title">Chorvátske horské stanice (Live)</string>
+    <string name="hr_weather_source_attribution">Aktuálne horské dáta · DHMZ</string>
     <!-- Slovakia Pro Pack: SHMÚ výstrahy, zrážkový radar, čakacie doby a Chopok Link Guard -->
     <string name="shmu_alerts_section_title">Výstrahy SHMÚ</string>
     <string name="shmu_alerts_source_attribution">Oficiálne výstrahy · SHMÚ / Meteoalarm</string>

@@ -2,6 +2,7 @@ package app.pistelab.android.data.remote.regional
 
 import app.pistelab.android.data.remote.austria.AustriaAvalancheRepository
 import app.pistelab.android.data.remote.austria.AustriaWeatherRepository
+import app.pistelab.android.data.remote.croatia.CroatiaWeatherRepository
 import app.pistelab.android.data.remote.czechia.ChmuWeatherRepository
 import app.pistelab.android.data.remote.czechia.HsCzAvalancheRepository
 import app.pistelab.android.data.remote.germany.GermanyAvalancheRepository
@@ -21,6 +22,7 @@ import app.pistelab.android.domain.austria.AustriaStationsSnapshot
 import app.pistelab.android.domain.austria.AustrianAvalancheCatalog
 import app.pistelab.android.domain.austria.AustrianFederalState
 import app.pistelab.android.domain.austria.AustrianStationsAndWebcams
+import app.pistelab.android.domain.croatia.CroatiaStationsSnapshot
 import app.pistelab.android.domain.czechia.ChmuStationsSnapshot
 import app.pistelab.android.domain.czechia.CzechResortCatalog
 import app.pistelab.android.domain.germany.GermanAvalancheCatalog
@@ -98,6 +100,11 @@ sealed interface RegionalWeatherResult {
         override val country: ResortCountry = ResortCountry.SI
         override val isStale: Boolean get() = snapshot.isStale
     }
+
+    data class Croatia(val snapshot: CroatiaStationsSnapshot) : RegionalWeatherResult {
+        override val country: ResortCountry = ResortCountry.HR
+        override val isStale: Boolean get() = snapshot.isStale
+    }
 }
 
 /**
@@ -133,6 +140,7 @@ class RegionalMountainDataCoordinator @Inject constructor(
     private val italyWeatherRepository: ItalyWeatherRepository,
     private val polandWeatherRepository: PolandWeatherRepository,
     private val sloveniaWeatherRepository: SloveniaWeatherRepository,
+    private val croatiaWeatherRepository: CroatiaWeatherRepository,
     private val hzsAvalancheRepository: HzsAvalancheRepository,
     private val hsCzAvalancheRepository: HsCzAvalancheRepository,
     private val austriaAvalancheRepository: AustriaAvalancheRepository,
@@ -314,6 +322,19 @@ class RegionalMountainDataCoordinator @Inject constructor(
                     ?.takeIf { it.stations.isNotEmpty() }
                     ?.let(RegionalWeatherResult::Slovenia)
             }
+
+            ResortCountry.HR -> {
+                val hrPreset = preset?.croatianPreset
+                croatiaWeatherRepository.getStationsForLocation(
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    preferredDhmzNames = hrPreset?.dhmzStationNames.orEmpty(),
+                    maxCount = maxCount,
+                    forceRefresh = forceRefresh
+                ).getOrNull()
+                    ?.takeIf { it.stations.isNotEmpty() }
+                    ?.let(RegionalWeatherResult::Croatia)
+            }
         }
     }
 
@@ -492,6 +513,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
                     )
                 }
             }
+
+            // Croatia publishes no official daily EAWS / CAAMLv6 avalanche bulletin.
+            ResortCountry.HR -> null
         }
     }
 
