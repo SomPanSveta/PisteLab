@@ -66,6 +66,13 @@ class LocalizationIntegrityTest {
             requiredPluralQuantities = setOf("one", "few", "many", "other")
         ),
         TargetLocaleSpec(
+            bcp47Tag = "sl",
+            resourceDirName = "values-sl",
+            autonymKey = "language_name_sl",
+            expectedAutonym = "Slovenščina",
+            requiredPluralQuantities = setOf("one", "two", "few", "other")
+        ),
+        TargetLocaleSpec(
             bcp47Tag = "de",
             resourceDirName = "values-de",
             autonymKey = "language_name_de",
@@ -124,7 +131,7 @@ class LocalizationIntegrityTest {
     }
 
     @Test
-    fun `locales_config xml and Settings language options match all 10 resource directories`() {
+    fun `locales_config xml and Settings language options match all 11 resource directories`() {
         val localesConfigFile = File(resRootDir, "xml/locales_config.xml")
         assertTrue(localesConfigFile.isFile, "Missing res/xml/locales_config.xml")
 
@@ -154,7 +161,7 @@ class LocalizationIntegrityTest {
         assertEquals(
             listOf<String?>(null) + expectedTags,
             settingsTags,
-            "SettingsUiState.SUPPORTED_LANGUAGE_OPTIONS must contain System default + all 10 BCP-47 tags"
+            "SettingsUiState.SUPPORTED_LANGUAGE_OPTIONS must contain System default + all 11 BCP-47 tags"
         )
 
         val defaultBundle = parsedBundles.getValue("en")
@@ -175,6 +182,7 @@ class LocalizationIntegrityTest {
         assertEquals("sk", SettingsUiState.matchSupportedLanguageTag("sk-SK"))
         assertEquals("cs", SettingsUiState.matchSupportedLanguageTag("cs-CZ"))
         assertEquals("pl", SettingsUiState.matchSupportedLanguageTag("pl-PL"))
+        assertEquals("sl", SettingsUiState.matchSupportedLanguageTag("sl-SI"))
         assertEquals("de", SettingsUiState.matchSupportedLanguageTag("de-AT"))
         assertEquals("fr", SettingsUiState.matchSupportedLanguageTag("fr-CH"))
         assertEquals("it", SettingsUiState.matchSupportedLanguageTag("it-IT"))
@@ -282,7 +290,7 @@ class LocalizationIntegrityTest {
     }
 
     @Test
-    fun `format placeholders match English types and execute String format cleanly across all 10 locales`() {
+    fun `format placeholders match English types and execute String format cleanly across all 11 locales`() {
         val enBundle = parsedBundles.getValue("en")
 
         enBundle.translatableStrings.forEach { (key, enRawValue) ->

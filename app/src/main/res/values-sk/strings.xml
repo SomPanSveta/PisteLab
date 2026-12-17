@@ -1459,6 +1459,14 @@
     <string name="pl_avalanche_expand_details">Zobraziť oficiálne detaily TOPR / GOPR</string>
     <string name="pl_avalanche_open_portal_action">Otvoriť oficiálny lavínový portál</string>
     <string name="pl_avalanche_compact_badge">EAWS %1$d/5</string>
+    <string name="regional_country_filter_si">Slovinsko</string>
+    <string name="si_weather_section_title">Slovinské horské stanice (Live)</string>
+    <string name="si_weather_source_attribution">Horské dáta v reálnom čase · ARSO</string>
+    <string name="si_avalanche_section_title">Slovinská lavínová výstraha</string>
+    <string name="si_avalanche_source_attribution">Oficiálny denný bulletin · ARSO (EAWS)</string>
+    <string name="si_avalanche_expand_details">Zobraziť oficiálne detaily ARSO</string>
+    <string name="si_avalanche_open_portal_action">Otvoriť oficiálny lavínový portál ARSO</string>
+    <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <!-- Slovakia Pro Pack: SHMÚ výstrahy, zrážkový radar, čakacie doby a Chopok Link Guard -->
     <string name="shmu_alerts_section_title">Výstrahy SHMÚ</string>
     <string name="shmu_alerts_source_attribution">Oficiálne výstrahy · SHMÚ / Meteoalarm</string>

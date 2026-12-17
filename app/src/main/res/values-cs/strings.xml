@@ -1459,6 +1459,14 @@
     <string name="pl_avalanche_expand_details">Zobrazit oficiální detaily TOPR / GOPR</string>
     <string name="pl_avalanche_open_portal_action">Otevřít oficiální lavinový portál</string>
     <string name="pl_avalanche_compact_badge">EAWS %1$d/5</string>
+    <string name="regional_country_filter_si">Slovinsko</string>
+    <string name="si_weather_section_title">Slovinské horské stanice (Live)</string>
+    <string name="si_weather_source_attribution">Horská data v reálném čase · ARSO</string>
+    <string name="si_avalanche_section_title">Slovinská lavinová výstraha</string>
+    <string name="si_avalanche_source_attribution">Oficiální denní bulletin · ARSO (EAWS)</string>
+    <string name="si_avalanche_expand_details">Zobrazit oficiální detaily ARSO</string>
+    <string name="si_avalanche_open_portal_action">Otevřít oficiální lavinový portál ARSO</string>
+    <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <!-- Slovakia Pro Pack -->
     <string name="shmu_alerts_section_title">Výstrahy SHMÚ</string>
     <string name="shmu_alerts_source_attribution">Oficiální výstrahy · SHMÚ / Meteoalarm</string>

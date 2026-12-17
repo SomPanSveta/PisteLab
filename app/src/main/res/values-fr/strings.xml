@@ -1446,6 +1446,14 @@
     <string name="pl_avalanche_expand_details">Afficher les détails officiels TOPR / GOPR</string>
     <string name="pl_avalanche_open_portal_action">Ouvrir le portail avalanches officiel</string>
     <string name="pl_avalanche_compact_badge">EAWS %1$d/5</string>
+    <string name="regional_country_filter_si">Slovénie</string>
+    <string name="si_weather_section_title">Stations de montagne slovènes (En direct)</string>
+    <string name="si_weather_source_attribution">Données de montagne en temps réel · ARSO</string>
+    <string name="si_avalanche_section_title">Bulletin d\'avalanche slovène</string>
+    <string name="si_avalanche_source_attribution">Bulletin quotidien officiel · ARSO (EAWS)</string>
+    <string name="si_avalanche_expand_details">Afficher les détails officiels ARSO</string>
+    <string name="si_avalanche_open_portal_action">Ouvrir le portail officiel d\'avalanches ARSO</string>
+    <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <!-- Slovakia Pro Pack -->
     <string name="shmu_alerts_section_title">Alertes météo SHMÚ</string>
     <string name="shmu_alerts_source_attribution">Alertes officielles · SHMÚ / Meteoalarm</string>

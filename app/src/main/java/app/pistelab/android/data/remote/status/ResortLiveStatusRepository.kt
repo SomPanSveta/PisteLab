@@ -2,6 +2,7 @@ package app.pistelab.android.data.remote.status
 
 import android.content.Context
 import app.pistelab.android.data.remote.osm.OverpassApiClient
+import app.pistelab.android.data.remote.slovenia.SloveniaResortStatusRepository
 import app.pistelab.android.data.remote.weather.OpenMeteoApi
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.di.IoDispatcher
@@ -83,6 +84,7 @@ class ResortLiveStatusRepository @Inject constructor(
     private val osmAreaCacheRepository: OsmAreaCacheRepository,
     private val overpassApiClient: OverpassApiClient,
     private val liveStatusPreferencesRepository: LiveStatusPreferencesRepository,
+    private val sloveniaResortStatusRepository: SloveniaResortStatusRepository,
     private val json: Json,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
@@ -398,6 +400,10 @@ class ResortLiveStatusRepository @Inject constructor(
         is BuiltInLiveFeedTarget.SwissNativeResort -> fetchSwissNativeResortSnapshot(target, nowMs, forceRefresh)
         is BuiltInLiveFeedTarget.ItalianNativeResort -> fetchItalianNativeResortSnapshot(target, nowMs)
         is BuiltInLiveFeedTarget.PolishNativeResort -> fetchPolishNativeResortSnapshot(target, nowMs)
+        is BuiltInLiveFeedTarget.SlovenianResort -> sloveniaResortStatusRepository.getStatus(
+            key = target.key,
+            forceRefresh = forceRefresh
+        )
         is BuiltInLiveFeedTarget.IntermapsResort -> fetchIntermapsResortSnapshot(target, nowMs, forceRefresh)
     }
 

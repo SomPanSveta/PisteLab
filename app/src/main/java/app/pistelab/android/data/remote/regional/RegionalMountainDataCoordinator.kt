@@ -13,6 +13,8 @@ import app.pistelab.android.data.remote.poland.PolandWeatherRepository
 import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
 import app.pistelab.android.data.remote.slovakia.ShmuAlertsRepository
 import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
+import app.pistelab.android.data.remote.slovenia.SloveniaAvalancheRepository
+import app.pistelab.android.data.remote.slovenia.SloveniaWeatherRepository
 import app.pistelab.android.data.remote.switzerland.SwitzerlandAvalancheRepository
 import app.pistelab.android.data.remote.switzerland.SwitzerlandWeatherRepository
 import app.pistelab.android.domain.austria.AustriaStationsSnapshot
@@ -38,6 +40,9 @@ import app.pistelab.android.domain.slovakia.RegionalAvalancheBulletin
 import app.pistelab.android.domain.slovakia.ShmuAlertsSnapshot
 import app.pistelab.android.domain.slovakia.ShmuStationsSnapshot
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.slovenia.SloveniaStationsSnapshot
+import app.pistelab.android.domain.slovenia.SlovenianAvalancheCatalog
+import app.pistelab.android.domain.slovenia.SlovenianAvalancheRegion
 import app.pistelab.android.domain.switzerland.SwissAvalancheCatalog
 import app.pistelab.android.domain.switzerland.SwissAvalancheRegion
 import app.pistelab.android.domain.switzerland.SwissStationsAndWebcams
@@ -88,6 +93,11 @@ sealed interface RegionalWeatherResult {
         override val country: ResortCountry = ResortCountry.PL
         override val isStale: Boolean get() = snapshot.isStale
     }
+
+    data class Slovenia(val snapshot: SloveniaStationsSnapshot) : RegionalWeatherResult {
+        override val country: ResortCountry = ResortCountry.SI
+        override val isStale: Boolean get() = snapshot.isStale
+    }
 }
 
 /**
@@ -103,7 +113,8 @@ data class RegionalAvalancheResult(
     val germanRegion: GermanAvalancheRegion? = null,
     val swissRegion: SwissAvalancheRegion? = null,
     val italianScope: ItalianAvalancheScope? = null,
-    val polishRegion: PolishAvalancheRegion? = null
+    val polishRegion: PolishAvalancheRegion? = null,
+    val slovenianRegion: SlovenianAvalancheRegion? = null
 )
 
 /**
@@ -121,13 +132,15 @@ class RegionalMountainDataCoordinator @Inject constructor(
     private val switzerlandWeatherRepository: SwitzerlandWeatherRepository,
     private val italyWeatherRepository: ItalyWeatherRepository,
     private val polandWeatherRepository: PolandWeatherRepository,
+    private val sloveniaWeatherRepository: SloveniaWeatherRepository,
     private val hzsAvalancheRepository: HzsAvalancheRepository,
     private val hsCzAvalancheRepository: HsCzAvalancheRepository,
     private val austriaAvalancheRepository: AustriaAvalancheRepository,
     private val germanyAvalancheRepository: GermanyAvalancheRepository,
     private val switzerlandAvalancheRepository: SwitzerlandAvalancheRepository,
     private val italyAvalancheRepository: ItalyAvalancheRepository,
-    private val polandAvalancheRepository: PolandAvalancheRepository
+    private val polandAvalancheRepository: PolandAvalancheRepository,
+    private val sloveniaAvalancheRepository: SloveniaAvalancheRepository
 ) {
 
     /**
@@ -288,6 +301,19 @@ class RegionalMountainDataCoordinator @Inject constructor(
                     ?.takeIf { it.stations.isNotEmpty() }
                     ?.let(RegionalWeatherResult::Poland)
             }
+
+            ResortCountry.SI -> {
+                val siPreset = preset?.slovenianPreset
+                sloveniaWeatherRepository.getStationsForLocation(
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    preferredIds = siPreset?.arsoStationIds.orEmpty(),
+                    maxCount = maxCount,
+                    forceRefresh = forceRefresh
+                ).getOrNull()
+                    ?.takeIf { it.stations.isNotEmpty() }
+                    ?.let(RegionalWeatherResult::Slovenia)
+            }
         }
     }
 
@@ -441,6 +467,28 @@ class RegionalMountainDataCoordinator @Inject constructor(
                         bulletin = res.bulletin,
                         isStale = res.isStale,
                         polishRegion = res.region
+                    )
+                }
+            }
+
+            ResortCountry.SI -> {
+                val siPreset = preset?.slovenianPreset
+                val region = if (siPreset != null) {
+                    siPreset.avalancheRegion ?: return null
+                } else {
+                    SlovenianAvalancheCatalog.resolveRegionOrNull(effectiveLat, effectiveLon)
+                        ?: return null
+                }
+                sloveniaAvalancheRepository.getBulletinForRegion(
+                    region = region,
+                    appLanguageTag = languageTag,
+                    forceRefresh = forceRefresh
+                ).getOrNull()?.let { res ->
+                    RegionalAvalancheResult(
+                        country = ResortCountry.SI,
+                        bulletin = res.bulletin,
+                        isStale = res.isStale,
+                        slovenianRegion = res.region
                     )
                 }
             }

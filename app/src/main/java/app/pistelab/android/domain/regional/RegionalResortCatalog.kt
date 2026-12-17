@@ -23,6 +23,10 @@ import app.pistelab.android.domain.poland.PolishStationsAndWebcams
 import app.pistelab.android.domain.slovakia.ResortWebcam
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.slovakia.SlovakSkiResortPreset
+import app.pistelab.android.domain.slovenia.SlovenianAvalancheCatalog
+import app.pistelab.android.domain.slovenia.SlovenianResortCatalog
+import app.pistelab.android.domain.slovenia.SlovenianSkiResortPreset
+import app.pistelab.android.domain.slovenia.SlovenianStationsAndWebcams
 import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
 import app.pistelab.android.domain.switzerland.SwissAvalancheCatalog
 import app.pistelab.android.domain.switzerland.SwissResortCatalog
@@ -43,7 +47,8 @@ enum class ResortCountry(val isoCode: String) {
     DE("DE"),
     CH("CH"),
     IT("IT"),
-    PL("PL");
+    PL("PL"),
+    SI("SI");
 
     companion object {
         fun fromIsoCode(code: String?): ResortCountry? {
@@ -80,7 +85,8 @@ data class RegionalSkiResortPreset(
     val germanPreset: GermanSkiResortPreset? = null,
     val swissPreset: SwissSkiResortPreset? = null,
     val italianPreset: ItalianSkiResortPreset? = null,
-    val polishPreset: PolishSkiResortPreset? = null
+    val polishPreset: PolishSkiResortPreset? = null,
+    val slovenianPreset: SlovenianSkiResortPreset? = null
 ) {
     fun toFavoriteResort(): FavoriteResort = when {
         slovakPreset != null -> slovakPreset.toFavoriteResort()
@@ -90,6 +96,7 @@ data class RegionalSkiResortPreset(
         swissPreset != null -> swissPreset.toFavoriteResort()
         italianPreset != null -> italianPreset.toFavoriteResort()
         polishPreset != null -> polishPreset.toFavoriteResort()
+        slovenianPreset != null -> slovenianPreset.toFavoriteResort()
         else -> FavoriteResort(
             id = id,
             name = name,
@@ -257,6 +264,24 @@ data class RegionalSkiResortPreset(
                 italianPreset = null,
                 polishPreset = preset
             )
+
+        fun fromSlovenia(preset: SlovenianSkiResortPreset): RegionalSkiResortPreset =
+            RegionalSkiResortPreset(
+                id = preset.id,
+                country = ResortCountry.SI,
+                name = preset.name,
+                shortName = preset.shortName,
+                mountainRange = preset.mountainRange,
+                latitude = preset.latitude,
+                longitude = preset.longitude,
+                summitElevationMeters = preset.summitElevationMeters,
+                baseElevationMeters = preset.baseElevationMeters,
+                matchRadiusMeters = preset.matchRadiusMeters,
+                liveFeedTarget = BuiltInLiveFeedTarget.SlovenianResort(preset.resortKey),
+                webcams = preset.webcams,
+                aliases = preset.aliases,
+                slovenianPreset = preset
+            )
     }
 }
 
@@ -293,8 +318,11 @@ object RegionalResortCatalog {
     val PL_PRESETS: List<RegionalSkiResortPreset> =
         PolishResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromPoland)
 
+    val SI_PRESETS: List<RegionalSkiResortPreset> =
+        SlovenianResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromSlovenia)
+
     val ALL_PRESETS: List<RegionalSkiResortPreset> =
-        SK_PRESETS + CZ_PRESETS + AT_PRESETS + DE_PRESETS + CH_PRESETS + IT_PRESETS + PL_PRESETS
+        SK_PRESETS + CZ_PRESETS + AT_PRESETS + DE_PRESETS + CH_PRESETS + IT_PRESETS + PL_PRESETS + SI_PRESETS
 
     val LIVE_FEED_PRESETS: List<RegionalSkiResortPreset> =
         ALL_PRESETS.filter { it.liveFeedTarget != null }
@@ -310,6 +338,7 @@ object RegionalResortCatalog {
         ResortCountry.CH -> CH_PRESETS
         ResortCountry.IT -> IT_PRESETS
         ResortCountry.PL -> PL_PRESETS
+        ResortCountry.SI -> SI_PRESETS
         null -> ALL_PRESETS
     }
 
@@ -325,12 +354,23 @@ object RegionalResortCatalog {
     fun countryOrderForLocale(languageTag: String): List<ResortCountry> {
         val norm = languageTag.trim().replace('_', '-').lowercase(Locale.ROOT)
         return when {
+            norm == "sl" || norm.startsWith("sl-") -> listOf(
+                ResortCountry.SI,
+                ResortCountry.AT,
+                ResortCountry.IT,
+                ResortCountry.SK,
+                ResortCountry.CZ,
+                ResortCountry.DE,
+                ResortCountry.CH,
+                ResortCountry.PL
+            )
             norm == "pl" || norm.startsWith("pl-") -> listOf(
                 ResortCountry.PL,
                 ResortCountry.SK,
                 ResortCountry.CZ,
                 ResortCountry.AT,
                 ResortCountry.IT,
+                ResortCountry.SI,
                 ResortCountry.DE,
                 ResortCountry.CH
             )
@@ -342,12 +382,14 @@ object RegionalResortCatalog {
                 ResortCountry.IT,
                 ResortCountry.AT,
                 ResortCountry.DE,
+                ResortCountry.SI,
                 ResortCountry.SK,
                 ResortCountry.CZ,
                 ResortCountry.PL
             )
             norm == "it" || norm.startsWith("it-") -> listOf(
                 ResortCountry.IT,
+                ResortCountry.SI,
                 ResortCountry.CH,
                 ResortCountry.AT,
                 ResortCountry.DE,
@@ -357,6 +399,7 @@ object RegionalResortCatalog {
             )
             norm == "de-at" || norm.startsWith("de-at-") -> listOf(
                 ResortCountry.AT,
+                ResortCountry.SI,
                 ResortCountry.IT,
                 ResortCountry.CH,
                 ResortCountry.DE,
@@ -369,6 +412,7 @@ object RegionalResortCatalog {
                 ResortCountry.AT,
                 ResortCountry.CH,
                 ResortCountry.IT,
+                ResortCountry.SI,
                 ResortCountry.SK,
                 ResortCountry.CZ,
                 ResortCountry.PL
@@ -379,6 +423,7 @@ object RegionalResortCatalog {
                 ResortCountry.PL,
                 ResortCountry.AT,
                 ResortCountry.IT,
+                ResortCountry.SI,
                 ResortCountry.DE,
                 ResortCountry.CH
             )
@@ -388,6 +433,7 @@ object RegionalResortCatalog {
                 ResortCountry.PL,
                 ResortCountry.AT,
                 ResortCountry.IT,
+                ResortCountry.SI,
                 ResortCountry.DE,
                 ResortCountry.CH
             )
@@ -518,7 +564,7 @@ object RegionalResortCatalog {
             return hintCountry
         }
 
-        val candidates = ArrayList<ResortCountry>(7)
+        val candidates = ArrayList<ResortCountry>(8)
         if (SlovakResortCatalog.isInSlovakMountains(latitude, longitude)) {
             candidates.add(ResortCountry.SK)
         }
@@ -549,6 +595,11 @@ object RegionalResortCatalog {
             PolishAvalancheCatalog.resolveRegion(latitude, longitude) != null
         ) {
             candidates.add(ResortCountry.PL)
+        }
+        if (SlovenianStationsAndWebcams.isInSlovenianMountains(latitude, longitude) ||
+            SlovenianAvalancheCatalog.resolveRegionOrNull(latitude, longitude) != null
+        ) {
+            candidates.add(ResortCountry.SI)
         }
 
         return when (candidates.size) {
@@ -601,6 +652,10 @@ object RegionalResortCatalog {
         ResortCountry.PL -> PolishStationsAndWebcams.ALL_STATIONS.minOf { st ->
             GeoMath.haversineDistanceMeters(latitude, longitude, st.latitude, st.longitude)
         }
+        ResortCountry.SI -> SlovenianStationsAndWebcams.nearestOfficialStationDistanceMeters(
+            latitude = latitude,
+            longitude = longitude
+        ) ?: Double.POSITIVE_INFINITY
     }
 
     private fun pickClosestOrFirst(

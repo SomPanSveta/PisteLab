@@ -36,6 +36,10 @@ import app.pistelab.android.domain.poland.ImgwStationReading
 import app.pistelab.android.domain.poland.PolandStationsSnapshot
 import app.pistelab.android.domain.poland.PolishAvalancheCatalog
 import app.pistelab.android.domain.poland.PolishAvalancheRegion
+import app.pistelab.android.domain.slovenia.ArsoStationReading
+import app.pistelab.android.domain.slovenia.SloveniaStationsSnapshot
+import app.pistelab.android.domain.slovenia.SlovenianAvalancheCatalog
+import app.pistelab.android.domain.slovenia.SlovenianAvalancheRegion
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.regional.ResortCountry
 import app.pistelab.android.domain.slovakia.AvalancheElevationRating
@@ -761,6 +765,55 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapSloveniaStations(
+        snapshot: SloveniaStationsSnapshot,
+        measurementSystem: MeasurementSystem,
+        locale: Locale = Locale.getDefault()
+    ): ShmuStationsCardUi? {
+        if (snapshot.stations.isEmpty()) return null
+        val resolvedSystem = UnitFormatter.resolveMeasurementSystem(measurementSystem, locale)
+
+        val items = snapshot.stations.map { r: ArsoStationReading ->
+            ShmuStationItemUi(
+                stationId = r.station.id.hashCode(),
+                stationName = r.station.name,
+                elevation = UnitFormatter.formatAltitude(
+                    meters = r.station.elevationMeters.toDouble(),
+                    preference = measurementSystem,
+                    locale = locale
+                ),
+                observedAtEpochMs = r.observedAtEpochMs,
+                temperature = r.temperatureCelsius?.let {
+                    UnitFormatter.formatTemperature(it, measurementSystem, locale)
+                },
+                windSpeed = r.windSpeedMs?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windGust = r.windGustMs?.let {
+                    UnitFormatter.formatLiveSpeed(it, measurementSystem, locale)
+                },
+                windDirectionResId = r.windDirectionDegrees?.let(UnitFormatter::compassDirectionResId),
+                isWindHoldRisk = r.isWindHoldRisk,
+                pressure = r.pressureHpa?.let { UnitFormatter.formatPressureHpa(it, locale) },
+                humidityPct = r.relativeHumidityPercent,
+                snowDepth = r.snowDepthMeters?.takeIf { it >= 0.005f }?.let {
+                    UnitFormatter.formatSnowDepthMeters(it.toDouble(), resolvedSystem, locale)
+                },
+                visibility = null,
+                newSnow24h = null,
+                sourceTag = "ARSO"
+            )
+        }
+
+        return ShmuStationsCardUi(
+            fetchedAtEpochMs = snapshot.fetchedAtEpochMs,
+            isStale = snapshot.isStale,
+            stations = items,
+            title = UiText.StringResource(R.string.si_weather_section_title),
+            sourceAttribution = UiText.StringResource(R.string.si_weather_source_attribution)
+        )
+    }
+
     fun mapRegionalStations(
         result: RegionalWeatherResult,
         measurementSystem: MeasurementSystem,
@@ -773,6 +826,7 @@ object SlovakiaLiveUiMappers {
         is RegionalWeatherResult.Switzerland -> mapSwitzerlandStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Italy -> mapItalyStations(result.snapshot, measurementSystem, locale)
         is RegionalWeatherResult.Poland -> mapPolandStations(result.snapshot, measurementSystem, locale)
+        is RegionalWeatherResult.Slovenia -> mapSloveniaStations(result.snapshot, measurementSystem, locale)
     }
 
     fun mapHzsBulletin(
@@ -1189,6 +1243,57 @@ object SlovakiaLiveUiMappers {
         )
     }
 
+    fun mapSloveniaAvalancheBulletin(
+        bulletin: RegionalAvalancheBulletin,
+        region: SlovenianAvalancheRegion?,
+        measurementSystem: MeasurementSystem,
+        isStale: Boolean,
+        locale: Locale = Locale.getDefault()
+    ): HzsAvalancheCardUi {
+        val resolvedRegion = region ?: SlovenianAvalancheCatalog.fromCode(bulletin.regionCode)
+        val useSlovenianName = locale.language.equals("sl", ignoreCase = true)
+        val regionLabel = when {
+            resolvedRegion != null -> UiText.DynamicString(
+                if (useSlovenianName) resolvedRegion.slovenianName else resolvedRegion.displayName
+            )
+            !bulletin.regionName.isNullOrBlank() -> UiText.DynamicString(bulletin.regionName)
+            else -> UiText.DynamicString(bulletin.regionCode)
+        }
+
+        val ratingUis = mapElevationRatings(
+            ratings = bulletin.ratings,
+            measurementSystem = measurementSystem,
+            locale = locale
+        )
+        val problemUis = bulletin.problems
+            .map { it.type }
+            .distinct()
+            .map { UiText.StringResource(avalancheProblemLabelRes(it)) }
+
+        return HzsAvalancheCardUi(
+            regionCode = bulletin.regionCode,
+            regionLabel = regionLabel,
+            maxDangerLevel = bulletin.maxDangerLevel,
+            dangerLabel = UiText.StringResource(eawsDangerLabelRes(bulletin.maxDangerLevel)),
+            ratings = ratingUis,
+            problemLabels = problemUis,
+            dangerousAspects = bulletin.allDangerousAspects,
+            tendency = bulletin.tendency,
+            tendencyLabel = tendencyLabelRes(bulletin.tendency)?.let { UiText.StringResource(it) },
+            tendencyComment = bulletin.tendencyComment,
+            highlights = bulletin.highlights,
+            activityComment = bulletin.activityComment,
+            snowpackComment = bulletin.snowpackComment,
+            validUntilEpochMs = bulletin.validUntilEpochMs,
+            isStale = isStale,
+            sectionTitle = UiText.StringResource(R.string.si_avalanche_section_title),
+            sourceAttribution = UiText.StringResource(R.string.si_avalanche_source_attribution),
+            expandDetailsLabel = UiText.StringResource(R.string.si_avalanche_expand_details),
+            openPortalLabel = UiText.StringResource(R.string.si_avalanche_open_portal_action),
+            portalUrl = "https://vreme.arso.gov.si/napoved/plazovi"
+        )
+    }
+
     fun mapRegionalAvalanche(
         result: RegionalAvalancheResult,
         measurementSystem: MeasurementSystem,
@@ -1246,6 +1351,13 @@ object SlovakiaLiveUiMappers {
         ResortCountry.PL -> mapPolandAvalancheBulletin(
             bulletin = result.bulletin,
             region = result.polishRegion,
+            measurementSystem = measurementSystem,
+            isStale = result.isStale,
+            locale = locale
+        )
+        ResortCountry.SI -> mapSloveniaAvalancheBulletin(
+            bulletin = result.bulletin,
+            region = result.slovenianRegion,
             measurementSystem = measurementSystem,
             isStale = result.isStale,
             locale = locale

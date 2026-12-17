@@ -1420,6 +1420,14 @@
     <string name="pl_avalanche_expand_details">TOPR / GOPR公式詳細を表示</string>
     <string name="pl_avalanche_open_portal_action">公式雪崩ポータルを開く</string>
     <string name="pl_avalanche_compact_badge">EAWS %1$d/5</string>
+    <string name="regional_country_filter_si">スロベニア</string>
+    <string name="si_weather_section_title">スロベニア山岳観測所（ライブ）</string>
+    <string name="si_weather_source_attribution">リアルタイム山岳データ · ARSO</string>
+    <string name="si_avalanche_section_title">スロベニア雪崩警報</string>
+    <string name="si_avalanche_source_attribution">公式日次雪崩情報 · ARSO (EAWS)</string>
+    <string name="si_avalanche_expand_details">公式 ARSO 詳細を表示</string>
+    <string name="si_avalanche_open_portal_action">公式 ARSO 雪崩ポータルを開く</string>
+    <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <!-- Slovakia Pro Pack -->
     <string name="shmu_alerts_section_title">SHMÚ 気象警報</string>
     <string name="shmu_alerts_source_attribution">公式警報 · SHMÚ / Meteoalarm</string>

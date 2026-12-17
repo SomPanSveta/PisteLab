@@ -5,6 +5,7 @@ import app.pistelab.android.domain.czechia.CzechResortCatalog
 import app.pistelab.android.domain.germany.GermanResortCatalog
 import app.pistelab.android.domain.italy.ItalianResortCatalog
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
+import app.pistelab.android.domain.slovenia.SlovenianResortKey
 import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
 import app.pistelab.android.domain.status.GermanHtmlResortKey
 import app.pistelab.android.domain.status.ItalianNativeResortKey
@@ -20,8 +21,8 @@ import org.junit.jupiter.api.Test
 class RegionalResortCatalogTest {
 
     @Test
-    fun `combines all 15 SK 12 CZ 24 AT 18 DE 20 CH 25 IT and 20 PL presets with unified live feed targets and country filters`() {
-        assertEquals(134, RegionalResortCatalog.ALL_PRESETS.size)
+    fun `combines all 15 SK 12 CZ 24 AT 18 DE 20 CH 25 IT 20 PL and 16 SI presets with unified live feed targets and country filters`() {
+        assertEquals(150, RegionalResortCatalog.ALL_PRESETS.size)
         assertEquals(15, RegionalResortCatalog.presetsForCountry(ResortCountry.SK).size)
         assertEquals(12, RegionalResortCatalog.presetsForCountry(ResortCountry.CZ).size)
         assertEquals(24, RegionalResortCatalog.presetsForCountry(ResortCountry.AT).size)
@@ -29,11 +30,12 @@ class RegionalResortCatalogTest {
         assertEquals(20, RegionalResortCatalog.presetsForCountry(ResortCountry.CH).size)
         assertEquals(25, RegionalResortCatalog.presetsForCountry(ResortCountry.IT).size)
         assertEquals(20, RegionalResortCatalog.presetsForCountry(ResortCountry.PL).size)
-        assertEquals(134, RegionalResortCatalog.presetsForCountry(null).size)
-        assertEquals(133, RegionalResortCatalog.LIVE_FEED_PRESETS.size)
+        assertEquals(16, RegionalResortCatalog.presetsForCountry(ResortCountry.SI).size)
+        assertEquals(150, RegionalResortCatalog.presetsForCountry(null).size)
+        assertEquals(149, RegionalResortCatalog.LIVE_FEED_PRESETS.size)
 
         val uniqueIds = RegionalResortCatalog.ALL_PRESETS.map { it.id }.toSet()
-        assertEquals(134, uniqueIds.size)
+        assertEquals(150, uniqueIds.size)
 
         assertEquals(
             BuiltInLiveFeedTarget.SlovakHtmlResort(SlovakHtmlResortKey.DONOVALY),
@@ -159,62 +161,85 @@ class RegionalResortCatalogTest {
             BuiltInLiveFeedTarget.PolishNativeResort(PolishNativeResortKey.KASPROWY_WIERCH),
             RegionalResortCatalog.findById("pl_kasprowy_wierch")?.liveFeedTarget
         )
+
+        // All 16 SI presets have built-in live feeds
+        assertEquals(
+            16,
+            RegionalResortCatalog.presetsForCountry(ResortCountry.SI).count { it.liveFeedTarget != null }
+        )
+        assertEquals(
+            BuiltInLiveFeedTarget.SlovenianResort(SlovenianResortKey.KRANJSKA_GORA),
+            RegionalResortCatalog.findById("si_kranjska_gora")?.liveFeedTarget
+        )
+        assertEquals(
+            BuiltInLiveFeedTarget.SlovenianResort(SlovenianResortKey.KRVAVEC),
+            RegionalResortCatalog.findById("si_krvavec")?.liveFeedTarget
+        )
     }
 
     @Test
-    fun `countryOrderForLocale and orderedPresetsForLocale prioritize PL IT CH AT DE CZ and SK`() {
+    fun `countryOrderForLocale and orderedPresetsForLocale prioritize SI PL IT CH AT DE CZ and SK`() {
         assertEquals(
-            listOf(ResortCountry.PL, ResortCountry.SK, ResortCountry.CZ, ResortCountry.AT, ResortCountry.IT, ResortCountry.DE, ResortCountry.CH),
+            listOf(ResortCountry.SI, ResortCountry.AT, ResortCountry.IT, ResortCountry.SK, ResortCountry.CZ, ResortCountry.DE, ResortCountry.CH, ResortCountry.PL),
+            RegionalResortCatalog.countryOrderForLocale("sl-SI")
+        )
+        assertEquals(
+            listOf(ResortCountry.PL, ResortCountry.SK, ResortCountry.CZ, ResortCountry.AT, ResortCountry.IT, ResortCountry.SI, ResortCountry.DE, ResortCountry.CH),
             RegionalResortCatalog.countryOrderForLocale("pl-PL")
         )
         assertEquals(
-            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
+            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SI, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
             RegionalResortCatalog.countryOrderForLocale("de-CH")
         )
         assertEquals(
-            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
+            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SI, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
             RegionalResortCatalog.countryOrderForLocale("fr-CH")
         )
         assertEquals(
-            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
+            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SI, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
             RegionalResortCatalog.countryOrderForLocale("it-CH")
         )
         assertEquals(
-            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
+            listOf(ResortCountry.CH, ResortCountry.IT, ResortCountry.AT, ResortCountry.DE, ResortCountry.SI, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
             RegionalResortCatalog.countryOrderForLocale("fr")
         )
         assertEquals(
-            listOf(ResortCountry.IT, ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
+            listOf(ResortCountry.IT, ResortCountry.SI, ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
             RegionalResortCatalog.countryOrderForLocale("it")
         )
         assertEquals(
-            listOf(ResortCountry.IT, ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
+            listOf(ResortCountry.IT, ResortCountry.SI, ResortCountry.CH, ResortCountry.AT, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
             RegionalResortCatalog.countryOrderForLocale("it-IT")
         )
         assertEquals(
-            listOf(ResortCountry.AT, ResortCountry.IT, ResortCountry.CH, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
+            listOf(ResortCountry.AT, ResortCountry.SI, ResortCountry.IT, ResortCountry.CH, ResortCountry.DE, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
             RegionalResortCatalog.countryOrderForLocale("de-AT")
         )
         assertEquals(
-            listOf(ResortCountry.DE, ResortCountry.AT, ResortCountry.CH, ResortCountry.IT, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
+            listOf(ResortCountry.DE, ResortCountry.AT, ResortCountry.CH, ResortCountry.IT, ResortCountry.SI, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
             RegionalResortCatalog.countryOrderForLocale("de-DE")
         )
         assertEquals(
-            listOf(ResortCountry.DE, ResortCountry.AT, ResortCountry.CH, ResortCountry.IT, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
+            listOf(ResortCountry.DE, ResortCountry.AT, ResortCountry.CH, ResortCountry.IT, ResortCountry.SI, ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL),
             RegionalResortCatalog.countryOrderForLocale("de")
         )
         assertEquals(
-            listOf(ResortCountry.CZ, ResortCountry.SK, ResortCountry.PL, ResortCountry.AT, ResortCountry.IT, ResortCountry.DE, ResortCountry.CH),
+            listOf(ResortCountry.CZ, ResortCountry.SK, ResortCountry.PL, ResortCountry.AT, ResortCountry.IT, ResortCountry.SI, ResortCountry.DE, ResortCountry.CH),
             RegionalResortCatalog.countryOrderForLocale("cs-CZ")
         )
         assertEquals(
-            listOf(ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL, ResortCountry.AT, ResortCountry.IT, ResortCountry.DE, ResortCountry.CH),
+            listOf(ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL, ResortCountry.AT, ResortCountry.IT, ResortCountry.SI, ResortCountry.DE, ResortCountry.CH),
             RegionalResortCatalog.countryOrderForLocale("sk-SK")
         )
         assertEquals(
-            listOf(ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL, ResortCountry.AT, ResortCountry.IT, ResortCountry.DE, ResortCountry.CH),
+            listOf(ResortCountry.SK, ResortCountry.CZ, ResortCountry.PL, ResortCountry.AT, ResortCountry.IT, ResortCountry.SI, ResortCountry.DE, ResortCountry.CH),
             RegionalResortCatalog.countryOrderForLocale("en-US")
         )
+
+        val slOrder = RegionalResortCatalog.orderedPresetsForLocale("sl-SI")
+        assertEquals(ResortCountry.SI, slOrder.first().country)
+        assertEquals("si_kranjska_gora", slOrder.first().id)
+        assertEquals(ResortCountry.PL, slOrder.last().country)
 
         val plOrder = RegionalResortCatalog.orderedPresetsForLocale("pl-PL")
         assertEquals(ResortCountry.PL, plOrder.first().country)
@@ -258,7 +283,7 @@ class RegionalResortCatalogTest {
         val csFilteredSk = RegionalResortCatalog.orderedPresetsForLocale("cs", ResortCountry.SK)
         assertTrue(csFilteredSk.all { it.country == ResortCountry.SK })
         assertEquals(15, csFilteredSk.size)
-        assertEquals(133, RegionalResortCatalog.orderedLiveFeedPresetsForLocale("sk-SK").size)
+        assertEquals(149, RegionalResortCatalog.orderedLiveFeedPresetsForLocale("sk-SK").size)
 
         val skFilteredCz = RegionalResortCatalog.orderedPresetsForLocale("sk", ResortCountry.CZ)
         assertTrue(skFilteredCz.all { it.country == ResortCountry.CZ })

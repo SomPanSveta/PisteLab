@@ -6,6 +6,7 @@
     <string name="language_name_sk" translatable="false">Slovenčina</string>
     <string name="language_name_cs" translatable="false">Čeština</string>
     <string name="language_name_pl" translatable="false">Polski</string>
+    <string name="language_name_sl" translatable="false">Slovenščina</string>
     <string name="language_name_de" translatable="false">Deutsch</string>
     <string name="language_name_fr" translatable="false">Français</string>
     <string name="language_name_it" translatable="false">Italiano</string>
@@ -1456,6 +1457,14 @@
     <string name="pl_avalanche_expand_details">Show official TOPR / GOPR details</string>
     <string name="pl_avalanche_open_portal_action">Open official avalanche portal</string>
     <string name="pl_avalanche_compact_badge">EAWS %1$d/5</string>
+    <string name="regional_country_filter_si">Slovenia</string>
+    <string name="si_weather_section_title">Slovenian Mountain Stations (Live)</string>
+    <string name="si_weather_source_attribution">Real-time mountain data · ARSO</string>
+    <string name="si_avalanche_section_title">Slovenian Avalanche Bulletin</string>
+    <string name="si_avalanche_source_attribution">Official daily bulletin · ARSO (EAWS)</string>
+    <string name="si_avalanche_expand_details">Show official ARSO details</string>
+    <string name="si_avalanche_open_portal_action">Open official ARSO avalanche portal</string>
+    <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <!-- Slovakia Pro Pack: SHMÚ District Warnings, Precipitation Radar, Lift Queue & Chopok Link Guard -->
     <string name="shmu_alerts_section_title">SHMÚ Weather Warnings</string>
     <string name="shmu_alerts_source_attribution">Official warnings · SHMÚ / Meteoalarm</string>

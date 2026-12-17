@@ -3,6 +3,19 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.29.0] - 2026-12-17
+
+### Added
+- **Slovenia Live Pack (`SI` — 16 Ski Resorts, 24 ARSO Stations, EAWS Avalanche Bulletins & 46 Webcams)**:
+  - **16 Built-In Slovenian Ski Resort Presets — ALL 16 with Live Lift, Slope & Snow Status**: *Kranjska Gora*, *Krvavec*, *Vogel – Bohinj*, *Rogla*, *Mariborsko Pohorje – Areh*, *Golte*, *Cerkno*, *Kope*, *Kanin – Sella Nevea*, *Stari Vrh*, *Soriška Planina*, *Velika Planina*, *Trije Kralji*, *Ribniško Pohorje*, *Straža Bled*, and *Gače* — backed by a single 15-minute cached batch feed (`skiresort.info/livedatalist.json`) reporting live open/total lifts, open/total piste km, valley/summit snow depth, snow quality, and operating status.
+  - **24 Official ARSO Mountain Weather & Snow Stations**: Real-time 10-minute AMS + Synoptic XML observations (`meteo.arso.gov.si`) across Kredarica (2,514 m), Kanin (2,260 m), Krvavec (1,740 m), Uršlja gora, Vršič, Vogel, Rogla, Rudno polje, Pavličevo sedlo, Rateče, and more (temperature, humidity, wind, gusts, pressure, and snow depth in SI units).
+  - **Official ARSO / EAWS Slovenia Avalanche Bulletins (CAAMLv6 JSON)**: Daily danger levels, elevation bands, avalanche problems, dangerous aspects, and snowpack comments across all 8 Slovenian Alpine micro-regions (`SI-1`..`SI-4`, `SI-6`..`SI-8`, `SI-10`), automatically loaded in Slovenian (`sl`) or English (`en`).
+  - **46 Binary-Verified Live HTTPS JPEG Webcams**: Direct resort and ARSO mountain webcams across 13 Slovenian resorts plus 5 high-alpine peaks (Kredarica, Pokljuka, Zelenica, Uršlja gora, Pavličevo sedlo).
+  - **Unified 8-Country Regional Coverage (`SK`, `CZ`, `AT`, `DE`, `CH`, `IT`, `PL`, `SI`)**: Total catalog expanded to **150 resort presets** and **149 built-in live feeds** with `Slovenia` (`SI`) filter chips and `sl-*` locale-prioritized country ordering.
+- **Slovenian App Language (`sl` / Slovenščina — 11th Language)**:
+  - Added complete `res/values-sl/strings.xml` with 100% key parity, idiomatic Slovenian skiing/mountaineering terminology, and full CLDR Slovenian `<plurals>` (`one`, `two` dual, `few`, `other`).
+  - Wired `sl` into `locales_config.xml`, Settings language selector, and `LocalizationIntegrityTest` (verifying all 11 languages).
+
 ## [0.28.3] - 2026-12-16
 
 ### Fixed

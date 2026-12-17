@@ -312,6 +312,7 @@ class ResortLiveStatusViewModel @Inject constructor(
                 ResortCountry.CH -> R.string.ch_avalanche_compact_badge_format
                 ResortCountry.IT -> R.string.it_avalanche_compact_badge
                 ResortCountry.PL -> R.string.pl_avalanche_compact_badge
+                ResortCountry.SI -> R.string.si_avalanche_compact_badge
                 else -> R.string.hzs_compact_badge_format
             }
             UiText.StringResource(badgeRes, listOf(level))
@@ -502,6 +503,14 @@ class ResortLiveStatusViewModel @Inject constructor(
                             )
                         }
                         is RegionalWeatherResult.Poland -> weather.snapshot.stations.firstOrNull()?.let { r ->
+                            CompactStationReading(
+                                stationName = r.station.name,
+                                temperatureC = r.temperatureCelsius,
+                                windSpeedMps = r.windSpeedMs,
+                                isWindHoldRisk = r.isWindHoldRisk
+                            )
+                        }
+                        is RegionalWeatherResult.Slovenia -> weather.snapshot.stations.firstOrNull()?.let { r ->
                             CompactStationReading(
                                 stationName = r.station.name,
                                 temperatureC = r.temperatureCelsius,

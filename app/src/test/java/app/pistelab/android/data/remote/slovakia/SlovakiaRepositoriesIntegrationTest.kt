@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.pistelab.android.data.remote.osm.OverpassApiClient
+import app.pistelab.android.data.remote.slovenia.SloveniaResortStatusRepository
 import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.data.remote.weather.SnowForecastRepository
@@ -334,6 +335,7 @@ class SlovakiaRepositoriesIntegrationTest {
             override suspend fun purgeExpiredCaches(nowEpochMs: Long) = Unit
         }
         val overpass = OverpassApiClient(client, json, Dispatchers.IO)
+        val sloveniaStatusRepo = SloveniaResortStatusRepository(isolatedContext, client, json, Dispatchers.IO)
 
         val repo1 = ResortLiveStatusRepository(
             context = isolatedContext,
@@ -341,6 +343,7 @@ class SlovakiaRepositoriesIntegrationTest {
             osmAreaCacheRepository = emptyOsmRepo,
             overpassApiClient = overpass,
             liveStatusPreferencesRepository = prefsRepo,
+            sloveniaResortStatusRepository = sloveniaStatusRepo,
             json = json,
             ioDispatcher = Dispatchers.IO,
             defaultDispatcher = Dispatchers.Default
@@ -392,6 +395,7 @@ class SlovakiaRepositoriesIntegrationTest {
             osmAreaCacheRepository = emptyOsmRepo,
             overpassApiClient = overpass,
             liveStatusPreferencesRepository = prefsRepo,
+            sloveniaResortStatusRepository = sloveniaStatusRepo,
             json = json,
             ioDispatcher = Dispatchers.IO,
             defaultDispatcher = Dispatchers.Default
