@@ -31,15 +31,15 @@
 
 ## Screenshots
 
-| Live Tracking & Ski Map | Session Overview & Efficiency | Top Pistes & Lifts |
+| Live Tracking & Ski Map | Session Overview & Efficiency | Snow Forecast & Morning Brief |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/01-live-tracking-map.jpg" alt="Live Tracking and Ski Map" width="240" /> | <img src="docs/screenshots/02-session-overview-efficiency.jpg" alt="Session Overview and Day Efficiency" width="240" /> | <img src="docs/screenshots/03-top-pistes-and-lifts.jpg" alt="Top Pistes and Lifts with Queue Waits" width="240" /> |
-| *Alpine/Ski Tour switcher, OpenFreeMap 2D/3D ski map, 1-tap offline resort download, E2EE group sharing & glove-ready SOS dock.* | *Speed-gradient GPS track, dashed lifts, Open-Meteo weather, clean ski KPIs & Skiing / Lift / Queue / Break efficiency bar.* | *OSM-matched pistes with difficulty badges, run counts, peak speeds & automatic per-lift `QUEUE -> LIFT` wait attribution.* |
+| <img src="docs/screenshots/01-live-tracking-map.jpg" alt="Live Tracking and Ski Map" width="240" /> | <img src="docs/screenshots/02-session-overview-efficiency.jpg" alt="Session Overview and Day Efficiency" width="240" /> | <img src="docs/screenshots/06-snow-forecast-morning-brief.jpg" alt="10-Day Snow Forecast and Morning Brief" width="240" /> |
+| *6-discipline selector, live resort lift badge, offline ski map, slope weather, GPS status & glove-ready SOS dock.* | *Speed-gradient GPS track, dashed lifts, 1-tap 3D Replay / Ghost / Ski Card bar & Skiing / Lift / Queue / Break efficiency.* | *Smart Morning Brief, 10-day overnight vs. daytime snowfall, freezing level, summit wind, mountain stations & webcams.* |
 
-| Run Detail & Turn Technique | Ghost Run Comparison |
-| :---: | :---: |
-| <img src="docs/screenshots/04-run-detail-turn-technique.png" alt="Run Detail and Turn Technique Analytics" width="240" /> | <img src="docs/screenshots/05-ghost-run-comparison.png" alt="Ghost Run Comparison" width="240" /> |
-| *Focused run highlight on map, speed/slope stats & IMU carved turn count, L/R symmetry %, turn duration & peak lateral G-force.* | *Side-by-side Run A vs. Run B on the same piste with shared-elevation time verdict & interactive 5 m grid speed comparison.* |
+| Top Pistes & Lift Queues | Run Detail & Turn Technique | Ghost Run Comparison |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/03-top-pistes-and-lifts.jpg" alt="Top Pistes and Lifts with Queue Waits" width="240" /> | <img src="docs/screenshots/04-run-detail-turn-technique.jpg" alt="Run Detail and Turn Technique Analytics" width="240" /> | <img src="docs/screenshots/05-ghost-run-comparison.png" alt="Ghost Run Comparison" width="240" /> |
+| *OSM-matched pistes with difficulty badges, run counts, peak speeds & automatic per-lift `QUEUE -> LIFT` wait attribution.* | *Focused run highlight on map, elevation/speed telemetry chart & IMU carved turn count, L/R symmetry & peak lateral G.* | *Side-by-side Run A vs. Run B on the same piste with shared-elevation time verdict & interactive 5 m grid speed comparison.* |
 
 > See [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md) for full-size screenshots and detailed feature descriptions.
 
