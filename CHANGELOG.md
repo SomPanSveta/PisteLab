@@ -6,6 +6,7 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
 ## [0.28.3] - 2026-12-16
 
 ### Fixed
+- **GitHub Pages Privacy Policy Deployment**: Added `docs/privacy.html` to `.github/workflows/pages.yml` so `https://sompansveta.github.io/PisteLab/privacy.html` is published live for Google Play Console verification.
 - **Release CI Timeout & Build Speedup**: Increased GitHub Actions release job timeout from `25` to `45` minutes, reused the warm Gradle daemon across steps, and dropped redundant debug APK + Play APK + duplicate lint passes so release builds (GitHub APK + Play AAB + Wear APK/AAB) complete roughly 2× faster without hitting timeouts.
 
 ## [0.28.2] - 2026-12-16

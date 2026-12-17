@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "docs/index.html"
+      - "docs/privacy.html"
       - "docs/i18n.js"
       - "docs/obtainium-pistelab.json"
       - "docs/robots.txt"
@@ -40,6 +41,7 @@ jobs:
           mkdir -p _site/group _site/screenshots
           touch _site/.nojekyll
           cp docs/index.html _site/index.html
+          cp docs/privacy.html _site/privacy.html
           cp docs/i18n.js _site/i18n.js
           cp docs/obtainium-pistelab.json _site/obtainium-pistelab.json
           cp docs/robots.txt _site/robots.txt
