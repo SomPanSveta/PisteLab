@@ -357,7 +357,11 @@
     <string name="map_action_fullscreen">Mapa na pełnym ekranie</string>
     <string name="map_action_exit_fullscreen">Zamknij pełny ekran</string>
     <string name="map_action_follow_me">Śledź moją pozycję</string>
-    <string name="tracking_mode_hud">HUD</string>
+    <string name="tracking_mode_hud">Dane</string>
+    <string name="tracking_elevation_profile_title">Profil wysokości dnia</string>
+    <string name="tracking_altitude_max_short">Maks.</string>
+    <string name="tracking_altitude_min_short">Min.</string>
+    <string name="tracking_metric_max_slope">Maks. nachylenie</string>
     <string name="tracking_mode_map">Mapa</string>
     <string name="tracking_active_time_split_format">Jazda %1$s • Łącznie %2$s</string>
     <string name="chart_ski_max_speed_format">Max narty %1$s</string>

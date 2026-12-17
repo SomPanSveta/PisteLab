@@ -3,10 +3,14 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
-## [Unreleased]
+## [0.31.0] - 2026-12-17
+
+### Added
+- **Live Day Elevation Profile, Max/Min Altitude & Max Slope (`OverviewHudBody`, `LiveElevationProfileCalculator`)**: Added a live OLED elevation profile chart (with extrema-preserving sawtooth downsampling) plus daily **Max / Min altitude** and **Max slope** (`°` or `%`) directly on the active recording overview screen.
 
 ### Changed
-- **GitHub README, Wiki & Landing Page Refresh (`v0.30.0` parity)**: Updated `README.md`, `docs/index.html`, `docs/i18n.js`, and all GitHub Wiki pages (`Home`, `_Sidebar`, `_Footer`, `Maps-Offline-and-Live-Status`, `Features-and-Winter-Disciplines`, `Localization-and-Units`, `Installation-and-Updates`, `Architecture-and-Telemetry-Engine`) plus added dedicated Wiki pages for **Poland**, **Slovenia**, and **Croatia Live Packs** (9 countries, 156 resorts, 155 live feeds, 300+ webcams, 12 languages).
+- **Clearer Recording Mode Label (`HUD` → `Stats` / `Dáta`)**: Renamed the live recording view toggle from `HUD` to localized **Stats** / **Dáta** / **Data** / **Dane** / **Podatki** / **Podaci** / **Daten** / **Données** / **Dati** / **Datos** / **データ** / **数据** across all 12 app languages so everyday skiers immediately understand the Stats vs. Map toggle.
+- **GitHub README, Wiki & Landing Page Refresh**: Updated `README.md`, `docs/index.html`, `docs/i18n.js`, and GitHub Wiki to full 9-country / 156-resort / 12-language parity (incl. Poland, Slovenia, and Croatia Live Packs).
 
 ## [0.30.0] - 2026-12-17
 

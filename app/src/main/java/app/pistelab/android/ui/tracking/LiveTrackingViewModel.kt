@@ -33,6 +33,7 @@ import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.EnduranceReason
 import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GeoMath
+import app.pistelab.android.domain.engine.LiveElevationProfileCalculator
 import app.pistelab.android.domain.group.GroupLeaderboardCalculator
 import app.pistelab.android.domain.group.GroupMeetupPin
 import app.pistelab.android.domain.model.ActivityState
@@ -229,6 +230,10 @@ data class LiveTrackingUiState(
     val currentSpeed: FormattedQuantity = UnitFormatter.formatLiveSpeed(0f, MeasurementSystem.METRIC),
     val maxSpeed: FormattedQuantity = UnitFormatter.formatDetailSpeed(0f, MeasurementSystem.METRIC),
     val altitude: FormattedQuantity = UnitFormatter.formatAltitude(0.0, MeasurementSystem.METRIC),
+    val maxAltitude: FormattedQuantity? = null,
+    val minAltitude: FormattedQuantity? = null,
+    val maxSlope: FormattedQuantity? = null,
+    val liveElevationProfileMeters: List<Float> = emptyList(),
     val verticalDrop: FormattedQuantity = UnitFormatter.formatAltitude(0.0, MeasurementSystem.METRIC),
     val totalAscent: FormattedQuantity = UnitFormatter.formatAltitude(0.0, MeasurementSystem.METRIC),
     val liveVam: FormattedQuantity = UnitFormatter.formatVam(0.0, MeasurementSystem.METRIC),
@@ -1111,6 +1116,16 @@ class LiveTrackingViewModel @Inject constructor(
             isRefreshing = diag.isRefreshing
         )
 
+        val dayProfile = if (isIdle) {
+            null
+        } else {
+            LiveElevationProfileCalculator.calculate(
+                points = local.mapPoints,
+                currentAltitudeMeters = if (effectiveHasAltitude) effectiveAltMeters else null,
+                currentSlopeDeg = if (snap.hasValidGpsFix) effectiveLiveSlopeDeg else null
+            )
+        }
+
         LiveTrackingUiState(
             lifecycleStatus = snap.status,
             viewMode = if (isIdle) ActiveTrackingViewMode.HUD else local.viewMode,
@@ -1155,6 +1170,16 @@ class LiveTrackingViewModel @Inject constructor(
                 meters = effectiveAltMeters,
                 preference = measurement
             ),
+            maxAltitude = dayProfile?.maxAltitudeMeters?.let {
+                UnitFormatter.formatAltitude(meters = it, preference = measurement)
+            },
+            minAltitude = dayProfile?.minAltitudeMeters?.let {
+                UnitFormatter.formatAltitude(meters = it, preference = measurement)
+            },
+            maxSlope = dayProfile?.maxSlopeDegrees?.let {
+                UnitFormatter.formatSlope(slopeDegrees = it, slopeUnit = prefs.slopeUnit)
+            },
+            liveElevationProfileMeters = dayProfile?.elevationSamplesMeters.orEmpty(),
             verticalDrop = UnitFormatter.formatAltitude(
                 meters = snap.totalDescentMeters,
                 preference = measurement

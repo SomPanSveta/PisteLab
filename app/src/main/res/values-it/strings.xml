@@ -354,7 +354,11 @@
     <string name="map_action_fullscreen">Mappa a schermo intero</string>
     <string name="map_action_exit_fullscreen">Chiudi schermo intero</string>
     <string name="map_action_follow_me">Segui la mia posizione</string>
-    <string name="tracking_mode_hud">HUD</string>
+    <string name="tracking_mode_hud">Dati</string>
+    <string name="tracking_elevation_profile_title">Profilo altimetrico</string>
+    <string name="tracking_altitude_max_short">Max</string>
+    <string name="tracking_altitude_min_short">Min</string>
+    <string name="tracking_metric_max_slope">Pendenza max</string>
     <string name="tracking_mode_map">Mappa</string>
     <string name="tracking_active_time_split_format">Sci %1$s • Totale %2$s</string>
     <string name="chart_ski_max_speed_format">Max sci %1$s</string>

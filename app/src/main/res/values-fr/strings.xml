@@ -354,7 +354,11 @@
     <string name="map_action_fullscreen">Carte plein écran</string>
     <string name="map_action_exit_fullscreen">Quitter le plein écran</string>
     <string name="map_action_follow_me">Suivre ma position</string>
-    <string name="tracking_mode_hud">HUD</string>
+    <string name="tracking_mode_hud">Données</string>
+    <string name="tracking_elevation_profile_title">Profil d\'altitude du jour</string>
+    <string name="tracking_altitude_max_short">Max</string>
+    <string name="tracking_altitude_min_short">Min</string>
+    <string name="tracking_metric_max_slope">Pente max</string>
     <string name="tracking_mode_map">Carte</string>
     <string name="tracking_active_time_split_format">Ski %1$s • Total %2$s</string>
     <string name="chart_ski_max_speed_format">Max ski %1$s</string>

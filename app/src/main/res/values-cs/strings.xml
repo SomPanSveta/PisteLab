@@ -357,7 +357,11 @@
     <string name="map_action_fullscreen">Mapa na celou obrazovku</string>
     <string name="map_action_exit_fullscreen">Zavřít celou obrazovku</string>
     <string name="map_action_follow_me">Sledovat moji polohu</string>
-    <string name="tracking_mode_hud">HUD</string>
+    <string name="tracking_mode_hud">Data</string>
+    <string name="tracking_elevation_profile_title">Výškový profil dne</string>
+    <string name="tracking_altitude_max_short">Max</string>
+    <string name="tracking_altitude_min_short">Min</string>
+    <string name="tracking_metric_max_slope">Max sklon</string>
     <string name="tracking_mode_map">Mapa</string>
     <string name="tracking_active_time_split_format">Lyže %1$s • Celkem %2$s</string>
     <string name="chart_ski_max_speed_format">Max lyže %1$s</string>

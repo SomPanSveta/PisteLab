@@ -348,7 +348,11 @@
     <string name="map_action_fullscreen">全屏地图</string>
     <string name="map_action_exit_fullscreen">退出全屏</string>
     <string name="map_action_follow_me">跟随我的位置</string>
-    <string name="tracking_mode_hud">仪表</string>
+    <string name="tracking_mode_hud">数据</string>
+    <string name="tracking_elevation_profile_title">当日海拔剖面</string>
+    <string name="tracking_altitude_max_short">最高</string>
+    <string name="tracking_altitude_min_short">最低</string>
+    <string name="tracking_metric_max_slope">最大坡度</string>
     <string name="tracking_mode_map">地图</string>
     <string name="tracking_active_time_split_format">滑行 %1$s • 总计 %2$s</string>
     <string name="chart_ski_max_speed_format">滑行最高 %1$s</string>

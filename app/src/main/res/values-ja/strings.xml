@@ -348,7 +348,11 @@
     <string name="map_action_fullscreen">全画面マップ</string>
     <string name="map_action_exit_fullscreen">全画面を閉じる</string>
     <string name="map_action_follow_me">現在地を追従</string>
-    <string name="tracking_mode_hud">HUD</string>
+    <string name="tracking_mode_hud">データ</string>
+    <string name="tracking_elevation_profile_title">1日の標高プロフィール</string>
+    <string name="tracking_altitude_max_short">最高</string>
+    <string name="tracking_altitude_min_short">最低</string>
+    <string name="tracking_metric_max_slope">最大斜度</string>
     <string name="tracking_mode_map">マップ</string>
     <string name="tracking_active_time_split_format">滑走 %1$s • 合計 %2$s</string>
     <string name="chart_ski_max_speed_format">滑走最高 %1$s</string>

@@ -354,7 +354,11 @@
     <string name="map_action_fullscreen">Karta preko cijelog zaslona</string>
     <string name="map_action_exit_fullscreen">Izađi iz cijelog zaslona</string>
     <string name="map_action_follow_me">Prati moju lokaciju</string>
-    <string name="tracking_mode_hud">HUD</string>
+    <string name="tracking_mode_hud">Podaci</string>
+    <string name="tracking_elevation_profile_title">Visinski profil dana</string>
+    <string name="tracking_altitude_max_short">Maks.</string>
+    <string name="tracking_altitude_min_short">Min.</string>
+    <string name="tracking_metric_max_slope">Maks. nagib</string>
     <string name="tracking_mode_map">Karta</string>
     <string name="tracking_active_time_split_format">Skijanje %1$s • Ukupno %2$s</string>
     <string name="chart_ski_max_speed_format">Skijanje maks. %1$s</string>

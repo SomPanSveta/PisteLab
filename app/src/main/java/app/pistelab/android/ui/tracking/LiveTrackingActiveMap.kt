@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -52,6 +53,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -421,6 +428,192 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
                     valueStyle = telemetryType.secondaryKpiValue,
                     modifier = Modifier.weight(0.85f)
                 )
+            }
+        }
+
+        // 3. Live Day Elevation Profile + Max/Min Altitude & Max Slope
+        if (state.maxAltitude != null || state.liveElevationProfileMeters.size >= 2) {
+            LiveDayElevationProfileCard(state = state)
+        }
+    }
+}
+
+@Composable
+private fun LiveDayElevationProfileCard(state: LiveTrackingUiState) {
+    val samples = state.liveElevationProfileMeters
+    val telemetryType = LocalTelemetryTypography.current
+
+    BentoCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.tracking_elevation_profile_title),
+                style = telemetryType.kpiLabel,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            state.maxSlope?.let { maxSlope ->
+                val unit = stringResource(maxSlope.unitResId)
+                val formatted = if (maxSlope.compactUnit) {
+                    "${maxSlope.numericText}$unit"
+                } else {
+                    "${maxSlope.numericText} $unit"
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(start = 8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(SignalAmber)
+                    )
+                    Text(
+                        text = "${stringResource(R.string.tracking_metric_max_slope)} $formatted",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SignalAmber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        if (samples.size >= 2) {
+            val gridColor = BorderSubtle.copy(alpha = 0.55f)
+            val chartColor = GlacierCyan
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .height(84.dp)
+            ) {
+                val minVal = samples.minOrNull() ?: return@Canvas
+                val maxVal = samples.maxOrNull() ?: return@Canvas
+                val span = (maxVal - minVal).coerceAtLeast(10f)
+                val topPad = 6.dp.toPx()
+                val bottomPad = 6.dp.toPx()
+                val drawHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+                val stepX = size.width / (samples.size - 1).coerceAtLeast(1)
+
+                // Subtle horizontal reference lines
+                for (i in 0..2) {
+                    val y = topPad + (drawHeight * i / 2f)
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+
+                val linePath = Path()
+                val fillPath = Path()
+                var lastX = 0f
+                var lastY = topPad + drawHeight
+
+                samples.forEachIndexed { index, alt ->
+                    val x = index * stepX
+                    val normalized = ((alt - minVal) / span).coerceIn(0f, 1f)
+                    val y = topPad + drawHeight * (1f - normalized)
+                    if (index == 0) {
+                        linePath.moveTo(x, y)
+                        fillPath.moveTo(x, size.height)
+                        fillPath.lineTo(x, y)
+                    } else {
+                        linePath.lineTo(x, y)
+                        fillPath.lineTo(x, y)
+                    }
+                    lastX = x
+                    lastY = y
+                }
+                fillPath.lineTo(lastX, size.height)
+                fillPath.close()
+
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            chartColor.copy(alpha = 0.28f),
+                            chartColor.copy(alpha = 0.02f)
+                        ),
+                        startY = topPad,
+                        endY = size.height
+                    )
+                )
+                drawPath(
+                    path = linePath,
+                    color = chartColor,
+                    style = Stroke(
+                        width = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+                drawCircle(
+                    color = chartColor,
+                    radius = 3.5.dp.toPx(),
+                    center = Offset(lastX, lastY)
+                )
+            }
+        }
+
+        if (state.maxAltitude != null || state.minAltitude != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                state.maxAltitude?.let { maxAlt ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(AlpineGreen)
+                        )
+                        Text(
+                            text = "${stringResource(R.string.tracking_altitude_max_short)} ${maxAlt.numericText} ${stringResource(maxAlt.unitResId)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                state.minAltitude?.let { minAlt ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(TextSecondary)
+                        )
+                        Text(
+                            text = "${stringResource(R.string.tracking_altitude_min_short)} ${minAlt.numericText} ${stringResource(minAlt.unitResId)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
