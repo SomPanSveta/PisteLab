@@ -3,6 +3,18 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.32.0] - 2026-12-18
+
+### Added
+- **Smart Cloud Backup Location Detection & Local-Storage Warning (`AutoBackupPolicy.describeDestination`)**: Classifies configured SAF destinations (Google Drive, OneDrive, Dropbox, Nextcloud / ownCloud, WebDAV, or local device storage) and displays the exact provider + relative path (e.g. `Google Drive` vs. `On this device (not cloud)`). When a backup is accidentally saved locally (e.g. phone `Downloads`), PisteLab displays an actionable amber warning with a 1-tap **Choose Google Drive** button.
+- **Google Drive Setup Guide & Link Existing `.zip` Flow (`SettingsAutoCloudBackupSection`)**: Tapping *Google Drive / Cloud File* now shows a clear tip (`☰ → Google Drive → My Drive`) and lets users either **Create new backup file** or **Link existing `.zip` file** (ideal when switching phones or reusing an uploaded archive).
+- **"New Phone or Existing `.zip` Backup?" Quick Guide**: Added an inline guide card inside Automatic Cloud Backup explaining that auto-backup only uploads new ski days (never overwriting cloud backups from an empty app) with a direct 1-tap **Import existing `.zip` backup** button across all 12 languages.
+
+### Fixed
+- **Visible, Actionable Cloud Backup Errors (`SettingsAutoCloudBackupSection`)**: Manual **Back up now** failures (including `EMPTY_HISTORY` on a fresh install) are no longer silently cleared (`feedbackMessage = null`). They now render a prominent high-contrast bordered warning/error banner directly above the action button with clear guidance and 1-tap **Restore from cloud** or **Reconnect** actions.
+- **Empty History Filter Button Bug (`HistoryViewModel`, `HistoryScreen`)**: Fixed an issue where an empty ski history (0 recorded days) erroneously showed a **Reset filters** button instead of **Import GPX** because the default `SkiMode.ALPINE` filter was counted as active even with zero sessions.
+- **Instant Tab Switching Back to Recording Screen (`SkiMapView`)**: Deferred native MapLibre `MapView` + OpenGL surface creation by 1 Compose frame (`withFrameNanos`) so switching from History (especially after deleting large GPX sessions) back to Recording renders immediately without UI stutter.
+
 ## [0.31.0] - 2026-12-17
 
 ### Added

@@ -2,6 +2,8 @@ package app.pistelab.android.domain.backup
 
 import java.net.URI
 import java.net.URISyntaxException
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -97,6 +99,25 @@ sealed interface AutoBackupResult {
         val debugDetail: String? = null
     ) : AutoBackupResult
 }
+
+enum class CloudStorageProvider {
+    NONE,
+    GOOGLE_DRIVE,
+    ONEDRIVE,
+    DROPBOX,
+    NEXTCLOUD,
+    LOCAL_DEVICE,
+    WEBDAV,
+    OTHER_CLOUD;
+
+    val isLocalOnly: Boolean
+        get() = this == LOCAL_DEVICE
+}
+
+data class CloudDestinationDescriptor(
+    val provider: CloudStorageProvider = CloudStorageProvider.NONE,
+    val relativePathHint: String? = null
+)
 
 data class BackupSnapshotDescriptor(
     val id: String,
@@ -288,6 +309,118 @@ object AutoBackupPolicy {
             normalizedUrl = normalizedUri,
             displayLabel = displayLabel
         )
+    }
+
+    /**
+     * Classifies the configured backup destination (e.g. Google Drive vs. local device storage vs.
+     * WebDAV) and extracts a clean relative path hint when available from Android SAF URIs.
+     */
+    fun describeDestination(
+        destinationType: CloudBackupDestinationType,
+        uriOrUrl: String?
+    ): CloudDestinationDescriptor {
+        val raw = uriOrUrl?.trim().orEmpty()
+        if (destinationType == CloudBackupDestinationType.NONE || raw.isEmpty()) {
+            return CloudDestinationDescriptor(CloudStorageProvider.NONE)
+        }
+        if (destinationType == CloudBackupDestinationType.WEBDAV) {
+            return CloudDestinationDescriptor(CloudStorageProvider.WEBDAV)
+        }
+
+        val authority = extractContentAuthority(raw)?.lowercase(Locale.US).orEmpty()
+        val provider = when {
+            authority.startsWith("com.google.android.apps.docs.storage") ||
+                authority.contains("google.android.apps.docs") -> CloudStorageProvider.GOOGLE_DRIVE
+
+            authority.contains("skydrive") || authority.contains("onedrive") ->
+                CloudStorageProvider.ONEDRIVE
+
+            authority.contains("dropbox") -> CloudStorageProvider.DROPBOX
+
+            authority.contains("nextcloud") || authority.contains("owncloud") ->
+                CloudStorageProvider.NEXTCLOUD
+
+            authority == "com.android.externalstorage.documents" ||
+                authority == "com.android.providers.downloads.documents" ||
+                authority == "com.android.providers.media.documents" ->
+                CloudStorageProvider.LOCAL_DEVICE
+
+            else -> CloudStorageProvider.OTHER_CLOUD
+        }
+
+        val relativePathHint = if (provider == CloudStorageProvider.LOCAL_DEVICE) {
+            extractLocalSafRelativePath(authority, raw)
+        } else {
+            null
+        }
+
+        return CloudDestinationDescriptor(
+            provider = provider,
+            relativePathHint = relativePathHint
+        )
+    }
+
+    fun isLocalOnlySafDestination(
+        destinationType: CloudBackupDestinationType,
+        uriOrUrl: String?
+    ): Boolean = describeDestination(destinationType, uriOrUrl).provider.isLocalOnly
+
+    private fun extractContentAuthority(rawUri: String): String? {
+        val fromUri = try {
+            URI(rawUri).authority?.takeIf { it.isNotBlank() }
+        } catch (_: URISyntaxException) {
+            null
+        }
+        if (fromUri != null) return fromUri
+        val prefix = "content://"
+        if (!rawUri.startsWith(prefix, ignoreCase = true)) return null
+        val remainder = rawUri.substring(prefix.length)
+        return remainder.substringBefore('/').takeIf { it.isNotBlank() }
+    }
+
+    private fun extractLocalSafRelativePath(authority: String, rawUri: String): String? {
+        val rawPath = try {
+            URI(rawUri).rawPath
+        } catch (_: URISyntaxException) {
+            rawUri.substringAfter(authority, missingDelimiterValue = "")
+        }?.takeIf { it.isNotBlank() } ?: return null
+
+        val encodedSegment = when {
+            rawPath.contains("/document/") -> rawPath.substringAfterLast("/document/")
+            rawPath.contains("/tree/") -> rawPath.substringAfterLast("/tree/")
+            else -> rawPath.substringAfterLast('/')
+        }.substringBefore('?').trim()
+        if (encodedSegment.isEmpty()) return null
+
+        val decoded = try {
+            URLDecoder.decode(
+                encodedSegment.replace("+", "%2B"),
+                StandardCharsets.UTF_8.name()
+            )
+        } catch (_: IllegalArgumentException) {
+            encodedSegment
+        }.trim()
+
+        return when (authority) {
+            "com.android.externalstorage.documents" -> {
+                val afterColon = decoded.substringAfter(':', missingDelimiterValue = "").trim('/')
+                afterColon.takeIf { it.isNotEmpty() }
+            }
+
+            "com.android.providers.downloads.documents" -> {
+                if (decoded.startsWith("raw:", ignoreCase = true)) {
+                    val fsPath = decoded.substring(4)
+                    val trimmed = fsPath
+                        .replace(Regex("^/storage/emulated/\\d+/"), "")
+                        .trim('/')
+                    trimmed.takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
+            }
+
+            else -> null
+        }
     }
 
     private fun isValidWebDavHost(host: String): Boolean {

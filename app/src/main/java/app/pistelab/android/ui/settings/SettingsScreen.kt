@@ -598,20 +598,24 @@ fun SettingsScreen(
                 onDeletePack = viewModel::onDeleteOfflinePack
             )
 
-            SettingsAutoCloudBackupSection()
+            val launchZipRestorePicker: () -> Unit = {
+                runCatching {
+                    restoreBackupLauncher.launch(
+                        arrayOf("application/zip", "application/octet-stream")
+                    )
+                }
+            }
+
+            SettingsAutoCloudBackupSection(
+                onImportZipBackupClick = launchZipRestorePicker
+            )
 
             SettingsSeasonBackupSection(
                 state = state,
                 onExportBackupClick = {
                     runCatching { exportBackupLauncher.launch(viewModel.suggestedBackupFileName()) }
                 },
-                onRestoreBackupClick = {
-                    runCatching {
-                        restoreBackupLauncher.launch(
-                            arrayOf("application/zip", "application/octet-stream")
-                        )
-                    }
-                }
+                onRestoreBackupClick = launchZipRestorePicker
             )
 
             Text(

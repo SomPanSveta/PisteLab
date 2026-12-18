@@ -1110,6 +1110,27 @@
     <string name="cloud_backup_notification_channel_name">Cloudová záloha</string>
     <string name="cloud_backup_notification_title">PisteLab Cloudová záloha</string>
     <string name="cloud_backup_notification_running">Zálohuji vaši lyžařskou historii…</string>
+    <string name="cloud_backup_provider_google_drive">Disk Google</string>
+    <string name="cloud_backup_provider_onedrive">OneDrive</string>
+    <string name="cloud_backup_provider_dropbox">Dropbox</string>
+    <string name="cloud_backup_provider_nextcloud">Nextcloud / ownCloud</string>
+    <string name="cloud_backup_provider_local_device">V tomto telefonu (ne v cloudu)</string>
+    <string name="cloud_backup_provider_other_cloud">Cloudové úložiště</string>
+    <string name="cloud_backup_destination_saved_location_format">Cloudový cíl připojen: %1$s (%2$s)</string>
+    <string name="cloud_backup_destination_saved_local_warning">Uloženo jen v tomto telefonu (%1$s) — nesynchronizuje se na Disk Google. Klepněte na Vybrat Disk Google a zvolte ☰ → Disk Google → Můj disk.</string>
+    <string name="cloud_backup_local_only_warning_body">Tato záloha je uložena jen lokálně v telefonu, ne v cloudu. Pro synchronizaci na Disk Google klepněte na Vybrat Disk Google a zvolte ☰ → Disk Google → Můj disk.</string>
+    <string name="cloud_backup_switch_to_drive_action">Vybrat Disk Google</string>
+    <string name="cloud_backup_success_location_format">Zálohováno na %1$s (%2$s): %3$s, %4$d položek výbavy.</string>
+    <string name="cloud_backup_warning_banner_title">Záloha přeskočena</string>
+    <string name="cloud_backup_error_banner_title">Zálohování selhalo</string>
+    <string name="cloud_backup_empty_history_hint">Nejprve zaznamenejte lyžařský den nebo obnovte stávající zálohu níže.</string>
+    <string name="cloud_backup_drive_picker_dialog_title">Disk Google / cloudový soubor</string>
+    <string name="cloud_backup_drive_picker_dialog_tip">Tip: V okně výběru souborů klepněte vlevo nahoře na ☰ → Disk Google → Můj disk, aby se záloha neuložila jen do Stažených v telefonu.</string>
+    <string name="cloud_backup_drive_picker_create_action">Vytvořit nový soubor zálohy</string>
+    <string name="cloud_backup_drive_picker_link_existing_action">Připojit existující .zip soubor</string>
+    <string name="cloud_backup_new_phone_guide_title">Nový telefon nebo existující .zip záloha?</string>
+    <string name="cloud_backup_new_phone_guide_body">Automatická záloha pouze nahrává nové jízdy — na novém telefonu data sama nestáhne (a prázdná aplikace nikdy nepřepíše vaši cloudovou zálohu). Nejprve importujte svou .zip zálohu a až poté zapněte automatické zálohování.</string>
+    <string name="cloud_backup_new_phone_import_action">Importovat existující .zip zálohu</string>
 
     <!-- Horská předpověď sněhu (v0.14.0) -->
     <string name="unit_cm">cm</string>

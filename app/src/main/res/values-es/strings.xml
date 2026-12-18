@@ -1101,6 +1101,27 @@
     <string name="cloud_backup_notification_channel_name">Copia en la nube</string>
     <string name="cloud_backup_notification_title">Copia en la nube de PisteLab</string>
     <string name="cloud_backup_notification_running">Haciendo copia de tu historial de esquí…</string>
+    <string name="cloud_backup_provider_google_drive">Google Drive</string>
+    <string name="cloud_backup_provider_onedrive">OneDrive</string>
+    <string name="cloud_backup_provider_dropbox">Dropbox</string>
+    <string name="cloud_backup_provider_nextcloud">Nextcloud / ownCloud</string>
+    <string name="cloud_backup_provider_local_device">En este dispositivo (sin nube)</string>
+    <string name="cloud_backup_provider_other_cloud">Almacenamiento en la nube</string>
+    <string name="cloud_backup_destination_saved_location_format">Destino en la nube conectado: %1$s (%2$s)</string>
+    <string name="cloud_backup_destination_saved_local_warning">Guardado solo en este dispositivo (%1$s) — no se sincroniza con Google Drive. Toca Elegir Google Drive y abre ☰ → Drive → Mi unidad.</string>
+    <string name="cloud_backup_local_only_warning_body">Esta copia está guardada localmente en tu teléfono, no en la nube. Para sincronizar con Google Drive, toca Elegir Google Drive y abre ☰ → Drive → Mi unidad.</string>
+    <string name="cloud_backup_switch_to_drive_action">Elegir Google Drive</string>
+    <string name="cloud_backup_success_location_format">Copia guardada en %1$s (%2$s): %3$s, %4$d artículos de equipo.</string>
+    <string name="cloud_backup_warning_banner_title">Copia omitida</string>
+    <string name="cloud_backup_error_banner_title">Error en la copia</string>
+    <string name="cloud_backup_empty_history_hint">Registra primero un día de esquí o restaura tu copia existente abajo.</string>
+    <string name="cloud_backup_drive_picker_dialog_title">Google Drive / Archivo en la nube</string>
+    <string name="cloud_backup_drive_picker_dialog_tip">Consejo: en el selector de archivos de Android, toca ☰ (arriba a la izquierda) → Drive → Mi unidad para que la copia no se guarde solo en Descargas.</string>
+    <string name="cloud_backup_drive_picker_create_action">Crear nuevo archivo de copia</string>
+    <string name="cloud_backup_drive_picker_link_existing_action">Vincular archivo .zip existente</string>
+    <string name="cloud_backup_new_phone_guide_title">¿Teléfono nuevo o copia .zip existente?</string>
+    <string name="cloud_backup_new_phone_guide_body">La copia automática solo sube días nuevos — no descarga automáticamente en un teléfono nuevo (y una app vacía nunca sobrescribirá tu copia en la nube). Importa primero tu .zip existente y luego activa la copia automática.</string>
+    <string name="cloud_backup_new_phone_import_action">Importar copia .zip existente</string>
 
     <!-- Pronóstico de nieve en montaña (v0.14.0) -->
     <string name="unit_cm">cm</string>

@@ -1101,6 +1101,27 @@
     <string name="cloud_backup_notification_channel_name">Sauvegarde cloud</string>
     <string name="cloud_backup_notification_title">Sauvegarde cloud PisteLab</string>
     <string name="cloud_backup_notification_running">Sauvegarde de votre historique de ski…</string>
+    <string name="cloud_backup_provider_google_drive">Google Drive</string>
+    <string name="cloud_backup_provider_onedrive">OneDrive</string>
+    <string name="cloud_backup_provider_dropbox">Dropbox</string>
+    <string name="cloud_backup_provider_nextcloud">Nextcloud / ownCloud</string>
+    <string name="cloud_backup_provider_local_device">Sur cet appareil (hors cloud)</string>
+    <string name="cloud_backup_provider_other_cloud">Stockage cloud</string>
+    <string name="cloud_backup_destination_saved_location_format">Destination cloud connectée : %1$s (%2$s)</string>
+    <string name="cloud_backup_destination_saved_local_warning">Enregistré uniquement sur cet appareil (%1$s) — non synchronisé avec Google Drive. Touchez Choisir Google Drive puis ☰ → Drive → Mon Drive.</string>
+    <string name="cloud_backup_local_only_warning_body">Cette sauvegarde est enregistrée localement sur votre téléphone, pas dans le cloud. Pour synchroniser avec Google Drive, touchez Choisir Google Drive puis ☰ → Drive → Mon Drive.</string>
+    <string name="cloud_backup_switch_to_drive_action">Choisir Google Drive</string>
+    <string name="cloud_backup_success_location_format">Sauvegardé sur %1$s (%2$s) : %3$s, %4$d équipements.</string>
+    <string name="cloud_backup_warning_banner_title">Sauvegarde ignorée</string>
+    <string name="cloud_backup_error_banner_title">Échec de la sauvegarde</string>
+    <string name="cloud_backup_empty_history_hint">Enregistrez d\'abord une journée de ski ou restaurez votre sauvegarde existante ci-dessous.</string>
+    <string name="cloud_backup_drive_picker_dialog_title">Google Drive / Fichier cloud</string>
+    <string name="cloud_backup_drive_picker_dialog_tip">Astuce : dans le sélecteur Android, touchez ☰ (en haut à gauche) → Drive → Mon Drive afin que la sauvegarde ne reste pas uniquement dans Téléchargements.</string>
+    <string name="cloud_backup_drive_picker_create_action">Créer un nouveau fichier de sauvegarde</string>
+    <string name="cloud_backup_drive_picker_link_existing_action">Lier un fichier .zip existant</string>
+    <string name="cloud_backup_new_phone_guide_title">Nouveau téléphone ou sauvegarde .zip existante ?</string>
+    <string name="cloud_backup_new_phone_guide_body">La sauvegarde automatique envoie uniquement les nouvelles sorties — elle ne télécharge pas vos données automatiquement sur un nouvel appareil (et une app vide n\'écrasera jamais votre sauvegarde cloud). Importez d\'abord votre .zip, puis activez la sauvegarde auto.</string>
+    <string name="cloud_backup_new_phone_import_action">Importer une sauvegarde .zip existante</string>
 
     <!-- Prévisions neige en montagne (v0.14.0) -->
     <string name="unit_cm">cm</string>

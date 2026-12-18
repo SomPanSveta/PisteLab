@@ -21,12 +21,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Refresh
@@ -79,6 +82,7 @@ import app.pistelab.android.domain.backup.AutoBackupPolicy
 import app.pistelab.android.domain.backup.AutoBackupResult
 import app.pistelab.android.domain.backup.AutoBackupState
 import app.pistelab.android.domain.backup.CloudBackupDestinationType
+import app.pistelab.android.domain.backup.CloudStorageProvider
 import app.pistelab.android.domain.backup.WebDavUrlInvalidReason
 import app.pistelab.android.domain.backup.WebDavUrlValidation
 import app.pistelab.android.ui.components.BentoCard
@@ -89,8 +93,12 @@ import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
+import app.pistelab.android.ui.theme.GlacierCyanContainer
 import app.pistelab.android.ui.theme.IdleSlate
 import app.pistelab.android.ui.theme.OnGlacierCyan
+import app.pistelab.android.ui.theme.OnGlacierCyanContainer
+import app.pistelab.android.ui.theme.OnRescueRedContainer
+import app.pistelab.android.ui.theme.OnSignalAmberContainer
 import app.pistelab.android.ui.theme.PisteLabDimens
 import app.pistelab.android.ui.theme.RescueRed
 import app.pistelab.android.ui.theme.RescueRedContainer
@@ -113,11 +121,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class CloudBackupFeedbackSeverity {
+    SUCCESS,
+    WARNING,
+    ERROR
+}
+
 data class AutoCloudBackupUiState(
     val backupState: AutoBackupState = AutoBackupState(),
     val isManualOperationRunning: Boolean = false,
     val feedbackMessage: UiText? = null,
-    val isFeedbackError: Boolean = false,
+    val feedbackSeverity: CloudBackupFeedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+    val feedbackErrorKind: AutoBackupErrorKind? = null,
+    val showDrivePickerDialog: Boolean = false,
     val showWebDavDialog: Boolean = false,
     val showRestoreConfirmDialog: Boolean = false
 ) {
@@ -128,7 +144,9 @@ data class AutoCloudBackupUiState(
 private data class LocalAutoBackupControlsState(
     val isManualOperationRunning: Boolean = false,
     val feedbackMessage: UiText? = null,
-    val isFeedbackError: Boolean = false,
+    val feedbackSeverity: CloudBackupFeedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+    val feedbackErrorKind: AutoBackupErrorKind? = null,
+    val showDrivePickerDialog: Boolean = false,
     val showWebDavDialog: Boolean = false,
     val showRestoreConfirmDialog: Boolean = false
 )
@@ -150,7 +168,9 @@ class AutoCloudBackupViewModel @Inject constructor(
             backupState = backupState,
             isManualOperationRunning = controls.isManualOperationRunning,
             feedbackMessage = controls.feedbackMessage,
-            isFeedbackError = controls.isFeedbackError,
+            feedbackSeverity = controls.feedbackSeverity,
+            feedbackErrorKind = controls.feedbackErrorKind,
+            showDrivePickerDialog = controls.showDrivePickerDialog,
             showWebDavDialog = controls.showWebDavDialog,
             showRestoreConfirmDialog = controls.showRestoreConfirmDialog
         )
@@ -181,19 +201,49 @@ class AutoCloudBackupViewModel @Inject constructor(
         }
     }
 
+    fun onOpenDrivePickerDialog() {
+        localControls.update { it.copy(showDrivePickerDialog = true) }
+    }
+
+    fun onDismissDrivePickerDialog() {
+        localControls.update { it.copy(showDrivePickerDialog = false) }
+    }
+
     fun onSafFileSelected(uriString: String, displayName: String) {
         viewModelScope.launch {
             repository.configureSafFile(uri = uriString, displayName = displayName)
             val updated = repository.getState()
             scheduler.syncPeriodicSchedule(updated.config)
+            val descriptor = AutoBackupPolicy.describeDestination(
+                CloudBackupDestinationType.SAF_FILE,
+                uriString
+            )
+            val locationPath = descriptor.relativePathHint
+                ?: updated.config.destinationDisplayName
+                ?: displayName
             localControls.update {
-                it.copy(
-                    feedbackMessage = UiText.stringResource(
-                        R.string.cloud_backup_destination_saved_feedback,
-                        updated.config.destinationDisplayName ?: displayName
-                    ),
-                    isFeedbackError = false
-                )
+                if (descriptor.provider.isLocalOnly) {
+                    it.copy(
+                        showDrivePickerDialog = false,
+                        feedbackMessage = UiText.stringResource(
+                            R.string.cloud_backup_destination_saved_local_warning,
+                            locationPath
+                        ),
+                        feedbackSeverity = CloudBackupFeedbackSeverity.WARNING,
+                        feedbackErrorKind = null
+                    )
+                } else {
+                    it.copy(
+                        showDrivePickerDialog = false,
+                        feedbackMessage = UiText.stringResource(
+                            R.string.cloud_backup_destination_saved_location_format,
+                            UiText.stringResource(providerLabelRes(descriptor.provider)),
+                            locationPath
+                        ),
+                        feedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+                        feedbackErrorKind = null
+                    )
+                }
             }
         }
     }
@@ -203,14 +253,34 @@ class AutoCloudBackupViewModel @Inject constructor(
             repository.configureSafFolder(treeUri = treeUriString, displayName = displayName)
             val updated = repository.getState()
             scheduler.syncPeriodicSchedule(updated.config)
+            val descriptor = AutoBackupPolicy.describeDestination(
+                CloudBackupDestinationType.SAF_FOLDER,
+                treeUriString
+            )
+            val locationPath = descriptor.relativePathHint
+                ?: updated.config.destinationDisplayName
+                ?: displayName
             localControls.update {
-                it.copy(
-                    feedbackMessage = UiText.stringResource(
-                        R.string.cloud_backup_destination_saved_feedback,
-                        updated.config.destinationDisplayName ?: displayName
-                    ),
-                    isFeedbackError = false
-                )
+                if (descriptor.provider.isLocalOnly) {
+                    it.copy(
+                        feedbackMessage = UiText.stringResource(
+                            R.string.cloud_backup_destination_saved_local_warning,
+                            locationPath
+                        ),
+                        feedbackSeverity = CloudBackupFeedbackSeverity.WARNING,
+                        feedbackErrorKind = null
+                    )
+                } else {
+                    it.copy(
+                        feedbackMessage = UiText.stringResource(
+                            R.string.cloud_backup_destination_saved_location_format,
+                            UiText.stringResource(providerLabelRes(descriptor.provider)),
+                            locationPath
+                        ),
+                        feedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+                        feedbackErrorKind = null
+                    )
+                }
             }
         }
     }
@@ -220,8 +290,10 @@ class AutoCloudBackupViewModel @Inject constructor(
             repository.recordFailure(AutoBackupErrorKind.PERMISSION_REVOKED)
             localControls.update {
                 it.copy(
+                    showDrivePickerDialog = false,
                     feedbackMessage = UiText.stringResource(R.string.cloud_backup_error_permission_revoked),
-                    isFeedbackError = true
+                    feedbackSeverity = CloudBackupFeedbackSeverity.ERROR,
+                    feedbackErrorKind = AutoBackupErrorKind.PERMISSION_REVOKED
                 )
             }
         }
@@ -262,10 +334,12 @@ class AutoCloudBackupViewModel @Inject constructor(
                 it.copy(
                     showWebDavDialog = false,
                     feedbackMessage = UiText.stringResource(
-                        R.string.cloud_backup_destination_saved_feedback,
+                        R.string.cloud_backup_destination_saved_location_format,
+                        UiText.stringResource(R.string.cloud_backup_type_webdav),
                         updated.config.destinationDisplayName.orEmpty()
                     ),
-                    isFeedbackError = false
+                    feedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+                    feedbackErrorKind = null
                 )
             }
         }
@@ -279,16 +353,27 @@ class AutoCloudBackupViewModel @Inject constructor(
                 it.copy(
                     isManualOperationRunning = true,
                     feedbackMessage = null,
-                    isFeedbackError = false
+                    feedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+                    feedbackErrorKind = null
                 )
             }
             val result = manager.runBackupNow(onlyIfDue = false)
+            val latestConfig = repository.getState().config
+            val descriptor = AutoBackupPolicy.describeDestination(
+                latestConfig.destinationType,
+                latestConfig.destinationUriOrUrl
+            )
+            val locationPath = descriptor.relativePathHint
+                ?: latestConfig.destinationDisplayName
+                ?: AutoBackupPolicy.DEFAULT_SINGLE_FILE_NAME
             localControls.update { current ->
                 when (result) {
                     is AutoBackupResult.Success -> current.copy(
                         isManualOperationRunning = false,
                         feedbackMessage = UiText.stringResource(
-                            R.string.cloud_backup_success_format,
+                            R.string.cloud_backup_success_location_format,
+                            UiText.stringResource(providerLabelRes(descriptor.provider)),
+                            locationPath,
                             UiText.pluralResource(
                                 R.plurals.cloud_backup_sessions_count,
                                 result.exportedSessions,
@@ -296,14 +381,23 @@ class AutoCloudBackupViewModel @Inject constructor(
                             ),
                             result.exportedGearCount
                         ),
-                        isFeedbackError = false
+                        feedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+                        feedbackErrorKind = null
                     )
 
-                    is AutoBackupResult.Failure -> current.copy(
-                        isManualOperationRunning = false,
-                        feedbackMessage = null,
-                        isFeedbackError = false
-                    )
+                    is AutoBackupResult.Failure -> {
+                        val severity = if (result.errorKind == AutoBackupErrorKind.EMPTY_HISTORY) {
+                            CloudBackupFeedbackSeverity.WARNING
+                        } else {
+                            CloudBackupFeedbackSeverity.ERROR
+                        }
+                        current.copy(
+                            isManualOperationRunning = false,
+                            feedbackMessage = UiText.stringResource(errorMessageRes(result.errorKind)),
+                            feedbackSeverity = severity,
+                            feedbackErrorKind = result.errorKind
+                        )
+                    }
 
                     is AutoBackupResult.Skipped -> current.copy(
                         isManualOperationRunning = false
@@ -330,7 +424,8 @@ class AutoCloudBackupViewModel @Inject constructor(
                     showRestoreConfirmDialog = false,
                     isManualOperationRunning = true,
                     feedbackMessage = null,
-                    isFeedbackError = false
+                    feedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+                    feedbackErrorKind = null
                 )
             }
             val restoreResult = manager.restoreFromConfiguredCloud()
@@ -345,7 +440,8 @@ class AutoCloudBackupViewModel @Inject constructor(
                                 summary.skippedSessions,
                                 summary.importedGearCount
                             ),
-                            isFeedbackError = false
+                            feedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+                            feedbackErrorKind = null
                         )
                     },
                     onFailure = { error ->
@@ -354,7 +450,8 @@ class AutoCloudBackupViewModel @Inject constructor(
                         current.copy(
                             isManualOperationRunning = false,
                             feedbackMessage = UiText.stringResource(errorMessageRes(kind)),
-                            isFeedbackError = true
+                            feedbackSeverity = CloudBackupFeedbackSeverity.ERROR,
+                            feedbackErrorKind = kind
                         )
                     }
                 )
@@ -368,10 +465,12 @@ class AutoCloudBackupViewModel @Inject constructor(
             repository.clearDestination()
             localControls.update {
                 it.copy(
+                    showDrivePickerDialog = false,
                     showWebDavDialog = false,
                     showRestoreConfirmDialog = false,
                     feedbackMessage = UiText.stringResource(R.string.cloud_backup_disconnected_feedback),
-                    isFeedbackError = false
+                    feedbackSeverity = CloudBackupFeedbackSeverity.SUCCESS,
+                    feedbackErrorKind = null
                 )
             }
         }
@@ -387,26 +486,44 @@ class AutoCloudBackupViewModel @Inject constructor(
 @Composable
 fun SettingsAutoCloudBackupSection(
     modifier: Modifier = Modifier,
+    onImportZipBackupClick: (() -> Unit)? = null,
     viewModel: AutoCloudBackupViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val config = uiState.backupState.config
     val status = uiState.backupState.status
+    val destinationDescriptor = remember(config.destinationType, config.destinationUriOrUrl) {
+        AutoBackupPolicy.describeDestination(config.destinationType, config.destinationUriOrUrl)
+    }
 
-    val safFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val granted = takePersistableReadWritePermission(context, uri)
-        if (granted) {
-            releaseOldSafPermissionIfDifferent(context, config.destinationType, config.destinationUriOrUrl, uri)
-            val displayName = resolveSafFileDisplayName(context, uri)
-            viewModel.onSafFileSelected(uri.toString(), displayName)
-        } else {
-            viewModel.onSafPermissionGrantFailed()
+    val handleSafFileResult: (Uri?) -> Unit = { uri ->
+        if (uri != null) {
+            val granted = takePersistableReadWritePermission(context, uri)
+            if (granted) {
+                releaseOldSafPermissionIfDifferent(
+                    context = context,
+                    previousType = config.destinationType,
+                    previousUriString = config.destinationUriOrUrl,
+                    newUri = uri
+                )
+                val displayName = resolveSafFileDisplayName(context, uri)
+                viewModel.onSafFileSelected(uri.toString(), displayName)
+            } else {
+                viewModel.onSafPermissionGrantFailed()
+            }
         }
     }
+
+    val safCreateFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
+        onResult = handleSafFileResult
+    )
+
+    val safExistingFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = handleSafFileResult
+    )
 
     val safFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -422,11 +539,28 @@ fun SettingsAutoCloudBackupSection(
         }
     }
 
-    val launchSafFilePicker: () -> Unit = {
-        runCatching { safFileLauncher.launch(AutoBackupPolicy.DEFAULT_SINGLE_FILE_NAME) }
+    val launchSafCreateFilePicker: () -> Unit = {
+        viewModel.onDismissDrivePickerDialog()
+        runCatching { safCreateFileLauncher.launch(AutoBackupPolicy.DEFAULT_SINGLE_FILE_NAME) }
+    }
+    val launchSafExistingFilePicker: () -> Unit = {
+        viewModel.onDismissDrivePickerDialog()
+        runCatching {
+            safExistingFileLauncher.launch(
+                arrayOf("application/zip", "application/octet-stream")
+            )
+        }
     }
     val launchSafFolderPicker: () -> Unit = {
         runCatching { safFolderLauncher.launch(null) }
+    }
+    val reconnectDestination: () -> Unit = {
+        when (config.destinationType) {
+            CloudBackupDestinationType.SAF_FILE -> viewModel.onOpenDrivePickerDialog()
+            CloudBackupDestinationType.SAF_FOLDER -> launchSafFolderPicker()
+            CloudBackupDestinationType.WEBDAV -> viewModel.onOpenWebDavDialog()
+            CloudBackupDestinationType.NONE -> Unit
+        }
     }
 
     BentoCard(modifier = modifier) {
@@ -444,17 +578,20 @@ fun SettingsAutoCloudBackupSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val hasHardError = status.lastErrorKind != null &&
+                        status.lastErrorKind != AutoBackupErrorKind.EMPTY_HISTORY
+                    val hasSoftWarning = status.lastErrorKind == AutoBackupErrorKind.EMPTY_HISTORY ||
+                        destinationDescriptor.provider.isLocalOnly
                     val headerIcon = when {
                         !config.isConfigured -> Icons.Outlined.CloudOff
-                        status.lastErrorKind != null &&
-                            status.lastErrorKind != AutoBackupErrorKind.EMPTY_HISTORY -> Icons.Outlined.WarningAmber
+                        hasHardError || hasSoftWarning -> Icons.Outlined.WarningAmber
                         config.enabled && status.lastBackupEpochMs != null -> Icons.Outlined.CloudDone
                         else -> Icons.Outlined.CloudSync
                     }
                     val headerTint = when {
                         !config.isConfigured -> IdleSlate
-                        status.lastErrorKind != null &&
-                            status.lastErrorKind != AutoBackupErrorKind.EMPTY_HISTORY -> RescueRed
+                        hasHardError -> RescueRed
+                        hasSoftWarning -> SignalAmber
                         config.enabled && status.lastBackupEpochMs != null -> AlpineGreen
                         else -> GlacierCyan
                     }
@@ -499,14 +636,12 @@ fun SettingsAutoCloudBackupSection(
                 // Live status summary block
                 CloudBackupStatusSummaryBlock(
                     uiState = uiState,
-                    onReconnectClick = {
-                        when (config.destinationType) {
-                            CloudBackupDestinationType.SAF_FILE -> launchSafFilePicker()
-                            CloudBackupDestinationType.SAF_FOLDER -> launchSafFolderPicker()
-                            CloudBackupDestinationType.WEBDAV -> viewModel.onOpenWebDavDialog()
-                            CloudBackupDestinationType.NONE -> Unit
-                        }
-                    }
+                    provider = destinationDescriptor.provider,
+                    relativePathHint = destinationDescriptor.relativePathHint,
+                    suppressErrorBannerForKind = uiState.feedbackErrorKind,
+                    onReconnectClick = reconnectDestination,
+                    onRestoreFromCloudClick = viewModel::onRequestRestoreClick,
+                    onSwitchToDriveClick = viewModel::onOpenDrivePickerDialog
                 )
 
                 // Wi-Fi only toggle
@@ -543,12 +678,16 @@ fun SettingsAutoCloudBackupSection(
                     )
                 }
 
-                // Manual feedback line
+                // Prominent manual operation feedback banner (success / warning / error)
                 if (uiState.feedbackMessage != null) {
-                    Text(
-                        text = uiState.feedbackMessage!!.asString(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (uiState.isFeedbackError) RescueRed else AlpineGreen
+                    CloudBackupFeedbackBanner(
+                        message = uiState.feedbackMessage!!.asString(),
+                        severity = uiState.feedbackSeverity,
+                        errorKind = uiState.feedbackErrorKind,
+                        enabled = !uiState.isBusy,
+                        onReconnectClick = reconnectDestination,
+                        onRestoreFromCloudClick = viewModel::onRequestRestoreClick,
+                        onImportZipBackupClick = onImportZipBackupClick
                     )
                 }
 
@@ -647,10 +786,14 @@ fun SettingsAutoCloudBackupSection(
             }
 
             if (!config.isConfigured && uiState.feedbackMessage != null) {
-                Text(
-                    text = uiState.feedbackMessage!!.asString(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (uiState.isFeedbackError) RescueRed else AlpineGreen
+                CloudBackupFeedbackBanner(
+                    message = uiState.feedbackMessage!!.asString(),
+                    severity = uiState.feedbackSeverity,
+                    errorKind = uiState.feedbackErrorKind,
+                    enabled = !uiState.isBusy,
+                    onReconnectClick = null,
+                    onRestoreFromCloudClick = null,
+                    onImportZipBackupClick = onImportZipBackupClick
                 )
             }
 
@@ -677,7 +820,7 @@ fun SettingsAutoCloudBackupSection(
                 subtitle = stringResource(R.string.cloud_backup_pick_drive_file_desc),
                 selected = config.destinationType == CloudBackupDestinationType.SAF_FILE,
                 enabled = !uiState.isBusy,
-                onClick = launchSafFilePicker
+                onClick = viewModel::onOpenDrivePickerDialog
             )
 
             CloudDestinationPickerRow(
@@ -697,7 +840,21 @@ fun SettingsAutoCloudBackupSection(
                 enabled = !uiState.isBusy,
                 onClick = viewModel::onOpenWebDavDialog
             )
+
+            // New phone / existing .zip backup quick guide
+            NewPhoneBackupGuideCard(
+                enabled = !uiState.isBusy,
+                onImportZipBackupClick = onImportZipBackupClick
+            )
         }
+    }
+
+    if (uiState.showDrivePickerDialog) {
+        DriveFileSetupDialog(
+            onCreateNewFileClick = launchSafCreateFilePicker,
+            onLinkExistingFileClick = launchSafExistingFilePicker,
+            onDismiss = viewModel::onDismissDrivePickerDialog
+        )
     }
 
     if (uiState.showWebDavDialog) {
@@ -765,7 +922,12 @@ fun SettingsAutoCloudBackupSection(
 @Composable
 private fun CloudBackupStatusSummaryBlock(
     uiState: AutoCloudBackupUiState,
-    onReconnectClick: () -> Unit
+    provider: CloudStorageProvider,
+    relativePathHint: String?,
+    suppressErrorBannerForKind: AutoBackupErrorKind?,
+    onReconnectClick: () -> Unit,
+    onRestoreFromCloudClick: () -> Unit,
+    onSwitchToDriveClick: () -> Unit
 ) {
     val config = uiState.backupState.config
     val status = uiState.backupState.status
@@ -774,11 +936,16 @@ private fun CloudBackupStatusSummaryBlock(
     val dotColor = when {
         uiState.isBusy -> GlacierCyan
         errorKind != null && errorKind != AutoBackupErrorKind.EMPTY_HISTORY -> RescueRed
+        errorKind == AutoBackupErrorKind.EMPTY_HISTORY || provider.isLocalOnly -> SignalAmber
         !config.enabled -> IdleSlate
         status.hasPendingChanges -> SignalAmber
         status.lastBackupEpochMs != null -> AlpineGreen
         else -> GlacierCyan
     }
+
+    val providerLabel = stringResource(providerLabelRes(provider))
+    val locationDetail = relativePathHint?.takeIf { it.isNotBlank() }
+        ?: config.destinationDisplayName.orEmpty()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -797,18 +964,18 @@ private fun CloudBackupStatusSummaryBlock(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = stringResource(destinationTypeLabelRes(config.destinationType)),
+                    text = providerLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = GlacierCyan,
+                    color = if (provider.isLocalOnly) SignalAmber else GlacierCyan,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = config.destinationDisplayName.orEmpty(),
+                    text = locationDetail,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = TextPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -864,57 +1031,399 @@ private fun CloudBackupStatusSummaryBlock(
             overflow = TextOverflow.Ellipsis
         )
 
-        if (errorKind != null) {
-            val isSoftWarning = errorKind == AutoBackupErrorKind.EMPTY_HISTORY
-            val borderColor = if (isSoftWarning) SignalAmber else RescueRed
-            val containerColor = if (isSoftWarning) SignalAmberContainer else RescueRedContainer
-            val needsReconnect = errorKind == AutoBackupErrorKind.PERMISSION_REVOKED ||
-                errorKind == AutoBackupErrorKind.AUTH_FAILED ||
-                errorKind == AutoBackupErrorKind.INVALID_DESTINATION
-
+        if (provider.isLocalOnly) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = containerColor,
-                border = BorderStroke(1.dp, borderColor),
+                color = SignalAmberContainer,
+                border = BorderStroke(1.dp, SignalAmber),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = stringResource(errorMessageRes(errorKind)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = borderColor
-                    )
-                    if (needsReconnect) {
-                        OutlinedButton(
-                            onClick = onReconnectClick,
-                            enabled = !uiState.isBusy,
-                            modifier = Modifier.heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, borderColor)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = null,
-                                tint = borderColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.cloud_backup_reconnect_action),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = borderColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
-                        }
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WarningAmber,
+                            contentDescription = null,
+                            tint = SignalAmber,
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.cloud_backup_local_only_warning_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OnSignalAmberContainer
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onSwitchToDriveClick,
+                        enabled = !uiState.isBusy,
+                        modifier = Modifier.heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, SignalAmber)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CloudUpload,
+                            contentDescription = null,
+                            tint = SignalAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.cloud_backup_switch_to_drive_action),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SignalAmber,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
                     }
                 }
             }
         }
+
+        if (errorKind != null && errorKind != suppressErrorBannerForKind) {
+            val isSoftWarning = errorKind == AutoBackupErrorKind.EMPTY_HISTORY
+            CloudBackupFeedbackBanner(
+                message = stringResource(errorMessageRes(errorKind)),
+                severity = if (isSoftWarning) {
+                    CloudBackupFeedbackSeverity.WARNING
+                } else {
+                    CloudBackupFeedbackSeverity.ERROR
+                },
+                errorKind = errorKind,
+                enabled = !uiState.isBusy,
+                onReconnectClick = onReconnectClick,
+                onRestoreFromCloudClick = onRestoreFromCloudClick,
+                onImportZipBackupClick = null
+            )
+        }
     }
+}
+
+@Composable
+private fun CloudBackupFeedbackBanner(
+    message: String,
+    severity: CloudBackupFeedbackSeverity,
+    errorKind: AutoBackupErrorKind?,
+    enabled: Boolean,
+    onReconnectClick: (() -> Unit)?,
+    onRestoreFromCloudClick: (() -> Unit)?,
+    onImportZipBackupClick: (() -> Unit)?
+) {
+    val accentColor = when (severity) {
+        CloudBackupFeedbackSeverity.SUCCESS -> AlpineGreen
+        CloudBackupFeedbackSeverity.WARNING -> SignalAmber
+        CloudBackupFeedbackSeverity.ERROR -> RescueRed
+    }
+    val containerColor = when (severity) {
+        CloudBackupFeedbackSeverity.SUCCESS -> SurfaceElevated
+        CloudBackupFeedbackSeverity.WARNING -> SignalAmberContainer
+        CloudBackupFeedbackSeverity.ERROR -> RescueRedContainer
+    }
+    val bodyColor = when (severity) {
+        CloudBackupFeedbackSeverity.SUCCESS -> TextPrimary
+        CloudBackupFeedbackSeverity.WARNING -> OnSignalAmberContainer
+        CloudBackupFeedbackSeverity.ERROR -> OnRescueRedContainer
+    }
+    val icon = when (severity) {
+        CloudBackupFeedbackSeverity.SUCCESS -> Icons.Outlined.CheckCircle
+        CloudBackupFeedbackSeverity.WARNING -> Icons.Outlined.WarningAmber
+        CloudBackupFeedbackSeverity.ERROR -> Icons.Outlined.ErrorOutline
+    }
+    val bannerTitleRes = when (severity) {
+        CloudBackupFeedbackSeverity.SUCCESS -> null
+        CloudBackupFeedbackSeverity.WARNING -> R.string.cloud_backup_warning_banner_title
+        CloudBackupFeedbackSeverity.ERROR -> R.string.cloud_backup_error_banner_title
+    }
+    val needsReconnect = errorKind == AutoBackupErrorKind.PERMISSION_REVOKED ||
+        errorKind == AutoBackupErrorKind.AUTH_FAILED ||
+        errorKind == AutoBackupErrorKind.INVALID_DESTINATION
+    val isEmptyHistory = errorKind == AutoBackupErrorKind.EMPTY_HISTORY
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, accentColor),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(18.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (bannerTitleRes != null) {
+                        Text(
+                            text = stringResource(bannerTitleRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = bodyColor
+                    )
+                    if (isEmptyHistory) {
+                        Text(
+                            text = stringResource(R.string.cloud_backup_empty_history_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = bodyColor
+                        )
+                    }
+                }
+            }
+
+            if (needsReconnect && onReconnectClick != null) {
+                OutlinedButton(
+                    onClick = onReconnectClick,
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, accentColor)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_backup_reconnect_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+            }
+
+            if (isEmptyHistory && onRestoreFromCloudClick != null) {
+                OutlinedButton(
+                    onClick = onRestoreFromCloudClick,
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, accentColor)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudDownload,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_backup_restore_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+            } else if (isEmptyHistory && onImportZipBackupClick != null) {
+                OutlinedButton(
+                    onClick = onImportZipBackupClick,
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, accentColor)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudDownload,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_backup_new_phone_import_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewPhoneBackupGuideCard(
+    enabled: Boolean,
+    onImportZipBackupClick: (() -> Unit)?
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = GlacierCyanContainer,
+        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = GlacierCyan,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(18.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.cloud_backup_new_phone_guide_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OnGlacierCyanContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_backup_new_phone_guide_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnGlacierCyanContainer
+                    )
+                }
+            }
+            if (onImportZipBackupClick != null) {
+                OutlinedButton(
+                    onClick = onImportZipBackupClick,
+                    enabled = enabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, GlacierCyan)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudDownload,
+                        contentDescription = null,
+                        tint = GlacierCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_backup_new_phone_import_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = GlacierCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DriveFileSetupDialog(
+    onCreateNewFileClick: () -> Unit,
+    onLinkExistingFileClick: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.cloud_backup_drive_picker_dialog_title),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.cloud_backup_drive_picker_dialog_tip),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Button(
+                    onClick = onCreateNewFileClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GlacierCyan,
+                        contentColor = OnGlacierCyan
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudUpload,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_backup_drive_picker_create_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+                OutlinedButton(
+                    onClick = onLinkExistingFileClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                    border = BorderStroke(1.dp, BorderSubtle)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudDownload,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.cloud_backup_drive_picker_link_existing_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.cloud_backup_webdav_cancel_action),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    )
 }
 
 @Composable
@@ -1122,6 +1631,17 @@ private fun WebDavConfigDialog(
             }
         }
     )
+}
+
+private fun providerLabelRes(provider: CloudStorageProvider): Int = when (provider) {
+    CloudStorageProvider.GOOGLE_DRIVE -> R.string.cloud_backup_provider_google_drive
+    CloudStorageProvider.ONEDRIVE -> R.string.cloud_backup_provider_onedrive
+    CloudStorageProvider.DROPBOX -> R.string.cloud_backup_provider_dropbox
+    CloudStorageProvider.NEXTCLOUD -> R.string.cloud_backup_provider_nextcloud
+    CloudStorageProvider.LOCAL_DEVICE -> R.string.cloud_backup_provider_local_device
+    CloudStorageProvider.WEBDAV -> R.string.cloud_backup_type_webdav
+    CloudStorageProvider.OTHER_CLOUD -> R.string.cloud_backup_provider_other_cloud
+    CloudStorageProvider.NONE -> R.string.cloud_backup_card_title
 }
 
 private fun destinationTypeLabelRes(type: CloudBackupDestinationType): Int = when (type) {

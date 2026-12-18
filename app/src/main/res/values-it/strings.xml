@@ -1101,6 +1101,27 @@
     <string name="cloud_backup_notification_channel_name">Backup cloud</string>
     <string name="cloud_backup_notification_title">Backup cloud PisteLab</string>
     <string name="cloud_backup_notification_running">Backup della cronologia sci in corso…</string>
+    <string name="cloud_backup_provider_google_drive">Google Drive</string>
+    <string name="cloud_backup_provider_onedrive">OneDrive</string>
+    <string name="cloud_backup_provider_dropbox">Dropbox</string>
+    <string name="cloud_backup_provider_nextcloud">Nextcloud / ownCloud</string>
+    <string name="cloud_backup_provider_local_device">Su questo dispositivo (non nel cloud)</string>
+    <string name="cloud_backup_provider_other_cloud">Archiviazione cloud</string>
+    <string name="cloud_backup_destination_saved_location_format">Destinazione cloud collegata: %1$s (%2$s)</string>
+    <string name="cloud_backup_destination_saved_local_warning">Salvato solo su questo dispositivo (%1$s) — non sincronizzato con Google Drive. Tocca Scegli Google Drive e apri ☰ → Drive → Il mio Drive.</string>
+    <string name="cloud_backup_local_only_warning_body">Questo backup è salvato localmente sul telefono, non nel cloud. Per sincronizzare con Google Drive, tocca Scegli Google Drive e apri ☰ → Drive → Il mio Drive.</string>
+    <string name="cloud_backup_switch_to_drive_action">Scegli Google Drive</string>
+    <string name="cloud_backup_success_location_format">Backup salvato su %1$s (%2$s): %3$s, %4$d articoli attrezzatura.</string>
+    <string name="cloud_backup_warning_banner_title">Backup saltato</string>
+    <string name="cloud_backup_error_banner_title">Backup non riuscito</string>
+    <string name="cloud_backup_empty_history_hint">Registra prima una giornata sugli sci oppure ripristina il backup esistente qui sotto.</string>
+    <string name="cloud_backup_drive_picker_dialog_title">Google Drive / File cloud</string>
+    <string name="cloud_backup_drive_picker_dialog_tip">Suggerimento: nel selettore file Android tocca ☰ (in alto a sinistra) → Drive → Il mio Drive per non salvare il backup solo in Download.</string>
+    <string name="cloud_backup_drive_picker_create_action">Crea nuovo file di backup</string>
+    <string name="cloud_backup_drive_picker_link_existing_action">Collega file .zip esistente</string>
+    <string name="cloud_backup_new_phone_guide_title">Nuovo telefono o backup .zip esistente?</string>
+    <string name="cloud_backup_new_phone_guide_body">Il backup automatico carica solo le nuove giornate — non scarica automaticamente i dati su un nuovo telefono (e un\'app vuota non sovrascriverà mai il backup nel cloud). Importa prima il file .zip, poi attiva il backup automatico.</string>
+    <string name="cloud_backup_new_phone_import_action">Importa backup .zip esistente</string>
 
     <!-- Previsioni neve in montagna (v0.14.0) -->
     <string name="unit_cm">cm</string>

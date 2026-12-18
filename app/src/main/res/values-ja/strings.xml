@@ -1083,6 +1083,27 @@
     <string name="cloud_backup_notification_channel_name">クラウドバックアップ</string>
     <string name="cloud_backup_notification_title">PisteLab クラウドバックアップ</string>
     <string name="cloud_backup_notification_running">滑走履歴をバックアップしています…</string>
+    <string name="cloud_backup_provider_google_drive">Google ドライブ</string>
+    <string name="cloud_backup_provider_onedrive">OneDrive</string>
+    <string name="cloud_backup_provider_dropbox">Dropbox</string>
+    <string name="cloud_backup_provider_nextcloud">Nextcloud / ownCloud</string>
+    <string name="cloud_backup_provider_local_device">この端末内（クラウド外）</string>
+    <string name="cloud_backup_provider_other_cloud">クラウドストレージ</string>
+    <string name="cloud_backup_destination_saved_location_format">クラウド保存先を接続しました: %1$s (%2$s)</string>
+    <string name="cloud_backup_destination_saved_local_warning">この端末内のみに保存されました (%1$s) — Google ドライブには同期されません。「Google ドライブを選択」をタップし、☰ → ドライブ → マイドライブを選んでください。</string>
+    <string name="cloud_backup_local_only_warning_body">このバックアップは端末内にのみ保存されており、クラウドにはありません。Google ドライブに同期するには「Google ドライブを選択」をタップし、☰ → ドライブ → マイドライブを選んでください。</string>
+    <string name="cloud_backup_switch_to_drive_action">Google ドライブを選択</string>
+    <string name="cloud_backup_success_location_format">%1$s (%2$s) にバックアップしました: %3$s、ギア %4$d 件。</string>
+    <string name="cloud_backup_warning_banner_title">バックアップをスキップしました</string>
+    <string name="cloud_backup_error_banner_title">バックアップに失敗しました</string>
+    <string name="cloud_backup_empty_history_hint">先に滑走日を記録するか、下から既存のバックアップを復元してください。</string>
+    <string name="cloud_backup_drive_picker_dialog_title">Google ドライブ / クラウドファイル</string>
+    <string name="cloud_backup_drive_picker_dialog_tip">ヒント: 次のファイル選択画面で左上の ☰ → ドライブ → マイドライブを選ぶと、端末のダウンロードフォルダではなく Google ドライブに保存されます。</string>
+    <string name="cloud_backup_drive_picker_create_action">新しいバックアップファイルを作成</string>
+    <string name="cloud_backup_drive_picker_link_existing_action">既存の .zip ファイルをリンク</string>
+    <string name="cloud_backup_new_phone_guide_title">機種変更・既存の .zip バックアップがありますか？</string>
+    <string name="cloud_backup_new_phone_guide_body">自動バックアップは新しい滑走日のアップロード専用です（新しい端末では自動復元されず、空のアプリがクラウド上のバックアップを上書きすることもありません）。先に既存の .zip を読み込んでから自動バックアップをオンにしてください。</string>
+    <string name="cloud_backup_new_phone_import_action">既存の .zip バックアップを読み込む</string>
 
     <!-- 山岳降雪予報 (v0.14.0) -->
     <string name="unit_cm">cm</string>

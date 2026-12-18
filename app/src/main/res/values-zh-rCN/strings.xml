@@ -1083,6 +1083,27 @@
     <string name="cloud_backup_notification_channel_name">云端备份</string>
     <string name="cloud_backup_notification_title">PisteLab 云端备份</string>
     <string name="cloud_backup_notification_running">正在备份您的滑雪记录…</string>
+    <string name="cloud_backup_provider_google_drive">Google 云端硬盘</string>
+    <string name="cloud_backup_provider_onedrive">OneDrive</string>
+    <string name="cloud_backup_provider_dropbox">Dropbox</string>
+    <string name="cloud_backup_provider_nextcloud">Nextcloud / ownCloud</string>
+    <string name="cloud_backup_provider_local_device">仅在本机（非云端）</string>
+    <string name="cloud_backup_provider_other_cloud">云端存储</string>
+    <string name="cloud_backup_destination_saved_location_format">已连接云端目标：%1$s（%2$s）</string>
+    <string name="cloud_backup_destination_saved_local_warning">仅保存在本机（%1$s）— 未同步到 Google 云端硬盘。请点击“选择 Google 云端硬盘”，然后打开 ☰ → 云端硬盘 → 我的云端硬盘。</string>
+    <string name="cloud_backup_local_only_warning_body">此备份仅保存在手机本地，未上传到云端。要同步到 Google 云端硬盘，请点击“选择 Google 云端硬盘”，然后选择 ☰ → 云端硬盘 → 我的云端硬盘。</string>
+    <string name="cloud_backup_switch_to_drive_action">选择 Google 云端硬盘</string>
+    <string name="cloud_backup_success_location_format">已备份至 %1$s（%2$s）：%3$s，%4$d 件装备。</string>
+    <string name="cloud_backup_warning_banner_title">已跳过备份</string>
+    <string name="cloud_backup_error_banner_title">备份失败</string>
+    <string name="cloud_backup_empty_history_hint">请先记录一个滑雪日，或在下方恢复已有备份。</string>
+    <string name="cloud_backup_drive_picker_dialog_title">Google 云端硬盘 / 云端文件</string>
+    <string name="cloud_backup_drive_picker_dialog_tip">提示：在 Android 文件选择器中，点击左上角 ☰ → 云端硬盘 → 我的云端硬盘，避免备份仅保存到手机的“下载”文件夹。</string>
+    <string name="cloud_backup_drive_picker_create_action">新建备份文件</string>
+    <string name="cloud_backup_drive_picker_link_existing_action">关联已有 .zip 文件</string>
+    <string name="cloud_backup_new_phone_guide_title">更换新手机或已有 .zip 备份？</string>
+    <string name="cloud_backup_new_phone_guide_body">自动备份仅自动上传新记录，不会在新手机上自动下载（且空应用绝不会覆盖您的云端备份）。请先导入已有的 .zip 备份，再开启自动备份。</string>
+    <string name="cloud_backup_new_phone_import_action">导入已有 .zip 备份</string>
 
     <!-- 高山降雪预报 (v0.14.0) -->
     <string name="unit_cm">cm</string>

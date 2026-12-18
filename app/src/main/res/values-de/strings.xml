@@ -1092,6 +1092,27 @@
     <string name="cloud_backup_notification_channel_name">Cloud-Backup</string>
     <string name="cloud_backup_notification_title">PisteLab Cloud-Backup</string>
     <string name="cloud_backup_notification_running">Skitage werden gesichert…</string>
+    <string name="cloud_backup_provider_google_drive">Google Drive</string>
+    <string name="cloud_backup_provider_onedrive">OneDrive</string>
+    <string name="cloud_backup_provider_dropbox">Dropbox</string>
+    <string name="cloud_backup_provider_nextcloud">Nextcloud / ownCloud</string>
+    <string name="cloud_backup_provider_local_device">Auf diesem Gerät (nicht in der Cloud)</string>
+    <string name="cloud_backup_provider_other_cloud">Cloud-Speicher</string>
+    <string name="cloud_backup_destination_saved_location_format">Cloud-Ziel verbunden: %1$s (%2$s)</string>
+    <string name="cloud_backup_destination_saved_local_warning">Nur lokal auf diesem Gerät gespeichert (%1$s) — nicht mit Google Drive synchronisiert. Tippe auf Google Drive wählen und öffne ☰ → Drive → Meine Ablage.</string>
+    <string name="cloud_backup_local_only_warning_body">Dieses Backup ist nur lokal auf dem Smartphone gespeichert, nicht in der Cloud. Für Google Drive tippe auf Google Drive wählen und öffne ☰ → Drive → Meine Ablage.</string>
+    <string name="cloud_backup_switch_to_drive_action">Google Drive wählen</string>
+    <string name="cloud_backup_success_location_format">Gesichert auf %1$s (%2$s): %3$s, %4$d Ausrüstungsgegenstände.</string>
+    <string name="cloud_backup_warning_banner_title">Backup übersprungen</string>
+    <string name="cloud_backup_error_banner_title">Backup fehlgeschlagen</string>
+    <string name="cloud_backup_empty_history_hint">Zeichne zuerst einen Skitag auf oder stelle dein bestehendes Backup unten wieder her.</string>
+    <string name="cloud_backup_drive_picker_dialog_title">Google Drive / Cloud-Datei</string>
+    <string name="cloud_backup_drive_picker_dialog_tip">Tipp: Tippe in der Android-Dateiauswahl oben links auf ☰ → Drive → Meine Ablage, damit das Backup nicht nur in den Downloads landet.</string>
+    <string name="cloud_backup_drive_picker_create_action">Neue Backup-Datei erstellen</string>
+    <string name="cloud_backup_drive_picker_link_existing_action">Bestehende .zip-Datei verknüpfen</string>
+    <string name="cloud_backup_new_phone_guide_title">Neues Smartphone oder vorhandenes .zip-Backup?</string>
+    <string name="cloud_backup_new_phone_guide_body">Das automatische Backup lädt neue Skitage nur hoch — es lädt sie auf einem neuen Gerät nicht automatisch herunter (eine leere App überschreibt dein Cloud-Backup nie). Importiere zuerst deine .zip-Datei und aktiviere dann das Auto-Backup.</string>
+    <string name="cloud_backup_new_phone_import_action">Vorhandenes .zip-Backup importieren</string>
 
     <!-- Berg-Schneeprognose (v0.14.0) -->
     <string name="unit_cm">cm</string>

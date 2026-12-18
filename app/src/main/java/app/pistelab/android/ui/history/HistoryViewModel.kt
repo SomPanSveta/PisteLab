@@ -538,6 +538,7 @@ class HistoryViewModel @Inject constructor(
         }
         val allKnownResorts = HistoryFilterEngine.extractResorts(completedSessions)
         val hasActiveFilter = controls.selectedMode != null || activeResortFilter != null
+        val hasEffectiveListFilter = hasActiveFilter && completedSessions.isNotEmpty()
 
         return HistoryUiState(
             title = UiText.StringResource(R.string.history_screen_title),
@@ -557,7 +558,7 @@ class HistoryViewModel @Inject constructor(
             allKnownResorts = allKnownResorts,
             availableGears = availableGears,
             selectedResortFilter = activeResortFilter,
-            hasActiveListFilter = hasActiveFilter,
+            hasActiveListFilter = hasEffectiveListFilter,
             seasonOptions = seasonOptions,
             seasonStats = statsUi,
             personalBests = personalBestsUi,
@@ -570,14 +571,14 @@ class HistoryViewModel @Inject constructor(
             stravaWebSkipGuide = stravaWebSkipGuide,
             webUploadDialog = controls.webUploadDialog,
             emptyTitle = UiText.StringResource(
-                if (hasActiveFilter && completedSessions.isNotEmpty()) {
+                if (hasEffectiveListFilter) {
                     R.string.history_filter_empty_title
                 } else {
                     R.string.history_empty_title
                 }
             ),
             emptySubtitle = UiText.StringResource(
-                if (hasActiveFilter && completedSessions.isNotEmpty()) {
+                if (hasEffectiveListFilter) {
                     R.string.history_filter_empty_subtitle
                 } else {
                     R.string.history_empty_subtitle

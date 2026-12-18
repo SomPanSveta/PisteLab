@@ -1092,6 +1092,27 @@
     <string name="cloud_backup_notification_channel_name">Sigurnosna kopija u oblaku</string>
     <string name="cloud_backup_notification_title">PisteLab sigurnosna kopija u oblaku</string>
     <string name="cloud_backup_notification_running">Izrada sigurnosne kopije povijesti skijanja…</string>
+    <string name="cloud_backup_provider_google_drive">Google disk</string>
+    <string name="cloud_backup_provider_onedrive">OneDrive</string>
+    <string name="cloud_backup_provider_dropbox">Dropbox</string>
+    <string name="cloud_backup_provider_nextcloud">Nextcloud / ownCloud</string>
+    <string name="cloud_backup_provider_local_device">Na ovom uređaju (nije u oblaku)</string>
+    <string name="cloud_backup_provider_other_cloud">Pohrana u oblaku</string>
+    <string name="cloud_backup_destination_saved_location_format">Odredište u oblaku povezano: %1$s (%2$s)</string>
+    <string name="cloud_backup_destination_saved_local_warning">Spremljeno samo na ovom uređaju (%1$s) — nije sinkronizirano s Google diskom. Dodirnite Odaberi Google disk i izaberite ☰ → Disk → Moj disk.</string>
+    <string name="cloud_backup_local_only_warning_body">Ova sigurnosna kopija spremljena je lokalno na telefonu, a ne u oblaku. Za sinkronizaciju s Google diskom dodirnite Odaberi Google disk i otvorite ☰ → Disk → Moj disk.</string>
+    <string name="cloud_backup_switch_to_drive_action">Odaberi Google disk</string>
+    <string name="cloud_backup_success_location_format">Sigurnosna kopija spremljena na %1$s (%2$s): %3$s, %4$d komada opreme.</string>
+    <string name="cloud_backup_warning_banner_title">Kopiranje preskočeno</string>
+    <string name="cloud_backup_error_banner_title">Sigurnosna kopija nije uspjela</string>
+    <string name="cloud_backup_empty_history_hint">Prvo snimite skijaški dan ili vratite postojeću sigurnosnu kopiju u nastavku.</string>
+    <string name="cloud_backup_drive_picker_dialog_title">Google disk / datoteka u oblaku</string>
+    <string name="cloud_backup_drive_picker_dialog_tip">Savjet: U Android izborniku datoteka dodirnite ☰ (gore lijevo) → Disk → Moj disk kako se kopija ne bi spremila samo u Preuzimanja na telefonu.</string>
+    <string name="cloud_backup_drive_picker_create_action">Stvori novu datoteku kopije</string>
+    <string name="cloud_backup_drive_picker_link_existing_action">Poveži postojeću .zip datoteku</string>
+    <string name="cloud_backup_new_phone_guide_title">Novi telefon ili postojeća .zip kopija?</string>
+    <string name="cloud_backup_new_phone_guide_body">Automatska sigurnosna kopija samo prenosi nove dane — neće ih sama preuzeti na novom telefonu (a prazna aplikacija nikada neće prebrisati kopiju u oblaku). Prvo uvezite postojeći .zip, zatim uključite automatsko kopiranje.</string>
+    <string name="cloud_backup_new_phone_import_action">Uvezi postojeću .zip kopiju</string>
     <!-- Mountain Snow Forecast (v0.14.0) -->
     <string name="unit_cm">cm</string>
     <string name="unit_in">in</string>

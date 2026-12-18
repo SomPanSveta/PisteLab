@@ -587,4 +587,95 @@ class AutoBackupPolicyTest {
             dataStoreScope.cancel()
         }
     }
+
+    // ── Storage Provider Classification & Local Path Detection ───────────────
+
+    @Test
+    fun `describeDestination classifies Google Drive, OneDrive, Dropbox, Nextcloud, and WebDAV`() {
+        val gdrive = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FILE,
+            "content://com.google.android.apps.docs.storage/document/acc%3D1%3Bdoc%3Dencoded%3Dabc"
+        )
+        assertEquals(CloudStorageProvider.GOOGLE_DRIVE, gdrive.provider)
+        assertNull(gdrive.relativePathHint)
+        assertFalse(gdrive.provider.isLocalOnly)
+
+        val gdriveLegacy = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FILE,
+            "content://com.google.android.apps.docs.storage.legacy/enc%3D123"
+        )
+        assertEquals(CloudStorageProvider.GOOGLE_DRIVE, gdriveLegacy.provider)
+
+        val onedrive = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FILE,
+            "content://com.microsoft.skydrive.content.StorageAccessProvider/document/123"
+        )
+        assertEquals(CloudStorageProvider.ONEDRIVE, onedrive.provider)
+
+        val dropbox = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FILE,
+            "content://com.dropbox.android.provider/document/456"
+        )
+        assertEquals(CloudStorageProvider.DROPBOX, dropbox.provider)
+
+        val nextcloud = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FOLDER,
+            "content://org.nextcloud.documents/tree/user%40cloud/Backups"
+        )
+        assertEquals(CloudStorageProvider.NEXTCLOUD, nextcloud.provider)
+
+        val webdav = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.WEBDAV,
+            "https://cloud.example.com/dav/PisteLab_AutoBackup.zip"
+        )
+        assertEquals(CloudStorageProvider.WEBDAV, webdav.provider)
+        assertFalse(AutoBackupPolicy.isLocalOnlySafDestination(CloudBackupDestinationType.WEBDAV, "https://cloud.example.com/dav/PisteLab_AutoBackup.zip"))
+
+        val other = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FILE,
+            "content://com.proton.drive.documents/document/789"
+        )
+        assertEquals(CloudStorageProvider.OTHER_CLOUD, other.provider)
+
+        val none = AutoBackupPolicy.describeDestination(CloudBackupDestinationType.NONE, null)
+        assertEquals(CloudStorageProvider.NONE, none.provider)
+    }
+
+    @Test
+    fun `describeDestination flags local device storage and extracts clean relative path`() {
+        val localDownloadFile = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FILE,
+            "content://com.android.externalstorage.documents/document/primary%3ADownload%2FPisteLab_AutoBackup.zip"
+        )
+        assertEquals(CloudStorageProvider.LOCAL_DEVICE, localDownloadFile.provider)
+        assertTrue(localDownloadFile.provider.isLocalOnly)
+        assertEquals("Download/PisteLab_AutoBackup.zip", localDownloadFile.relativePathHint)
+        assertTrue(
+            AutoBackupPolicy.isLocalOnlySafDestination(
+                CloudBackupDestinationType.SAF_FILE,
+                "content://com.android.externalstorage.documents/document/primary%3ADownload%2FPisteLab_AutoBackup.zip"
+            )
+        )
+
+        val localTree = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FOLDER,
+            "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FPisteLab+Backups"
+        )
+        assertEquals(CloudStorageProvider.LOCAL_DEVICE, localTree.provider)
+        assertEquals("Documents/PisteLab+Backups", localTree.relativePathHint)
+
+        val downloadsRaw = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FILE,
+            "content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2FPisteLab_AutoBackup.zip"
+        )
+        assertEquals(CloudStorageProvider.LOCAL_DEVICE, downloadsRaw.provider)
+        assertEquals("Download/PisteLab_AutoBackup.zip", downloadsRaw.relativePathHint)
+
+        val downloadsOpaque = AutoBackupPolicy.describeDestination(
+            CloudBackupDestinationType.SAF_FILE,
+            "content://com.android.providers.downloads.documents/document/msf%3A1000042"
+        )
+        assertEquals(CloudStorageProvider.LOCAL_DEVICE, downloadsOpaque.provider)
+        assertNull(downloadsOpaque.relativePathHint)
+    }
 }

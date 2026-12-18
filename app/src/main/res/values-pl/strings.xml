@@ -1110,6 +1110,27 @@
     <string name="cloud_backup_notification_channel_name">Kopia w chmurze</string>
     <string name="cloud_backup_notification_title">PisteLab Kopia w chmurze</string>
     <string name="cloud_backup_notification_running">Tworzenie kopii historii narciarskiej…</string>
+    <string name="cloud_backup_provider_google_drive">Dysk Google</string>
+    <string name="cloud_backup_provider_onedrive">OneDrive</string>
+    <string name="cloud_backup_provider_dropbox">Dropbox</string>
+    <string name="cloud_backup_provider_nextcloud">Nextcloud / ownCloud</string>
+    <string name="cloud_backup_provider_local_device">Na tym telefonie (nie w chmurze)</string>
+    <string name="cloud_backup_provider_other_cloud">Pamięć w chmurze</string>
+    <string name="cloud_backup_destination_saved_location_format">Połączono cel chmurowy: %1$s (%2$s)</string>
+    <string name="cloud_backup_destination_saved_local_warning">Zapisano tylko na tym urządzeniu (%1$s) — bez synchronizacji z Dyskiem Google. Dotknij Wybierz Dysk Google i wybierz ☰ → Dysk Google → Mój dysk.</string>
+    <string name="cloud_backup_local_only_warning_body">Ta kopia jest zapisana lokalnie w telefonie, a nie w chmurze. Aby synchronizować z Dyskiem Google, dotknij Wybierz Dysk Google i otwórz ☰ → Dysk Google → Mój dysk.</string>
+    <string name="cloud_backup_switch_to_drive_action">Wybierz Dysk Google</string>
+    <string name="cloud_backup_success_location_format">Zapisano kopię w %1$s (%2$s): %3$s, %4$d elementów sprzętu.</string>
+    <string name="cloud_backup_warning_banner_title">Pominięto kopię</string>
+    <string name="cloud_backup_error_banner_title">Kopia nie powiodła się</string>
+    <string name="cloud_backup_empty_history_hint">Najpierw nagraj dzień na nartach lub przywróć istniejącą kopię poniżej.</string>
+    <string name="cloud_backup_drive_picker_dialog_title">Dysk Google / plik w chmurze</string>
+    <string name="cloud_backup_drive_picker_dialog_tip">Wskazówka: W oknie wyboru plików Androida dotknij ☰ (w lewym górnym rogu) → Dysk Google → Mój dysk, aby kopia nie zapisała się tylko w Pobranych.</string>
+    <string name="cloud_backup_drive_picker_create_action">Utwórz nowy plik kopii</string>
+    <string name="cloud_backup_drive_picker_link_existing_action">Podłącz istniejący plik .zip</string>
+    <string name="cloud_backup_new_phone_guide_title">Nowy telefon lub istniejąca kopia .zip?</string>
+    <string name="cloud_backup_new_phone_guide_body">Automatyczna kopia tylko wysyła nowe dni — nie pobierze ich sama na nowym telefonie (a pusta aplikacja nigdy nie nadpisze kopii w chmurze). Najpierw zaimportuj plik .zip, a potem włącz auto-kopię.</string>
+    <string name="cloud_backup_new_phone_import_action">Importuj istniejącą kopię .zip</string>
 
     <!-- Górska prognoza śniegu (v0.14.0) -->
     <string name="unit_cm">cm</string>

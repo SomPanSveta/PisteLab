@@ -438,7 +438,7 @@ fun HistoryScreen(
                                 color = TextSecondary,
                                 textAlign = TextAlign.Center
                             )
-                            if (state.hasActiveListFilter) {
+                            if (state.hasActiveListFilter && state.hasAnyRecordedSessions) {
                                 OutlinedButton(
                                     onClick = viewModel::onClearListFilters,
                                     shape = RoundedCornerShape(14.dp),
