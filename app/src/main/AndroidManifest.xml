@@ -85,26 +85,12 @@
                 <data android:scheme="pistelab" />
             </intent-filter>
 
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="sompansveta.github.io"
-                    android:pathPrefix="/PisteLab/group" />
-            </intent-filter>
-
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="pistelab.app"
-                    android:pathPrefix="/group" />
-            </intent-filter>
-
+            <!--
+              Group invites open through the pistelab://group custom scheme. The shared HTTPS
+              invite link (sompansveta.github.io/PisteLab/group/?code=...) lands on the web page in
+              docs/group/index.html, which auto-launches pistelab://group/<CODE> on Android.
+              Unverified https App Links were removed (no Digital Asset Links on those hosts).
+            -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

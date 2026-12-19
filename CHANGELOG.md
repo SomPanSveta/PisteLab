@@ -3,6 +3,11 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.32.1] - 2026-12-19
+
+### Fixed
+- **Google Play Console "Direct links" (App Links) Errors**: Removed the two unverifiable `https` App Link intent filters (`sompansveta.github.io/PisteLab/group` and `pistelab.app/group`) from `AndroidManifest.xml` that failed Digital Asset Links verification. Ski group invites keep working: the shared HTTPS invite link opens the `docs/group` landing page, which auto-launches `pistelab://group/<CODE>` on Android; the `pistelab://` scheme and pasting invite links in the app are unchanged.
+
 ## [0.32.0] - 2026-12-18
 
 ### Added
