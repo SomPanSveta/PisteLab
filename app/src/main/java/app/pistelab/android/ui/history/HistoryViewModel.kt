@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
 import app.pistelab.android.data.export.GpxImportOutcome
 import app.pistelab.android.data.export.GpxSessionImporter
+import app.pistelab.android.data.export.SeasonBackupManager
 import app.pistelab.android.data.map.HistoryMapThumbnailRepository
 import app.pistelab.android.data.remote.osm.OsmPisteMatchingService
 import app.pistelab.android.data.remote.strava.PreparedStravaWebUpload
@@ -168,6 +169,7 @@ data class HistoryUiState(
     val totalSessionsText: UiText = UiText.pluralResource(R.plurals.sessions_count, 0, 0),
     val isImportingGpx: Boolean = false,
     val importProgressText: UiText? = null,
+    val isRestoringBackup: Boolean = false,
     val hasAnyRecordedSessions: Boolean = false,
     val canOpenGhostCompare: Boolean = false,
     val canMergeSessions: Boolean = false,
@@ -212,6 +214,7 @@ private data class LocalHistoryControls(
     val isImportingGpx: Boolean = false,
     val importProgressText: UiText? = null,
     val isPreparingStravaUpload: Boolean = false,
+    val isRestoringBackup: Boolean = false,
     val webUploadTargetSessionId: String? = null,
     val webUploadDialog: StravaWebUploadDialogUi? = null
 )
@@ -223,6 +226,7 @@ class HistoryViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val gearRepository: GearRepository,
     private val gpxSessionImporter: GpxSessionImporter,
+    private val seasonBackupManager: SeasonBackupManager,
     private val osmPisteMatchingService: OsmPisteMatchingService,
     private val mapThumbnailRepository: HistoryMapThumbnailRepository,
     private val stravaWebUploadCoordinator: StravaWebUploadCoordinator,
@@ -549,6 +553,7 @@ class HistoryViewModel @Inject constructor(
             ),
             isImportingGpx = controls.isImportingGpx,
             importProgressText = controls.importProgressText,
+            isRestoringBackup = controls.isRestoringBackup,
             hasAnyRecordedSessions = completedSessions.isNotEmpty(),
             canOpenGhostCompare = totalValidRunsAcrossHistory >= 2,
             canMergeSessions = completedSessions.size >= 2,
@@ -585,6 +590,40 @@ class HistoryViewModel @Inject constructor(
                 }
             )
         )
+    }
+
+    /**
+     * Restores a PisteLab season backup `.zip` chosen from the empty-history "Have a backup?"
+     * offer. Existing ski days are never overwritten (merge restore).
+     */
+    fun onRestoreBackupFromUri(uri: Uri?) {
+        if (uri == null || localControlsFlow.value.isRestoringBackup) return
+        viewModelScope.launch {
+            localControlsFlow.update { it.copy(isRestoringBackup = true) }
+            runCatching {
+                seasonBackupManager.restoreFromUri(uri)
+            }.onSuccess { summary ->
+                eventChannel.trySend(
+                    HistoryEvent.ShowSnackbar(
+                        UiText.StringResource(
+                            resId = R.string.settings_backup_restore_success,
+                            args = listOf(
+                                summary.importedSessions,
+                                summary.skippedSessions,
+                                summary.importedGearCount
+                            )
+                        )
+                    )
+                )
+            }.onFailure {
+                eventChannel.trySend(
+                    HistoryEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.settings_backup_error_failed)
+                    )
+                )
+            }
+            localControlsFlow.update { it.copy(isRestoringBackup = false) }
+        }
     }
 
     fun onImportGpxUris(uris: List<Uri>) {

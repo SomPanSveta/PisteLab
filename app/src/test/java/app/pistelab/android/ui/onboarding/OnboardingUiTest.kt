@@ -53,12 +53,52 @@ class OnboardingUiTest {
             }
         }
 
-        composeRule.onNodeWithText("Step 1 of 3").assertIsDisplayed()
+        composeRule.onNodeWithText("Step 4 of 6").assertIsDisplayed()
         composeRule.onNodeWithText("Imperial").performScrollTo().performClick()
         assertEquals(MeasurementSystem.IMPERIAL, selectedUnits)
 
         composeRule.onNodeWithText("North America").performScrollTo().performClick()
         assertEquals(PisteColorScheme.NORTH_AMERICA, selectedScheme)
+    }
+
+    private fun renderStep(step: Int) {
+        composeRule.setContent {
+            PisteLabTheme(themeMode = ThemeMode.DARK) {
+                OnboardingContent(
+                    state = OnboardingUiState(currentStep = step),
+                    onSelectStep = {},
+                    onNextStep = {},
+                    onPreviousStep = {},
+                    onSkipOrFinish = {},
+                    onSelectMeasurementSystem = {},
+                    onSelectPisteColorScheme = {},
+                    onRequestPermissionsClick = {},
+                    onOpenBatteryOptimizationClick = {},
+                    onOpenAppDetailsClick = {}
+                )
+            }
+        }
+    }
+
+    @Test
+    fun tourStep1_rendersRecordGuide() {
+        renderStep(OnboardingUiState.STEP_TOUR_RECORD)
+        composeRule.onNodeWithText("Step 1 of 6").assertIsDisplayed()
+        composeRule.onNodeWithText("Record your ski day").assertIsDisplayed()
+    }
+
+    @Test
+    fun tourStep2_rendersHistoryGuide() {
+        renderStep(OnboardingUiState.STEP_TOUR_HISTORY)
+        composeRule.onNodeWithText("Step 2 of 6").assertIsDisplayed()
+        composeRule.onNodeWithText("Your ski diary").assertIsDisplayed()
+    }
+
+    @Test
+    fun tourStep3_rendersSnowGuide() {
+        renderStep(OnboardingUiState.STEP_TOUR_SNOW)
+        composeRule.onNodeWithText("Step 3 of 6").assertIsDisplayed()
+        composeRule.onNodeWithText("Snow & resort status").assertIsDisplayed()
     }
 
     @Test

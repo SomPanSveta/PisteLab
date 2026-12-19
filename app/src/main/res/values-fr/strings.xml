@@ -1122,6 +1122,24 @@
     <string name="cloud_backup_new_phone_guide_title">Nouveau téléphone ou sauvegarde .zip existante ?</string>
     <string name="cloud_backup_new_phone_guide_body">La sauvegarde automatique envoie uniquement les nouvelles sorties — elle ne télécharge pas vos données automatiquement sur un nouvel appareil (et une app vide n\'écrasera jamais votre sauvegarde cloud). Importez d\'abord votre .zip, puis activez la sauvegarde auto.</string>
     <string name="cloud_backup_new_phone_import_action">Importer une sauvegarde .zip existante</string>
+    <string name="onboarding_tour_record_title">Enregistrez votre journée de ski</string>
+    <string name="onboarding_tour_record_subtitle">Touchez Démarrer dans l\'onglet Enregistrement et PisteLab suit automatiquement chaque descente, chaque remontée et votre vitesse maximale.</string>
+    <string name="onboarding_tour_record_bullet1">Fonctionne hors ligne avec le seul GPS, même sans réseau</string>
+    <string name="onboarding_tour_record_bullet2">Basculez entre Carte et Données (profil d\'altitude en direct) pendant que vous skiez</string>
+    <string name="onboarding_tour_history_title">Votre carnet de ski</string>
+    <string name="onboarding_tour_history_subtitle">Chaque journée est enregistrée sur votre téléphone. Parcourez descentes, records et votre Passeport de saison.</string>
+    <string name="onboarding_tour_history_bullet1">Ouvrez n\'importe quelle journée pour la carte, la vitesse et le dénivelé</string>
+    <string name="onboarding_tour_history_bullet2">Partagez une Ski Card ou la carte de saison, exportez le GPX ou sauvegardez sur Google Drive</string>
+    <string name="onboarding_tour_snow_title">Neige et état des stations</string>
+    <string name="onboarding_tour_snow_subtitle">Consultez les prévisions de neige à 10 jours et les données en direct des remontées, pistes et webcams de plus de 150 stations.</string>
+    <string name="onboarding_tour_snow_bullet1">Épinglez vos stations favorites et voyez la neige fraîche d\'un coup d\'œil</string>
+    <string name="onboarding_tour_snow_bullet2">Téléchargez des cartes hors ligne avant de quitter la vallée</string>
+    <string name="history_restore_offer_title">Vous avez une sauvegarde ?</string>
+    <string name="history_restore_offer_body">Restaurez vos journées de ski depuis une sauvegarde PisteLab (.zip) sur Google Drive, Fichiers ou ce téléphone.</string>
+    <string name="history_restore_offer_action">Restaurer la sauvegarde</string>
+    <string name="season_card_share_action">Partager la carte de saison</string>
+    <string name="season_card_share_chooser_title">Partager la carte de saison</string>
+    <string name="season_card_share_failed">Impossible de créer la carte de saison.</string>
 
     <!-- Prévisions neige en montagne (v0.14.0) -->
     <string name="unit_cm">cm</string>

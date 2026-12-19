@@ -3,6 +3,13 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.33.0] - 2026-12-19
+
+### Added
+- **Shareable Season Card (`SeasonCardGenerator`, `SeasonCardSupport`)**: New **Share season card** button on the Season Passport screen renders a high-resolution `1080x1350` OLED Bento PNG with your ski days, clean distance, total drop, runs, top speed, active ski time, your top resorts and a monthly distance mini chart for the selected season (units follow your km/mi setting, fully localized) and opens the Android share sheet.
+- **"Have a backup?" Restore Offer on a Fresh Install (`HistoryScreen`)**: When the ski history is empty, the History tab now offers **Restore backup** next to **Import GPX**, letting you merge a PisteLab `.zip` backup from Google Drive, Files or the phone without opening Settings. Existing ski days are never overwritten.
+- **First-Run Guide: Record → History → Snow (`OnboardingScreen`)**: The onboarding now starts with three short guide screens explaining the Record, History and Snow tabs, followed by the existing units (km/mi), piste color system (EU / North America / Japan), GPS and battery steps (6 steps in total). All texts are translated into the 12 app languages.
+
 ## [0.32.1] - 2026-12-19
 
 ### Fixed

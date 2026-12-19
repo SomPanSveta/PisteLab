@@ -1138,6 +1138,24 @@
     <string name="cloud_backup_new_phone_guide_title">New phone or existing .zip backup?</string>
     <string name="cloud_backup_new_phone_guide_body">Automatic backup only uploads new ski days — it won\'t auto-download on a new phone (and an empty app will never overwrite your cloud backup). Import your existing .zip first, then turn on auto-backup.</string>
     <string name="cloud_backup_new_phone_import_action">Import existing .zip backup</string>
+    <string name="onboarding_tour_record_title">Record your ski day</string>
+    <string name="onboarding_tour_record_subtitle">Tap Start on the Record tab and PisteLab tracks every run, lift ride and top speed automatically.</string>
+    <string name="onboarding_tour_record_bullet1">Works offline with GPS only, even without signal</string>
+    <string name="onboarding_tour_record_bullet2">Switch between Map and Stats (live elevation profile) while you ski</string>
+    <string name="onboarding_tour_history_title">Your ski diary</string>
+    <string name="onboarding_tour_history_subtitle">Every day is saved on your phone. Browse runs, records and your Season Passport.</string>
+    <string name="onboarding_tour_history_bullet1">Open any day for the map, speed and vertical drop</string>
+    <string name="onboarding_tour_history_bullet2">Share a Ski Card or Season Card, export GPX, or back up to Google Drive</string>
+    <string name="onboarding_tour_snow_title">Snow &amp; resort status</string>
+    <string name="onboarding_tour_snow_subtitle">Check 10-day snow forecasts and live lift, piste and webcam data for 150+ resorts.</string>
+    <string name="onboarding_tour_snow_bullet1">Pin favourite resorts and see new snow at a glance</string>
+    <string name="onboarding_tour_snow_bullet2">Download offline maps before you leave the valley</string>
+    <string name="history_restore_offer_title">Have a backup?</string>
+    <string name="history_restore_offer_body">Restore your ski days from a PisteLab .zip backup (Google Drive, Files or this phone).</string>
+    <string name="history_restore_offer_action">Restore backup</string>
+    <string name="season_card_share_action">Share season card</string>
+    <string name="season_card_share_chooser_title">Share Season Card</string>
+    <string name="season_card_share_failed">Could not create the season card.</string>
 
     <!-- Mountain Snow Forecast (v0.14.0) -->
     <string name="unit_cm">cm</string>

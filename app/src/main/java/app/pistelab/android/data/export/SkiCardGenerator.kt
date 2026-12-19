@@ -259,7 +259,7 @@ class SkiCardGenerator @Inject constructor(
         return bitmap
     }
 
-    private fun drawObsidianTopoBackground(canvas: Canvas, w: Float, h: Float) {
+    internal fun drawObsidianTopoBackground(canvas: Canvas, w: Float, h: Float) {
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f,
@@ -295,7 +295,7 @@ class SkiCardGenerator @Inject constructor(
         }
     }
 
-    private fun drawBrandHeader(
+    internal fun drawBrandHeader(
         canvas: Canvas,
         x: Float,
         y: Float,
@@ -359,7 +359,7 @@ class SkiCardGenerator @Inject constructor(
         canvas.drawText(modeBadge, pillRect.left + 22f, y + 29f, badgeTextPaint)
     }
 
-    private fun drawMetricCell(
+    internal fun drawMetricCell(
         canvas: Canvas,
         slot: SkiCardMetricSlot,
         left: Float,
@@ -532,7 +532,7 @@ class SkiCardGenerator @Inject constructor(
         }.getOrNull()
     }
 
-    private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
+    internal fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
         if (paint.measureText(text) <= maxWidth) return text
         val ellipsis = "…"
         var end = text.length

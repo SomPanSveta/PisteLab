@@ -1104,6 +1104,24 @@
     <string name="cloud_backup_new_phone_guide_title">機種変更・既存の .zip バックアップがありますか？</string>
     <string name="cloud_backup_new_phone_guide_body">自動バックアップは新しい滑走日のアップロード専用です（新しい端末では自動復元されず、空のアプリがクラウド上のバックアップを上書きすることもありません）。先に既存の .zip を読み込んでから自動バックアップをオンにしてください。</string>
     <string name="cloud_backup_new_phone_import_action">既存の .zip バックアップを読み込む</string>
+    <string name="onboarding_tour_record_title">スキーの一日を記録</string>
+    <string name="onboarding_tour_record_subtitle">「記録」タブで「スタート」をタップすると、PisteLab がすべての滑走・リフト・最高速度を自動で記録します。</string>
+    <string name="onboarding_tour_record_bullet1">GPS のみでオフライン動作、電波がなくても使えます</string>
+    <string name="onboarding_tour_record_bullet2">滑走中は「マップ」と「データ」（リアルタイム標高プロファイル）を切り替え</string>
+    <string name="onboarding_tour_history_title">あなたのスキー日記</string>
+    <string name="onboarding_tour_history_subtitle">毎日の記録は端末に保存されます。滑走・記録・シーズンパスポートを閲覧できます。</string>
+    <string name="onboarding_tour_history_bullet1">日ごとにマップ・速度・獲得標高差を確認</string>
+    <string name="onboarding_tour_history_bullet2">Ski Card やシーズンカードを共有、GPX を書き出し、Google ドライブにバックアップ</string>
+    <string name="onboarding_tour_snow_title">雪とスキー場の状況</string>
+    <string name="onboarding_tour_snow_subtitle">150以上のスキー場の10日間降雪予報と、リフト・ゲレンデ・ライブカメラの最新情報を確認できます。</string>
+    <string name="onboarding_tour_snow_bullet1">お気に入りのスキー場を固定して新雪をひと目で確認</string>
+    <string name="onboarding_tour_snow_bullet2">谷を出る前にオフラインマップをダウンロード</string>
+    <string name="history_restore_offer_title">バックアップはありますか？</string>
+    <string name="history_restore_offer_body">PisteLab の .zip バックアップ（Google ドライブ、ファイル、この端末）からスキー日を復元します。</string>
+    <string name="history_restore_offer_action">バックアップを復元</string>
+    <string name="season_card_share_action">シーズンカードを共有</string>
+    <string name="season_card_share_chooser_title">シーズンカードを共有</string>
+    <string name="season_card_share_failed">シーズンカードを作成できませんでした。</string>
 
     <!-- 山岳降雪予報 (v0.14.0) -->
     <string name="unit_cm">cm</string>

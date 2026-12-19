@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,6 +83,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.R
+import app.pistelab.android.data.export.SeasonCardBar
+import app.pistelab.android.data.export.SeasonCardRenderSpec
+import app.pistelab.android.data.export.SkiCardGenerator
+import app.pistelab.android.data.export.SkiCardMetricSlot
+import app.pistelab.android.domain.season.SeasonCardSupport
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
@@ -296,6 +302,116 @@ fun SeasonPassportScreen(
                         selectedIndex = state.selectedCalendarMonthIndex,
                         onSelectMonth = viewModel::onSelectCalendarMonth,
                         onOpenSessionDetail = onOpenSessionDetail
+                    )
+                }
+            }
+
+            item(key = "share_season_card_cta") {
+                val badgeText = stringResource(R.string.history_season_passport_action)
+                val seasonTitleText = state.selectedSeasonTitle.asString()
+                val daysLabel = stringResource(R.string.history_season_metric_days)
+                val distanceLabel = stringResource(R.string.history_season_metric_distance)
+                val distanceUnit = stringResource(state.totalCleanDistance.unitResId)
+                val descentLabel = stringResource(R.string.history_season_metric_descent)
+                val descentUnit = stringResource(state.totalVerticalDrop.unitResId)
+                val runsLabel = stringResource(R.string.history_season_metric_runs)
+                val topSpeedLabel = stringResource(R.string.history_season_record_max_speed)
+                val topSpeedUnit = stringResource(state.maxSpeed.unitResId)
+                val activeTimeLabel = stringResource(R.string.season_passport_active_time)
+                val activeTimeValue = state.activeSkiDurationText.asString()
+                val chartUnitLabel = stringResource(state.chartUnitResId)
+                val chartTitleText = stringResource(
+                    R.string.season_passport_monthly_chart_title,
+                    chartUnitLabel
+                )
+                Button(
+                    onClick = {
+                        viewModel.onShareSeasonCardClick(
+                            SeasonCardRenderSpec(
+                                badgeText = badgeText,
+                                seasonTitle = seasonTitleText,
+                                resortsLine = SeasonCardSupport.formatResortsLine(
+                                    state.resortPassports.map { it.resortName }
+                                ),
+                                metrics = listOf(
+                                    SkiCardMetricSlot(
+                                        label = daysLabel,
+                                        valueText = state.totalSkiDays.toString(),
+                                        unitText = "",
+                                        accentColorArgb = SkiCardGenerator.COLOR_GREEN
+                                    ),
+                                    SkiCardMetricSlot(
+                                        label = distanceLabel,
+                                        valueText = state.totalCleanDistance.numericText,
+                                        unitText = distanceUnit,
+                                        accentColorArgb = SkiCardGenerator.COLOR_CYAN
+                                    ),
+                                    SkiCardMetricSlot(
+                                        label = descentLabel,
+                                        valueText = state.totalVerticalDrop.numericText,
+                                        unitText = descentUnit,
+                                        accentColorArgb = SkiCardGenerator.COLOR_AMBER
+                                    ),
+                                    SkiCardMetricSlot(
+                                        label = runsLabel,
+                                        valueText = state.totalRuns.toString(),
+                                        unitText = "",
+                                        accentColorArgb = SkiCardGenerator.COLOR_CYAN
+                                    ),
+                                    SkiCardMetricSlot(
+                                        label = topSpeedLabel,
+                                        valueText = state.maxSpeed.numericText,
+                                        unitText = topSpeedUnit,
+                                        accentColorArgb = SkiCardGenerator.COLOR_RED
+                                    ),
+                                    SkiCardMetricSlot(
+                                        label = activeTimeLabel,
+                                        valueText = activeTimeValue,
+                                        unitText = "",
+                                        accentColorArgb = SkiCardGenerator.COLOR_GREEN
+                                    )
+                                ),
+                                chartTitle = chartTitleText,
+                                bars = state.monthlyBars.map { bar ->
+                                    SeasonCardBar(
+                                        label = bar.monthLabel,
+                                        value = bar.distanceDisplayValue
+                                    )
+                                },
+                                fileSlug = seasonTitleText
+                            )
+                        )
+                    },
+                    enabled = state.hasSessions && !state.isSharingSeasonCard,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
+                    shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AlpineGreen,
+                        contentColor = OnGlacierCyan
+                    )
+                ) {
+                    if (state.isSharingSeasonCard) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = OnGlacierCyan
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.season_card_share_action),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 8.dp)
                     )
                 }
             }

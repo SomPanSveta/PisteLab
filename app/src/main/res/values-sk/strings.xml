@@ -1131,6 +1131,24 @@
     <string name="cloud_backup_new_phone_guide_title">Nový telefón alebo existujúca .zip záloha?</string>
     <string name="cloud_backup_new_phone_guide_body">Automatická záloha len nahráva nové jazdy — na novom telefóne dáta sama nestiahne (a prázdna aplikácia nikdy neprepíše vašu cloudovú zálohu). Najprv importujte svoju .zip zálohu a až potom zapnite automatické zálohovanie.</string>
     <string name="cloud_backup_new_phone_import_action">Importovať existujúcu .zip zálohu</string>
+    <string name="onboarding_tour_record_title">Zaznamenajte svoj lyžiarsky deň</string>
+    <string name="onboarding_tour_record_subtitle">Ťuknite na Štart v záložke Záznam a PisteLab automaticky sleduje každý zjazd, výťah aj maximálnu rýchlosť.</string>
+    <string name="onboarding_tour_record_bullet1">Funguje offline len s GPS, aj bez signálu</string>
+    <string name="onboarding_tour_record_bullet2">Počas lyžovania prepínajte medzi Mapou a Dátami (živý výškový profil)</string>
+    <string name="onboarding_tour_history_title">Váš lyžiarsky denník</string>
+    <string name="onboarding_tour_history_subtitle">Každý deň sa uloží do telefónu. Prezerajte zjazdy, rekordy a svoj Sezónny pas.</string>
+    <string name="onboarding_tour_history_bullet1">Otvorte ľubovoľný deň pre mapu, rýchlosť a prevýšenie</string>
+    <string name="onboarding_tour_history_bullet2">Zdieľajte Ski Card alebo sezónnu kartu, exportujte GPX alebo zálohujte na Disk Google</string>
+    <string name="onboarding_tour_snow_title">Sneh a stav stredísk</string>
+    <string name="onboarding_tour_snow_subtitle">Pozrite si 10-dňovú predpoveď snehu a živé dáta o vlekoch, zjazdovkách a webkamerách pre 150+ stredísk.</string>
+    <string name="onboarding_tour_snow_bullet1">Pripnite obľúbené strediská a hneď uvidíte nový sneh</string>
+    <string name="onboarding_tour_snow_bullet2">Stiahnite si offline mapy skôr, než opustíte dolinu</string>
+    <string name="history_restore_offer_title">Máte zálohu?</string>
+    <string name="history_restore_offer_body">Obnovte svoje lyžiarske dni zo zálohy PisteLab (.zip) z Disku Google, Súborov alebo tohto telefónu.</string>
+    <string name="history_restore_offer_action">Obnoviť zálohu</string>
+    <string name="season_card_share_action">Zdieľať sezónnu kartu</string>
+    <string name="season_card_share_chooser_title">Zdieľať sezónnu kartu</string>
+    <string name="season_card_share_failed">Sezónnu kartu sa nepodarilo vytvoriť.</string>
 
     <!-- Horská predpoveď snehu (v0.14.0) -->
     <string name="unit_cm">cm</string>

@@ -42,10 +42,13 @@ data class OnboardingUiState(
         get() = hasLocationPermission && hasNotificationPermission
 
     companion object {
-        const val TOTAL_STEPS = 3
-        const val STEP_UNITS_AND_PISTE = 0
-        const val STEP_GPS_AND_PRIVACY = 1
-        const val STEP_BATTERY_PROTECTION = 2
+        const val TOTAL_STEPS = 6
+        const val STEP_TOUR_RECORD = 0
+        const val STEP_TOUR_HISTORY = 1
+        const val STEP_TOUR_SNOW = 2
+        const val STEP_UNITS_AND_PISTE = 3
+        const val STEP_GPS_AND_PRIVACY = 4
+        const val STEP_BATTERY_PROTECTION = 5
     }
 }
 

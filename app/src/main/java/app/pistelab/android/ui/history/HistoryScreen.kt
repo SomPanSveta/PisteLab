@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Landscape
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Place
@@ -51,6 +52,8 @@ import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -151,6 +154,22 @@ fun HistoryScreen(
     val launchGpxPicker = {
         if (!state.isImportingGpx) {
             gpxFilePickerLauncher.launch(arrayOf("*/*"))
+        }
+    }
+
+    val restoreBackupPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        viewModel.onRestoreBackupFromUri(uri)
+    }
+
+    val launchRestoreBackupPicker = {
+        if (!state.isRestoringBackup) {
+            runCatching {
+                restoreBackupPickerLauncher.launch(
+                    arrayOf("application/zip", "application/octet-stream")
+                )
+            }
         }
     }
 
@@ -469,6 +488,49 @@ fun HistoryScreen(
                                         maxLines = 1,
                                         modifier = Modifier.padding(start = 6.dp)
                                     )
+                                }
+                                if (!state.hasAnyRecordedSessions) {
+                                    BentoHairlineDivider(modifier = Modifier.padding(vertical = 6.dp))
+                                    Text(
+                                        text = stringResource(R.string.history_restore_offer_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = TextPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.history_restore_offer_body),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Button(
+                                        onClick = launchRestoreBackupPicker,
+                                        enabled = !state.isRestoringBackup,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = GlacierCyan,
+                                            contentColor = OnGlacierCyan
+                                        )
+                                    ) {
+                                        if (state.isRestoringBackup) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = OnGlacierCyan
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Outlined.CloudDownload,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = stringResource(R.string.history_restore_offer_action),
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(start = 6.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

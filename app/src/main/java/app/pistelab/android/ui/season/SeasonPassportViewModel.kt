@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.pistelab.android.R
 import app.pistelab.android.data.export.GpxShareHelper
+import app.pistelab.android.data.export.SeasonCardGenerator
+import app.pistelab.android.data.export.SeasonCardRenderSpec
 import app.pistelab.android.data.remote.osm.ResortExplorerRepository
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.export.EncodedGpxPayload
@@ -143,7 +145,10 @@ data class SeasonPassportUiState(
     val calendarMonths: List<SkiCalendarMonthUi> = emptyList(),
     val selectedCalendarMonthIndex: Int = 0,
     val isExportingCsv: Boolean = false,
-    val canExportCsv: Boolean = false
+    val canExportCsv: Boolean = false,
+    val totalSkiDays: Int = 0,
+    val totalRuns: Int = 0,
+    val isSharingSeasonCard: Boolean = false
 )
 
 private sealed interface PassportSeasonSelection {
@@ -155,7 +160,8 @@ private sealed interface PassportSeasonSelection {
 private data class LocalPassportControls(
     val seasonSelection: PassportSeasonSelection = PassportSeasonSelection.DefaultLatest,
     val selectedCalendarMonth: YearMonth? = null,
-    val isExportingCsv: Boolean = false
+    val isExportingCsv: Boolean = false,
+    val isSharingSeasonCard: Boolean = false
 )
 
 @HiltViewModel
@@ -164,6 +170,7 @@ class SeasonPassportViewModel @Inject constructor(
     private val gearRepository: GearRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
     private val gpxShareHelper: GpxShareHelper,
+    private val seasonCardGenerator: SeasonCardGenerator,
     private val resortExplorerRepository: ResortExplorerRepository,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
@@ -327,6 +334,28 @@ class SeasonPassportViewModel @Inject constructor(
                 )
             }
             controlsFlow.update { it.copy(isExportingCsv = false) }
+        }
+    }
+
+    /**
+     * Renders the already localized [spec] into a PNG Season Card and opens the Android share sheet.
+     */
+    fun onShareSeasonCardClick(spec: SeasonCardRenderSpec) {
+        if (controlsFlow.value.isSharingSeasonCard) return
+        viewModelScope.launch {
+            controlsFlow.update { it.copy(isSharingSeasonCard = true) }
+            runCatching {
+                seasonCardGenerator.prepareShareIntent(spec)
+            }.onSuccess { shareIntent ->
+                eventChannel.trySend(SeasonPassportEvent.LaunchCsvShareChooser(shareIntent))
+            }.onFailure {
+                eventChannel.trySend(
+                    SeasonPassportEvent.ShowSnackbar(
+                        UiText.StringResource(R.string.season_card_share_failed)
+                    )
+                )
+            }
+            controlsFlow.update { it.copy(isSharingSeasonCard = false) }
         }
     }
 
@@ -516,7 +545,10 @@ class SeasonPassportViewModel @Inject constructor(
             calendarMonths = calendarMonthsUi,
             selectedCalendarMonthIndex = selectedMonthIdx,
             isExportingCsv = controls.isExportingCsv,
-            canExportCsv = report.sessions.isNotEmpty()
+            canExportCsv = report.sessions.isNotEmpty(),
+            totalSkiDays = report.totalSkiDays,
+            totalRuns = report.totalRuns,
+            isSharingSeasonCard = controls.isSharingSeasonCard
         )
     }
 

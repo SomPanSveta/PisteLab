@@ -1122,6 +1122,24 @@
     <string name="cloud_backup_new_phone_guide_title">¿Teléfono nuevo o copia .zip existente?</string>
     <string name="cloud_backup_new_phone_guide_body">La copia automática solo sube días nuevos — no descarga automáticamente en un teléfono nuevo (y una app vacía nunca sobrescribirá tu copia en la nube). Importa primero tu .zip existente y luego activa la copia automática.</string>
     <string name="cloud_backup_new_phone_import_action">Importar copia .zip existente</string>
+    <string name="onboarding_tour_record_title">Registra tu día de esquí</string>
+    <string name="onboarding_tour_record_subtitle">Toca Iniciar en la pestaña Grabar y PisteLab registra automáticamente cada bajada, remonte y velocidad máxima.</string>
+    <string name="onboarding_tour_record_bullet1">Funciona sin conexión solo con GPS, incluso sin señal</string>
+    <string name="onboarding_tour_record_bullet2">Mientras esquías, cambia entre Mapa y Datos (perfil de altitud en vivo)</string>
+    <string name="onboarding_tour_history_title">Tu diario de esquí</string>
+    <string name="onboarding_tour_history_subtitle">Cada día se guarda en tu teléfono. Consulta bajadas, récords y tu Pasaporte de temporada.</string>
+    <string name="onboarding_tour_history_bullet1">Abre cualquier día para ver mapa, velocidad y desnivel</string>
+    <string name="onboarding_tour_history_bullet2">Comparte una Ski Card o la tarjeta de temporada, exporta GPX o haz copia en Google Drive</string>
+    <string name="onboarding_tour_snow_title">Nieve y estado de las estaciones</string>
+    <string name="onboarding_tour_snow_subtitle">Consulta la previsión de nieve a 10 días y datos en vivo de remontes, pistas y webcams de más de 150 estaciones.</string>
+    <string name="onboarding_tour_snow_bullet1">Fija tus estaciones favoritas y ve la nieve nueva de un vistazo</string>
+    <string name="onboarding_tour_snow_bullet2">Descarga mapas sin conexión antes de salir del valle</string>
+    <string name="history_restore_offer_title">¿Tienes una copia de seguridad?</string>
+    <string name="history_restore_offer_body">Restaura tus días de esquí desde una copia de PisteLab (.zip) en Google Drive, Archivos o este teléfono.</string>
+    <string name="history_restore_offer_action">Restaurar copia</string>
+    <string name="season_card_share_action">Compartir tarjeta de temporada</string>
+    <string name="season_card_share_chooser_title">Compartir tarjeta de temporada</string>
+    <string name="season_card_share_failed">No se pudo crear la tarjeta de temporada.</string>
 
     <!-- Pronóstico de nieve en montaña (v0.14.0) -->
     <string name="unit_cm">cm</string>

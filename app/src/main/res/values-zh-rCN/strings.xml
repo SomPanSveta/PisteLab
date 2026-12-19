@@ -1104,6 +1104,24 @@
     <string name="cloud_backup_new_phone_guide_title">更换新手机或已有 .zip 备份？</string>
     <string name="cloud_backup_new_phone_guide_body">自动备份仅自动上传新记录，不会在新手机上自动下载（且空应用绝不会覆盖您的云端备份）。请先导入已有的 .zip 备份，再开启自动备份。</string>
     <string name="cloud_backup_new_phone_import_action">导入已有 .zip 备份</string>
+    <string name="onboarding_tour_record_title">记录你的滑雪日</string>
+    <string name="onboarding_tour_record_subtitle">在“记录”标签页点击开始，PisteLab 会自动记录每次滑行、缆车和最高速度。</string>
+    <string name="onboarding_tour_record_bullet1">仅凭 GPS 即可离线使用，没有信号也能记录</string>
+    <string name="onboarding_tour_record_bullet2">滑雪时可在“地图”和“数据”（实时海拔剖面）之间切换</string>
+    <string name="onboarding_tour_history_title">你的滑雪日记</string>
+    <string name="onboarding_tour_history_subtitle">每一天都保存在手机中。浏览滑行记录、纪录和你的雪季护照。</string>
+    <string name="onboarding_tour_history_bullet1">打开任意一天查看地图、速度和落差</string>
+    <string name="onboarding_tour_history_bullet2">分享滑雪卡片或雪季卡片，导出 GPX，或备份到 Google 云端硬盘</string>
+    <string name="onboarding_tour_snow_title">雪况与雪场状态</string>
+    <string name="onboarding_tour_snow_subtitle">查看 150 多个雪场的 10 天降雪预报，以及缆车、雪道和网络摄像头的实时数据。</string>
+    <string name="onboarding_tour_snow_bullet1">固定常去的雪场，新雪一目了然</string>
+    <string name="onboarding_tour_snow_bullet2">离开山谷前先下载离线地图</string>
+    <string name="history_restore_offer_title">有备份吗？</string>
+    <string name="history_restore_offer_body">从 PisteLab .zip 备份（Google 云端硬盘、文件或本机）恢复你的滑雪日。</string>
+    <string name="history_restore_offer_action">恢复备份</string>
+    <string name="season_card_share_action">分享雪季卡片</string>
+    <string name="season_card_share_chooser_title">分享雪季卡片</string>
+    <string name="season_card_share_failed">无法创建雪季卡片。</string>
 
     <!-- 高山降雪预报 (v0.14.0) -->
     <string name="unit_cm">cm</string>

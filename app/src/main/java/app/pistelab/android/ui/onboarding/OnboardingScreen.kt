@@ -32,10 +32,13 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.BatteryAlert
+import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PersonOff
@@ -235,6 +238,42 @@ internal fun OnboardingContent(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             when (state.currentStep) {
+                OnboardingUiState.STEP_TOUR_RECORD -> {
+                    TourStepContent(
+                        icon = Icons.Outlined.GpsFixed,
+                        title = stringResource(R.string.onboarding_tour_record_title),
+                        subtitle = stringResource(R.string.onboarding_tour_record_subtitle),
+                        bullets = listOf(
+                            stringResource(R.string.onboarding_tour_record_bullet1),
+                            stringResource(R.string.onboarding_tour_record_bullet2)
+                        )
+                    )
+                }
+
+                OnboardingUiState.STEP_TOUR_HISTORY -> {
+                    TourStepContent(
+                        icon = Icons.Outlined.History,
+                        title = stringResource(R.string.onboarding_tour_history_title),
+                        subtitle = stringResource(R.string.onboarding_tour_history_subtitle),
+                        bullets = listOf(
+                            stringResource(R.string.onboarding_tour_history_bullet1),
+                            stringResource(R.string.onboarding_tour_history_bullet2)
+                        )
+                    )
+                }
+
+                OnboardingUiState.STEP_TOUR_SNOW -> {
+                    TourStepContent(
+                        icon = Icons.Outlined.AcUnit,
+                        title = stringResource(R.string.onboarding_tour_snow_title),
+                        subtitle = stringResource(R.string.onboarding_tour_snow_subtitle),
+                        bullets = listOf(
+                            stringResource(R.string.onboarding_tour_snow_bullet1),
+                            stringResource(R.string.onboarding_tour_snow_bullet2)
+                        )
+                    )
+                }
+
                 OnboardingUiState.STEP_UNITS_AND_PISTE -> {
                     UnitsAndPisteStepContent(
                         measurementSystem = state.measurementSystem,
@@ -412,6 +451,46 @@ private fun StepHeroHeader(
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary
         )
+    }
+}
+
+@Composable
+private fun TourStepContent(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    bullets: List<String>
+) {
+    StepHeroHeader(
+        icon = icon,
+        iconTint = OnGlacierCyanContainer,
+        iconContainerColor = GlacierCyanContainer,
+        title = title,
+        subtitle = subtitle
+    )
+    BentoCard {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            bullets.forEach { bullet ->
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = AlpineGreen,
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .size(20.dp)
+                    )
+                    Text(
+                        text = bullet,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary
+                    )
+                }
+            }
+        }
     }
 }
 

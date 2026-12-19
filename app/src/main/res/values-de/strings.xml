@@ -1113,6 +1113,24 @@
     <string name="cloud_backup_new_phone_guide_title">Neues Smartphone oder vorhandenes .zip-Backup?</string>
     <string name="cloud_backup_new_phone_guide_body">Das automatische Backup lädt neue Skitage nur hoch — es lädt sie auf einem neuen Gerät nicht automatisch herunter (eine leere App überschreibt dein Cloud-Backup nie). Importiere zuerst deine .zip-Datei und aktiviere dann das Auto-Backup.</string>
     <string name="cloud_backup_new_phone_import_action">Vorhandenes .zip-Backup importieren</string>
+    <string name="onboarding_tour_record_title">Zeichne deinen Skitag auf</string>
+    <string name="onboarding_tour_record_subtitle">Tippe im Tab Aufzeichnung auf Start und PisteLab erfasst automatisch jede Abfahrt, jede Liftfahrt und deine Höchstgeschwindigkeit.</string>
+    <string name="onboarding_tour_record_bullet1">Funktioniert offline nur mit GPS, auch ohne Empfang</string>
+    <string name="onboarding_tour_record_bullet2">Wechsle beim Fahren zwischen Karte und Daten (Live-Höhenprofil)</string>
+    <string name="onboarding_tour_history_title">Dein Skitagebuch</string>
+    <string name="onboarding_tour_history_subtitle">Jeder Tag wird auf deinem Handy gespeichert. Stöbere in Abfahrten, Rekorden und deinem Saisonpass.</string>
+    <string name="onboarding_tour_history_bullet1">Öffne einen beliebigen Tag für Karte, Tempo und Höhenmeter</string>
+    <string name="onboarding_tour_history_bullet2">Teile eine Ski Card oder Saisonkarte, exportiere GPX oder sichere auf Google Drive</string>
+    <string name="onboarding_tour_snow_title">Schnee und Skigebiet-Status</string>
+    <string name="onboarding_tour_snow_subtitle">Sieh dir die 10-Tage-Schneeprognose sowie Live-Daten zu Liften, Pisten und Webcams für über 150 Skigebiete an.</string>
+    <string name="onboarding_tour_snow_bullet1">Pinne Lieblingsskigebiete und sieh Neuschnee auf einen Blick</string>
+    <string name="onboarding_tour_snow_bullet2">Lade Offline-Karten herunter, bevor du das Tal verlässt</string>
+    <string name="history_restore_offer_title">Hast du ein Backup?</string>
+    <string name="history_restore_offer_body">Stelle deine Skitage aus einem PisteLab-.zip-Backup wieder her (Google Drive, Dateien oder dieses Handy).</string>
+    <string name="history_restore_offer_action">Backup wiederherstellen</string>
+    <string name="season_card_share_action">Saisonkarte teilen</string>
+    <string name="season_card_share_chooser_title">Saisonkarte teilen</string>
+    <string name="season_card_share_failed">Die Saisonkarte konnte nicht erstellt werden.</string>
 
     <!-- Berg-Schneeprognose (v0.14.0) -->
     <string name="unit_cm">cm</string>

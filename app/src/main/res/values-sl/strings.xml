@@ -1133,6 +1133,24 @@
     <string name="cloud_backup_new_phone_guide_title">Nov telefon ali obstoječa kopija .zip?</string>
     <string name="cloud_backup_new_phone_guide_body">Samodejno kopiranje samo nalaga nove dni — na novem telefonu jih ne prenese samodejno (prazna aplikacija pa nikoli ne prepiše kopije v oblaku). Najprej uvozite obstoječo datoteko .zip, nato vklopite samodejno kopiranje.</string>
     <string name="cloud_backup_new_phone_import_action">Uvozi obstoječo kopijo .zip</string>
+    <string name="onboarding_tour_record_title">Posnemite svoj smučarski dan</string>
+    <string name="onboarding_tour_record_subtitle">Tapnite Začni v zavihku Snemanje in PisteLab samodejno beleži vsak spust, žičnico in najvišjo hitrost.</string>
+    <string name="onboarding_tour_record_bullet1">Deluje brez povezave samo z GPS, tudi brez signala</string>
+    <string name="onboarding_tour_record_bullet2">Med smučanjem preklapljajte med Zemljevidom in Podatki (profil višine v živo)</string>
+    <string name="onboarding_tour_history_title">Vaš smučarski dnevnik</string>
+    <string name="onboarding_tour_history_subtitle">Vsak dan se shrani v telefon. Brskajte po spustih, rekordih in svojem Sezonskem potnem listu.</string>
+    <string name="onboarding_tour_history_bullet1">Odprite poljuben dan za zemljevid, hitrost in višinsko razliko</string>
+    <string name="onboarding_tour_history_bullet2">Delite Ski kartico ali kartico sezone, izvozite GPX ali varnostno kopirajte na Google Drive</string>
+    <string name="onboarding_tour_snow_title">Sneg in stanje smučišč</string>
+    <string name="onboarding_tour_snow_subtitle">Oglejte si 10-dnevno napoved snega ter podatke o žičnicah, progah in spletnih kamerah v živo za več kot 150 smučišč.</string>
+    <string name="onboarding_tour_snow_bullet1">Pripnite priljubljena smučišča in takoj vidite nov sneg</string>
+    <string name="onboarding_tour_snow_bullet2">Prenesite zemljevide brez povezave, preden zapustite dolino</string>
+    <string name="history_restore_offer_title">Imate varnostno kopijo?</string>
+    <string name="history_restore_offer_body">Obnovite smučarske dneve iz kopije PisteLab (.zip) iz Google Drive, Datotek ali tega telefona.</string>
+    <string name="history_restore_offer_action">Obnovi kopijo</string>
+    <string name="season_card_share_action">Deli kartico sezone</string>
+    <string name="season_card_share_chooser_title">Deli kartico sezone</string>
+    <string name="season_card_share_failed">Kartice sezone ni bilo mogoče ustvariti.</string>
 
     <!-- Mountain Snow Forecast (v0.14.0) -->
     <string name="unit_cm">cm</string>

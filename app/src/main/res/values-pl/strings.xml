@@ -1131,6 +1131,24 @@
     <string name="cloud_backup_new_phone_guide_title">Nowy telefon lub istniejąca kopia .zip?</string>
     <string name="cloud_backup_new_phone_guide_body">Automatyczna kopia tylko wysyła nowe dni — nie pobierze ich sama na nowym telefonie (a pusta aplikacja nigdy nie nadpisze kopii w chmurze). Najpierw zaimportuj plik .zip, a potem włącz auto-kopię.</string>
     <string name="cloud_backup_new_phone_import_action">Importuj istniejącą kopię .zip</string>
+    <string name="onboarding_tour_record_title">Nagraj swój dzień na nartach</string>
+    <string name="onboarding_tour_record_subtitle">Dotknij Start w zakładce Nagrywanie, a PisteLab automatycznie śledzi każdy zjazd, wyciąg i prędkość maksymalną.</string>
+    <string name="onboarding_tour_record_bullet1">Działa offline tylko z GPS, nawet bez zasięgu</string>
+    <string name="onboarding_tour_record_bullet2">Podczas jazdy przełączaj Mapę i Dane (profil wysokości na żywo)</string>
+    <string name="onboarding_tour_history_title">Twój dziennik narciarski</string>
+    <string name="onboarding_tour_history_subtitle">Każdy dzień zapisuje się w telefonie. Przeglądaj zjazdy, rekordy i swój Paszport sezonu.</string>
+    <string name="onboarding_tour_history_bullet1">Otwórz dowolny dzień, aby zobaczyć mapę, prędkość i przewyższenie</string>
+    <string name="onboarding_tour_history_bullet2">Udostępnij Ski Card lub kartę sezonu, wyeksportuj GPX albo zrób kopię na Dysku Google</string>
+    <string name="onboarding_tour_snow_title">Śnieg i stan ośrodków</string>
+    <string name="onboarding_tour_snow_subtitle">Sprawdź 10-dniową prognozę śniegu oraz dane na żywo o wyciągach, trasach i kamerach dla ponad 150 ośrodków.</string>
+    <string name="onboarding_tour_snow_bullet1">Przypnij ulubione ośrodki i od razu zobacz nowy śnieg</string>
+    <string name="onboarding_tour_snow_bullet2">Pobierz mapy offline, zanim opuścisz dolinę</string>
+    <string name="history_restore_offer_title">Masz kopię zapasową?</string>
+    <string name="history_restore_offer_body">Przywróć dni na nartach z kopii PisteLab (.zip) z Dysku Google, Plików lub tego telefonu.</string>
+    <string name="history_restore_offer_action">Przywróć kopię</string>
+    <string name="season_card_share_action">Udostępnij kartę sezonu</string>
+    <string name="season_card_share_chooser_title">Udostępnij kartę sezonu</string>
+    <string name="season_card_share_failed">Nie udało się utworzyć karty sezonu.</string>
 
     <!-- Górska prognoza śniegu (v0.14.0) -->
     <string name="unit_cm">cm</string>
