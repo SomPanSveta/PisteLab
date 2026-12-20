@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,14 +77,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -212,12 +221,34 @@ fun SettingsScreen(
     }
 
     var expandedGroup by rememberSaveable { mutableStateOf<Int?>(0) }
+    var scrollToGroupToken by remember { mutableIntStateOf(0) }
+    val scrollState = rememberScrollState()
+    val groupTopPositions = remember { mutableStateMapOf<Int, Int>() }
+
+    val toggleGroup: (Int) -> Unit = { groupIndex ->
+        val opening = expandedGroup != groupIndex
+        expandedGroup = if (opening) groupIndex else null
+        if (opening) {
+            scrollToGroupToken += 1
+        }
+    }
+
+    LaunchedEffect(scrollToGroupToken) {
+        if (scrollToGroupToken == 0) return@LaunchedEffect
+        val targetGroup = expandedGroup ?: return@LaunchedEffect
+        // Wait for the previous group's collapse animation to finish so the newly opened
+        // group's Y offset inside the Column is final before scrolling to its top.
+        delay(220L)
+        withFrameNanos { }
+        val targetY = (groupTopPositions[targetGroup] ?: 0).coerceAtLeast(0)
+        scrollState.animateScrollTo(targetY)
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(OledBlack)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(
                 horizontal = PisteLabDimens.ScreenHorizontalPadding,
                 vertical = PisteLabDimens.ScreenVerticalPadding
@@ -238,7 +269,10 @@ fun SettingsScreen(
             title = stringResource(R.string.settings_group_map_display_title),
             subtitle = stringResource(R.string.settings_group_map_display_subtitle),
             expanded = expandedGroup == 0,
-            onToggle = { expandedGroup = if (expandedGroup == 0) null else 0 }
+            onToggle = { toggleGroup(0) },
+            modifier = Modifier.onGloballyPositioned { coords ->
+                groupTopPositions[0] = coords.positionInParent().y.roundToInt()
+            }
         ) {
             Text(
                 text = stringResource(R.string.settings_section_language_units),
@@ -453,7 +487,10 @@ fun SettingsScreen(
             title = stringResource(R.string.settings_group_tracking_safety_title),
             subtitle = stringResource(R.string.settings_group_tracking_safety_subtitle),
             expanded = expandedGroup == 1,
-            onToggle = { expandedGroup = if (expandedGroup == 1) null else 1 }
+            onToggle = { toggleGroup(1) },
+            modifier = Modifier.onGloballyPositioned { coords ->
+                groupTopPositions[1] = coords.positionInParent().y.roundToInt()
+            }
         ) {
             // Gear Locker (Ski Equipment & Customizable 600 km Wax/Edge Service Interval)
             Text(
@@ -581,7 +618,10 @@ fun SettingsScreen(
             title = stringResource(R.string.settings_group_backup_integrations_title),
             subtitle = stringResource(R.string.settings_group_backup_integrations_subtitle),
             expanded = expandedGroup == 2,
-            onToggle = { expandedGroup = if (expandedGroup == 2) null else 2 }
+            onToggle = { toggleGroup(2) },
+            modifier = Modifier.onGloballyPositioned { coords ->
+                groupTopPositions[2] = coords.positionInParent().y.roundToInt()
+            }
         ) {
             // Offline Resort Maps & Cached Pistes
             Text(
@@ -852,7 +892,10 @@ fun SettingsScreen(
             title = stringResource(R.string.settings_group_app_support_title),
             subtitle = stringResource(R.string.settings_group_app_support_subtitle),
             expanded = expandedGroup == 3,
-            onToggle = { expandedGroup = if (expandedGroup == 3) null else 3 }
+            onToggle = { toggleGroup(3) },
+            modifier = Modifier.onGloballyPositioned { coords ->
+                groupTopPositions[3] = coords.positionInParent().y.roundToInt()
+            }
         ) {
             if (BuildConfig.ENABLE_SELF_UPDATER) {
                 SettingsAppUpdatesSection(
@@ -947,7 +990,10 @@ fun SettingsScreen(
                 title = stringResource(R.string.settings_section_support),
                 subtitle = stringResource(R.string.settings_support_card_title),
                 expanded = expandedGroup == 4,
-                onToggle = { expandedGroup = if (expandedGroup == 4) null else 4 }
+                onToggle = { toggleGroup(4) },
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    groupTopPositions[4] = coords.positionInParent().y.roundToInt()
+                }
             ) {
                 if (BuildConfig.ENABLE_PLAY_TIP_JAR) {
                     var tipFeedbackRes by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -1016,11 +1062,12 @@ private fun SettingsCategoryGroupCard(
     subtitle: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(PisteLabDimens.BentoCardCornerRadius)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = if (expanded) SurfaceElevated else SurfaceCard,
         border = BorderStroke(
@@ -1086,8 +1133,8 @@ private fun SettingsCategoryGroupCard(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+                enter = expandVertically(tween(200)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(200)) + fadeOut(tween(150))
             ) {
                 Column(
                     modifier = Modifier

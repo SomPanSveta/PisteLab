@@ -170,6 +170,8 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
@@ -1550,10 +1552,11 @@ fun SkiMapView(
         return
     }
 
-    // Defer native MapLibre MapView + EGL surface creation by 1 frame so bottom-bar tab
-    // switches and screen transitions paint instantaneously without blocking the UI thread.
+    // Defer native MapLibre MapView + EGL surface creation by 2 frames so back-navigation
+    // gestures and bottom-bar tab switches paint and commit before MapLibre allocates EGL.
     var isMapReadyToMount by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        withFrameNanos { }
         withFrameNanos { }
         isMapReadyToMount = true
     }
@@ -1848,21 +1851,33 @@ fun SkiMapView(
         }
     }
 
-    // Build local interactive OSM GeoJSON ski pistes & lifts when SKI_PMTILES_URL is blank
+    // Build local interactive OSM GeoJSON ski pistes & lifts off the main thread, with an
+    // in-memory cache so returning from Weather / History / Settings never re-parses GeoJSON.
     var localOsmOverlays by remember { mutableStateOf<LocalOsmOverlayCollections?>(null) }
     LaunchedEffect(validOsmCaches, resolvedPisteScheme, effectiveBaseStyle.isDarkTheme) {
-        if (BuildConfig.SKI_PMTILES_URL.isNotBlank()) {
+        if (BuildConfig.SKI_PMTILES_URL.isNotBlank() || validOsmCaches.isEmpty()) {
             localOsmOverlays = null
             return@LaunchedEffect
         }
+        val cacheSignature = SkiMapOverlayMemoryCache.buildLocalOsmSignature(
+            caches = validOsmCaches,
+            resolvedScheme = resolvedPisteScheme,
+            isDarkMap = effectiveBaseStyle.isDarkTheme
+        )
+        SkiMapOverlayMemoryCache.getLocalOsmOverlays(cacheSignature)?.let { cached ->
+            localOsmOverlays = cached
+            return@LaunchedEffect
+        }
         val payloads = validOsmCaches.map { it.geoJsonPayload }
-        localOsmOverlays = withContext(Dispatchers.Default) {
+        val built = withContext(Dispatchers.Default) {
             SkiFeatureInspector.buildLocalOsmOverlayCollections(
                 cachedGeoJsonPayloads = payloads,
                 resolvedScheme = resolvedPisteScheme,
                 isDarkMap = effectiveBaseStyle.isDarkTheme
             )
         }
+        SkiMapOverlayMemoryCache.putLocalOsmOverlays(cacheSignature, built)
+        localOsmOverlays = built
     }
 
     // Build Resort Explorer completion highlight layers off main thread (constant-paint separate layers)
@@ -1955,17 +1970,21 @@ fun SkiMapView(
         }
     }
 
-    // Load or switch vector / raster basemap style
+    // Load or switch vector / raster basemap style (cached off-main-thread JSON)
     LaunchedEffect(mapLibreMap, effectiveBaseStyle, resolvedPisteScheme) {
         val map = mapLibreMap ?: return@LaunchedEffect
         val signature = "${effectiveBaseStyle.name}|${resolvedPisteScheme.name}"
         if (appliedStyleSignature == signature) return@LaunchedEffect
         appliedStyleSignature = signature
 
-        val styleJson = SkiMapStyleBuilder.buildStyleJson(
-            baseStyle = effectiveBaseStyle,
-            resolvedPisteScheme = resolvedPisteScheme
-        )
+        val styleJson = SkiMapOverlayMemoryCache.getOrBuildStyleJson(signature) {
+            withContext(Dispatchers.Default) {
+                SkiMapStyleBuilder.buildStyleJson(
+                    baseStyle = effectiveBaseStyle,
+                    resolvedPisteScheme = resolvedPisteScheme
+                )
+            }
+        }
         map.setStyle(Style.Builder().fromJson(styleJson)) { loadedStyle ->
             ensureOverlayLayersInstalled(
                 style = loadedStyle,
@@ -2001,10 +2020,13 @@ fun SkiMapView(
     }
 
     // Push cached local interactive OSM pistes & lifts strictly below user GPS track layers
+    var hadLocalOsmApplied by remember { mutableStateOf(false) }
     LaunchedEffect(mapLibreMap, styleReadyEpoch, localOsmOverlays, effectiveBaseStyle.isDarkTheme) {
         val map = mapLibreMap ?: return@LaunchedEffect
         if (styleReadyEpoch == 0) return@LaunchedEffect
         val overlays = localOsmOverlays
+        if (overlays == null && !hadLocalOsmApplied) return@LaunchedEffect
+        hadLocalOsmApplied = overlays != null
 
         map.getStyle { activeStyle ->
             ensureOverlayLayersInstalled(
@@ -2021,10 +2043,13 @@ fun SkiMapView(
     }
 
     // Push Resort Explorer completed vs unskied piste overlay layers (constant-paint separate sources)
+    var hadCompletionApplied by remember { mutableStateOf(false) }
     LaunchedEffect(mapLibreMap, styleReadyEpoch, completionOverlays) {
         val map = mapLibreMap ?: return@LaunchedEffect
         if (styleReadyEpoch == 0) return@LaunchedEffect
         val overlays = completionOverlays
+        if (overlays == null && !hadCompletionApplied) return@LaunchedEffect
+        hadCompletionApplied = overlays != null
 
         map.getStyle { activeStyle ->
             ensureOverlayLayersInstalled(
@@ -4076,4 +4101,55 @@ private fun createLiftQueueBadgeBitmap(
     val textY = heightPx / 2f - (fm.ascent + fm.descent) / 2f
     canvas.drawText(label, widthPx / 2f, textY, textPaint)
     return bitmap
+}
+
+/**
+ * Process-wide in-memory cache for parsed offline OSM GeoJSON overlays and generated MapLibre
+ * style JSON strings so returning to the Recording screen (e.g. Back from Snow Forecast) never
+ * re-parses cached resort GeoJSON files or regenerates style JSON from scratch.
+ */
+private object SkiMapOverlayMemoryCache {
+
+    private data class CachedLocalOsmOverlays(
+        val signature: String,
+        val collections: LocalOsmOverlayCollections
+    )
+
+    private val styleJsonCache = ConcurrentHashMap<String, String>()
+    private val localOsmCache = AtomicReference<CachedLocalOsmOverlays?>(null)
+
+    suspend fun getOrBuildStyleJson(
+        signature: String,
+        builder: suspend () -> String
+    ): String {
+        styleJsonCache[signature]?.let { return it }
+        val built = builder()
+        styleJsonCache[signature] = built
+        return built
+    }
+
+    fun buildLocalOsmSignature(
+        caches: List<OsmAreaCache>,
+        resolvedScheme: app.pistelab.android.domain.model.ResolvedPisteColorScheme,
+        isDarkMap: Boolean
+    ): String = buildString(caches.size * 32 + 24) {
+        append(resolvedScheme.name)
+        append('|')
+        append(isDarkMap)
+        for (cache in caches) {
+            append('|')
+            append(cache.areaKey)
+            append(':')
+            append(cache.fetchedAtEpochMs)
+        }
+    }
+
+    fun getLocalOsmOverlays(signature: String): LocalOsmOverlayCollections? {
+        val current = localOsmCache.get() ?: return null
+        return if (current.signature == signature) current.collections else null
+    }
+
+    fun putLocalOsmOverlays(signature: String, collections: LocalOsmOverlayCollections) {
+        localOsmCache.set(CachedLocalOsmOverlays(signature, collections))
+    }
 }

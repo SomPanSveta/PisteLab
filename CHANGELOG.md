@@ -3,6 +3,12 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.33.1] - 2026-12-20
+
+### Fixed
+- **Settings Category Auto-Scroll (`SettingsScreen`)**: Expanding any settings category group (e.g. switching from *Map & Display* to *Tracking, Watch & Safety* while scrolled down) now automatically scrolls smoothly to the top of the newly opened category so its first setting is immediately visible.
+- **Faster Back Navigation to Recording Map (`SkiMapView`)**: Added an in-memory cache for parsed offline OSM GeoJSON overlays and generated MapLibre style JSON, deferred native `MapView` EGL mounting by 2 Compose frames, and skipped redundant empty `setGeoJson` JNI calls so pressing Back from Weather / Snow Forecast to Recording responds smoothly without re-parsing cached resort maps.
+
 ## [0.33.0] - 2026-12-19
 
 ### Added
