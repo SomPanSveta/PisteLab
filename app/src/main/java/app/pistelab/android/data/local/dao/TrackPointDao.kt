@@ -16,6 +16,26 @@ data class SessionSilhouettePointTuple(
     val speedMps: Float
 )
 
+data class SessionPointCountTuple(
+    val sessionId: String,
+    val pointCount: Int
+)
+
+data class SessionCentroidTuple(
+    val sessionId: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+data class SegmentEndpointsTuple(
+    val segmentId: String,
+    val startLatitude: Double?,
+    val startLongitude: Double?,
+    val endLatitude: Double?,
+    val endLongitude: Double?,
+    val sampleCount: Int
+)
+
 @Dao
 interface TrackPointDao {
 
@@ -45,6 +65,67 @@ interface TrackPointDao {
         startEpochMs: Long,
         endEpochMs: Long
     ): Int
+
+    @Query(
+        """
+        SELECT sessionId, COUNT(*) AS pointCount
+        FROM track_points
+        WHERE sessionId IN (:sessionIds)
+        GROUP BY sessionId
+        """
+    )
+    suspend fun getPointCountsForSessions(sessionIds: List<String>): List<SessionPointCountTuple>
+
+    @Query(
+        """
+        SELECT sessionId, AVG(latitude) AS latitude, AVG(longitude) AS longitude
+        FROM track_points
+        GROUP BY sessionId
+        """
+    )
+    suspend fun getAllSessionCentroids(): List<SessionCentroidTuple>
+
+    @Query(
+        """
+        SELECT sessionId, AVG(latitude) AS latitude, AVG(longitude) AS longitude
+        FROM track_points
+        WHERE sessionId = :sessionId
+        GROUP BY sessionId
+        """
+    )
+    suspend fun getSessionCentroid(sessionId: String): SessionCentroidTuple?
+
+    @Query(
+        """
+        SELECT s.id AS segmentId,
+               (SELECT tp1.latitude FROM track_points tp1
+                WHERE tp1.sessionId = s.sessionId
+                  AND tp1.timestampEpochMs BETWEEN s.startTimeEpochMs AND s.endTimeEpochMs
+                ORDER BY tp1.timestampEpochMs ASC LIMIT 1) AS startLatitude,
+               (SELECT tp1.longitude FROM track_points tp1
+                WHERE tp1.sessionId = s.sessionId
+                  AND tp1.timestampEpochMs BETWEEN s.startTimeEpochMs AND s.endTimeEpochMs
+                ORDER BY tp1.timestampEpochMs ASC LIMIT 1) AS startLongitude,
+               (SELECT tp2.latitude FROM track_points tp2
+                WHERE tp2.sessionId = s.sessionId
+                  AND tp2.timestampEpochMs BETWEEN s.startTimeEpochMs AND s.endTimeEpochMs
+                ORDER BY tp2.timestampEpochMs DESC LIMIT 1) AS endLatitude,
+               (SELECT tp2.longitude FROM track_points tp2
+                WHERE tp2.sessionId = s.sessionId
+                  AND tp2.timestampEpochMs BETWEEN s.startTimeEpochMs AND s.endTimeEpochMs
+                ORDER BY tp2.timestampEpochMs DESC LIMIT 1) AS endLongitude,
+               (SELECT COUNT(*) FROM (
+                    SELECT 1 FROM track_points tp3
+                    WHERE tp3.sessionId = s.sessionId
+                      AND tp3.timestampEpochMs BETWEEN s.startTimeEpochMs AND s.endTimeEpochMs
+                    LIMIT 2
+               )) AS sampleCount
+        FROM session_segments s
+        WHERE s.type = 'SKIING'
+          AND s.runNumber IS NOT NULL
+        """
+    )
+    suspend fun getValidSkiRunEndpoints(): List<SegmentEndpointsTuple>
 
     @Query(
         """

@@ -1,5 +1,8 @@
 package app.pistelab.android.domain.status
 
+import app.pistelab.android.domain.common.HtmlEntityDecoder
+import app.pistelab.android.domain.common.TextNormalizer
+
 import app.pistelab.android.domain.engine.OsmFeatureKind
 import java.text.Normalizer
 import java.util.Locale
@@ -1587,58 +1590,11 @@ object PolishNativeResortStatusParser {
         return WHITESPACE_REGEX.replace(decoded, " ").trim()
     }
 
-    internal fun decodeHtmlEntities(raw: String): String {
-        if (!raw.contains('&')) return raw
-        var result = raw
-            .replace("&nbsp;", " ", ignoreCase = true)
-            .replace("&amp;", "&", ignoreCase = true)
-            .replace("&lt;", "<", ignoreCase = true)
-            .replace("&gt;", ">", ignoreCase = true)
-            .replace("&quot;", "\"", ignoreCase = true)
-            .replace("&apos;", "'", ignoreCase = true)
-            .replace("&ndash;", "–", ignoreCase = true)
-            .replace("&mdash;", "—", ignoreCase = true)
-            .replace("&deg;", "°", ignoreCase = true)
-            // Polish HTML5 named entities
-            .replace("&aogon;", "ą")
-            .replace("&Aogon;", "Ą")
-            .replace("&cacute;", "ć")
-            .replace("&Cacute;", "Ć")
-            .replace("&eogon;", "ę")
-            .replace("&Eogon;", "Ę")
-            .replace("&lstrok;", "ł")
-            .replace("&Lstrok;", "Ł")
-            .replace("&nacute;", "ń")
-            .replace("&Nacute;", "Ń")
-            .replace("&oacute;", "ó")
-            .replace("&Oacute;", "Ó")
-            .replace("&sacute;", "ś")
-            .replace("&Sacute;", "Ś")
-            .replace("&zacute;", "ź")
-            .replace("&Zacute;", "Ź")
-            .replace("&zdot;", "ż")
-            .replace("&Zdot;", "Ż")
+    internal fun decodeHtmlEntities(raw: String): String =
+        HtmlEntityDecoder.decode(raw)
 
-        result = NUMERIC_DEC_ENTITY_REGEX.replace(result) { m ->
-            val code = m.groupValues[1].toIntOrNull()
-            if (code != null && code in 1..0x10FFFF) String(Character.toChars(code)) else m.value
-        }
-        result = NUMERIC_HEX_ENTITY_REGEX.replace(result) { m ->
-            val code = m.groupValues[1].toIntOrNull(16)
-            if (code != null && code in 1..0x10FFFF) String(Character.toChars(code)) else m.value
-        }
-        return result
-    }
-
-    internal fun normalizeText(raw: String): String {
-        val lowered = raw.trim()
-            .replace('ł', 'l')
-            .replace('Ł', 'l')
-            .lowercase(Locale.ROOT)
-        val decomposed = Normalizer.normalize(lowered, Normalizer.Form.NFD)
-        val ascii = DIACRITICS_REGEX.replace(decomposed, "")
-        return WHITESPACE_REGEX.replace(ascii, " ").trim()
-    }
+    internal fun normalizeText(raw: String): String =
+        WHITESPACE_REGEX.replace(TextNormalizer.stripDiacritics(raw.trim(), lowercase = true), " ").trim()
 
     private fun JsonObject.stringField(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.trim()

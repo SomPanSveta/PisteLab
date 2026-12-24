@@ -1,5 +1,7 @@
 package app.pistelab.android.domain.status
 
+import app.pistelab.android.domain.common.HtmlEntityDecoder
+
 import app.pistelab.android.domain.engine.OsmFeatureKind
 import app.pistelab.android.domain.slovakia.SlovakResortCatalog
 import app.pistelab.android.domain.slovakia.TmrResortKey
@@ -426,28 +428,6 @@ object TmrResortStatusParser {
         return WHITESPACE_REGEX.replace(decoded, " ").trim()
     }
 
-    internal fun decodeHtmlEntities(raw: String): String {
-        if (!raw.contains('&')) return raw
-        var result = raw
-            .replace("&nbsp;", " ")
-            .replace("&#160;", " ")
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&#039;", "'")
-            .replace("&apos;", "'")
-            .replace("&ndash;", "–")
-            .replace("&mdash;", "—")
-
-        result = NUMERIC_ENTITY_DEC_REGEX.replace(result) { match ->
-            val code = match.groupValues[1].toIntOrNull()
-            if (code != null && code in 1..0x10FFFF) String(Character.toChars(code)) else match.value
-        }
-        result = NUMERIC_ENTITY_HEX_REGEX.replace(result) { match ->
-            val code = match.groupValues[1].toIntOrNull(16)
-            if (code != null && code in 1..0x10FFFF) String(Character.toChars(code)) else match.value
-        }
-        return result
-    }
+    internal fun decodeHtmlEntities(raw: String): String =
+        HtmlEntityDecoder.decode(raw)
 }

@@ -32,6 +32,12 @@ class TrackingNotificationHelper @Inject constructor(
     private val notificationManager: NotificationManager? =
         appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
+    @Volatile
+    private var cachedLocale: Locale? = null
+
+    @Volatile
+    private var cachedLocalizedContext: Context? = null
+
     fun ensureChannelExists() {
         val manager = notificationManager ?: return
         val localized = createLocalizedContext()
@@ -365,9 +371,16 @@ class TrackingNotificationHelper @Inject constructor(
     }
 
     private fun createLocalizedContext(locale: Locale = resolveActiveLocale()): Context {
+        val existingCtx = cachedLocalizedContext
+        if (existingCtx != null && cachedLocale == locale) {
+            return existingCtx
+        }
         val config = Configuration(appContext.resources.configuration)
         config.setLocale(locale)
-        return appContext.createConfigurationContext(config)
+        return appContext.createConfigurationContext(config).also { created ->
+            cachedLocale = locale
+            cachedLocalizedContext = created
+        }
     }
 
     companion object {

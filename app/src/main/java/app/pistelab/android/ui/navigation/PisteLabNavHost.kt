@@ -581,15 +581,15 @@ fun PisteLabAppScaffold(
 @Composable
 internal fun AppUpdateBanner(
     update: AvailableAppUpdate,
+    onDownloadClick: () -> Unit,
+    onDismissClick: () -> Unit,
+    modifier: Modifier = Modifier,
     downloadState: AppUpdateDownloadState = AppUpdateDownloadState.Idle,
     showPermissionHint: Boolean = false,
     installLaunchFailed: Boolean = false,
-    onDownloadClick: () -> Unit,
     onCancelDownloadClick: () -> Unit = {},
     onInstallClick: (File) -> Unit = {},
-    onOpenInBrowserClick: () -> Unit = {},
-    onDismissClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onOpenInBrowserClick: () -> Unit = {}
 ) {
     val activeDownloadState = when (downloadState) {
         AppUpdateDownloadState.Idle -> AppUpdateDownloadState.Idle

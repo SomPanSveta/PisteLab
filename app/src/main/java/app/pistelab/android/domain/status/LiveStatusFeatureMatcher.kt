@@ -1,5 +1,6 @@
 package app.pistelab.android.domain.status
 
+import app.pistelab.android.domain.common.TextNormalizer
 import app.pistelab.android.domain.engine.OsmAreaDataset
 import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.engine.OsmFeatureKind
@@ -244,15 +245,8 @@ object LiveStatusFeatureMatcher {
         return numericPart.toLongOrNull()?.takeIf { it > 0L }
     }
 
-    internal fun normalizeText(raw: String?): String {
-        if (raw.isNullOrBlank()) return ""
-        val preNormalized = raw.trim()
-            .replace("ß", "ss")
-            .replace("ẞ", "ss")
-        val decomposed = Normalizer.normalize(preNormalized, Normalizer.Form.NFD)
-        val ascii = DIACRITICS_REGEX.replace(decomposed, "")
-        return NON_ALNUM_REGEX.replace(ascii.lowercase(Locale.ROOT), " ").trim()
-    }
+    internal fun normalizeText(raw: String?): String =
+        if (raw.isNullOrBlank()) "" else TextNormalizer.normalizeAlphanumeric(raw)
 
     private fun normalizeEntry(rawName: String?, rawRef: String?): NormalizedCandidate {
         val trimmedRawName = rawName?.trim().orEmpty()

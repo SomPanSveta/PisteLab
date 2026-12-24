@@ -242,27 +242,28 @@ class ItalyWeatherRepository private constructor(
     private suspend fun loadDolomitesTrentinoSouthTyrol(forceRefresh: Boolean): RegionOutcome {
         val cacheKey = "dolomites_bz_tn"
         return loadCachedRegion(cacheKey, forceRefresh) { nowMs ->
-            val trentinoSpecs = loadStationSpecsMetadata(
-                key = "trentino_stations",
-                url = meteoTrentinoStationsUrl,
-                maxChars = MAX_METADATA_CHARS,
-                parser = { OdhSouthTyrolStationParser.parseMeteoTrentinoStationList(it) }
-            ).getOrDefault(emptyMap())
-
-            val snowFieldsSpecs = loadStationSpecsMetadata(
-                key = "trentino_snow_fields",
-                url = meteoTrentinoSnowFieldsUrl,
-                maxChars = MAX_METADATA_CHARS,
-                parser = { OdhSouthTyrolStationParser.parseMeteoTrentinoSnowFieldsList(it) }
-            ).getOrDefault(emptyMap())
-
-            val elevationByCode = trentinoSpecs.mapValues { it.value.elevationMeters }
             val sinceIso = Instant.ofEpochMilli(nowMs - TWENTY_FOUR_HOURS_MS)
                 .atZone(ROME_ZONE)
                 .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
             val mobilityUrl = buildOdhMobilityUrl(odhMobilityBaseUrl, sinceIso)
 
-            val (mobilityRes, tourismRes, trentinoSnowRes) = coroutineScope {
+            val (trentinoSpecs, snowFieldsSpecs, telemetry) = coroutineScope {
+                val specsJob = async {
+                    loadStationSpecsMetadata(
+                        key = "trentino_stations",
+                        url = meteoTrentinoStationsUrl,
+                        maxChars = MAX_METADATA_CHARS,
+                        parser = { OdhSouthTyrolStationParser.parseMeteoTrentinoStationList(it) }
+                    ).getOrDefault(emptyMap())
+                }
+                val snowFieldsJob = async {
+                    loadStationSpecsMetadata(
+                        key = "trentino_snow_fields",
+                        url = meteoTrentinoSnowFieldsUrl,
+                        maxChars = MAX_METADATA_CHARS,
+                        parser = { OdhSouthTyrolStationParser.parseMeteoTrentinoSnowFieldsList(it) }
+                    ).getOrDefault(emptyMap())
+                }
                 val mobJob = async {
                     executeGetText(
                         url = mobilityUrl,
@@ -285,8 +286,14 @@ class ItalyWeatherRepository private constructor(
                         acceptHeader = "application/xml, text/xml, */*"
                     )
                 }
-                Triple(mobJob.await(), tourJob.await(), tnSnowJob.await())
+                Triple(
+                    specsJob.await(),
+                    snowFieldsJob.await(),
+                    Triple(mobJob.await(), tourJob.await(), tnSnowJob.await())
+                )
             }
+            val (mobilityRes, tourismRes, trentinoSnowRes) = telemetry
+            val elevationByCode = trentinoSpecs.mapValues { it.value.elevationMeters }
 
             val combined = ArrayList<ItalyStationReading>()
             var lastError: Throwable? = null
@@ -415,9 +422,16 @@ class ItalyWeatherRepository private constructor(
 
             val combined = ArrayList<ItalyStationReading>()
             var lastError: Throwable? = null
-            for (code in targetCodes) {
-                val url = buildArpaPiemonteDataUrl(arpaPiemonteDataBaseUrl, code, dateFrom)
-                when (val http = executeGetText(url, MAX_METADATA_CHARS, "application/json, */*")) {
+            val httpResults = coroutineScope {
+                targetCodes.map { code ->
+                    async {
+                        val url = buildArpaPiemonteDataUrl(arpaPiemonteDataBaseUrl, code, dateFrom)
+                        executeGetText(url, MAX_METADATA_CHARS, "application/json, */*")
+                    }
+                }.map { it.await() }
+            }
+            for (http in httpResults) {
+                when (http) {
                     is HttpTextResult.Ok -> {
                         ArpaPiemonteStationParser.parseStationData(http.body, specs)
                             .onSuccess { combined.addAll(it.values) }

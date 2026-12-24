@@ -310,10 +310,9 @@ class ResortExplorerRepository @Inject constructor(
         }
         val latest = resortSessions.firstOrNull()
         if (latest != null) {
-            val points = skiSessionRepository.getTrackPoints(latest.id)
-            if (points.isNotEmpty()) {
-                SeasonPassportCalculator.computeCentroid(points.map { it.latitude to it.longitude })
-                    ?.let { return it }
+            skiSessionRepository.getSessionCentroid(latest.id)?.let { (lat, lon) ->
+                val centroid = GeoCentroid(lat, lon)
+                if (centroid.isValid()) return centroid
             }
         }
         return RegionalResortCatalog.matchPreset(resortName = resortName)?.let { preset ->
@@ -340,17 +339,7 @@ class ResortExplorerRepository @Inject constructor(
         latitude: Double,
         longitude: Double,
         radiusMeters: Double
-    ): GeoBoundingBox {
-        val deltaLat = radiusMeters / METERS_PER_DEGREE_LAT
-        val cosLat = cos(Math.toRadians(latitude)).coerceAtLeast(0.1)
-        val deltaLon = radiusMeters / (METERS_PER_DEGREE_LAT * cosLat)
-        return GeoBoundingBox(
-            minLat = (latitude - deltaLat).coerceIn(-90.0, 90.0),
-            maxLat = (latitude + deltaLat).coerceIn(-90.0, 90.0),
-            minLon = (longitude - deltaLon).coerceIn(-180.0, 180.0),
-            maxLon = (longitude + deltaLon).coerceIn(-180.0, 180.0)
-        )
-    }
+    ): GeoBoundingBox = GeoBoundingBox.aroundPoint(latitude, longitude, radiusMeters)
 
     companion object {
         const val RESORT_FETCH_RADIUS_METERS = 6_000.0

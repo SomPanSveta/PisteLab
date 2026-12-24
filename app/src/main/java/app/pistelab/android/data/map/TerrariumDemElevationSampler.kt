@@ -19,6 +19,11 @@ import kotlin.math.min
 import kotlin.math.sinh
 import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -91,8 +96,9 @@ class TerrariumDemElevationSampler @Inject constructor(
         var readyCount = 0
         var totalVisited = 0
         val nowMs = System.currentTimeMillis()
+        val missingTiles = ArrayList<Triple<Int, Int, Int>>()
 
-        for (zoom in zoomLevels) {
+        outer@ for (zoom in zoomLevels) {
             val (x0, y0) = latLonToTileXY(clampedMaxLat, clampedMinLon, zoom)
             val (x1, y1) = latLonToTileXY(clampedMinLat, clampedMaxLon, zoom)
             val minX = min(x0, x1)
@@ -102,7 +108,7 @@ class TerrariumDemElevationSampler @Inject constructor(
 
             for (tx in minX..maxX) {
                 for (ty in minY..maxY) {
-                    if (totalVisited >= maxTiles) return@withContext readyCount
+                    if (totalVisited >= maxTiles) break@outer
                     totalVisited++
                     val existing = findExistingTileFile(zoom, tx, ty)
                     if (existing != null &&
@@ -110,14 +116,26 @@ class TerrariumDemElevationSampler @Inject constructor(
                         nowMs - existing.lastModified() <= MAX_TILE_CACHE_AGE_MS
                     ) {
                         readyCount++
-                        continue
-                    }
-                    val downloaded = fetchTilePngBytes(zoom, tx, ty)
-                    if (downloaded != null && writeTileAtomically(zoom, tx, ty, downloaded)) {
-                        readyCount++
+                    } else {
+                        missingTiles.add(Triple(zoom, tx, ty))
                     }
                 }
             }
+        }
+
+        if (missingTiles.isNotEmpty()) {
+            val semaphore = Semaphore(DEM_DOWNLOAD_CONCURRENCY)
+            val fetchedCount = coroutineScope {
+                missingTiles.map { (zoom, tx, ty) ->
+                    async {
+                        semaphore.withPermit {
+                            val downloaded = fetchTilePngBytes(zoom, tx, ty)
+                            downloaded != null && writeTileAtomically(zoom, tx, ty, downloaded)
+                        }
+                    }
+                }.awaitAll().count { it }
+            }
+            readyCount += fetchedCount
         }
         readyCount
     }
@@ -173,20 +191,28 @@ class TerrariumDemElevationSampler @Inject constructor(
                 missingNetworkTiles.add(packedKey)
             }
 
-            // Pass 2: Fetch any uncached tiles under an overall wall-clock budget so blackhole cell
-            // reception never stalls session saving for 60+ seconds.
+            // Pass 2: Fetch any uncached tiles concurrently (max 4 in-flight) under an overall
+            // wall-clock budget so slow mountain reception finishes ~4x faster without stalling.
             if (missingNetworkTiles.isNotEmpty() && networkTimeoutMs > 0L) {
-                withTimeoutOrNull(networkTimeoutMs) {
-                    for (packedKey in missingNetworkTiles) {
-                        val tx = unpackTileX(packedKey)
-                        val ty = unpackTileY(packedKey)
-                        val downloaded = fetchTilePngBytes(zoom, tx, ty) ?: continue
-                        writeTileAtomically(zoom, tx, ty, downloaded)
-                        val pixels = decodePngToArgbGrid(downloaded)
-                        if (pixels != null) {
-                            decodedTiles[packedKey] = pixels
-                        }
+                val semaphore = Semaphore(DEM_DOWNLOAD_CONCURRENCY)
+                val fetchedResults = withTimeoutOrNull(networkTimeoutMs) {
+                    coroutineScope {
+                        missingNetworkTiles.map { packedKey ->
+                            async {
+                                semaphore.withPermit {
+                                    val tx = unpackTileX(packedKey)
+                                    val ty = unpackTileY(packedKey)
+                                    val downloaded = fetchTilePngBytes(zoom, tx, ty) ?: return@withPermit null
+                                    writeTileAtomically(zoom, tx, ty, downloaded)
+                                    val pixels = decodePngToArgbGrid(downloaded) ?: return@withPermit null
+                                    packedKey to pixels
+                                }
+                            }
+                        }.awaitAll().filterNotNull()
                     }
+                }.orEmpty()
+                for ((packedKey, pixels) in fetchedResults) {
+                    decodedTiles[packedKey] = pixels
                 }
             }
 
@@ -260,6 +286,7 @@ class TerrariumDemElevationSampler @Inject constructor(
 
     companion object {
         private const val CACHE_DIR_NAME = "terrarium_dem_tiles"
+        private const val DEM_DOWNLOAD_CONCURRENCY = 4
         internal const val TILE_SIZE_PX = 256
         private const val ZOOM_COMPACT_RESORT = 14
         private const val ZOOM_WIDE_AREA = 13

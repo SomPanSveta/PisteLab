@@ -11,6 +11,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 data class LiveStatusPreferences(
@@ -45,6 +46,7 @@ class LiveStatusPreferencesRepository @Inject constructor(
                 recentPresetIds = parseIdList(prefs[Keys.RECENT_PRESET_IDS]).take(MAX_RECENT_PRESETS)
             )
         }
+        .distinctUntilChanged()
 
     suspend fun setShowStatusOverlayOnMap(enabled: Boolean) {
         dataStore.edit { prefs ->

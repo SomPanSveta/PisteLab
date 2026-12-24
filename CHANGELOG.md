@@ -3,6 +3,26 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.33.2] - 2026-12-24
+
+### Changed
+- **Modularized Oversized Compose & MapLibre UI Files**:
+  - Split `SkiMapView.kt` (4,155 lines) into focused modules (`SkiMapView.kt`, `SkiMapOverlayInstaller.kt`, `SkiMapControlsAndLegends.kt`, `SkiMapLayersSheet.kt`, `SkiFeatureDetailSheet.kt`).
+  - Split `SnowForecastScreen.kt` (2,181 lines), `SettingsScreen.kt` (2,001 lines), and `HistoryScreen.kt` (1,778 lines) into clean, cohesive screen and card modules.
+- **Unified Pure-Kotlin Domain & Network Utilities**:
+  - Added shared `SecureXmlDomSupport`, `TextNormalizer` (`ß`, `ł`, `đ`, `ø`, `æ`, `œ` transliteration), `HtmlEntityDecoder` (extended European named entities + hex/soft-hyphen cleanup), `JsonFieldSupport`, `SkiResortLiveDataBatchParser`, and `CachedBatchHttpLoader` across regional parsers and repositories.
+  - Added shared `GeoBoundingBox` containment/point helpers in `OsmPisteMatcher` across OSM, offline, and replay engines.
+- **Database, 1 Hz Tracking, Wear OS, Network & UI Rendering Optimizations**:
+  - **Room DB & Flows**: Eliminated 2×–3× full-table `track_points` write amplification during session recalculation, GPX import, and session merge; added lightweight SQL projections (`getValidSkiRunEndpoints`, `getMatchingRunsByOsmFeatures`, `getMaxValidSkiRunSpeedMps`, `getSessionCentroid`, `getPointCountsForSessions`); lazy-loaded `RunCompareViewModel` track points only for the two compared runs; added `.distinctUntilChanged()` across Room and DataStore flows.
+  - **1 Hz Live Tracking & Wear OS**: Moved `LiveElevationProfileCalculator` off the multi-Hz `uiState` combine onto a background `DefaultDispatcher` flow, switched `BarometerDataSource` to a zero-allocation ring buffer + insertion sort, eliminated allocations in `TurnAnalyzer.commitLobeIfValid`, deduplicated dual 1 Hz UI wakeups in `WearStandaloneTrackingService`, and switched `WearStandaloneSessionCodec` to zero-`String.format` fixed-point serialization with direct UTF-8 GZIP compression.
+  - **ViewModels, Webcams & Parallel HTTP**: Decoupled heavy session analytics from UI control state in `SessionDetailViewModel`, eliminated duplicate session collectors in `HistoryViewModel`, added `inSampleSize` downsampling + 8 MiB `LruCache` + request coalescing in `WebcamPreviewRepository`, unified MapLibre's OkHttp pool, and parallelized independent HTTP requests in `OpenMeteoWeatherService`, `SessionEnrichmentCoordinator`, `TerrariumDemElevationSampler`, `HistoryMapThumbnailRepository`, `ItalyWeatherRepository`, and `SwitzerlandWeatherRepository`.
+  - **Compose Canvas & MapLibre JNI**: Cached `Path`/`Brush` construction via `Modifier.drawWithCache` across `ElevationSpeedProfileChart` (with O(log N) binary-search scrubbing), `RunCompareScreen`, `LiveDayElevationProfileCard`, `TenDaySnowfallChartCard`, and `SpeedGradientTrackSilhouette`; deferred 60 Hz recording-dot alpha reads to `graphicsLayer`; replaced `SettingsScreen` accordion `mutableStateMapOf` layout writes with `IntArray`; added `LazyColumn` `contentType` keys; and switched RainViewer radar frames to opacity-toggled layers instead of native source teardown.
+
+### Fixed
+- **Android Safe DOM XML Configuration (`DhmzWeatherXmlParser`, `SecureXmlDomSupport`)**: Guarded `DocumentBuilderFactory.isXIncludeAware` and XXE features with `runCatching` so Android's Harmony XML parser never throws `UnsupportedOperationException` when parsing Croatian DHMZ weather/snow feeds.
+- **Paused 3D Replay Continuous 60–120 FPS GeoJSON Loop (`RunReplayMapView`)**: Removed the pulsing cursor `haloRadius` from the progressive trail `LaunchedEffect` key so pausing 3D Run Replay no longer rebuilds GeoJSON trails and crosses MapLibre JNI 180–360 times per second.
+- **Android Lint & Unused Resources Cleanup**: Resolved Modifier parameter ordering, version catalog (`libs.play.billing.ktx`), KTX `.toUri()`, `LocationDataSource` GNSS `SwitchIntDef`, widget layout baseline/text-size warnings, and removed 5 unused string keys across all 12 locales.
+
 ## [0.33.1] - 2026-12-20
 
 ### Fixed

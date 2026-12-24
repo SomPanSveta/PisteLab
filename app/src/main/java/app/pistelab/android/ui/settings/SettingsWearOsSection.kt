@@ -99,8 +99,8 @@ internal fun SettingsWearOsSection(
 internal fun SettingsWearOsSectionCard(
     state: WearWatchConnectionState,
     onRefreshClick: () -> Unit,
-    onCheckWatchSyncClick: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCheckWatchSyncClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
 

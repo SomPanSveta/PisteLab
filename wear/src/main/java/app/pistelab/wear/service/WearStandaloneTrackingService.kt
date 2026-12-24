@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -74,6 +75,8 @@ class WearStandaloneTrackingService : Service() {
     private var heartRateMonitor: WearHeartRateMonitor? = null
 
     private var metricsTracker: WearStandaloneMetricsTracker? = null
+    private var pointWriteChannel: Channel<WearStandaloneTrackPoint>? = null
+    private var pointWriterJob: Job? = null
     private var tickerJob: Job? = null
     private var fallbackWatchdogJob: Job? = null
     private var hrPrefObserverJob: Job? = null
@@ -115,6 +118,9 @@ class WearStandaloneTrackingService : Service() {
     @Volatile
     private var lastTileRunsCount: Int = 0
 
+    @Volatile
+    private var lastLiveStatePublishMonoMs: Long = 0L
+
     override fun onCreate() {
         super.onCreate()
         WearTelemetryRepository.ensureInitialized(applicationContext)
@@ -150,6 +156,8 @@ class WearStandaloneTrackingService : Service() {
 
     override fun onDestroy() {
         unregisterAllSensorsAndLocation()
+        pointWriteChannel?.close()
+        pointWriterJob?.cancel()
         tickerJob?.cancel()
         fallbackWatchdogJob?.cancel()
         hrPrefObserverJob?.cancel()
@@ -179,6 +187,7 @@ class WearStandaloneTrackingService : Service() {
         lastNotificationMonoMs = 0L
         lastTileUpdateMonoMs = 0L
         lastTileRunsCount = 0
+        lastLiveStatePublishMonoMs = SystemClock.elapsedRealtime()
 
         val tracker = WearStandaloneMetricsTracker(skiMode = skiMode).also {
             it.start(nowWall)
@@ -200,7 +209,10 @@ class WearStandaloneTrackingService : Service() {
             requestTileRefresh = true
         )
 
-        serviceScope.launch {
+        val writeChannel = Channel<WearStandaloneTrackPoint>(Channel.UNLIMITED)
+        pointWriteChannel = writeChannel
+        pointWriterJob?.cancel()
+        pointWriterJob = serviceScope.launch(Dispatchers.IO) {
             WearStandaloneStore.beginSession(
                 context = applicationContext,
                 sessionId = sessionId,
@@ -210,6 +222,9 @@ class WearStandaloneTrackingService : Service() {
                 // converts every point consistently via PisteLab's offline EGM96 GeoidModel.
                 isNativeMslAltitude = false
             )
+            for (pt in writeChannel) {
+                WearStandaloneStore.appendPoint(pt)
+            }
         }
 
         registerBarometerSensor()
@@ -274,8 +289,14 @@ class WearStandaloneTrackingService : Service() {
         metricsTracker = null
         activeSessionId = null
 
+        val writerToAwait = pointWriterJob
+        pointWriteChannel?.close()
+        pointWriteChannel = null
+        pointWriterJob = null
+
         stopJob = serviceScope.launch {
             try {
+                writerToAwait?.join()
                 WearStandaloneStore.finishSession(
                     context = applicationContext,
                     endedAtEpochMs = nowWall
@@ -406,6 +427,7 @@ class WearStandaloneTrackingService : Service() {
             lastTileRunsCount = metrics.runsCount
         }
 
+        lastLiveStatePublishMonoMs = nowMono
         WearTelemetryRepository.updateStandaloneState(
             context = applicationContext,
             standalone = liveState,
@@ -413,9 +435,7 @@ class WearStandaloneTrackingService : Service() {
         )
         updateNotification(liveState, force = false)
 
-        serviceScope.launch {
-            WearStandaloneStore.appendPoint(point)
-        }
+        pointWriteChannel?.trySend(point)
     }
 
     private fun registerBarometerSensor() {
@@ -478,7 +498,9 @@ class WearStandaloneTrackingService : Service() {
             while (isActive && isRecording) {
                 delay(1_000L)
                 val tracker = metricsTracker ?: break
-                if (!isPaused) {
+                val nowMono = SystemClock.elapsedRealtime()
+                if (!isPaused && (nowMono - lastLiveStatePublishMonoMs) >= 950L) {
+                    lastLiveStatePublishMonoMs = nowMono
                     val liveState = buildLiveState(tracker.snapshot(System.currentTimeMillis()))
                     WearTelemetryRepository.updateStandaloneState(
                         context = applicationContext,

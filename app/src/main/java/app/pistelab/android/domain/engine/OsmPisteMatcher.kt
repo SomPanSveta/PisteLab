@@ -23,6 +23,9 @@ data class GeoBoundingBox(
     val minLon: Double,
     val maxLon: Double
 ) {
+    fun contains(latitude: Double, longitude: Double): Boolean =
+        latitude in minLat..maxLat && longitude in minLon..maxLon
+
     fun toRoundedAreaKey(): String {
         val qMinLat = floor(minLat * 50.0) / 50.0
         val qMaxLat = ceil(maxLat * 50.0) / 50.0
@@ -36,6 +39,29 @@ data class GeoBoundingBox(
             qMinLon,
             qMaxLon
         )
+    }
+
+    companion object {
+        private const val METERS_PER_DEGREE_LAT = 111_132.0
+
+        fun aroundPoint(
+            latitude: Double,
+            longitude: Double,
+            radiusMeters: Double,
+            minCosLat: Double = 0.1,
+            maxAbsLat: Double = 90.0,
+            maxAbsLon: Double = 180.0
+        ): GeoBoundingBox {
+            val deltaLat = radiusMeters / METERS_PER_DEGREE_LAT
+            val cosLat = cos(Math.toRadians(latitude)).coerceAtLeast(minCosLat)
+            val deltaLon = radiusMeters / (METERS_PER_DEGREE_LAT * cosLat)
+            return GeoBoundingBox(
+                minLat = (latitude - deltaLat).coerceIn(-maxAbsLat, maxAbsLat),
+                maxLat = (latitude + deltaLat).coerceIn(-maxAbsLat, maxAbsLat),
+                minLon = (longitude - deltaLon).coerceIn(-maxAbsLon, maxAbsLon),
+                maxLon = (longitude + deltaLon).coerceIn(-maxAbsLon, maxAbsLon)
+            )
+        }
     }
 }
 

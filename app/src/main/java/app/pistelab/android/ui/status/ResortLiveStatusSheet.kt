@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
@@ -681,6 +680,12 @@ fun ResortLiveStatusSheet(
     }
 }
 
+private val LIVE_STATUS_STATE_FILTER_OPTIONS: List<Pair<LiveStatusStateFilter, Int>> = listOf(
+    LiveStatusStateFilter.ALL to R.string.live_status_filter_status_all,
+    LiveStatusStateFilter.OPEN_ONLY to R.string.live_status_filter_status_open,
+    LiveStatusStateFilter.ISSUES_ONLY to R.string.live_status_filter_status_issues
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResortLiveStatusSheetContent(
@@ -689,14 +694,24 @@ fun ResortLiveStatusSheetContent(
     onToggleOverlay: (Boolean) -> Unit,
     onSelectKindFilter: (LiveStatusKindFilter) -> Unit,
     onSelectStateFilter: (LiveStatusStateFilter) -> Unit,
+    modifier: Modifier = Modifier,
     onSelectCountryFilter: ((ResortCountry?) -> Unit)? = null,
     onSelectRegionalPreset: ((RegionalSkiResortPreset) -> Unit)? = null,
     onSearchQueryChange: ((String) -> Unit)? = null,
-    onTogglePinActivePreset: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onTogglePinActivePreset: (() -> Unit)? = null
 ) {
     val snapshot = state.snapshot
     var showResortPicker by rememberSaveable { mutableStateOf(false) }
+    val keyedFacilities = remember(state.filteredFacilities) {
+        val rows = state.filteredFacilities
+        val seenCounts = HashMap<String, Int>(rows.size)
+        rows.map { item ->
+            val baseKey = "${item.kind.name}_${item.ref.orEmpty()}_${item.name}_${item.osmWayIds.firstOrNull() ?: 0L}"
+            val occurrence = (seenCounts[baseKey] ?: 0) + 1
+            seenCounts[baseKey] = occurrence
+            "$baseKey#$occurrence" to item
+        }
+    }
 
     Column(
         modifier = modifier
@@ -1141,8 +1156,8 @@ fun ResortLiveStatusSheetContent(
                 }
 
                 item(key = "facilities_filters") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val kindOptions = buildList {
+                    val kindOptions = remember(state.showLiftStatus, state.showPisteStatus) {
+                        buildList {
                             if (state.showLiftStatus && state.showPisteStatus) {
                                 add(LiveStatusKindFilter.ALL to R.string.live_status_filter_all)
                             }
@@ -1153,7 +1168,12 @@ fun ResortLiveStatusSheetContent(
                                 add(LiveStatusKindFilter.PISTES to R.string.live_status_filter_pistes)
                             }
                         }
-                        items(kindOptions) { (kindOpt, resId) ->
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(
+                            items = kindOptions,
+                            key = { (kindOpt, _) -> "kind_${kindOpt.name}" }
+                        ) { (kindOpt, resId) ->
                             val selected = state.kindFilter == kindOpt
                             FilterChip(
                                 selected = selected,
@@ -1180,12 +1200,10 @@ fun ResortLiveStatusSheetContent(
                             )
                         }
 
-                        val stateOptions = listOf(
-                            LiveStatusStateFilter.ALL to R.string.live_status_filter_status_all,
-                            LiveStatusStateFilter.OPEN_ONLY to R.string.live_status_filter_status_open,
-                            LiveStatusStateFilter.ISSUES_ONLY to R.string.live_status_filter_status_issues
-                        )
-                        items(stateOptions) { (stOpt, resId) ->
+                        items(
+                            items = LIVE_STATUS_STATE_FILTER_OPTIONS,
+                            key = { (stOpt, _) -> "state_${stOpt.name}" }
+                        ) { (stOpt, resId) ->
                             val selected = state.stateFilter == stOpt
                             FilterChip(
                                 selected = selected,
@@ -1214,8 +1232,7 @@ fun ResortLiveStatusSheetContent(
                     }
                 }
 
-                val rows = state.filteredFacilities
-                if (rows.isEmpty()) {
+                if (keyedFacilities.isEmpty()) {
                     item(key = "facilities_empty") {
                         Text(
                             text = stringResource(R.string.live_status_empty_filtered),
@@ -1225,10 +1242,11 @@ fun ResortLiveStatusSheetContent(
                         )
                     }
                 } else {
-                    itemsIndexed(
-                        items = rows,
-                        key = { index, item -> "${index}_${item.kind.name}_${item.ref.orEmpty()}_${item.name}" }
-                    ) { _, facility ->
+                    items(
+                        items = keyedFacilities,
+                        key = { (stableKey, _) -> stableKey },
+                        contentType = { "facility_row" }
+                    ) { (_, facility) ->
                         LiveFacilityStatusRow(
                             facility = facility,
                             measurementSystem = state.measurementSystem

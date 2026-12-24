@@ -1051,17 +1051,7 @@ class ResortLiveStatusRepository @Inject constructor(
         latitude: Double,
         longitude: Double,
         radiusMeters: Double
-    ): GeoBoundingBox {
-        val deltaLat = radiusMeters / METERS_PER_DEGREE_LAT
-        val cosLat = cos(Math.toRadians(latitude)).coerceAtLeast(0.1)
-        val deltaLon = radiusMeters / (METERS_PER_DEGREE_LAT * cosLat)
-        return GeoBoundingBox(
-            minLat = (latitude - deltaLat).coerceIn(-90.0, 90.0),
-            maxLat = (latitude + deltaLat).coerceIn(-90.0, 90.0),
-            minLon = (longitude - deltaLon).coerceIn(-180.0, 180.0),
-            maxLon = (longitude + deltaLon).coerceIn(-180.0, 180.0)
-        )
-    }
+    ): GeoBoundingBox = GeoBoundingBox.aroundPoint(latitude, longitude, radiusMeters)
 
     @Serializable
     private data class CachedRawPayloadDto(

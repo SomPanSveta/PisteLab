@@ -1,15 +1,9 @@
 package app.pistelab.android.domain.slovakia
 
-import java.io.ByteArrayInputStream
-import java.text.Normalizer
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
+import app.pistelab.android.domain.common.SecureXmlDomSupport
+import app.pistelab.android.domain.common.TextNormalizer
 import java.util.Locale
-import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
-import org.w3c.dom.Node
 
 /**
  * Pure-Kotlin Atom + CAP XML parser for official SHMÚ Slovakia district weather warnings
@@ -18,9 +12,6 @@ import org.w3c.dom.Node
  * Uses JDK DOM XML parser with XXE protections enabled and zero `android.*` dependencies.
  */
 object ShmuAlertsParser {
-
-    private val DIACRITICS_REGEX = Regex("""\p{InCombiningDiacriticalMarks}+""")
-    private val WHITESPACE_REGEX = Regex("""\s+""")
 
     fun parseAtomXml(
         rawXml: String,
@@ -32,15 +23,7 @@ object ShmuAlertsParser {
         }
 
         val doc = runCatching {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = true
-                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-                runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-                runCatching { isXIncludeAware = false }
-                runCatching { isExpandEntityReferences = false }
-            }
-            factory.newDocumentBuilder().parse(ByteArrayInputStream(trimmed.toByteArray(Charsets.UTF_8)))
+            SecureXmlDomSupport.parseXmlDocument(trimmed, namespaceAware = true)
         }.getOrElse { return Result.failure(it) }
 
         val root = doc.documentElement
@@ -210,58 +193,21 @@ object ShmuAlertsParser {
         return ShmuAlertCategory.OTHER
     }
 
-    private fun stripDiacritics(input: String): String {
-        val decomposed = Normalizer.normalize(input, Normalizer.Form.NFD)
-        return DIACRITICS_REGEX.replace(decomposed, "")
-    }
+    private fun stripDiacritics(input: String): String =
+        TextNormalizer.stripDiacritics(input, lowercase = true)
 
-    private fun elementsByLocalName(parent: Element, localName: String): List<Element> {
-        val list = ArrayList<Element>()
-        fun walk(node: Node) {
-            val children = node.childNodes
-            for (i in 0 until children.length) {
-                val child = children.item(i)
-                if (child.nodeType == Node.ELEMENT_NODE) {
-                    val el = child as Element
-                    val name = el.localName ?: el.tagName.substringAfter(':')
-                    if (name == localName) {
-                        list.add(el)
-                    }
-                    walk(el)
-                }
-            }
-        }
-        walk(parent)
-        return list
-    }
+    private fun elementsByLocalName(parent: Element, localName: String): List<Element> =
+        SecureXmlDomSupport.elementsByLocalName(parent, localName)
 
-    private fun firstDescendantElement(parent: Element, localName: String): Element? {
-        fun find(node: Node): Element? {
-            val children = node.childNodes
-            for (i in 0 until children.length) {
-                val child = children.item(i)
-                if (child.nodeType == Node.ELEMENT_NODE) {
-                    val el = child as Element
-                    val name = el.localName ?: el.tagName.substringAfter(':')
-                    if (name == localName) return el
-                    find(el)?.let { return it }
-                }
-            }
-            return null
-        }
-        return find(parent)
-    }
+    private fun firstDescendantElement(parent: Element, localName: String): Element? =
+        SecureXmlDomSupport.firstDescendantElement(parent, localName)
 
     private fun firstDescendantText(parent: Element, localName: String): String? =
-        firstDescendantElement(parent, localName)?.textContent
+        SecureXmlDomSupport.firstDescendantText(parent, localName)
 
-    private fun parseIsoTimestamp(raw: String?): Long? {
-        val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return runCatching { Instant.parse(text).toEpochMilli() }.getOrNull()
-            ?: runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }.getOrNull()
-            ?: runCatching { LocalDateTime.parse(text).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull()
-    }
+    private fun parseIsoTimestamp(raw: String?): Long? =
+        SecureXmlDomSupport.parseFlexibleIsoTimestamp(raw)
 
     private fun String.cleanText(): String? =
-        trim().replace(WHITESPACE_REGEX, " ").takeIf { it.isNotEmpty() }
+        SecureXmlDomSupport.cleanCollapsedWhitespace(this)
 }

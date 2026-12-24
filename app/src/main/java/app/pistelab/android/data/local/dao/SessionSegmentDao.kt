@@ -52,6 +52,25 @@ interface SessionSegmentDao {
     @Query(
         """
         SELECT * FROM session_segments
+        WHERE osmFeatureId IN (:osmFeatureIds)
+          AND type = 'SKIING'
+        ORDER BY startTimeEpochMs DESC
+        """
+    )
+    suspend fun getMatchingRunsByOsmFeatures(osmFeatureIds: List<String>): List<SessionSegmentEntity>
+
+    @Query(
+        """
+        SELECT MAX(maxSpeedMps) FROM session_segments
+        WHERE type = 'SKIING'
+          AND runNumber IS NOT NULL
+        """
+    )
+    suspend fun getMaxValidSkiRunSpeedMps(): Float?
+
+    @Query(
+        """
+        SELECT * FROM session_segments
         WHERE type = 'SKIING'
           AND runNumber IS NOT NULL
         ORDER BY startTimeEpochMs DESC

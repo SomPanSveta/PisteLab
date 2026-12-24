@@ -450,18 +450,18 @@ internal fun LiveTrackingContent(
     onPauseClick: () -> Unit,
     onResumeClick: () -> Unit,
     onLongPressStopConfirmed: () -> Unit,
-    onStopAndTrimCarDrive: () -> Unit = {},
-    onDismissCarDriveAlertKeepRecording: () -> Unit = {},
-    onDismissChopokLinkAlert: (String) -> Unit = {},
     onSosClick: () -> Unit,
     onOpenGroupClick: () -> Unit,
-    onOpenForecastClick: () -> Unit = {},
-    onOpenLiveStatusClick: () -> Unit = {},
     onSensorPillClick: () -> Unit,
     onOpenSavedSessionDetail: (String) -> Unit,
     onDismissSavedSessionBanner: () -> Unit,
     onOpenAppSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onStopAndTrimCarDrive: () -> Unit = {},
+    onDismissCarDriveAlertKeepRecording: () -> Unit = {},
+    onDismissChopokLinkAlert: (String) -> Unit = {},
+    onOpenForecastClick: () -> Unit = {},
+    onOpenLiveStatusClick: () -> Unit = {}
 ) {
     var isFollowingUser by rememberSaveable { mutableStateOf(true) }
     var recenterTrigger by remember { mutableIntStateOf(0) }

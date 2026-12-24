@@ -6,7 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
@@ -76,6 +77,7 @@ import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.group.GroupMeetupNavigationBanner
+import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.FloatingMapCircleButton
 import app.pistelab.android.ui.map.MapAttributionButton
@@ -433,14 +435,23 @@ internal fun OverviewHudBody(state: LiveTrackingUiState) {
 
         // 3. Live Day Elevation Profile + Max/Min Altitude & Max Slope
         if (state.maxAltitude != null || state.liveElevationProfileMeters.size >= 2) {
-            LiveDayElevationProfileCard(state = state)
+            LiveDayElevationProfileCard(
+                samples = state.liveElevationProfileMeters,
+                maxSlope = state.maxSlope,
+                maxAltitude = state.maxAltitude,
+                minAltitude = state.minAltitude
+            )
         }
     }
 }
 
 @Composable
-private fun LiveDayElevationProfileCard(state: LiveTrackingUiState) {
-    val samples = state.liveElevationProfileMeters
+private fun LiveDayElevationProfileCard(
+    samples: List<Float>,
+    maxSlope: FormattedQuantity?,
+    maxAltitude: FormattedQuantity?,
+    minAltitude: FormattedQuantity?
+) {
     val telemetryType = LocalTelemetryTypography.current
 
     BentoCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
@@ -457,12 +468,12 @@ private fun LiveDayElevationProfileCard(state: LiveTrackingUiState) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            state.maxSlope?.let { maxSlope ->
-                val unit = stringResource(maxSlope.unitResId)
-                val formatted = if (maxSlope.compactUnit) {
-                    "${maxSlope.numericText}$unit"
+            maxSlope?.let { slope ->
+                val unit = stringResource(slope.unitResId)
+                val formatted = if (slope.compactUnit) {
+                    "${slope.numericText}$unit"
                 } else {
-                    "${maxSlope.numericText} $unit"
+                    "${slope.numericText} $unit"
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -490,83 +501,85 @@ private fun LiveDayElevationProfileCard(state: LiveTrackingUiState) {
         if (samples.size >= 2) {
             val gridColor = BorderSubtle.copy(alpha = 0.55f)
             val chartColor = GlacierCyan
-            Canvas(
+            Spacer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp)
                     .height(84.dp)
-            ) {
-                val minVal = samples.minOrNull() ?: return@Canvas
-                val maxVal = samples.maxOrNull() ?: return@Canvas
-                val span = (maxVal - minVal).coerceAtLeast(10f)
-                val topPad = 6.dp.toPx()
-                val bottomPad = 6.dp.toPx()
-                val drawHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
-                val stepX = size.width / (samples.size - 1).coerceAtLeast(1)
+                    .drawWithCache {
+                        val minVal = samples.minOrNull()
+                        val maxVal = samples.maxOrNull()
+                        if (minVal == null || maxVal == null) {
+                            return@drawWithCache onDrawBehind {}
+                        }
+                        val span = (maxVal - minVal).coerceAtLeast(10f)
+                        val topPad = 6.dp.toPx()
+                        val bottomPad = 6.dp.toPx()
+                        val drawHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+                        val stepX = size.width / (samples.size - 1).coerceAtLeast(1)
+                        val gridStroke = 1.dp.toPx()
+                        val dotRadius = 3.5.dp.toPx()
 
-                // Subtle horizontal reference lines
-                for (i in 0..2) {
-                    val y = topPad + (drawHeight * i / 2f)
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                }
+                        val linePath = Path()
+                        val fillPath = Path()
+                        var lastX = 0f
+                        var lastY = topPad + drawHeight
 
-                val linePath = Path()
-                val fillPath = Path()
-                var lastX = 0f
-                var lastY = topPad + drawHeight
+                        samples.forEachIndexed { index, alt ->
+                            val x = index * stepX
+                            val normalized = ((alt - minVal) / span).coerceIn(0f, 1f)
+                            val y = topPad + drawHeight * (1f - normalized)
+                            if (index == 0) {
+                                linePath.moveTo(x, y)
+                                fillPath.moveTo(x, size.height)
+                                fillPath.lineTo(x, y)
+                            } else {
+                                linePath.lineTo(x, y)
+                                fillPath.lineTo(x, y)
+                            }
+                            lastX = x
+                            lastY = y
+                        }
+                        fillPath.lineTo(lastX, size.height)
+                        fillPath.close()
 
-                samples.forEachIndexed { index, alt ->
-                    val x = index * stepX
-                    val normalized = ((alt - minVal) / span).coerceIn(0f, 1f)
-                    val y = topPad + drawHeight * (1f - normalized)
-                    if (index == 0) {
-                        linePath.moveTo(x, y)
-                        fillPath.moveTo(x, size.height)
-                        fillPath.lineTo(x, y)
-                    } else {
-                        linePath.lineTo(x, y)
-                        fillPath.lineTo(x, y)
+                        val fillBrush = Brush.verticalGradient(
+                            colors = listOf(
+                                chartColor.copy(alpha = 0.28f),
+                                chartColor.copy(alpha = 0.02f)
+                            ),
+                            startY = topPad,
+                            endY = size.height
+                        )
+                        val lineStroke = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+
+                        onDrawBehind {
+                            for (i in 0..2) {
+                                val y = topPad + (drawHeight * i / 2f)
+                                drawLine(
+                                    color = gridColor,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = gridStroke
+                                )
+                            }
+                            drawPath(path = fillPath, brush = fillBrush)
+                            drawPath(path = linePath, color = chartColor, style = lineStroke)
+                            drawCircle(
+                                color = chartColor,
+                                radius = dotRadius,
+                                center = Offset(lastX, lastY)
+                            )
+                        }
                     }
-                    lastX = x
-                    lastY = y
-                }
-                fillPath.lineTo(lastX, size.height)
-                fillPath.close()
-
-                drawPath(
-                    path = fillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            chartColor.copy(alpha = 0.28f),
-                            chartColor.copy(alpha = 0.02f)
-                        ),
-                        startY = topPad,
-                        endY = size.height
-                    )
-                )
-                drawPath(
-                    path = linePath,
-                    color = chartColor,
-                    style = Stroke(
-                        width = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
-                )
-                drawCircle(
-                    color = chartColor,
-                    radius = 3.5.dp.toPx(),
-                    center = Offset(lastX, lastY)
-                )
-            }
+            )
         }
 
-        if (state.maxAltitude != null || state.minAltitude != null) {
+        if (maxAltitude != null || minAltitude != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -574,7 +587,7 @@ private fun LiveDayElevationProfileCard(state: LiveTrackingUiState) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                state.maxAltitude?.let { maxAlt ->
+                maxAltitude?.let { maxAlt ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -594,7 +607,7 @@ private fun LiveDayElevationProfileCard(state: LiveTrackingUiState) {
                         )
                     }
                 }
-                state.minAltitude?.let { minAlt ->
+                minAltitude?.let { minAlt ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)

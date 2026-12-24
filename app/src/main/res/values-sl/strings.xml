@@ -2,7 +2,6 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Snemanje</string>
-    <string name="nav_group">Skupina</string>
     <string name="nav_history">Zgodovina</string>
     <string name="nav_settings">Nastavitve</string>
     <!-- Live Tracking screen & state badges -->
@@ -1079,10 +1078,8 @@
     <string name="cloud_backup_restore_action">Obnovi iz oblaka</string>
     <string name="cloud_backup_disconnect_action">Prekini povezavo</string>
     <string name="cloud_backup_reconnect_action">Znova poveži</string>
-    <string name="cloud_backup_success_format">Varnostna kopija v oblak končana: %1$s, %2$d kosov opreme.</string>
     <string name="cloud_backup_restore_success_format">Obnovljenih %1$d novih smučarskih dni (%2$d že na napravi), %3$d kosov opreme.</string>
     <string name="cloud_backup_disconnected_feedback">Samodejno varnostno kopiranje v oblak prekinjeno.</string>
-    <string name="cloud_backup_destination_saved_feedback">Cilj v oblaku povezan: %1$s</string>
     <string name="cloud_backup_error_auth_failed">Preverjanje pristnosti ni uspelo. Preverite uporabniško ime in geslo za WebDAV.</string>
     <string name="cloud_backup_error_network">Omrežje ni na voljo ali strežnik ni dosegljiv. PisteLab bo samodejno poskusil znova.</string>
     <string name="cloud_backup_error_permission_revoked">Dostop do shrambe je potekel ali bil preklican. Tapnite Znova poveži za ponovno odobritev.</string>
@@ -1293,7 +1290,6 @@
     <string name="live_status_osm_tags_only_body">Za to smučišče ni vgrajenega vira upravljavca v živo. Spodnja stanja izvirajo iz skupnostnih oznak OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Brez povezave – prikaz zadnjega predpomnjenega stanja</string>
     <string name="live_status_wind_advisory_high_title">Opozorilo za močan veter na vrhu (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">Sunki vetra na vrhu presegajo varne meje za žičnice. Zgornje gondole in grebenske sedežnice so lahko ustavljene.</string>
     <string name="live_status_wind_advisory_normal">Trenutni veter na vrhu (Open-Meteo): %1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">pravkar</string>
@@ -1577,7 +1573,6 @@
     <string name="resort_search_placeholder">Išči med 114 smučišči…</string>
     <string name="resort_search_clear_cd">Počisti iskanje</string>
     <string name="resort_search_no_results">Ni najdenih ujemajočih smučišč</string>
-    <string name="resort_section_favorites_recent">Pripeta in nedavna</string>
     <string name="resort_pin_cd">Pripni priljubljeno smučišče</string>
     <string name="resort_unpin_cd">Odpni priljubljeno smučišče</string>
     <string name="prestart_setup_picker_title">Aktivnost in oprema</string>

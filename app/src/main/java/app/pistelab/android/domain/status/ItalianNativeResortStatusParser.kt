@@ -1,5 +1,8 @@
 package app.pistelab.android.domain.status
 
+import app.pistelab.android.domain.common.HtmlEntityDecoder
+import app.pistelab.android.domain.common.TextNormalizer
+
 import app.pistelab.android.domain.engine.OsmFeatureKind
 import java.text.Normalizer
 import java.util.Locale
@@ -1415,36 +1418,11 @@ object ItalianNativeResortStatusParser {
         return WHITESPACE_REGEX.replace(decoded, " ").trim()
     }
 
-    private fun decodeHtmlEntities(raw: String): String {
-        val germanDecoded = GermanHtmlResortStatusParser.decodeGermanHtmlEntities(raw)
-        return germanDecoded
-            .replace("&#039;", "'")
-            .replace("&#39;", "'")
-            .replace("&apos;", "'", ignoreCase = true)
-            .replace("&#xF9;", "ù", ignoreCase = true)
-            .replace("&#xE0;", "à", ignoreCase = true)
-            .replace("&#xE8;", "è", ignoreCase = true)
-            .replace("&#xE9;", "é", ignoreCase = true)
-            .replace("&#xEC;", "ì", ignoreCase = true)
-            .replace("&#xF2;", "ò", ignoreCase = true)
-            .replace("&agrave;", "à", ignoreCase = true)
-            .replace("&egrave;", "è", ignoreCase = true)
-            .replace("&eacute;", "é", ignoreCase = true)
-            .replace("&igrave;", "ì", ignoreCase = true)
-            .replace("&ograve;", "ò", ignoreCase = true)
-            .replace("&ugrave;", "ù", ignoreCase = true)
-            .replace("&deg;", "°", ignoreCase = true)
-    }
+    private fun decodeHtmlEntities(raw: String): String =
+        HtmlEntityDecoder.decode(raw)
 
-    private fun normalizeText(raw: String): String {
-        val lowered = raw.trim()
-            .replace("ß", "ss")
-            .replace("ẞ", "ss")
-            .lowercase(Locale.ROOT)
-        val decomposed = Normalizer.normalize(lowered, Normalizer.Form.NFD)
-        val ascii = DIACRITICS_REGEX.replace(decomposed, "")
-        return WHITESPACE_REGEX.replace(ascii, " ").trim()
-    }
+    private fun normalizeText(raw: String): String =
+        WHITESPACE_REGEX.replace(TextNormalizer.stripDiacritics(raw.trim(), lowercase = true), " ").trim()
 
     private fun JsonObject.stringField(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.trim()

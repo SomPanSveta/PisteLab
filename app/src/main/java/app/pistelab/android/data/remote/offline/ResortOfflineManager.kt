@@ -399,22 +399,15 @@ class ResortOfflineManager @Inject constructor(
         }.getOrNull()
     }
 
-    private fun buildResortBoundingBox(centerLat: Double, centerLon: Double): GeoBoundingBox {
-        val safeLat = centerLat.coerceIn(-80.0, 80.0)
-        val safeLon = centerLon.coerceIn(-179.9, 179.9)
-        val deltaLat = RESORT_HALF_SPAN_METERS / METERS_PER_DEGREE_LAT
-        val lonCos = cos(Math.toRadians(safeLat)).coerceAtLeast(0.15)
-        val deltaLon = RESORT_HALF_SPAN_METERS / (METERS_PER_DEGREE_LAT * lonCos)
-
-        val southWest = LatLng((safeLat - deltaLat).coerceIn(-85.0, 85.0), (safeLon - deltaLon).coerceIn(-179.99, 179.99))
-        val northEast = LatLng((safeLat + deltaLat).coerceIn(-85.0, 85.0), (safeLon + deltaLon).coerceIn(-179.99, 179.99))
-        return GeoBoundingBox(
-            minLat = southWest.latitude,
-            maxLat = northEast.latitude,
-            minLon = southWest.longitude,
-            maxLon = northEast.longitude
+    private fun buildResortBoundingBox(centerLat: Double, centerLon: Double): GeoBoundingBox =
+        GeoBoundingBox.aroundPoint(
+            latitude = centerLat.coerceIn(-80.0, 80.0),
+            longitude = centerLon.coerceIn(-179.9, 179.9),
+            radiusMeters = RESORT_HALF_SPAN_METERS,
+            minCosLat = 0.15,
+            maxAbsLat = 85.0,
+            maxAbsLon = 179.99
         )
-    }
 
     private fun defaultAreaTitle(lat: Double, lon: Double): String =
         String.format(Locale.US, "Resort %.2f°, %.2f°", lat, lon)

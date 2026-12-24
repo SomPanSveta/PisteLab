@@ -160,7 +160,6 @@ fun OnboardingScreen(
 @Composable
 internal fun OnboardingContent(
     state: OnboardingUiState,
-    showNotificationPermissionRow: Boolean = true,
     onSelectStep: (Int) -> Unit,
     onNextStep: () -> Unit,
     onPreviousStep: () -> Unit,
@@ -170,7 +169,8 @@ internal fun OnboardingContent(
     onRequestPermissionsClick: () -> Unit,
     onOpenBatteryOptimizationClick: () -> Unit,
     onOpenAppDetailsClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showNotificationPermissionRow: Boolean = true
 ) {
     val isLastStep = state.currentStep >= state.totalSteps - 1
 

@@ -4,6 +4,7 @@ import android.content.Context
 import app.pistelab.android.data.remote.offline.DownloadedResortPack
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
 import app.pistelab.android.di.IoDispatcher
+import app.pistelab.android.domain.common.TextNormalizer
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.model.SkiSession
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
@@ -17,10 +18,10 @@ import app.pistelab.android.domain.weather.ResortSource
 import app.pistelab.android.domain.weather.SnowForecastCalculator
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.text.Normalizer
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
@@ -57,6 +58,7 @@ class SnowForecastRepository @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
     private val favoritesMutex = Mutex()
+    private val forecastLocks = ConcurrentHashMap<String, Mutex>()
     private val pinnedFavoritesState = MutableStateFlow<List<FavoriteResort>>(emptyList())
     @Volatile
     private var favoritesLoaded = false
@@ -235,56 +237,60 @@ class SnowForecastRepository @Inject constructor(
         resort: FavoriteResort,
         forceRefresh: Boolean = false
     ): Result<ResortSnowForecast> = withContext(ioDispatcher) {
-        val nowMs = System.currentTimeMillis()
-        val cached = readCachedForecast(resort)
-        if (!forceRefresh && cached != null && (nowMs - cached.fetchedAtEpochMs) < CACHE_TTL_MS) {
-            return@withContext Result.success(cached.copy(resort = resort, isStale = false))
-        }
+        val lockKey = buildSafeCacheId(resort)
+        val mutex = forecastLocks.computeIfAbsent(lockKey) { Mutex() }
+        mutex.withLock {
+            val nowMs = System.currentTimeMillis()
+            val cached = readCachedForecast(resort)
+            if (!forceRefresh && cached != null && (nowMs - cached.fetchedAtEpochMs) < CACHE_TTL_MS) {
+                return@withLock Result.success(cached.copy(resort = resort, isStale = false))
+            }
 
-        try {
-            val elevationQuery = resort.summitElevationMeters?.takeIf { it > 0 }
-            val response = openMeteoApi.getMountainSnowForecast(
-                latitude = resort.latitude,
-                longitude = resort.longitude,
-                elevationMeters = elevationQuery
-            )
-            val hourly = response.hourly
-            val timezoneId = response.timezone?.trim()?.takeIf { it.isNotEmpty() }
-                ?: ZoneId.systemDefault().id
-            val zoneId = runCatching { ZoneId.of(timezoneId) }.getOrDefault(ZoneId.systemDefault())
-            val resolvedElevation = elevationQuery ?: response.elevation?.roundToInt()?.takeIf { it > 0 }
+            try {
+                val elevationQuery = resort.summitElevationMeters?.takeIf { it > 0 }
+                val response = openMeteoApi.getMountainSnowForecast(
+                    latitude = resort.latitude,
+                    longitude = resort.longitude,
+                    elevationMeters = elevationQuery
+                )
+                val hourly = response.hourly
+                val timezoneId = response.timezone?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: ZoneId.systemDefault().id
+                val zoneId = runCatching { ZoneId.of(timezoneId) }.getOrDefault(ZoneId.systemDefault())
+                val resolvedElevation = elevationQuery ?: response.elevation?.roundToInt()?.takeIf { it > 0 }
 
-            val input = HourlySnowForecastInput(
-                timeIso = hourly?.time.orEmpty(),
-                temperatureC = hourly?.temperatureC.orEmpty(),
-                snowfallCm = hourly?.snowfallCm.orEmpty(),
-                snowDepthMeters = hourly?.snowDepthMeters.orEmpty(),
-                freezingLevelMeters = hourly?.freezingLevelMeters.orEmpty(),
-                windSpeedMps = hourly?.windSpeedMps.orEmpty(),
-                windGustsMps = hourly?.windGustsMps.orEmpty(),
-                weatherCode = hourly?.weatherCode.orEmpty(),
-                precipProbabilityPct = hourly?.precipProbabilityPct.orEmpty()
-            )
+                val input = HourlySnowForecastInput(
+                    timeIso = hourly?.time.orEmpty(),
+                    temperatureC = hourly?.temperatureC.orEmpty(),
+                    snowfallCm = hourly?.snowfallCm.orEmpty(),
+                    snowDepthMeters = hourly?.snowDepthMeters.orEmpty(),
+                    freezingLevelMeters = hourly?.freezingLevelMeters.orEmpty(),
+                    windSpeedMps = hourly?.windSpeedMps.orEmpty(),
+                    windGustsMps = hourly?.windGustsMps.orEmpty(),
+                    weatherCode = hourly?.weatherCode.orEmpty(),
+                    precipProbabilityPct = hourly?.precipProbabilityPct.orEmpty()
+                )
 
-            val forecast = SnowForecastCalculator.calculate(
-                resort = resort.copy(
-                    summitElevationMeters = resort.summitElevationMeters ?: resolvedElevation
-                ),
-                input = input,
-                fetchedAtEpochMs = nowMs,
-                timezoneId = timezoneId,
-                resolvedSummitElevationMeters = resolvedElevation,
-                nowLocalDateTime = LocalDateTime.now(zoneId)
-            )
-            writeCachedForecast(resort, forecast)
-            Result.success(forecast.copy(isStale = false))
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            if (cached != null) {
-                Result.success(cached.copy(resort = resort, isStale = true))
-            } else {
-                Result.failure(t)
+                val forecast = SnowForecastCalculator.calculate(
+                    resort = resort.copy(
+                        summitElevationMeters = resort.summitElevationMeters ?: resolvedElevation
+                    ),
+                    input = input,
+                    fetchedAtEpochMs = nowMs,
+                    timezoneId = timezoneId,
+                    resolvedSummitElevationMeters = resolvedElevation,
+                    nowLocalDateTime = LocalDateTime.now(zoneId)
+                )
+                writeCachedForecast(resort, forecast)
+                Result.success(forecast.copy(isStale = false))
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (cached != null) {
+                    Result.success(cached.copy(resort = resort, isStale = true))
+                } else {
+                    Result.failure(t)
+                }
             }
         }
     }
@@ -341,7 +347,12 @@ class SnowForecastRepository @Inject constructor(
         runCatching {
             val file = cacheFileFor(resort)
             val payload = json.encodeToString(ResortSnowForecast.serializer(), forecast)
-            file.writeText(payload, Charsets.UTF_8)
+            val tmpFile = File(file.parentFile, "${file.name}.tmp")
+            tmpFile.writeText(payload, Charsets.UTF_8)
+            if (!tmpFile.renameTo(file)) {
+                file.writeText(payload, Charsets.UTF_8)
+                tmpFile.delete()
+            }
         }
     }
 
@@ -359,21 +370,17 @@ class SnowForecastRepository @Inject constructor(
         private const val HARD_PROXIMITY_DEDUPE_METERS = 1_500.0
         private const val SOFT_PROXIMITY_DEDUPE_METERS = 4_000.0
 
+        private val SAFE_CACHE_ID_REGEX = Regex("[^A-Za-z0-9._-]")
+
         internal fun buildSafeCacheId(resort: FavoriteResort): String {
             val base = resort.id.trim().ifEmpty {
                 String.format(Locale.US, "coord_%.3f_%.3f", resort.latitude, resort.longitude)
             }
-            return base.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+            return SAFE_CACHE_ID_REGEX.replace(base, "_").take(80)
         }
 
-        internal fun normalizeResortName(name: String): String {
-            val decomposed = Normalizer.normalize(name.trim(), Normalizer.Form.NFD)
-            val stripped = decomposed.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-            return stripped
-                .lowercase(Locale.ROOT)
-                .replace(Regex("[^a-z0-9]+"), " ")
-                .trim()
-        }
+        internal fun normalizeResortName(name: String): String =
+            TextNormalizer.normalizeAlphanumeric(name)
 
         internal fun extractVisitedResorts(
             sessions: List<SkiSession>,
@@ -468,81 +475,118 @@ class SnowForecastRepository @Inject constructor(
                 }
         }
 
+        private data class ResortDedupeIdentity(
+            val resort: FavoriteResort,
+            val normName: String,
+            val presetId: String?,
+            val isNameMatchedToPreset: Boolean
+        )
+
+        private fun buildDedupeIdentity(resort: FavoriteResort): ResortDedupeIdentity {
+            val norm = normalizeResortName(resort.name)
+            val directPreset = RegionalResortCatalog.findById(resort.id)
+            val matchedPreset = directPreset ?: RegionalResortCatalog.matchPreset(
+                resortName = resort.name,
+                latitude = resort.latitude,
+                longitude = resort.longitude
+            )
+            val nameMatched = matchedPreset != null && (
+                resort.source == ResortSource.PRESET ||
+                    directPreset != null ||
+                    RegionalResortCatalog.matchPreset(resortName = resort.name)?.id == matchedPreset.id
+                )
+            return ResortDedupeIdentity(
+                resort = resort,
+                normName = norm,
+                presetId = matchedPreset?.id,
+                isNameMatchedToPreset = nameMatched
+            )
+        }
+
+        private fun areIdentitiesSameResort(
+            a: ResortDedupeIdentity,
+            b: ResortDedupeIdentity
+        ): Boolean {
+            if (a.resort.id == b.resort.id) return true
+            if (a.normName.isNotEmpty() && a.normName == b.normName) return true
+            if (a.presetId != null && a.presetId == b.presetId &&
+                (a.isNameMatchedToPreset || b.isNameMatchedToPreset)
+            ) {
+                return true
+            }
+            val distMeters = GeoMath.haversineDistanceMeters(
+                lat1 = a.resort.latitude,
+                lon1 = a.resort.longitude,
+                lat2 = b.resort.latitude,
+                lon2 = b.resort.longitude
+            )
+            if (distMeters <= HARD_PROXIMITY_DEDUPE_METERS) return true
+            if (distMeters <= SOFT_PROXIMITY_DEDUPE_METERS &&
+                a.normName.isNotEmpty() && b.normName.isNotEmpty()
+            ) {
+                if (a.normName.contains(b.normName) || b.normName.contains(a.normName)) return true
+                if (a.normName.startsWith("resort ") || b.normName.startsWith("resort ")) return true
+            }
+            return false
+        }
+
         internal fun mergeAndDeduplicateResorts(
             pinned: List<FavoriteResort>,
             visited: List<FavoriteResort>,
             offlinePacks: List<FavoriteResort>,
             presets: List<FavoriteResort> = emptyList()
         ): List<FavoriteResort> {
-            val result = ArrayList<FavoriteResort>(pinned.size + visited.size + offlinePacks.size + presets.size)
+            val totalCapacity = pinned.size + visited.size + offlinePacks.size + presets.size
+            val result = ArrayList<ResortDedupeIdentity>(totalCapacity)
 
             for (item in pinned) {
-                val normalized = item.copy(isPinned = true, source = ResortSource.PINNED)
-                if (result.none { it.id == normalized.id || areSameResort(it, normalized) }) {
-                    result.add(normalized)
+                val identity = buildDedupeIdentity(
+                    item.copy(isPinned = true, source = ResortSource.PINNED)
+                )
+                if (result.none { areIdentitiesSameResort(it, identity) }) {
+                    result.add(identity)
                 }
             }
 
-            for (candidate in visited + offlinePacks + presets) {
+            val candidates = ArrayList<FavoriteResort>(visited.size + offlinePacks.size + presets.size)
+            candidates.addAll(visited)
+            candidates.addAll(offlinePacks)
+            candidates.addAll(presets)
+
+            for (candidate in candidates) {
+                val candidateId = buildDedupeIdentity(candidate)
                 val matchIdx = result.indexOfFirst { existing ->
-                    existing.id == candidate.id || areSameResort(existing, candidate)
+                    areIdentitiesSameResort(existing, candidateId)
                 }
                 if (matchIdx >= 0) {
-                    val existing = result[matchIdx]
+                    val existingIdentity = result[matchIdx]
+                    val existing = existingIdentity.resort
                     // Enrich existing pinned/visited entry with summit/base elevations and metadata if missing.
                     if (existing.summitElevationMeters == null ||
                         existing.baseElevationMeters == null ||
                         existing.countryCode == null ||
                         existing.adminRegion == null
                     ) {
-                        result[matchIdx] = existing.copy(
-                            summitElevationMeters = existing.summitElevationMeters
-                                ?: candidate.summitElevationMeters,
-                            baseElevationMeters = existing.baseElevationMeters
-                                ?: candidate.baseElevationMeters,
-                            countryCode = existing.countryCode ?: candidate.countryCode,
-                            adminRegion = existing.adminRegion ?: candidate.adminRegion
+                        result[matchIdx] = existingIdentity.copy(
+                            resort = existing.copy(
+                                summitElevationMeters = existing.summitElevationMeters
+                                    ?: candidate.summitElevationMeters,
+                                baseElevationMeters = existing.baseElevationMeters
+                                    ?: candidate.baseElevationMeters,
+                                countryCode = existing.countryCode ?: candidate.countryCode,
+                                adminRegion = existing.adminRegion ?: candidate.adminRegion
+                            )
                         )
                     }
                 } else {
-                    result.add(candidate)
+                    result.add(candidateId)
                 }
             }
 
-            return result
+            return result.map { it.resort }
         }
 
-        internal fun areSameResort(a: FavoriteResort, b: FavoriteResort): Boolean {
-            val normA = normalizeResortName(a.name)
-            val normB = normalizeResortName(b.name)
-            if (normA.isNotEmpty() && normA == normB) return true
-
-            val presetA = RegionalResortCatalog.findById(a.id)
-                ?: RegionalResortCatalog.matchPreset(resortName = a.name, latitude = a.latitude, longitude = a.longitude)
-            val presetB = RegionalResortCatalog.findById(b.id)
-                ?: RegionalResortCatalog.matchPreset(resortName = b.name, latitude = b.latitude, longitude = b.longitude)
-            if (presetA != null && presetB != null && presetA.id == presetB.id) {
-                val aNameMatched = a.source == ResortSource.PRESET ||
-                    RegionalResortCatalog.matchPreset(resortName = a.name)?.id == presetA.id
-                val bNameMatched = b.source == ResortSource.PRESET ||
-                    RegionalResortCatalog.matchPreset(resortName = b.name)?.id == presetB.id
-                if (aNameMatched || bNameMatched) return true
-            }
-
-            val distMeters = GeoMath.haversineDistanceMeters(
-                lat1 = a.latitude,
-                lon1 = a.longitude,
-                lat2 = b.latitude,
-                lon2 = b.longitude
-            )
-            if (distMeters <= HARD_PROXIMITY_DEDUPE_METERS) return true
-            if (distMeters <= SOFT_PROXIMITY_DEDUPE_METERS) {
-                if (normA.isNotEmpty() && normB.isNotEmpty()) {
-                    if (normA.contains(normB) || normB.contains(normA)) return true
-                    if (normA.startsWith("resort ") || normB.startsWith("resort ")) return true
-                }
-            }
-            return false
-        }
+        internal fun areSameResort(a: FavoriteResort, b: FavoriteResort): Boolean =
+            areIdentitiesSameResort(buildDedupeIdentity(a), buildDedupeIdentity(b))
     }
 }

@@ -2,7 +2,6 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Suivi</string>
-    <string name="nav_group">Groupe</string>
     <string name="nav_history">Historique</string>
     <string name="nav_settings">Réglages</string>
     <!-- Live Tracking screen & state badges -->
@@ -1068,10 +1067,8 @@
     <string name="cloud_backup_restore_action">Restaurer depuis le cloud</string>
     <string name="cloud_backup_disconnect_action">Déconnecter</string>
     <string name="cloud_backup_reconnect_action">Reconnecter</string>
-    <string name="cloud_backup_success_format">Sauvegarde cloud terminée : %1$s, %2$d équipements.</string>
     <string name="cloud_backup_restore_success_format">%1$d nouvelles journées restaurées (%2$d déjà présentes), %3$d équipements.</string>
     <string name="cloud_backup_disconnected_feedback">Sauvegarde cloud automatique déconnectée.</string>
-    <string name="cloud_backup_destination_saved_feedback">Destination cloud connectée : %1$s</string>
     <string name="cloud_backup_error_auth_failed">Échec d\'authentification. Vérifiez l\'identifiant et le mot de passe WebDAV.</string>
     <string name="cloud_backup_error_network">Réseau indisponible ou serveur injoignable. PisteLab réessaiera automatiquement.</string>
     <string name="cloud_backup_error_permission_revoked">Accès au stockage expiré ou révoqué. Touchez Reconnecter pour rétablir l\'accès.</string>
@@ -1280,7 +1277,6 @@
     <string name="live_status_osm_tags_only_body">Aucun flux opérateur en direct n\'est disponible pour cette station. Les statuts ci-dessous proviennent d\'OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Hors ligne – dernier état en cache affiché</string>
     <string name="live_status_wind_advisory_high_title">Alerte vent fort au sommet (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">Les rafales au sommet dépassent les seuils de sécurité. Les télécabines et télésièges d\'altitude peuvent être arrêtés.</string>
     <string name="live_status_wind_advisory_normal">Vent actuel au sommet (Open-Meteo) : %1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">à l\'instant</string>
@@ -1562,7 +1558,6 @@
     <string name="resort_search_placeholder">Rechercher parmi 114 stations…</string>
     <string name="resort_search_clear_cd">Effacer la recherche</string>
     <string name="resort_search_no_results">Aucune station correspondante</string>
-    <string name="resort_section_favorites_recent">Épinglées et récentes</string>
     <string name="resort_pin_cd">Épingler cette station</string>
     <string name="resort_unpin_cd">Retirer des favoris</string>
     <string name="prestart_setup_picker_title">Discipline et matériel</string>

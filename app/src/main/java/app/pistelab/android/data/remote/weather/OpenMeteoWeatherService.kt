@@ -7,6 +7,8 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Fetches summit (peak) and base (valley) weather conditions from Open-Meteo upon session
@@ -32,50 +34,64 @@ class OpenMeteoWeatherService @Inject constructor(
         val useHistoricalHourly = targetEpochMs != null &&
             (System.currentTimeMillis() - targetEpochMs) > DELAYED_HOURLY_THRESHOLD_MS
 
-        return try {
-            val peakSnapshot = if (useHistoricalHourly) {
-                fetchHourlySnapshot(
-                    latitude = peakPoint.latitude,
-                    longitude = peakPoint.longitude,
-                    elevationMeters = peakPoint.fusedAltitudeMeters.roundToInt(),
-                    targetEpochSec = targetEpochMs!! / 1_000L
-                )
-            } else {
-                openMeteoApi.getCurrentWeather(
-                    latitude = peakPoint.latitude,
-                    longitude = peakPoint.longitude,
-                    elevationMeters = peakPoint.fusedAltitudeMeters.roundToInt()
-                ).current
-            } ?: return false
+        val hasDistinctValley = peakPoint.fusedAltitudeMeters - valleyPoint.fusedAltitudeMeters >= 30.0
 
-            val valleyTempC = if (
-                peakPoint.fusedAltitudeMeters - valleyPoint.fusedAltitudeMeters >= 30.0
-            ) {
-                val valleySnapshot = if (useHistoricalHourly) {
-                    fetchHourlySnapshot(
-                        latitude = valleyPoint.latitude,
-                        longitude = valleyPoint.longitude,
-                        elevationMeters = valleyPoint.fusedAltitudeMeters.roundToInt(),
-                        targetEpochSec = targetEpochMs!! / 1_000L
-                    )
-                } else {
-                    openMeteoApi.getCurrentWeather(
-                        latitude = valleyPoint.latitude,
-                        longitude = valleyPoint.longitude,
-                        elevationMeters = valleyPoint.fusedAltitudeMeters.roundToInt()
-                    ).current
+        return try {
+            val (peakSnapshot, valleySnapshot) = coroutineScope {
+                val peakDeferred = async {
+                    if (useHistoricalHourly) {
+                        fetchHourlySnapshot(
+                            latitude = peakPoint.latitude,
+                            longitude = peakPoint.longitude,
+                            elevationMeters = peakPoint.fusedAltitudeMeters.roundToInt(),
+                            targetEpochSec = targetEpochMs!! / 1_000L
+                        )
+                    } else {
+                        openMeteoApi.getCurrentWeather(
+                            latitude = peakPoint.latitude,
+                            longitude = peakPoint.longitude,
+                            elevationMeters = peakPoint.fusedAltitudeMeters.roundToInt()
+                        ).current
+                    }
                 }
-                valleySnapshot?.temperatureC ?: peakSnapshot.temperatureC
+                val valleyDeferred = if (hasDistinctValley) {
+                    async {
+                        runCatching {
+                            if (useHistoricalHourly) {
+                                fetchHourlySnapshot(
+                                    latitude = valleyPoint.latitude,
+                                    longitude = valleyPoint.longitude,
+                                    elevationMeters = valleyPoint.fusedAltitudeMeters.roundToInt(),
+                                    targetEpochSec = targetEpochMs!! / 1_000L
+                                )
+                            } else {
+                                openMeteoApi.getCurrentWeather(
+                                    latitude = valleyPoint.latitude,
+                                    longitude = valleyPoint.longitude,
+                                    elevationMeters = valleyPoint.fusedAltitudeMeters.roundToInt()
+                                ).current
+                            }
+                        }.getOrNull()
+                    }
+                } else {
+                    null
+                }
+                peakDeferred.await() to valleyDeferred?.await()
+            }
+
+            val resolvedPeak = peakSnapshot ?: return false
+            val valleyTempC = if (hasDistinctValley) {
+                valleySnapshot?.temperatureC ?: resolvedPeak.temperatureC
             } else {
-                peakSnapshot.temperatureC
+                resolvedPeak.temperatureC
             }
 
             skiSessionRepository.updateWeatherContext(
                 sessionId = sessionId,
-                peakTempC = peakSnapshot.temperatureC,
+                peakTempC = resolvedPeak.temperatureC,
                 valleyTempC = valleyTempC,
-                windSpeedMps = peakSnapshot.windSpeedMps,
-                weatherCode = peakSnapshot.weatherCode
+                windSpeedMps = resolvedPeak.windSpeedMps,
+                weatherCode = resolvedPeak.weatherCode
             )
             true
         } catch (ce: CancellationException) {

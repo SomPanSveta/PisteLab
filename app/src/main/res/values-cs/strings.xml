@@ -2,7 +2,6 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Záznam</string>
-    <string name="nav_group">Skupina</string>
     <string name="nav_history">Historie</string>
     <string name="nav_settings">Nastavení</string>
     <!-- Live Tracking screen & state badges -->
@@ -1077,10 +1076,8 @@
     <string name="cloud_backup_restore_action">Obnovit z cloudu</string>
     <string name="cloud_backup_disconnect_action">Odpojit</string>
     <string name="cloud_backup_reconnect_action">Znovu připojit</string>
-    <string name="cloud_backup_success_format">Cloudová záloha dokončena: %1$s, %2$d položek výbavy.</string>
     <string name="cloud_backup_restore_success_format">Obnoveno %1$d nových dnů (%2$d již bylo v zařízení), %3$d položek výbavy.</string>
     <string name="cloud_backup_disconnected_feedback">Automatická cloudová záloha byla odpojena.</string>
-    <string name="cloud_backup_destination_saved_feedback">Cloudový cíl připojen: %1$s</string>
     <string name="cloud_backup_error_auth_failed">Ověření selhalo. Zkontrolujte WebDAV jméno a heslo.</string>
     <string name="cloud_backup_error_network">Síť není dostupná nebo server neodpovídá. PisteLab to zkusí znovu automaticky.</string>
     <string name="cloud_backup_error_permission_revoked">Přístup k úložišti vypršel nebo byl zrušen. Klepněte na Znovu připojit.</string>
@@ -1291,7 +1288,6 @@
     <string name="live_status_osm_tags_only_body">Pro toto středisko zatím není k dispozici živý zdroj provozovatele. Stavy níže pocházejí z komunitních značek OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Offline – zobrazen poslední uložený stav</string>
     <string name="live_status_wind_advisory_high_title">Výstraha před silným větrem na vrcholu (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">Nárazy větru na vrcholu překračují bezpečné limity. Vrcholové lanovky mohou být odstaveny kvůli větru.</string>
     <string name="live_status_wind_advisory_normal">Aktuální vítr na vrcholu (Open-Meteo): %1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">právě teď</string>
@@ -1575,7 +1571,6 @@
     <string name="resort_search_placeholder">Hledat ze 114 středisek…</string>
     <string name="resort_search_clear_cd">Vymazat vyhledávání</string>
     <string name="resort_search_no_results">Žádná odpovídající střediska</string>
-    <string name="resort_section_favorites_recent">Oblíbené a nedávné</string>
     <string name="resort_pin_cd">Připnout oblíbené středisko</string>
     <string name="resort_unpin_cd">Odepnout oblíbené středisko</string>
     <string name="prestart_setup_picker_title">Disciplína a výbava</string>

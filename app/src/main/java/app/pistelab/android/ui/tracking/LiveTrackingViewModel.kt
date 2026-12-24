@@ -28,11 +28,13 @@ import app.pistelab.android.data.sensor.TrackingSessionController
 import app.pistelab.android.data.sensor.UnfinishedSessionInfo
 import app.pistelab.android.data.wear.WearDataLayerBridge
 import app.pistelab.android.data.wear.WearWatchConnectionState
+import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.EnduranceReason
 import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GeoMath
+import app.pistelab.android.domain.engine.LiveDayProfileSummary
 import app.pistelab.android.domain.engine.LiveElevationProfileCalculator
 import app.pistelab.android.domain.group.GroupLeaderboardCalculator
 import app.pistelab.android.domain.group.GroupMeetupPin
@@ -72,7 +74,11 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 import javax.inject.Inject
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -86,6 +92,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -315,7 +322,8 @@ class LiveTrackingViewModel @Inject constructor(
     private val groupLocationRepository: HttpGroupLocationRepository,
     private val resortLiveStatusRepository: ResortLiveStatusRepository,
     private val shmuWeatherRepository: ShmuWeatherRepository,
-    private val openMeteoApi: OpenMeteoApi
+    private val openMeteoApi: OpenMeteoApi,
+    @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
     private val hasHardwareBarometer = barometerDataSource.isBarometerAvailable
@@ -406,6 +414,7 @@ class LiveTrackingViewModel @Inject constructor(
         val isPocketLocked: Boolean,
         val previewFix: RawLocationFix?,
         val mapPoints: List<TrackPoint>,
+        val baseDayProfile: LiveDayProfileSummary,
         val nowEpochMs: Long
     )
 
@@ -442,19 +451,33 @@ class LiveTrackingViewModel @Inject constructor(
         val selectedGearOverrideId: String?
     )
 
+    private val baseDayProfileFlow: Flow<LiveDayProfileSummary> =
+        throttledMapPointsFlow
+            .map { pts ->
+                if (pts.isEmpty()) {
+                    LiveDayProfileSummary()
+                } else {
+                    LiveElevationProfileCalculator.calculate(points = pts)
+                }
+            }
+            .distinctUntilChanged()
+            .flowOn(defaultDispatcher)
+
     private val localTelemetryFlow = combine(
         isPocketLockedFlow,
         previewLocationFixFlow,
         throttledMapPointsFlow,
+        baseDayProfileFlow,
         elapsedClockTickFlow
-    ) { pocketLocked, previewFix, mapPts, nowMs ->
-        LocalTelemetryTuple(pocketLocked, previewFix, mapPts, nowMs)
+    ) { pocketLocked, previewFix, mapPts, baseProfile, nowMs ->
+        LocalTelemetryTuple(pocketLocked, previewFix, mapPts, baseProfile, nowMs)
     }
 
     private data class LocalTelemetryTuple(
         val isPocketLocked: Boolean,
         val previewFix: RawLocationFix?,
         val mapPoints: List<TrackPoint>,
+        val baseDayProfile: LiveDayProfileSummary,
         val nowEpochMs: Long
     )
 
@@ -471,6 +494,7 @@ class LiveTrackingViewModel @Inject constructor(
             isPocketLocked = tel.isPocketLocked,
             previewFix = tel.previewFix,
             mapPoints = tel.mapPoints,
+            baseDayProfile = tel.baseDayProfile,
             nowEpochMs = tel.nowEpochMs
         )
     }
@@ -1119,8 +1143,8 @@ class LiveTrackingViewModel @Inject constructor(
         val dayProfile = if (isIdle) {
             null
         } else {
-            LiveElevationProfileCalculator.calculate(
-                points = local.mapPoints,
+            mergeLiveDayProfile(
+                base = local.baseDayProfile,
                 currentAltitudeMeters = if (effectiveHasAltitude) effectiveAltMeters else null,
                 currentSlopeDeg = if (snap.hasValidGpsFix) effectiveLiveSlopeDeg else null
             )
@@ -1257,6 +1281,7 @@ class LiveTrackingViewModel @Inject constructor(
         .combine(preStartNearestResortFlow) { state, nearestResort ->
             state.copy(preStartNearestResort = nearestResort)
         }
+        .flowOn(defaultDispatcher)
         .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
@@ -1266,10 +1291,44 @@ class LiveTrackingViewModel @Inject constructor(
         )
     )
 
+    private fun mergeLiveDayProfile(
+        base: LiveDayProfileSummary,
+        currentAltitudeMeters: Double?,
+        currentSlopeDeg: Float?
+    ): LiveDayProfileSummary {
+        val validAlt = currentAltitudeMeters?.takeIf { it.isFinite() && it in -500.0..9_000.0 }
+        val minAlt = when {
+            base.minAltitudeMeters != null && validAlt != null -> min(base.minAltitudeMeters, validAlt)
+            else -> base.minAltitudeMeters ?: validAlt
+        }
+        val maxAlt = when {
+            base.maxAltitudeMeters != null && validAlt != null -> max(base.maxAltitudeMeters, validAlt)
+            else -> base.maxAltitudeMeters ?: validAlt
+        }
+        val validSlope = currentSlopeDeg?.let(::abs)?.takeIf { it.isFinite() && it in 1f..65f }
+        val maxSlope = when {
+            base.maxSlopeDegrees != null && validSlope != null -> max(base.maxSlopeDegrees, validSlope)
+            else -> base.maxSlopeDegrees ?: validSlope
+        }
+        val samples = if (base.elevationSamplesMeters.isNotEmpty()) {
+            base.elevationSamplesMeters
+        } else if (validAlt != null) {
+            listOf(validAlt.toFloat())
+        } else {
+            emptyList()
+        }
+        return LiveDayProfileSummary(
+            minAltitudeMeters = minAlt,
+            maxAltitudeMeters = maxAlt,
+            maxSlopeDegrees = maxSlope,
+            elevationSamplesMeters = samples
+        )
+    }
+
     private fun loadHistoricalMaxRunSpeed() {
         viewModelScope.launch {
             runCatching {
-                skiSessionRepository.getAllValidSkiRuns().maxOfOrNull { it.maxSpeedMps } ?: 0f
+                skiSessionRepository.getMaxValidSkiRunSpeedMps() ?: 0f
             }.onSuccess { historicalMaxRunSpeedFlow.value = it }
         }
     }
@@ -1496,37 +1555,64 @@ class LiveTrackingViewModel @Inject constructor(
         }
     }
 
+    private data class DailyLeaderboardSnapshotKey(
+        val status: RecordingLifecycleStatus,
+        val activeSessionId: String?,
+        val runCount: Int,
+        val descentMetersInt: Int,
+        val maxSpeedDeciMps: Int,
+        val skiDistanceMetersInt: Int
+    )
+
     private fun observeDailyStatsForGroupLeaderboard() {
         viewModelScope.launch {
-            combine(
-                groupLocationRepository.shareDailyStatsWithGroup,
-                skiSessionRepository.observeAllSessions(),
-                trackingController.snapshot
-            ) { shareEnabled, sessions, snap ->
-                if (!shareEnabled) {
-                    null
-                } else {
-                    val zone = ZoneId.systemDefault()
-                    val today = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(zone).toLocalDate()
-                    val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
-                    val endOfDayMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-                    val isActive = snap.status == RecordingLifecycleStatus.RECORDING ||
-                        snap.status == RecordingLifecycleStatus.PAUSED
-                    GroupLeaderboardCalculator.computeTodayDailyStats(
-                        sessions = sessions,
-                        startOfDayEpochMs = startOfDayMs,
-                        endOfDayEpochMs = endOfDayMs,
+            val projectedSnapshotFlow = trackingController.snapshot
+                .map { snap ->
+                    DailyLeaderboardSnapshotKey(
+                        status = snap.status,
                         activeSessionId = snap.activeSessionId,
-                        isRecordingOrPaused = isActive,
-                        activeRunsCount = snap.runCount,
-                        activeVerticalDropMeters = snap.totalDescentMeters,
-                        activeMaxSpeedMps = snap.maxSpeedMps,
-                        activeSkiDistanceMeters = snap.skiDistanceMeters
+                        runCount = snap.runCount,
+                        descentMetersInt = snap.totalDescentMeters.toInt(),
+                        maxSpeedDeciMps = (snap.maxSpeedMps * 10f).roundToInt(),
+                        skiDistanceMetersInt = snap.skiDistanceMeters.toInt()
                     )
                 }
-            }.distinctUntilChanged().collect { stats ->
-                groupLocationRepository.updateLocalDailyStats(stats)
-            }
+                .distinctUntilChanged()
+
+            groupLocationRepository.shareDailyStatsWithGroup
+                .flatMapLatest { shareEnabled ->
+                    if (!shareEnabled) {
+                        flowOf(null)
+                    } else {
+                        combine(
+                            skiSessionRepository.observeAllSessions(),
+                            projectedSnapshotFlow
+                        ) { sessions, snap ->
+                            val zone = ZoneId.systemDefault()
+                            val today = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(zone).toLocalDate()
+                            val startOfDayMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
+                            val endOfDayMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                            val isActive = snap.status == RecordingLifecycleStatus.RECORDING ||
+                                snap.status == RecordingLifecycleStatus.PAUSED
+                            GroupLeaderboardCalculator.computeTodayDailyStats(
+                                sessions = sessions,
+                                startOfDayEpochMs = startOfDayMs,
+                                endOfDayEpochMs = endOfDayMs,
+                                activeSessionId = snap.activeSessionId,
+                                isRecordingOrPaused = isActive,
+                                activeRunsCount = snap.runCount,
+                                activeVerticalDropMeters = snap.descentMetersInt.toDouble(),
+                                activeMaxSpeedMps = snap.maxSpeedDeciMps / 10f,
+                                activeSkiDistanceMeters = snap.skiDistanceMetersInt.toDouble()
+                            )
+                        }
+                    }
+                }
+                .distinctUntilChanged()
+                .flowOn(defaultDispatcher)
+                .collect { stats ->
+                    groupLocationRepository.updateLocalDailyStats(stats)
+                }
         }
     }
 
@@ -1773,8 +1859,8 @@ class LiveTrackingViewModel @Inject constructor(
                     }
                     return@collect
                 }
-                // Zero allocations while screen is off in pocket OR while viewing HUD numbers
-                if (!tick.resumed || tick.viewMode != ActiveTrackingViewMode.MAP) {
+                // Zero allocations while screen is off in pocket; gentle 5s refresh for HUD sparkline
+                if (!tick.resumed) {
                     return@collect
                 }
 
@@ -1800,15 +1886,16 @@ class LiveTrackingViewModel @Inject constructor(
                 }
 
                 val enduranceActive = enduranceMonitor.status.value.isActive
-                val throttleMs = if (enduranceActive) {
-                    ENDURANCE_LIVE_MAP_THROTTLE_MS
-                } else {
-                    LIVE_MAP_THROTTLE_MS
+                val isHudMode = tick.viewMode != ActiveTrackingViewMode.MAP
+                val throttleMs = when {
+                    isHudMode -> HUD_PROFILE_REFRESH_THROTTLE_MS
+                    enduranceActive -> ENDURANCE_LIVE_MAP_THROTTLE_MS
+                    else -> LIVE_MAP_THROTTLE_MS
                 }
-                val minDisplacementMeters = if (enduranceActive) {
-                    ENDURANCE_LIVE_MAP_MIN_DISPLACEMENT_METERS
-                } else {
-                    LIVE_MAP_MIN_DISPLACEMENT_METERS
+                val minDisplacementMeters = when {
+                    isHudMode -> Double.POSITIVE_INFINITY
+                    enduranceActive -> ENDURANCE_LIVE_MAP_MIN_DISPLACEMENT_METERS
+                    else -> LIVE_MAP_MIN_DISPLACEMENT_METERS
                 }
 
                 if (prev == null ||
@@ -1842,10 +1929,20 @@ class LiveTrackingViewModel @Inject constructor(
         }
     }
 
+    private data class ChopokPositionSlice(
+        val status: RecordingLifecycleStatus,
+        val latestLatitude: Double?,
+        val latestLongitude: Double?
+    )
+
     private fun observeChopokLinkGuard() {
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
+            val positionFlow = trackingController.snapshot
+                .map { ChopokPositionSlice(it.status, it.latestLatitude, it.latestLongitude) }
+                .distinctUntilChanged()
+
             combine(
-                trackingController.snapshot,
+                positionFlow,
                 userPreferencesRepository.userPreferences,
                 dismissedChopokAlertKeysFlow
             ) { snap, prefs, dismissedKeys ->
@@ -1927,7 +2024,7 @@ class LiveTrackingViewModel @Inject constructor(
                 }
 
                 val localBratislavaMinutesOfDay = runCatching {
-                    val zoned = ZonedDateTime.now(ZoneId.of("Europe/Bratislava"))
+                    val zoned = ZonedDateTime.now(BRATISLAVA_ZONE)
                     zoned.hour * 60 + zoned.minute
                 }.getOrNull()
 
@@ -2046,6 +2143,7 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     companion object {
+        private val BRATISLAVA_ZONE: ZoneId = ZoneId.of("Europe/Bratislava")
         private const val CHOPOK_GUARD_REFRESH_INTERVAL_MS = 180_000L
         private const val CHOPOK_SHMU_STATION_ID = 11916
         private const val JASNA_CANONICAL_NAME = "Jasná Nízke Tatry"
@@ -2053,6 +2151,7 @@ class LiveTrackingViewModel @Inject constructor(
         private const val LIVE_MAP_MIN_DISPLACEMENT_METERS = 3.0
         private const val ENDURANCE_LIVE_MAP_THROTTLE_MS = 5_000L
         private const val ENDURANCE_LIVE_MAP_MIN_DISPLACEMENT_METERS = 10.0
+        private const val HUD_PROFILE_REFRESH_THROTTLE_MS = 5_000L
         private const val DEFAULT_ALPINE_CENTER_LAT = 48.9432
         private const val DEFAULT_ALPINE_CENTER_LON = 19.5912
         private const val SLOPE_WEATHER_CACHE_TTL_MS = 10 * 60_000L

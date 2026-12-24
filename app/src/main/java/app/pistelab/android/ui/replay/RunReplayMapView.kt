@@ -1,13 +1,8 @@
 package app.pistelab.android.ui.replay
 
 import android.annotation.SuppressLint
+import android.os.SystemClock
 import android.view.MotionEvent
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +25,6 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,16 +35,22 @@ import app.pistelab.android.domain.replay.ReplayFrame
 import app.pistelab.android.domain.replay.ReplaySamplePoint
 import app.pistelab.android.domain.replay.ReplayTimeline
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
+import app.pistelab.android.ui.map.EMPTY_FEATURE_COLLECTION
 import app.pistelab.android.ui.map.MapLibreInitializer
+import app.pistelab.android.ui.map.MapViewLifecycleHolder
 import app.pistelab.android.ui.map.SkiMapBaseStyle
 import app.pistelab.android.ui.map.SkiMapDependenciesEntryPoint
+import app.pistelab.android.ui.map.SkiMapOverlayMemoryCache
 import app.pistelab.android.ui.map.SkiMapStyleBuilder
 import app.pistelab.android.ui.map.SpeedColorInterpolator
 import dagger.hilt.android.EntryPointAccessors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -165,17 +165,6 @@ internal fun RunReplayMapView(
     val currentEffectiveStyle by rememberUpdatedState(effectiveBaseStyle)
     val currentFallbackOverride by rememberUpdatedState(vectorFallbackOverride)
 
-    val pulseTransition = rememberInfiniteTransition(label = "replaySkierPulse")
-    val haloRadius by pulseTransition.animateFloat(
-        initialValue = 13f,
-        targetValue = 25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "replaySkierHaloRadius"
-    )
-
     val lifecycleHolder = remember(context) {
         MapLibreInitializer.ensureInitialized(context)
         var touchDownX = 0f
@@ -185,7 +174,7 @@ internal fun RunReplayMapView(
         val options = MapLibreMapOptions.createFromAttributes(context, null)
             .textureMode(true)
 
-        ReplayMapLifecycleHolder(
+        MapViewLifecycleHolder(
             MapView(context, options).apply {
                 onCreate(null)
                 setOnTouchListener { view, event ->
@@ -266,17 +255,21 @@ internal fun RunReplayMapView(
         }
     }
 
-    // Load OpenFreeMap winter style + Terrarium hillshade + ski pistes
+    // Load OpenFreeMap winter style + Terrarium hillshade + ski pistes (cached off-main-thread JSON)
     LaunchedEffect(mapLibreMap, effectiveBaseStyle, resolvedPisteScheme) {
         val map = mapLibreMap ?: return@LaunchedEffect
         val signature = "${effectiveBaseStyle.name}|${resolvedPisteScheme.name}"
         if (appliedStyleSignature == signature) return@LaunchedEffect
         appliedStyleSignature = signature
 
-        val styleJson = SkiMapStyleBuilder.buildStyleJson(
-            baseStyle = effectiveBaseStyle,
-            resolvedPisteScheme = resolvedPisteScheme
-        )
+        val styleJson = SkiMapOverlayMemoryCache.getOrBuildStyleJson(signature) {
+            withContext(Dispatchers.Default) {
+                SkiMapStyleBuilder.buildStyleJson(
+                    baseStyle = effectiveBaseStyle,
+                    resolvedPisteScheme = resolvedPisteScheme
+                )
+            }
+        }
         map.setStyle(Style.Builder().fromJson(styleJson)) { loadedStyle ->
             ensureReplayLayersInstalled(
                 style = loadedStyle,
@@ -300,14 +293,14 @@ internal fun RunReplayMapView(
             coords.add(Point.fromLngLat(samples.last().longitude, samples.last().latitude))
             FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(coords)))
         } else {
-            FeatureCollection.fromFeatures(emptyList())
+            EMPTY_FEATURE_COLLECTION
         }
 
         val startCollection = samples.firstOrNull()?.let { first ->
             FeatureCollection.fromFeature(
                 Feature.fromGeometry(Point.fromLngLat(first.longitude, first.latitude))
             )
-        } ?: FeatureCollection.fromFeatures(emptyList())
+        } ?: EMPTY_FEATURE_COLLECTION
 
         ghostCollection to startCollection
     }
@@ -323,28 +316,32 @@ internal fun RunReplayMapView(
         }
     }
 
-    // Update progressive speed-colored trail & pulsing skier marker as frame advances
-    LaunchedEffect(mapLibreMap, styleReadyEpoch, frame, haloRadius) {
+    // Update progressive speed-colored trail & pulsing skier marker ONLY when `frame` advances
+    // (0% CPU/JNI when replay is paused!)
+    LaunchedEffect(mapLibreMap, styleReadyEpoch, frame) {
         val map = mapLibreMap ?: return@LaunchedEffect
         val currentFrame = frame ?: return@LaunchedEffect
         if (styleReadyEpoch == 0) return@LaunchedEffect
 
-        val (skiTrailCollection, liftTrailCollection) = buildProgressiveTrailCollections(
-            timeline = timeline,
-            frame = currentFrame
-        )
-        val skierAccentHex = resolveReplayAccentHex(
-            state = currentFrame.activityState,
-            speedMps = currentFrame.speedMps,
-            peakSpeedMps = max(timeline.maxSpeedMps, 12f)
-        )
-        val skierFeature = Feature.fromGeometry(
-            Point.fromLngLat(currentFrame.longitude, currentFrame.latitude)
-        ).apply {
-            addStringProperty(PROP_SKIER_ACCENT, skierAccentHex)
-            addNumberProperty(PROP_SKIER_HALO_RADIUS, haloRadius)
+        val (skiTrailCollection, liftTrailCollection, skierCollection) = withContext(Dispatchers.Default) {
+            val (skiTrail, liftTrail) = buildProgressiveTrailCollections(
+                timeline = timeline,
+                frame = currentFrame
+            )
+            val skierAccentHex = resolveReplayAccentHex(
+                state = currentFrame.activityState,
+                speedMps = currentFrame.speedMps,
+                peakSpeedMps = max(timeline.maxSpeedMps, 12f)
+            )
+            val pulseHaloRadius = 19f + 6f * sin(SystemClock.uptimeMillis() / 175.0).toFloat()
+            val skierFeature = Feature.fromGeometry(
+                Point.fromLngLat(currentFrame.longitude, currentFrame.latitude)
+            ).apply {
+                addStringProperty(PROP_SKIER_ACCENT, skierAccentHex)
+                addNumberProperty(PROP_SKIER_HALO_RADIUS, pulseHaloRadius)
+            }
+            Triple(skiTrail, liftTrail, FeatureCollection.fromFeature(skierFeature))
         }
-        val skierCollection = FeatureCollection.fromFeature(skierFeature)
 
         map.getStyle { style ->
             style.getSourceAs<GeoJsonSource>(REPLAY_SOURCE_SKI_TRAIL)?.setGeoJson(skiTrailCollection)
@@ -413,19 +410,19 @@ private fun ensureReplayLayersInstalled(
     isDarkMap: Boolean
 ) {
     if (style.getSource(REPLAY_SOURCE_GHOST) == null) {
-        style.addSource(GeoJsonSource(REPLAY_SOURCE_GHOST))
+        style.addSource(GeoJsonSource(REPLAY_SOURCE_GHOST, EMPTY_FEATURE_COLLECTION))
     }
     if (style.getSource(REPLAY_SOURCE_LIFT_TRAIL) == null) {
-        style.addSource(GeoJsonSource(REPLAY_SOURCE_LIFT_TRAIL))
+        style.addSource(GeoJsonSource(REPLAY_SOURCE_LIFT_TRAIL, EMPTY_FEATURE_COLLECTION))
     }
     if (style.getSource(REPLAY_SOURCE_SKI_TRAIL) == null) {
-        style.addSource(GeoJsonSource(REPLAY_SOURCE_SKI_TRAIL))
+        style.addSource(GeoJsonSource(REPLAY_SOURCE_SKI_TRAIL, EMPTY_FEATURE_COLLECTION))
     }
     if (style.getSource(REPLAY_SOURCE_START) == null) {
-        style.addSource(GeoJsonSource(REPLAY_SOURCE_START))
+        style.addSource(GeoJsonSource(REPLAY_SOURCE_START, EMPTY_FEATURE_COLLECTION))
     }
     if (style.getSource(REPLAY_SOURCE_SKIER) == null) {
-        style.addSource(GeoJsonSource(REPLAY_SOURCE_SKIER))
+        style.addSource(GeoJsonSource(REPLAY_SOURCE_SKIER, EMPTY_FEATURE_COLLECTION))
     }
 
     if (style.getLayer(REPLAY_LAYER_GHOST) == null) {
@@ -518,8 +515,7 @@ private fun buildProgressiveTrailCollections(
 ): Pair<FeatureCollection, FeatureCollection> {
     val samples = timeline.samples
     if (samples.size < 2) {
-        val empty = FeatureCollection.fromFeatures(emptyList())
-        return empty to empty
+        return EMPTY_FEATURE_COLLECTION to EMPTY_FEATURE_COLLECTION
     }
 
     val endIdx = frame.activeTrailIndex.coerceIn(0, samples.lastIndex)
@@ -584,75 +580,4 @@ private fun resolveReplayAccentHex(
     ActivityState.LIFT -> "#FFB300"
     ActivityState.SKINNING -> "#22E58A"
     else -> SpeedColorInterpolator.colorHexForSpeed(speedMps, peakSpeedMps)
-}
-
-private class ReplayMapLifecycleHolder(val mapView: MapView) {
-    private var started = false
-    private var resumed = false
-    private var destroyed = false
-
-    fun syncToCurrentState(current: Lifecycle.State) {
-        if (destroyed) return
-        if (current.isAtLeast(Lifecycle.State.STARTED) && !started) {
-            mapView.onStart()
-            started = true
-        }
-        if (current.isAtLeast(Lifecycle.State.RESUMED) && !resumed) {
-            mapView.onResume()
-            resumed = true
-        }
-    }
-
-    fun dispatch(event: Lifecycle.Event) {
-        if (destroyed) return
-        when (event) {
-            Lifecycle.Event.ON_START -> {
-                if (!started) {
-                    mapView.onStart()
-                    started = true
-                }
-            }
-            Lifecycle.Event.ON_RESUME -> {
-                if (!started) {
-                    mapView.onStart()
-                    started = true
-                }
-                if (!resumed) {
-                    mapView.onResume()
-                    resumed = true
-                }
-            }
-            Lifecycle.Event.ON_PAUSE -> {
-                if (resumed) {
-                    mapView.onPause()
-                    resumed = false
-                }
-            }
-            Lifecycle.Event.ON_STOP -> {
-                if (resumed) {
-                    mapView.onPause()
-                    resumed = false
-                }
-                if (started) {
-                    mapView.onStop()
-                    started = false
-                }
-            }
-            else -> Unit
-        }
-    }
-
-    fun destroy() {
-        if (destroyed) return
-        if (resumed) {
-            runCatching { mapView.onPause() }
-            resumed = false
-        }
-        if (started) {
-            runCatching { mapView.onStop() }
-            started = false
-        }
-        runCatching { mapView.onDestroy() }
-        destroyed = true
-    }
 }

@@ -6,8 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.RemoteViews
+import androidx.core.net.toUri
 import app.pistelab.android.MainActivity
 import app.pistelab.android.R
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
@@ -142,7 +142,7 @@ class PisteLabWidgetProvider : AppWidgetProvider() {
 
         val openTrackingIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            data = Uri.parse("pistelab://tracking")
+            data = "pistelab://tracking".toUri()
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val openTrackingPi = PendingIntent.getActivity(
@@ -154,7 +154,7 @@ class PisteLabWidgetProvider : AppWidgetProvider() {
 
         val openSosIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            data = Uri.parse("pistelab://sos")
+            data = "pistelab://sos".toUri()
             putExtra(TrackingNotificationHelper.EXTRA_OPEN_SOS, true)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }

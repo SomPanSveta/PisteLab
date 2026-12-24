@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.core.content.edit
 import androidx.wear.tiles.TileService
 import app.pistelab.wear.tile.PisteLabWearTileService
 import com.google.android.gms.wearable.DataMapItem
@@ -157,12 +158,11 @@ object WearTelemetryRepository {
 
         val unitSystem = WearSyncCodec.sanitizeUnitSystem(snapshot.unitSystem)
         val encoded = WearSyncCodec.encodeSnapshot(snapshot)
-        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_LAST_SNAPSHOT_JSON, encoded)
-            .putBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, false)
-            .putString(KEY_UNIT_SYSTEM, unitSystem)
-            .apply()
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_LAST_SNAPSHOT_JSON, encoded)
+            putBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, false)
+            putString(KEY_UNIT_SYSTEM, unitSystem)
+        }
 
         _state.update {
             it.copy(
@@ -202,11 +202,10 @@ object WearTelemetryRepository {
         if (requestTileRefresh) {
             val tileSnapshot = standaloneToSnapshot(standalone, unitSystem)
             val encoded = WearSyncCodec.encodeSnapshot(tileSnapshot)
-            appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_LAST_SNAPSHOT_JSON, encoded)
-                .putBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, true)
-                .apply()
+            appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putString(KEY_LAST_SNAPSHOT_JSON, encoded)
+                putBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, true)
+            }
             requestTileUpdate(appCtx)
         }
     }
@@ -224,11 +223,10 @@ object WearTelemetryRepository {
             unitSystem
         )
         val encoded = WearSyncCodec.encodeSnapshot(finishedSnapshot)
-        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_LAST_SNAPSHOT_JSON, encoded)
-            .putBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, true)
-            .apply()
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_LAST_SNAPSHOT_JSON, encoded)
+            putBoolean(KEY_LAST_SNAPSHOT_IS_STANDALONE, true)
+        }
 
         _state.update { prev ->
             prev.copy(
@@ -250,10 +248,9 @@ object WearTelemetryRepository {
         val current = _state.value.selectedSkiMode
         val idx = modes.indexOf(current)
         val next = modes[(idx + 1).mod(modes.size)]
-        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_SELECTED_SKI_MODE, next)
-            .apply()
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putString(KEY_SELECTED_SKI_MODE, next)
+        }
         _state.update { it.copy(selectedSkiMode = next) }
         return next
     }
@@ -261,10 +258,9 @@ object WearTelemetryRepository {
     fun setWatchHrEnabled(context: Context, enabled: Boolean) {
         val appCtx = context.applicationContext
         ensureInitialized(appCtx)
-        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_WATCH_HR_ENABLED, enabled)
-            .apply()
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_WATCH_HR_ENABLED, enabled)
+        }
         _state.update {
             it.copy(
                 isWatchHrEnabled = enabled,

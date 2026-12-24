@@ -458,35 +458,82 @@ class TurnAnalyzer(
         }
 
         // Cross-validate against GNSS yaw-rate / heading curvature when GNSS kinematics are active
-        val overlappingGnss = if (gnssHistory.isNotEmpty()) {
-            gnssHistory.filter { it.timestampEpochMs in (startMs - 750L)..(endMs + 750L) }
-        } else {
-            emptyList()
-        }
+        if (gnssHistory.isNotEmpty()) {
+            val windowMin = startMs - 750L
+            val windowMax = endMs + 750L
+            var overlapCount = 0
+            var vhSum = 0.0
+            var speed3dSum = 0.0
+            var peakSignedGnssAccel = Double.NEGATIVE_INFINITY
+            var signedStepHeadingSum = 0.0
+            var firstBearing = 0.0
+            var lastBearing = 0.0
 
-        if (overlappingGnss.size >= 2) {
-            val meanVh = overlappingGnss.map { it.horizontalSpeedMps }.average()
-            if (meanVh > config.gnssValidationMinHorizSpeedMps) {
-                val peakSignedGnssAccel = overlappingGnss.maxOf { it.gnssLateralAccelMps2 * sign }
-                val signedStepHeadingSum = overlappingGnss.drop(1)
-                    .sumOf { (it.deltaBearingDeg * sign).coerceAtLeast(0.0) }
-                val netSignedHeading = wrapAngleDeltaDegrees(
-                    overlappingGnss.last().bearingDeg - overlappingGnss.first().bearingDeg
-                ) * sign
-                val bestSignedHeadingDeg = max(signedStepHeadingSum, netSignedHeading)
-
-                val confirmedByGnss = peakSignedGnssAccel >= config.gnssMinAgreedLateralAccelMps2 ||
-                    bestSignedHeadingDeg >= config.gnssMinHeadingDeltaDeg
-                if (!confirmedByGnss) {
-                    return
+            for (step in gnssHistory) {
+                if (step.timestampEpochMs in windowMin..windowMax) {
+                    if (overlapCount == 0) {
+                        firstBearing = step.bearingDeg
+                    } else {
+                        val stepDelta = step.deltaBearingDeg * sign
+                        if (stepDelta > 0.0) {
+                            signedStepHeadingSum += stepDelta
+                        }
+                    }
+                    lastBearing = step.bearingDeg
+                    overlapCount++
+                    vhSum += step.horizontalSpeedMps
+                    speed3dSum += step.speed3dMps
+                    val signedAccel = step.gnssLateralAccelMps2 * sign
+                    if (signedAccel > peakSignedGnssAccel) {
+                        peakSignedGnssAccel = signedAccel
+                    }
                 }
             }
+
+            if (overlapCount >= 2) {
+                val meanVh = vhSum / overlapCount.toDouble()
+                if (meanVh > config.gnssValidationMinHorizSpeedMps) {
+                    val netSignedHeading = wrapAngleDeltaDegrees(lastBearing - firstBearing) * sign
+                    val bestSignedHeadingDeg = max(signedStepHeadingSum, netSignedHeading)
+                    val confirmedByGnss = peakSignedGnssAccel >= config.gnssMinAgreedLateralAccelMps2 ||
+                        bestSignedHeadingDeg >= config.gnssMinHeadingDeltaDeg
+                    if (!confirmedByGnss) {
+                        return
+                    }
+                }
+            }
+
+            val repSpeed3d = if (overlapCount > 0) {
+                speed3dSum / overlapCount.toDouble()
+            } else {
+                fallbackSpeed3dMps
+            }
+
+            val peakLateralAccelMps2 = peakAbsG.toDouble() * STANDARD_GRAVITY_MPS2
+            val effectiveRadius = if (repSpeed3d != null &&
+                repSpeed3d > config.minSpeed3dForRadiusMps &&
+                peakLateralAccelMps2 > config.minLateralAccelForRadiusMps2
+            ) {
+                ((repSpeed3d * repSpeed3d) / peakLateralAccelMps2).toFloat()
+            } else {
+                null
+            }
+
+            completedTurns.add(
+                DetectedTurn(
+                    startEpochMs = startMs,
+                    endEpochMs = endMs,
+                    durationSec = durationSec,
+                    peakLateralG = peakAbsG,
+                    isRightTurn = sign > 0,
+                    peakLeanAngleDeg = computeLeanAngleDegrees(peakAbsG),
+                    effectiveRadiusMeters = effectiveRadius
+                )
+            )
+            return
         }
 
-        val repSpeed3d = overlappingGnss.takeIf { it.isNotEmpty() }
-            ?.map { it.speed3dMps }
-            ?.average()
-            ?: fallbackSpeed3dMps
+        val repSpeed3d = fallbackSpeed3dMps
 
         val peakLateralAccelMps2 = peakAbsG.toDouble() * STANDARD_GRAVITY_MPS2
         val effectiveRadius = if (repSpeed3d != null &&
@@ -868,13 +915,6 @@ class TurnAnalyzer(
             lon1: Double,
             lat2: Double,
             lon2: Double
-        ): Double {
-            val phi1 = Math.toRadians(lat1)
-            val phi2 = Math.toRadians(lat2)
-            val dLon = Math.toRadians(lon2 - lon1)
-            val y = sin(dLon) * cos(phi2)
-            val x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLon)
-            return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
-        }
+        ): Double = GeoMath.bearingDegrees(lat1, lon1, lat2, lon2).toDouble()
     }
 }

@@ -2,7 +2,6 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">計測</string>
-    <string name="nav_group">グループ</string>
     <string name="nav_history">履歴</string>
     <string name="nav_settings">設定</string>
     <!-- Live Tracking screen & state badges -->
@@ -1050,10 +1049,8 @@
     <string name="cloud_backup_restore_action">クラウドから復元</string>
     <string name="cloud_backup_disconnect_action">接続解除</string>
     <string name="cloud_backup_reconnect_action">再接続</string>
-    <string name="cloud_backup_success_format">クラウドバックアップ完了: %1$s、ギア %2$d 点。</string>
     <string name="cloud_backup_restore_success_format">%1$d 件の新規滑走日を復元（%2$d 件は端末に既存）、ギア %3$d 点。</string>
     <string name="cloud_backup_disconnected_feedback">自動クラウドバックアップを解除しました。</string>
-    <string name="cloud_backup_destination_saved_feedback">クラウド保存先を接続しました: %1$s</string>
     <string name="cloud_backup_error_auth_failed">認証に失敗しました。WebDAV のユーザー名とパスワードを確認してください。</string>
     <string name="cloud_backup_error_network">ネットワークに接続できないかサーバーに応答がありません。PisteLab が自動で再試行します。</string>
     <string name="cloud_backup_error_permission_revoked">ストレージへのアクセス権限が失効しました。「再接続」をタップして再度許可してください。</string>
@@ -1258,7 +1255,6 @@
     <string name="live_status_osm_tags_only_body">このスキー場には公式ライブフィードがありません。以下の状況はOpenStreetMapのタグ情報に基づいています。</string>
     <string name="live_status_stale_cache_banner">オフライン – 前回取得した状況を表示中</string>
     <string name="live_status_wind_advisory_high_title">山頂強風注意報 (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">山頂の突風が安全基準を超えています。上部ゴンドラや尾根リフトは強風見合わせの可能性があります。</string>
     <string name="live_status_wind_advisory_normal">現在の山頂風 (Open-Meteo): %1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">たった今</string>
@@ -1536,7 +1532,6 @@
     <string name="resort_search_placeholder">114スキー場から検索…</string>
     <string name="resort_search_clear_cd">検索をクリア</string>
     <string name="resort_search_no_results">一致するスキー場がありません</string>
-    <string name="resort_section_favorites_recent">お気に入り・最近</string>
     <string name="resort_pin_cd">お気に入りに固定</string>
     <string name="resort_unpin_cd">お気に入りから解除</string>
     <string name="prestart_setup_picker_title">アクティビティとギア</string>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,13 +41,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -768,124 +772,11 @@ private fun GhostElevationOverlayChartCard(
                         )
                     }
             ) {
-                val pal = LocalPisteLabPalette.current
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 10.dp, vertical = 12.dp)
-                ) {
-                    if (samples.size < 2) return@Canvas
-
-                    val w = size.width
-                    val h = size.height
-                    val maxSpeed = samples.maxOf { max(it.speedAMps, it.speedBMps) }
-                        .coerceAtLeast(1.0f) * 1.08f
-
-                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-                    for (gridRow in 1..3) {
-                        val y = h * (gridRow / 4f)
-                        drawLine(
-                            color = pal.borderSubtle,
-                            start = Offset(0f, y),
-                            end = Offset(w, y),
-                            strokeWidth = 1.dp.toPx(),
-                            pathEffect = dashEffect
-                        )
-                    }
-
-                    fun xAt(index: Int): Float =
-                        (index.toFloat() / samples.lastIndex.toFloat()) * w
-
-                    fun yForSpeed(mps: Float): Float =
-                        h - ((mps / maxSpeed).coerceIn(0f, 1f) * h)
-
-                    // Shaded faster (AlpineGreen) / slower (RescueRed) quads between Curve A and Curve B
-                    for (i in 0 until samples.lastIndex) {
-                        val s0 = samples[i]
-                        val s1 = samples[i + 1]
-                        val x0 = xAt(i)
-                        val x1 = xAt(i + 1)
-                        val yA0 = yForSpeed(s0.speedAMps)
-                        val yA1 = yForSpeed(s1.speedAMps)
-                        val yB0 = yForSpeed(s0.speedBMps)
-                        val yB1 = yForSpeed(s1.speedBMps)
-
-                        val avgDiff = ((s0.speedAMps - s0.speedBMps) + (s1.speedAMps - s1.speedBMps)) * 0.5f
-                        val fillTint = if (avgDiff >= 0f) {
-                            pal.alpineGreen.copy(alpha = 0.24f)
-                        } else {
-                            pal.rescueRed.copy(alpha = 0.24f)
-                        }
-
-                        val quadPath = Path().apply {
-                            moveTo(x0, yA0)
-                            lineTo(x1, yA1)
-                            lineTo(x1, yB1)
-                            lineTo(x0, yB0)
-                            close()
-                        }
-                        drawPath(path = quadPath, color = fillTint)
-                    }
-
-                    val pathB = Path()
-                    val pathA = Path()
-                    samples.forEachIndexed { idx, sample ->
-                        val x = xAt(idx)
-                        val yA = yForSpeed(sample.speedAMps)
-                        val yB = yForSpeed(sample.speedBMps)
-                        if (idx == 0) {
-                            pathA.moveTo(x, yA)
-                            pathB.moveTo(x, yB)
-                        } else {
-                            pathA.lineTo(x, yA)
-                            pathB.lineTo(x, yB)
-                        }
-                    }
-
-                    drawPath(
-                        path = pathB,
-                        color = pal.signalAmber,
-                        style = Stroke(
-                            width = 2.2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-                    drawPath(
-                        path = pathA,
-                        color = pal.glacierCyan,
-                        style = Stroke(
-                            width = 2.6.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-
-                    scrubIndex?.let { selIdx ->
-                        val clamped = selIdx.coerceIn(0, samples.lastIndex)
-                        val selX = xAt(clamped)
-                        val selSample = samples[clamped]
-                        val selYA = yForSpeed(selSample.speedAMps)
-                        val selYB = yForSpeed(selSample.speedBMps)
-
-                        drawLine(
-                            color = pal.textPrimary.copy(alpha = 0.65f),
-                            start = Offset(selX, 0f),
-                            end = Offset(selX, h),
-                            strokeWidth = 1.2.dp.toPx()
-                        )
-                        drawCircle(
-                            color = pal.signalAmber,
-                            radius = 4.5.dp.toPx(),
-                            center = Offset(selX, selYB)
-                        )
-                        drawCircle(
-                            color = pal.glacierCyan,
-                            radius = 5.dp.toPx(),
-                            center = Offset(selX, selYA)
-                        )
-                    }
-                }
+                val scrubIndexState = rememberUpdatedState(scrubIndex)
+                GhostComparisonChartCanvas(
+                    samples = samples,
+                    scrubIndexState = scrubIndexState
+                )
             }
 
             // Elevation X-axis start (topAlt) -> end (bottomAlt) labels
@@ -917,6 +808,144 @@ private fun GhostElevationOverlayChartCard(
             }
         }
     }
+}
+
+@Composable
+private fun GhostComparisonChartCanvas(
+    samples: List<GhostAltitudeSample>,
+    scrubIndexState: State<Int?>
+) {
+    val pal = LocalPisteLabPalette.current
+    Spacer(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 10.dp, vertical = 12.dp)
+            .drawWithCache {
+                if (samples.size < 2 || size.width <= 2f || size.height <= 2f) {
+                    return@drawWithCache onDrawBehind {}
+                }
+
+                val w = size.width
+                val h = size.height
+                val lastIdxFloat = samples.lastIndex.toFloat()
+                val maxSpeed = samples.maxOf { kotlin.math.max(it.speedAMps, it.speedBMps) }
+                    .coerceAtLeast(1.0f) * 1.08f
+
+                fun xAt(index: Int): Float = (index.toFloat() / lastIdxFloat) * w
+                fun yForSpeed(mps: Float): Float = h - ((mps / maxSpeed).coerceIn(0f, 1f) * h)
+
+                val fasterFillPath = Path()
+                val slowerFillPath = Path()
+                var hasFasterQuads = false
+                var hasSlowerQuads = false
+
+                for (i in 0 until samples.lastIndex) {
+                    val s0 = samples[i]
+                    val s1 = samples[i + 1]
+                    val x0 = xAt(i)
+                    val x1 = xAt(i + 1)
+                    val yA0 = yForSpeed(s0.speedAMps)
+                    val yA1 = yForSpeed(s1.speedAMps)
+                    val yB0 = yForSpeed(s0.speedBMps)
+                    val yB1 = yForSpeed(s1.speedBMps)
+
+                    val avgDiff = ((s0.speedAMps - s0.speedBMps) + (s1.speedAMps - s1.speedBMps)) * 0.5f
+                    val targetPath = if (avgDiff >= 0f) {
+                        hasFasterQuads = true
+                        fasterFillPath
+                    } else {
+                        hasSlowerQuads = true
+                        slowerFillPath
+                    }
+                    targetPath.moveTo(x0, yA0)
+                    targetPath.lineTo(x1, yA1)
+                    targetPath.lineTo(x1, yB1)
+                    targetPath.lineTo(x0, yB0)
+                    targetPath.close()
+                }
+
+                val pathB = Path()
+                val pathA = Path()
+                samples.forEachIndexed { idx, sample ->
+                    val x = xAt(idx)
+                    val yA = yForSpeed(sample.speedAMps)
+                    val yB = yForSpeed(sample.speedBMps)
+                    if (idx == 0) {
+                        pathA.moveTo(x, yA)
+                        pathB.moveTo(x, yB)
+                    } else {
+                        pathA.lineTo(x, yA)
+                        pathB.lineTo(x, yB)
+                    }
+                }
+
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                val gridStroke = 1.dp.toPx()
+                val scrubStroke = 1.2.dp.toPx()
+                val strokeB = Stroke(
+                    width = 2.2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+                val strokeA = Stroke(
+                    width = 2.6.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+                val radiusB = 4.5.dp.toPx()
+                val radiusA = 5.dp.toPx()
+                val fasterColor = pal.alpineGreen.copy(alpha = 0.24f)
+                val slowerColor = pal.rescueRed.copy(alpha = 0.24f)
+
+                onDrawBehind {
+                    for (gridRow in 1..3) {
+                        val y = h * (gridRow / 4f)
+                        drawLine(
+                            color = pal.borderSubtle,
+                            start = Offset(0f, y),
+                            end = Offset(w, y),
+                            strokeWidth = gridStroke,
+                            pathEffect = dashEffect
+                        )
+                    }
+
+                    if (hasFasterQuads) {
+                        drawPath(path = fasterFillPath, color = fasterColor)
+                    }
+                    if (hasSlowerQuads) {
+                        drawPath(path = slowerFillPath, color = slowerColor)
+                    }
+
+                    drawPath(path = pathB, color = pal.signalAmber, style = strokeB)
+                    drawPath(path = pathA, color = pal.glacierCyan, style = strokeA)
+
+                    scrubIndexState.value?.let { selIdx ->
+                        val clamped = selIdx.coerceIn(0, samples.lastIndex)
+                        val selX = (clamped.toFloat() / lastIdxFloat) * w
+                        val selSample = samples[clamped]
+                        val selYA = h - ((selSample.speedAMps / maxSpeed).coerceIn(0f, 1f) * h)
+                        val selYB = h - ((selSample.speedBMps / maxSpeed).coerceIn(0f, 1f) * h)
+
+                        drawLine(
+                            color = pal.textPrimary.copy(alpha = 0.65f),
+                            start = Offset(selX, 0f),
+                            end = Offset(selX, h),
+                            strokeWidth = scrubStroke
+                        )
+                        drawCircle(
+                            color = pal.signalAmber,
+                            radius = radiusB,
+                            center = Offset(selX, selYB)
+                        )
+                        drawCircle(
+                            color = pal.glacierCyan,
+                            radius = radiusA,
+                            center = Offset(selX, selYA)
+                        )
+                    }
+                }
+            }
+    )
 }
 
 @Composable

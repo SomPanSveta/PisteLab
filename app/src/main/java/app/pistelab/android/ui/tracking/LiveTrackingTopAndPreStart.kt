@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -363,9 +364,9 @@ internal fun LiveCompactTopBar(
     val isRecording = state.lifecycleStatus == RecordingLifecycleStatus.RECORDING
     val telemetryType = LocalTelemetryTypography.current
 
-    val pulseAlpha = if (isRecording) {
+    val pulseAlphaState = if (isRecording) {
         val transition = rememberInfiniteTransition(label = "rec_pulse")
-        val alpha by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 1f,
             targetValue = 0.32f,
             animationSpec = infiniteRepeatable(
@@ -374,9 +375,8 @@ internal fun LiveCompactTopBar(
             ),
             label = "rec_dot_alpha"
         )
-        alpha
     } else {
-        1f
+        null
     }
 
     Row(
@@ -404,7 +404,9 @@ internal fun LiveCompactTopBar(
                 Box(
                     modifier = Modifier
                         .size(9.dp)
-                        .alpha(pulseAlpha)
+                        .graphicsLayer {
+                            alpha = pulseAlphaState?.value ?: 1f
+                        }
                         .clip(CircleShape)
                         .background(
                             if (state.lifecycleStatus == RecordingLifecycleStatus.PAUSED) {

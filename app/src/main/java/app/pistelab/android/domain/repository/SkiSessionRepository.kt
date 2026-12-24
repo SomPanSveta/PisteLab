@@ -15,6 +15,14 @@ data class SessionSilhouetteSample(
     val speedMps: Float
 )
 
+data class ValidSkiRunEndpointSummary(
+    val segmentId: String,
+    val startLatitude: Double,
+    val startLongitude: Double,
+    val endLatitude: Double,
+    val endLongitude: Double
+)
+
 interface SkiSessionRepository {
 
     fun observeAllSessions(): Flow<List<SkiSession>>
@@ -153,7 +161,31 @@ interface SkiSessionRepository {
 
     suspend fun getMatchingRunsByOsmFeature(osmFeatureId: String): List<SessionSegment>
 
+    suspend fun getMatchingRunsByOsmFeatures(osmFeatureIds: Collection<String>): List<SessionSegment> {
+        val unique = osmFeatureIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (unique.isEmpty()) return emptyList()
+        return unique
+            .flatMap { getMatchingRunsByOsmFeature(it) }
+            .distinctBy { it.id }
+            .sortedByDescending { it.startTimeEpochMs }
+    }
+
     suspend fun getAllValidSkiRuns(): List<SessionSegment>
+
+    suspend fun getMaxValidSkiRunSpeedMps(): Float? =
+        getAllValidSkiRuns().maxOfOrNull { it.maxSpeedMps }
+
+    suspend fun getDistinctResortNames(): List<String> = emptyList()
+
+    suspend fun getSessionCentroid(sessionId: String): Pair<Double, Double>? {
+        val pts = getTrackPoints(sessionId)
+        if (pts.isEmpty()) return null
+        return pts.map { it.latitude }.average() to pts.map { it.longitude }.average()
+    }
+
+    suspend fun getAllSessionCentroids(): Map<String, Pair<Double, Double>> = emptyMap()
+
+    suspend fun getValidSkiRunEndpoints(): Map<String, ValidSkiRunEndpointSummary>? = null
 
     suspend fun saveOsmMatchResult(
         sessionId: String,

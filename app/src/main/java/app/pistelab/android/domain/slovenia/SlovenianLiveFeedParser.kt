@@ -1,14 +1,10 @@
 package app.pistelab.android.domain.slovenia
 
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import app.pistelab.android.domain.status.SkiResortLiveDataBatchParser
 import app.pistelab.android.domain.status.SnowConditionGrade
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * Normalized resort operating status from SkiResort.info `livedatalist.json`.
@@ -21,14 +17,16 @@ enum class SlovenianOperatingStatus {
     NA;
 
     companion object {
-        fun fromRaw(raw: String?): SlovenianOperatingStatus {
-            return when (raw?.trim()?.lowercase(Locale.ROOT)) {
-                "open", "opened" -> OPEN
-                "temporary", "partly", "partial", "limited" -> TEMPORARY
-                "closed", "close" -> CLOSED
-                else -> NA
+        fun fromRaw(raw: String?): SlovenianOperatingStatus =
+            fromShared(SkiResortLiveDataBatchParser.RawOperatingState.fromRaw(raw))
+
+        internal fun fromShared(shared: SkiResortLiveDataBatchParser.RawOperatingState): SlovenianOperatingStatus =
+            when (shared) {
+                SkiResortLiveDataBatchParser.RawOperatingState.OPEN -> OPEN
+                SkiResortLiveDataBatchParser.RawOperatingState.TEMPORARY -> TEMPORARY
+                SkiResortLiveDataBatchParser.RawOperatingState.CLOSED -> CLOSED
+                SkiResortLiveDataBatchParser.RawOperatingState.NA -> NA
             }
-        }
     }
 }
 
@@ -61,10 +59,6 @@ data class SlovenianResortLiveSnapshot(
             snowBaseCm != null ||
             snowSummitCm != null
 
-    /**
-     * Converts this Slovenian live feed snapshot into PisteLab's canonical SI
-     * [ResortLiveStatusSnapshot] (snow depths converted from cm to SI meters).
-     */
     fun toResortLiveStatusSnapshot(
         centerLatitude: Double? = null,
         centerLongitude: Double? = null,
@@ -81,8 +75,6 @@ data class SlovenianResortLiveSnapshot(
             else -> maxSnowM ?: minSnowM
         }
 
-        // livedatalist.json reports aggregate slope kilometers rather than per-piste counts.
-        // Round km to integer counts only as a non-negative summary fallback when total > 0.
         val openPistesSummary = if (slopesOpenKm > 0f) maxOf(1, slopesOpenKm.roundToInt()) else 0
         val totalPistesSummary = if (slopesTotalKm > 0f) maxOf(openPistesSummary, slopesTotalKm.roundToInt()) else 0
 
@@ -111,93 +103,48 @@ data class SlovenianResortLiveSnapshot(
 }
 
 /**
- * Pure-Kotlin `kotlinx.serialization.json` parser for `skiresort.info/livedatalist.json?uids=...`
- * covering all 16 Slovenian ski resorts in a single batch HTTP request.
- *
- * Strictly pure Kotlin (zero `android.*` imports). Never throws on malformed or partial JSON.
+ * Pure-Kotlin parser facade for Slovenian `skiresort.info/livedatalist.json?uids=...` batch feeds,
+ * backed by [SkiResortLiveDataBatchParser].
  */
 object SlovenianLiveFeedParser {
 
     const val PROVIDER_NAME = "ARSO / SkiResort.info (SI)"
 
-    private val lenientJson = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-    }
-
-    /**
-     * Parses a batch `livedatalist.json` payload into a UID-indexed map of
-     * [SlovenianResortLiveSnapshot] objects.
-     */
     fun parseBatchJson(
         rawJson: String,
         fetchedAtEpochMs: Long = System.currentTimeMillis()
-    ): Result<Map<Int, SlovenianResortLiveSnapshot>> {
-        val trimmed = rawJson.trim()
-        if (trimmed.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Empty Slovenian livedatalist JSON payload"))
+    ): Result<Map<Int, SlovenianResortLiveSnapshot>> =
+        SkiResortLiveDataBatchParser.parseBatchEntries(
+            rawJson = rawJson,
+            regionLabel = "Slovenian",
+            resolveResortName = { uid -> SlovenianResortCatalog.findByUid(uid)?.name ?: "Slovenian Resort #$uid" }
+        ).map { entries ->
+            entries.mapValues { (_, entry) ->
+                SlovenianResortLiveSnapshot(
+                    skiresortUid = entry.skiresortUid,
+                    resortName = entry.resortName,
+                    operatingStatus = SlovenianOperatingStatus.fromShared(entry.operatingState),
+                    liftsOpen = entry.liftsOpen,
+                    liftsTotal = entry.liftsTotal,
+                    slopesOpenKm = entry.slopesOpenKm,
+                    slopesTotalKm = entry.slopesTotalKm,
+                    snowBaseCm = entry.snowBaseCm,
+                    snowSummitCm = entry.snowSummitCm,
+                    snowQuality = entry.snowQuality,
+                    lastSnowfall = entry.lastSnowfall,
+                    providerName = PROVIDER_NAME,
+                    fetchedAtEpochMs = fetchedAtEpochMs
+                )
+            }
         }
 
-        val root = runCatching { lenientJson.parseToJsonElement(trimmed) as? JsonObject }
-            .getOrElse { return Result.failure(it) }
-            ?: return Result.failure(IllegalArgumentException("Expected JSON object at root of livedatalist.json"))
-
-        val resortsObj = (root["resorts"] as? JsonObject) ?: root
-        val results = LinkedHashMap<Int, SlovenianResortLiveSnapshot>(resortsObj.size)
-
-        for ((rawUid, elem) in resortsObj) {
-            val uid = rawUid.trim().toIntOrNull() ?: continue
-            val obj = elem as? JsonObject ?: continue
-            val preset = SlovenianResortCatalog.findByUid(uid)
-            val resortName = preset?.name ?: "Slovenian Resort #$uid"
-
-            val status = SlovenianOperatingStatus.fromRaw(obj.stringField("status"))
-            val liftsOpen = obj.intField("liftsOpen")?.coerceAtLeast(0) ?: 0
-            val liftsTotal = obj.intField("liftsTot")?.coerceAtLeast(0) ?: 0
-            val slopesOpenKm = obj.floatField("slopeOpen")?.coerceAtLeast(0f) ?: 0f
-            val slopesTotalKm = obj.floatField("slopeTot")?.coerceAtLeast(0f) ?: 0f
-            val snowBaseCm = obj.intField("snowBase")?.takeIf { it >= 0 }
-            val snowSummitCm = (obj.intField("snowTop") ?: obj.intField("snowTopOrBottom"))?.takeIf { it >= 0 }
-            val snowQuality = obj.stringField("snowreportSnowquality")
-            val lastSnowfall = obj.stringField("snowreportLastsnowLabel")
-
-            results[uid] = SlovenianResortLiveSnapshot(
-                skiresortUid = uid,
-                resortName = resortName,
-                operatingStatus = status,
-                liftsOpen = liftsOpen,
-                liftsTotal = maxOf(liftsOpen, liftsTotal),
-                slopesOpenKm = slopesOpenKm,
-                slopesTotalKm = maxOf(slopesOpenKm, slopesTotalKm),
-                snowBaseCm = snowBaseCm,
-                snowSummitCm = snowSummitCm,
-                snowQuality = snowQuality,
-                lastSnowfall = lastSnowfall,
-                providerName = PROVIDER_NAME,
-                fetchedAtEpochMs = fetchedAtEpochMs
-            )
-        }
-
-        if (results.isEmpty()) {
-            return Result.failure(IllegalStateException("No Slovenian resort entries found in livedatalist.json"))
-        }
-
-        return Result.success(results)
-    }
-
-    /**
-     * Parses a batch `livedatalist.json` payload and returns the normalized [ResortLiveStatusSnapshot]
-     * for [key]. Never throws; falls back to an honest non-live snapshot if [key] is missing or
-     * payload is malformed.
-     */
     fun parseResortStatus(
         rawJson: String,
         key: SlovenianResortKey,
         fetchedAtEpochMs: Long = System.currentTimeMillis()
     ): ResortLiveStatusSnapshot {
         val preset = SlovenianResortCatalog.findByKey(key)
-        val batch = parseBatchJson(rawJson, fetchedAtEpochMs).getOrNull()
-        val entry = batch?.get(key.skiresortUid)
+        val entry = parseBatchJson(rawJson, fetchedAtEpochMs).getOrNull()?.get(key.skiresortUid)
         if (entry != null) {
             return entry.toResortLiveStatusSnapshot(
                 centerLatitude = preset?.latitude,
@@ -219,39 +166,6 @@ object SlovenianLiveFeedParser {
         )
     }
 
-    internal fun mapSnowQualityToGrade(rawQuality: String?): SnowConditionGrade? {
-        val norm = rawQuality?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-        return when {
-            norm.contains("pulver") || norm.contains("powder") || norm.contains("prsic") || norm.contains("pršič") ->
-                SnowConditionGrade.VERY_GOOD
-            norm.contains("griffig") || norm.contains("packed") || norm.contains("hard") ||
-                norm.contains("kunstschnee") || norm.contains("machine") || norm.contains("teptan") ||
-                norm.contains("kompakt") || norm.contains("good") || norm.contains("gut") ->
-                SnowConditionGrade.GOOD
-            norm.contains("nass") || norm.contains("wet") || norm.contains("slush") ||
-                norm.contains("sulz") || norm.contains("spring") || norm.contains("firn") ||
-                norm.contains("eis") || norm.contains("ice") || norm.contains("limited") ->
-                SnowConditionGrade.LIMITED
-            norm.contains("keine") || norm.contains("none") || norm.contains("unsuitable") ->
-                SnowConditionGrade.UNSUITABLE
-            else -> null
-        }
-    }
-
-    private fun JsonObject.stringField(key: String): String? =
-        (this[key] as? JsonPrimitive)
-            ?.contentOrNull
-            ?.trim()
-            ?.takeIf {
-                it.isNotEmpty() &&
-                    !it.equals("null", ignoreCase = true) &&
-                    it != "-" &&
-                    it != "--"
-            }
-
-    private fun JsonObject.intField(key: String): Int? =
-        stringField(key)?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it.isFinite() }?.roundToInt()
-
-    private fun JsonObject.floatField(key: String): Float? =
-        stringField(key)?.replace(',', '.')?.toFloatOrNull()?.takeIf { it.isFinite() }
+    internal fun mapSnowQualityToGrade(rawQuality: String?): SnowConditionGrade? =
+        SkiResortLiveDataBatchParser.mapSnowQualityToGrade(rawQuality)
 }

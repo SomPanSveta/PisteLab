@@ -28,6 +28,7 @@ import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.navigation.RunCompareRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
@@ -89,7 +90,6 @@ data class RunCompareUiState(
 private data class LoadedCatalogState(
     val isLoaded: Boolean = false,
     val descriptors: List<RunCandidateDescriptor> = emptyList(),
-    val pointsBySegmentId: Map<String, List<TrackPoint>> = emptyMap(),
     val selectedRunASegmentId: String? = null,
     val selectedRunBSegmentId: String? = null,
     val activePickerSlot: ActiveRunPickerSlot? = null
@@ -126,6 +126,27 @@ class RunCompareViewModel @Inject constructor(
     }
 
     private val catalogState = MutableStateFlow(LoadedCatalogState())
+    private val segmentPointsCache = ConcurrentHashMap<String, List<TrackPoint>>()
+
+    private suspend fun getOrLoadPointsForRun(descriptor: RunCandidateDescriptor): List<TrackPoint> {
+        segmentPointsCache[descriptor.segment.id]?.let { return it }
+        val seg = descriptor.segment
+        val loaded = skiSessionRepository.getTrackPointsInRange(
+            sessionId = seg.sessionId,
+            startEpochMs = seg.startTimeEpochMs,
+            endEpochMs = seg.endTimeEpochMs
+        ).ifEmpty {
+            skiSessionRepository.getTrackPoints(seg.sessionId).filter { pt ->
+                pt.segmentId == seg.id ||
+                    pt.timestampEpochMs in seg.startTimeEpochMs..seg.endTimeEpochMs
+            }
+        }
+        if (segmentPointsCache.size >= 16) {
+            segmentPointsCache.clear()
+        }
+        segmentPointsCache[seg.id] = loaded
+        return loaded
+    }
 
     val uiState: StateFlow<RunCompareUiState> = combine(
         catalogState,
@@ -201,8 +222,8 @@ class RunCompareViewModel @Inject constructor(
             null -> emptyList()
         }
 
-        val ptsA = catalog.pointsBySegmentId[descA.segment.id].orEmpty()
-        val ptsB = descB?.let { catalog.pointsBySegmentId[it.segment.id].orEmpty() }.orEmpty()
+        val ptsA = getOrLoadPointsForRun(descA)
+        val ptsB = descB?.let { getOrLoadPointsForRun(it) }.orEmpty()
 
         val comparison = if (descB != null && ptsA.size >= 2 && ptsB.size >= 2) {
             ghostComparator.compare(pointsA = ptsA, pointsB = ptsB)
@@ -242,34 +263,54 @@ class RunCompareViewModel @Inject constructor(
             val allSessions = skiSessionRepository.observeAllSessions().first()
             val sessionById = allSessions.associateBy { it.id }
             val allValidRuns = skiSessionRepository.getAllValidSkiRuns()
+            val projectedEndpoints = skiSessionRepository.getValidSkiRunEndpoints()
 
-            val pointsCacheBySession = HashMap<String, List<TrackPoint>>()
-            val pointsBySegment = HashMap<String, List<TrackPoint>>()
+            val fallbackSessionPoints = HashMap<String, List<TrackPoint>>()
             val descriptors = ArrayList<RunCandidateDescriptor>(allValidRuns.size)
 
             for (seg in allValidRuns) {
                 val parentSession = sessionById[seg.sessionId] ?: continue
-                val sessionPts = pointsCacheBySession.getOrPut(seg.sessionId) {
-                    skiSessionRepository.getTrackPoints(seg.sessionId)
-                }
-                val segPts = sessionPts.filter { pt ->
-                    pt.segmentId == seg.id ||
-                        pt.timestampEpochMs in seg.startTimeEpochMs..seg.endTimeEpochMs
-                }
-                if (segPts.size < 2) continue
-
-                pointsBySegment[seg.id] = segPts
-                val firstPt = segPts.first()
-                val lastPt = segPts.last()
-                descriptors.add(
-                    RunCandidateDescriptor(
-                        segment = seg,
-                        sessionTitle = parentSession.resortName ?: parentSession.title,
-                        sessionStartEpochMs = parentSession.startTimeEpochMs,
-                        startCoordinate = GeoCoordinate(firstPt.latitude, firstPt.longitude),
-                        endCoordinate = GeoCoordinate(lastPt.latitude, lastPt.longitude)
+                if (projectedEndpoints != null) {
+                    val endpoints = projectedEndpoints[seg.id] ?: continue
+                    descriptors.add(
+                        RunCandidateDescriptor(
+                            segment = seg,
+                            sessionTitle = parentSession.resortName ?: parentSession.title,
+                            sessionStartEpochMs = parentSession.startTimeEpochMs,
+                            startCoordinate = GeoCoordinate(
+                                endpoints.startLatitude,
+                                endpoints.startLongitude
+                            ),
+                            endCoordinate = GeoCoordinate(
+                                endpoints.endLatitude,
+                                endpoints.endLongitude
+                            )
+                        )
                     )
-                )
+                } else {
+                    val sessionPts = fallbackSessionPoints.getOrPut(seg.sessionId) {
+                        skiSessionRepository.getTrackPoints(seg.sessionId)
+                    }
+                    val segPts = sessionPts.filter { pt ->
+                        pt.segmentId == seg.id ||
+                            pt.timestampEpochMs in seg.startTimeEpochMs..seg.endTimeEpochMs
+                    }
+                    if (segPts.size < 2) continue
+                    if (segmentPointsCache.size < 16) {
+                        segmentPointsCache[seg.id] = segPts
+                    }
+                    val firstPt = segPts.first()
+                    val lastPt = segPts.last()
+                    descriptors.add(
+                        RunCandidateDescriptor(
+                            segment = seg,
+                            sessionTitle = parentSession.resortName ?: parentSession.title,
+                            sessionStartEpochMs = parentSession.startTimeEpochMs,
+                            startCoordinate = GeoCoordinate(firstPt.latitude, firstPt.longitude),
+                            endCoordinate = GeoCoordinate(lastPt.latitude, lastPt.longitude)
+                        )
+                    )
+                }
             }
 
             val orderedDescriptors = withContext(defaultDispatcher) {
@@ -304,7 +345,6 @@ class RunCompareViewModel @Inject constructor(
             catalogState.value = LoadedCatalogState(
                 isLoaded = true,
                 descriptors = orderedDescriptors,
-                pointsBySegmentId = pointsBySegment,
                 selectedRunASegmentId = initialA?.segment?.id,
                 selectedRunBSegmentId = initialB?.segment?.id
             )

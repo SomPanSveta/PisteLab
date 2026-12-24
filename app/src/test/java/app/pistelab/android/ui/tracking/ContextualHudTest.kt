@@ -68,7 +68,7 @@ class ContextualHudTest {
     fun `sos maps link always uses decimal dots even in slovak locale`() {
         val previous = Locale.getDefault()
         try {
-            Locale.setDefault(Locale("sk", "SK"))
+            Locale.setDefault(Locale.forLanguageTag("sk-SK"))
             val link = buildMapsLink(49.0231, 19.5876)
             assertEquals("https://maps.google.com/?q=49.023100,19.587600", link)
         } finally {

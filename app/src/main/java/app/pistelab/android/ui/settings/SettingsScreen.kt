@@ -2,14 +2,12 @@ package app.pistelab.android.ui.settings
 
 import android.Manifest
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -25,60 +23,43 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DownhillSkiing
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import app.pistelab.android.ui.components.PisteLabSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -91,12 +72,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -104,45 +82,37 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.BuildConfig
 import app.pistelab.android.R
-import app.pistelab.android.domain.model.PisteLabConfig
 import app.pistelab.android.data.health.HealthConnectManager
-import app.pistelab.android.domain.billing.TipJarProductId
 import app.pistelab.android.domain.billing.TipJarPurchaseEvent
-import app.pistelab.android.domain.billing.TipJarState
-import app.pistelab.android.domain.model.DisplayFontScale
-import app.pistelab.android.domain.model.ThemeMode
-import app.pistelab.android.domain.model.GearCategory
-import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.model.PisteColorScheme
+import app.pistelab.android.domain.model.PisteLabConfig
 import app.pistelab.android.domain.model.SlopeUnit
+import app.pistelab.android.domain.model.ThemeMode
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
-import app.pistelab.android.ui.components.BentoKpiMetric
+import app.pistelab.android.ui.components.PisteLabSwitch
 import app.pistelab.android.ui.components.StravaCredentialsSetupDialog
 import app.pistelab.android.ui.components.rememberApkInstallTrigger
 import app.pistelab.android.ui.health.HealthConnectSettingsSectionCard
-import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
 import app.pistelab.android.ui.theme.IdleSlate
-import app.pistelab.android.ui.theme.LocalTelemetryTypography
 import app.pistelab.android.ui.theme.OledBlack
-import app.pistelab.android.ui.theme.OnAlpineGreen
 import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.PisteLabDimens
-import app.pistelab.android.ui.theme.ProvideDisplayFontScale
 import app.pistelab.android.ui.theme.RescueRed
 import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
-import app.pistelab.android.ui.theme.TextSecondary
-import app.pistelab.android.ui.theme.rememberAdaptiveKpiColumns
 import app.pistelab.android.ui.theme.TextPrimary
+import app.pistelab.android.ui.theme.TextSecondary
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
@@ -223,7 +193,8 @@ fun SettingsScreen(
     var expandedGroup by rememberSaveable { mutableStateOf<Int?>(0) }
     var scrollToGroupToken by remember { mutableIntStateOf(0) }
     val scrollState = rememberScrollState()
-    val groupTopPositions = remember { mutableStateMapOf<Int, Int>() }
+    // Plain IntArray avoids Snapshot state writes on every frame during 200 ms accordion animations
+    val groupTopPositions = remember { IntArray(5) }
 
     val toggleGroup: (Int) -> Unit = { groupIndex ->
         val opening = expandedGroup != groupIndex
@@ -240,7 +211,7 @@ fun SettingsScreen(
         // group's Y offset inside the Column is final before scrolling to its top.
         delay(220L)
         withFrameNanos { }
-        val targetY = (groupTopPositions[targetGroup] ?: 0).coerceAtLeast(0)
+        val targetY = groupTopPositions.getOrElse(targetGroup) { 0 }.coerceAtLeast(0)
         scrollState.animateScrollTo(targetY)
     }
 
@@ -492,7 +463,6 @@ fun SettingsScreen(
                 groupTopPositions[1] = coords.positionInParent().y.roundToInt()
             }
         ) {
-            // Gear Locker (Ski Equipment & Customizable 600 km Wax/Edge Service Interval)
             Text(
                 text = stringResource(R.string.gear_section_title),
                 style = MaterialTheme.typography.labelLarge,
@@ -623,7 +593,6 @@ fun SettingsScreen(
                 groupTopPositions[2] = coords.positionInParent().y.roundToInt()
             }
         ) {
-            // Offline Resort Maps & Cached Pistes
             Text(
                 text = stringResource(R.string.offline_section_title),
                 style = MaterialTheme.typography.labelLarge,
@@ -668,7 +637,6 @@ fun SettingsScreen(
             )
 
             SettingsSectionCard {
-                // 1. Free Web Upload mode explanation (works out-of-the-box without API keys)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -720,7 +688,6 @@ fun SettingsScreen(
 
                 BentoHairlineDivider()
 
-                // 2. Direct Strava OAuth API mode (requires paid Strava developer keys since June 2026)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1012,7 +979,7 @@ fun SettingsScreen(
                         isSupporter = state.isSupporter,
                         feedbackMessageRes = tipFeedbackRes,
                         onSelectTip = { productId ->
-                            val activity = context as? android.app.Activity
+                            val activity = context as? Activity
                             if (activity != null) {
                                 viewModel.onLaunchTipJarPurchase(activity, productId)
                             }
@@ -1151,650 +1118,7 @@ private fun SettingsCategoryGroupCard(
 }
 
 @Composable
-private fun GearLockerSectionCard(
-    gearItems: List<GearLockerItemUi>,
-    onAddGearClick: () -> Unit,
-    onEditGearClick: (GearLockerItemUi) -> Unit,
-    onRecordServicedClick: (String) -> Unit
-) {
-    SettingsSectionCard {
-        if (gearItems.isEmpty()) {
-            Text(
-                text = stringResource(R.string.gear_empty_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
-        } else {
-            gearItems.forEachIndexed { idx, item ->
-                if (idx > 0) {
-                    BentoHairlineDivider(modifier = Modifier.padding(vertical = 4.dp))
-                }
-                GearLockerItemBlock(
-                    item = item,
-                    onEditClick = { onEditGearClick(item) },
-                    onRecordServicedClick = { onRecordServicedClick(item.id) }
-                )
-            }
-        }
-
-        OutlinedButton(
-            onClick = onAddGearClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp)
-                .heightIn(min = PisteLabDimens.GloveSecondaryControlMinHeight),
-            shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
-            border = BorderStroke(1.dp, GlacierCyan)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Add,
-                contentDescription = null,
-                tint = GlacierCyan,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = stringResource(R.string.gear_add_action),
-                color = GlacierCyan,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                modifier = Modifier.padding(start = 6.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun GearLockerItemBlock(
-    item: GearLockerItemUi,
-    onEditClick: () -> Unit,
-    onRecordServicedClick: () -> Unit
-) {
-    val barColor = when {
-        item.isServiceDue -> RescueRed
-        item.isServiceSoon -> SignalAmber
-        else -> AlpineGreen
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DownhillSkiing,
-                        contentDescription = null,
-                        tint = GlacierCyan,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Text(
-                        text = if (item.lengthCm != null) {
-                            "${item.name} (${item.lengthCm} cm)"
-                        } else {
-                            item.name
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (item.isDefault) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = AlpineGreen.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, AlpineGreen)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.gear_default_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AlpineGreen,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = "${item.categoryLabel.asString()} • ${item.totalUsageText.asString()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            IconButton(
-                onClick = onEditClick,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Edit,
-                    contentDescription = stringResource(R.string.session_action_rename),
-                    tint = TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-
-        // Service interval wear progress bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(9.dp)
-                .clip(CircleShape)
-                .background(OledBlack)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction = item.wearFraction.coerceIn(0.02f, 1f))
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(barColor)
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.wearProgressText.asString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (item.isServiceDue) RescueRed else TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (item.isServiceDue || item.isServiceSoon) {
-                    Text(
-                        text = stringResource(
-                            if (item.isServiceDue) {
-                                R.string.gear_service_due_warning
-                            } else {
-                                R.string.gear_service_soon_warning
-                            }
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = barColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Surface(
-                onClick = onRecordServicedClick,
-                shape = RoundedCornerShape(12.dp),
-                color = if (item.isServiceDue) AlpineGreen else SurfaceElevated,
-                border = BorderStroke(1.dp, if (item.isServiceDue) AlpineGreen else BorderSubtle)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Build,
-                        contentDescription = null,
-                        tint = if (item.isServiceDue) OnAlpineGreen else GlacierCyan,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.gear_record_service_action),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (item.isServiceDue) OnAlpineGreen else GlacierCyan,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GearEditorDialog(
-    draft: GearEditorDraft,
-    distanceUnitText: String,
-    onSave: (
-        id: String?,
-        name: String,
-        category: GearCategory,
-        lengthCmText: String,
-        intervalText: String,
-        isDefault: Boolean
-    ) -> Unit,
-    onDelete: (() -> Unit)?,
-    onDismiss: () -> Unit
-) {
-    var name by rememberSaveable(draft.id) { mutableStateOf(draft.name) }
-    var category by rememberSaveable(draft.id) { mutableStateOf(draft.category) }
-    var lengthCmText by rememberSaveable(draft.id) { mutableStateOf(draft.lengthCmText) }
-    var intervalText by rememberSaveable(draft.id) {
-        mutableStateOf(draft.serviceIntervalDisplayUnitsText)
-    }
-    var isDefault by rememberSaveable(draft.id) { mutableStateOf(draft.isDefault) }
-
-    val categories = GearCategory.entries.map { cat ->
-        cat to SkiModeUiMapper.gearCategoryLabelResId(cat)
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceElevated,
-        title = {
-            Text(
-                text = stringResource(
-                    if (draft.id == null) R.string.gear_dialog_add_title else R.string.gear_dialog_edit_title
-                ),
-                color = TextPrimary
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.gear_field_name_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    categories.forEach { (cat, labelRes) ->
-                        FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = {
-                                Text(
-                                    text = stringResource(labelRes),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = GlacierCyan,
-                                selectedLabelColor = OnGlacierCyan
-                            )
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = lengthCmText,
-                        onValueChange = { lengthCmText = it.filter(Char::isDigit).take(3) },
-                        label = { Text(stringResource(R.string.gear_field_length_cm_label)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    OutlinedTextField(
-                        value = intervalText,
-                        onValueChange = { raw ->
-                            intervalText = raw.filter { it.isDigit() }.take(5)
-                        },
-                        label = {
-                            Text(
-                                stringResource(
-                                    R.string.gear_field_service_interval_format,
-                                    distanceUnitText
-                                )
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1.25f)
-                    )
-                }
-
-                SettingsSwitchRow(
-                    label = stringResource(R.string.gear_field_default_switch),
-                    checked = isDefault,
-                    onCheckedChange = { isDefault = it }
-                )
-
-                if (onDelete != null) {
-                    TextButton(
-                        onClick = onDelete,
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
-                            tint = RescueRed,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.session_action_delete),
-                            color = RescueRed,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(draft.id, name, category, lengthCmText, intervalText, isDefault)
-                },
-                enabled = name.trim().isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GlacierCyan,
-                    contentColor = OnGlacierCyan
-                )
-            ) {
-                Text(stringResource(R.string.dialog_action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = stringResource(R.string.dialog_action_cancel),
-                    color = TextSecondary
-                )
-            }
-        }
-    )
-}
-
-@Composable
-private fun OfflineResortPacksSectionCard(
-    packs: List<OfflinePackItemUi>,
-    onDeletePack: (Long) -> Unit
-) {
-    SettingsSectionCard {
-        if (packs.isEmpty()) {
-            Text(
-                text = stringResource(R.string.offline_settings_empty_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
-        } else {
-            packs.forEachIndexed { idx, pack ->
-                if (idx > 0) {
-                    BentoHairlineDivider(modifier = Modifier.padding(vertical = 4.dp))
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Map,
-                            contentDescription = null,
-                            tint = GlacierCyan,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = pack.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = pack.subtitleText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { onDeletePack(pack.regionId) },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(R.string.session_action_delete),
-                            tint = RescueRed,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DisplayFontScaleCard(
-    selectedScale: DisplayFontScale,
-    previewSpeed: FormattedQuantity,
-    previewDistance: FormattedQuantity,
-    previewDrop: FormattedQuantity,
-    onSelectScale: (DisplayFontScale) -> Unit
-) {
-    val scaleOptions = listOf(
-        Triple(DisplayFontScale.SMALL, "S", R.string.settings_font_scale_small),
-        Triple(DisplayFontScale.MEDIUM, "M", R.string.settings_font_scale_medium),
-        Triple(DisplayFontScale.LARGE, "L", R.string.settings_font_scale_large)
-    )
-
-    SettingsSectionCard(title = stringResource(R.string.settings_font_scale_title)) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            scaleOptions.forEachIndexed { index, (scale, code, subtitleRes) ->
-                val isSelected = selectedScale == scale
-                SegmentedButton(
-                    selected = isSelected,
-                    onClick = { onSelectScale(scale) },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = scaleOptions.size
-                    ),
-                    icon = {},
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = GlacierCyan,
-                        activeContentColor = OnGlacierCyan,
-                        inactiveContainerColor = SurfaceCard,
-                        inactiveContentColor = MaterialTheme.colorScheme.onSurface,
-                        activeBorderColor = GlacierCyan,
-                        inactiveBorderColor = BorderSubtle
-                    )
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = code,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = stringResource(subtitleRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        // Real-time Bento KPI preview card showing live scale & adaptive column reflow
-        ProvideDisplayFontScale(displayFontScale = selectedScale) {
-            val columns = rememberAdaptiveKpiColumns(preferredColumns = 3)
-            val telemetryType = LocalTelemetryTypography.current
-
-            BentoCard(
-                containerColor = OledBlack,
-                borderColor = BorderSubtle,
-                modifier = Modifier.padding(top = 4.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_font_scale_preview_label),
-                    style = telemetryType.kpiLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (columns >= 3) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        BentoKpiMetric(
-                            label = stringResource(R.string.tracking_metric_max_speed),
-                            valueText = previewSpeed.numericText,
-                            unitText = stringResource(previewSpeed.unitResId),
-                            accentColor = GlacierCyan,
-                            valueStyle = telemetryType.bentoKpiValue,
-                            modifier = Modifier.weight(1f)
-                        )
-                        BentoKpiMetric(
-                            label = stringResource(R.string.history_card_kpi_skiing),
-                            valueText = previewDistance.numericText,
-                            unitText = stringResource(previewDistance.unitResId),
-                            accentColor = GlacierCyan,
-                            valueColor = GlacierCyan,
-                            valueStyle = telemetryType.bentoKpiValue,
-                            modifier = Modifier.weight(1f)
-                        )
-                        BentoKpiMetric(
-                            label = stringResource(R.string.tracking_metric_vertical_drop),
-                            valueText = previewDrop.numericText,
-                            unitText = stringResource(previewDrop.unitResId),
-                            accentColor = AlpineGreen,
-                            valueStyle = telemetryType.bentoKpiValue,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        BentoKpiMetric(
-                            label = stringResource(R.string.tracking_metric_max_speed),
-                            valueText = previewSpeed.numericText,
-                            unitText = stringResource(previewSpeed.unitResId),
-                            accentColor = GlacierCyan,
-                            valueColor = GlacierCyan,
-                            valueStyle = telemetryType.heroKpiValue
-                        )
-                        BentoHairlineDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            BentoKpiMetric(
-                                label = stringResource(R.string.history_card_kpi_skiing),
-                                valueText = previewDistance.numericText,
-                                unitText = stringResource(previewDistance.unitResId),
-                                accentColor = GlacierCyan,
-                                valueStyle = telemetryType.bentoKpiValue,
-                                modifier = Modifier.weight(1f)
-                            )
-                            BentoKpiMetric(
-                                label = stringResource(R.string.tracking_metric_vertical_drop),
-                                valueText = previewDrop.numericText,
-                                unitText = stringResource(previewDrop.unitResId),
-                                accentColor = AlpineGreen,
-                                valueStyle = telemetryType.bentoKpiValue,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-internal fun launchStravaCustomTab(context: Context, url: String) {
-    val uri = url.toUri()
-    val browserPackage = resolveDefaultBrowserPackage(context)
-    val customTabsIntent = CustomTabsIntent.Builder()
-        .setShowTitle(true)
-        .build()
-    if (context !is Activity) {
-        customTabsIntent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    if (browserPackage != null) {
-        customTabsIntent.intent.setPackage(browserPackage)
-    }
-    runCatching {
-        customTabsIntent.launchUrl(context, uri)
-    }.onFailure {
-        val unscopedCustomTab = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .build()
-        if (context !is Activity) {
-            unscopedCustomTab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching {
-            unscopedCustomTab.launchUrl(context, uri)
-        }.onFailure {
-            val fallback = Intent(Intent.ACTION_VIEW, uri).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
-                if (browserPackage != null) {
-                    setPackage(browserPackage)
-                }
-                if (context !is Activity) {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            }
-            runCatching { context.startActivity(fallback) }
-        }
-    }
-}
-
-private fun resolveDefaultBrowserPackage(context: Context): String? {
-    return runCatching {
-        val probe = Intent(Intent.ACTION_VIEW, "https://example.com".toUri()).apply {
-            addCategory(Intent.CATEGORY_BROWSABLE)
-        }
-        val pm = context.packageManager
-        val defaultPkg = pm.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
-            ?.activityInfo
-            ?.packageName
-            ?.trim()
-        if (!defaultPkg.isNullOrEmpty() && defaultPkg != "android") {
-            return@runCatching defaultPkg
-        }
-        pm.queryIntentActivities(probe, 0)
-            .mapNotNull { it.activityInfo?.packageName?.trim() }
-            .firstOrNull { it.isNotEmpty() && it != "android" }
-    }.getOrNull()
-}
-
-@Composable
-private fun SettingsSectionCard(
+internal fun SettingsSectionCard(
     title: String? = null,
     content: @Composable () -> Unit
 ) {
@@ -1818,7 +1142,7 @@ private fun SettingsSectionCard(
 }
 
 @Composable
-private fun SettingsRadioRow(
+internal fun SettingsRadioRow(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
@@ -1846,7 +1170,7 @@ private fun SettingsRadioRow(
 }
 
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
@@ -1873,129 +1197,5 @@ private fun SettingsSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange
         )
-    }
-}
-
-@Composable
-private fun SettingsPlayTipJarSection(
-    tipJarState: TipJarState,
-    isSupporter: Boolean,
-    feedbackMessageRes: Int?,
-    onSelectTip: (TipJarProductId) -> Unit,
-    onRetryLoad: () -> Unit
-) {
-    SettingsSectionCard {
-        if (isSupporter) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = SignalAmber.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, SignalAmber.copy(alpha = 0.6f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FavoriteBorder,
-                        contentDescription = null,
-                        tint = SignalAmber,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.play_tip_supporter_badge),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SignalAmber,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        Text(
-            text = stringResource(R.string.settings_support_card_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
-        )
-
-        if (feedbackMessageRes != null) {
-            Text(
-                text = stringResource(feedbackMessageRes),
-                style = MaterialTheme.typography.labelMedium,
-                color = AlpineGreen
-            )
-        }
-
-        val anyAvailable = tipJarState.products.any { it.isAvailable }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            tipJarState.products.forEach { product ->
-                val labelRes = when (product.id) {
-                    TipJarProductId.COFFEE -> R.string.play_tip_coffee_label
-                    TipJarProductId.BEER -> R.string.play_tip_beer_label
-                    TipJarProductId.SKIPASS -> R.string.play_tip_skipass_label
-                }
-                val isBusy = tipJarState.activePurchaseProductId == product.id
-                Surface(
-                    onClick = { onSelectTip(product.id) },
-                    enabled = product.isAvailable && tipJarState.activePurchaseProductId == null,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (product.isAvailable) GlacierCyan.copy(alpha = 0.45f) else BorderSubtle
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (product.isAvailable) TextPrimary else TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 10.dp)
-                        )
-                        if (isBusy || tipJarState.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = GlacierCyan
-                            )
-                        } else {
-                            Text(
-                                text = product.formattedPrice ?: "—",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (product.isAvailable) GlacierCyan else TextSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!tipJarState.isLoading && !anyAvailable) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onRetryLoad) {
-                    Text(
-                        text = stringResource(R.string.play_tip_retry_load),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = GlacierCyan
-                    )
-                }
-            }
-        }
     }
 }

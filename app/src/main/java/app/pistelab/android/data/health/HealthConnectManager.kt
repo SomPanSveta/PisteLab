@@ -2,10 +2,10 @@ package app.pistelab.android.data.health
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
@@ -134,7 +134,7 @@ class HealthConnectManager @Inject constructor(
 
         val playStoreIntent = Intent(
             Intent.ACTION_VIEW,
-            Uri.parse("market://details?id=$PROVIDER_PACKAGE_NAME&url=healthconnect%3A%2F%2Fonboarding")
+            "market://details?id=$PROVIDER_PACKAGE_NAME&url=healthconnect%3A%2F%2Fonboarding".toUri()
         ).apply {
             setPackage("com.android.vending")
             putExtra("overlay", true)
@@ -146,7 +146,7 @@ class HealthConnectManager @Inject constructor(
 
         return Intent(
             Intent.ACTION_VIEW,
-            Uri.parse("https://play.google.com/store/apps/details?id=$PROVIDER_PACKAGE_NAME")
+            "https://play.google.com/store/apps/details?id=$PROVIDER_PACKAGE_NAME".toUri()
         )
     }
 

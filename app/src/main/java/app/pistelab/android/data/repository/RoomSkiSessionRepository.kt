@@ -18,6 +18,7 @@ import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.domain.repository.SkiSessionRepository
+import app.pistelab.android.domain.repository.ValidSkiRunEndpointSummary
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -25,7 +26,10 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -40,13 +44,19 @@ class RoomSkiSessionRepository @Inject constructor(
 ) : SkiSessionRepository {
 
     override fun observeAllSessions(): Flow<List<SkiSession>> =
-        skiSessionDao.observeAllSessions().map { list -> list.map { it.toDomain() } }
+        skiSessionDao.observeAllSessions()
+            .map { list -> list.map { it.toDomain() } }
+            .distinctUntilChanged()
 
     override fun observeSessionById(sessionId: String): Flow<SkiSession?> =
-        skiSessionDao.observeSessionById(sessionId).map { it?.toDomain() }
+        skiSessionDao.observeSessionById(sessionId)
+            .map { it?.toDomain() }
+            .distinctUntilChanged()
 
     override fun observeActiveRecordingSession(): Flow<SkiSession?> =
-        skiSessionDao.observeActiveRecordingSession().map { it?.toDomain() }
+        skiSessionDao.observeActiveRecordingSession()
+            .map { it?.toDomain() }
+            .distinctUntilChanged()
 
     override suspend fun getSessionById(sessionId: String): SkiSession? =
         skiSessionDao.getSessionById(sessionId)?.toDomain()
@@ -66,6 +76,7 @@ class RoomSkiSessionRepository @Inject constructor(
     }
 
     private val silhouetteCache = ConcurrentHashMap<String, List<SessionSilhouetteSample>>()
+    private val silhouetteMutex = Mutex()
 
     private data class SilhouetteQueryKey(
         val cacheKey: String,
@@ -90,52 +101,85 @@ class RoomSkiSessionRepository @Inject constructor(
             }
             .distinctUntilChanged()
             .map { completedKeys ->
-                val activeCacheKeys = completedKeys.mapTo(HashSet()) { it.cacheKey }
-                silhouetteCache.keys.retainAll(activeCacheKeys)
+                silhouetteMutex.withLock {
+                    val activeCacheKeys = completedKeys.mapTo(HashSet()) { it.cacheKey }
+                    silhouetteCache.keys.retainAll(activeCacheKeys)
 
-                val result = LinkedHashMap<String, List<SessionSilhouetteSample>>(completedKeys.size)
-                for (entry in completedKeys) {
-                    val cached = silhouetteCache[entry.cacheKey]
-                    val samples = if (cached != null) {
-                        cached
+                    val uncachedUntrimmedIds = completedKeys
+                        .filter {
+                            silhouetteCache[it.cacheKey] == null &&
+                                it.startEpochMs == Long.MIN_VALUE &&
+                                it.endEpochMs == Long.MAX_VALUE
+                        }
+                        .map { it.sessionId }
+                        .distinct()
+
+                    val batchedUntrimmedCounts = if (uncachedUntrimmedIds.isNotEmpty()) {
+                        val map = HashMap<String, Int>(uncachedUntrimmedIds.size)
+                        uncachedUntrimmedIds.chunked(500).forEach { chunk ->
+                            trackPointDao.getPointCountsForSessions(chunk).forEach { tuple ->
+                                map[tuple.sessionId] = tuple.pointCount
+                            }
+                        }
+                        map
                     } else {
-                        val totalCount = trackPointDao.getSilhouettePointCount(
-                            sessionId = entry.sessionId,
-                            startEpochMs = entry.startEpochMs,
-                            endEpochMs = entry.endEpochMs
-                        )
-                        val raw = if (totalCount > 144) {
-                            val stride = (totalCount / 72).coerceAtLeast(1)
-                            val strided = trackPointDao.getStridedSilhouettePointsForSession(
-                                sessionId = entry.sessionId,
-                                startEpochMs = entry.startEpochMs,
-                                endEpochMs = entry.endEpochMs,
-                                stride = stride
-                            )
-                            strided.ifEmpty {
-                                trackPointDao.getSilhouettePointsForSession(
+                        emptyMap()
+                    }
+
+                    val result = LinkedHashMap<String, List<SessionSilhouetteSample>>(completedKeys.size)
+                    for (entry in completedKeys) {
+                        val cached = silhouetteCache[entry.cacheKey]
+                        val samples = if (cached != null) {
+                            cached
+                        } else {
+                            val isUntrimmed = entry.startEpochMs == Long.MIN_VALUE &&
+                                entry.endEpochMs == Long.MAX_VALUE
+                            val totalCount = if (isUntrimmed) {
+                                batchedUntrimmedCounts[entry.sessionId] ?: 0
+                            } else {
+                                trackPointDao.getSilhouettePointCount(
                                     sessionId = entry.sessionId,
                                     startEpochMs = entry.startEpochMs,
                                     endEpochMs = entry.endEpochMs
                                 )
                             }
-                        } else {
-                            trackPointDao.getSilhouettePointsForSession(
-                                sessionId = entry.sessionId,
-                                startEpochMs = entry.startEpochMs,
-                                endEpochMs = entry.endEpochMs
-                            )
+                            val raw = if (totalCount > 144) {
+                                val stride = (totalCount / 72).coerceAtLeast(1)
+                                val strided = trackPointDao.getStridedSilhouettePointsForSession(
+                                    sessionId = entry.sessionId,
+                                    startEpochMs = entry.startEpochMs,
+                                    endEpochMs = entry.endEpochMs,
+                                    stride = stride
+                                )
+                                strided.ifEmpty {
+                                    trackPointDao.getSilhouettePointsForSession(
+                                        sessionId = entry.sessionId,
+                                        startEpochMs = entry.startEpochMs,
+                                        endEpochMs = entry.endEpochMs
+                                    )
+                                }
+                            } else if (totalCount > 0) {
+                                trackPointDao.getSilhouettePointsForSession(
+                                    sessionId = entry.sessionId,
+                                    startEpochMs = entry.startEpochMs,
+                                    endEpochMs = entry.endEpochMs
+                                )
+                            } else {
+                                emptyList()
+                            }
+                            val decimated = decimateSilhouettePoints(raw, maxPoints = 72)
+                            silhouetteCache[entry.cacheKey] = decimated
+                            decimated
                         }
-                        val decimated = decimateSilhouettePoints(raw, maxPoints = 72)
-                        silhouetteCache[entry.cacheKey] = decimated
-                        decimated
+                        if (samples.isNotEmpty()) {
+                            result[entry.sessionId] = samples
+                        }
                     }
-                    if (samples.isNotEmpty()) {
-                        result[entry.sessionId] = samples
-                    }
+                    result
                 }
-                result
             }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
 
     private fun decimateSilhouettePoints(
         tuples: List<app.pistelab.android.data.local.dao.SessionSilhouettePointTuple>,
@@ -301,7 +345,11 @@ class RoomSkiSessionRepository @Inject constructor(
             mergedResult.trackPoints.chunked(500).forEach { batch ->
                 trackPointDao.insertTrackPoints(batch.map { it.toEntity() })
             }
-            replaceSegmentsInternal(mergedSessionId, mergedResult.segments)
+            replaceSegmentsInternal(
+                sessionId = mergedSessionId,
+                segments = mergedResult.segments,
+                reassignPointSegmentsByTime = false
+            )
             mergedResult.replacedSessionIds.forEach { replacedId ->
                 skiSessionDao.deleteSessionById(replacedId)
             }
@@ -338,6 +386,7 @@ class RoomSkiSessionRepository @Inject constructor(
     override fun observeTrackPoints(sessionId: String): Flow<List<TrackPoint>> =
         trackPointDao.observeTrackPointsForSession(sessionId)
             .map { list -> list.map { it.toDomain() } }
+            .distinctUntilChanged()
 
     override suspend fun getTrackPoints(sessionId: String): List<TrackPoint> =
         trackPointDao.getTrackPointsForSession(sessionId).map { it.toDomain() }
@@ -378,15 +427,28 @@ class RoomSkiSessionRepository @Inject constructor(
         updatedPoints: List<TrackPoint>,
         segments: List<SessionSegment>
     ) {
+        val validSegmentIds = segments.mapTo(HashSet()) { it.id }
+        val persistedUpdates = updatedPoints
+            .filter { it.id > 0L }
+            .map { pt ->
+                if (pt.segmentId != null && pt.segmentId !in validSegmentIds) {
+                    pt.copy(segmentId = null)
+                } else {
+                    pt
+                }
+            }
         database.withTransaction {
             skiSessionDao.upsertSession(session.toEntity())
-            updatedPoints
-                .filter { it.id > 0L }
+            persistedUpdates
                 .chunked(500)
                 .forEach { batch ->
                     trackPointDao.updateTrackPoints(batch.map { it.toEntity() })
                 }
-            replaceSegmentsInternal(session.id, segments)
+            replaceSegmentsInternal(
+                sessionId = session.id,
+                segments = segments,
+                reassignPointSegmentsByTime = persistedUpdates.isEmpty()
+            )
         }
         autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
@@ -396,37 +458,54 @@ class RoomSkiSessionRepository @Inject constructor(
         points: List<TrackPoint>,
         segments: List<SessionSegment>
     ) {
+        val validSegmentIds = segments.mapTo(HashSet()) { it.id }
+        val normalizedPoints = points.map { pt ->
+            if (pt.segmentId != null && pt.segmentId !in validSegmentIds) {
+                pt.copy(segmentId = null)
+            } else {
+                pt
+            }
+        }
+        val allAssigned = segments.isEmpty() || normalizedPoints.any { it.segmentId != null }
         database.withTransaction {
             skiSessionDao.upsertSession(session.toEntity())
-            points.chunked(500).forEach { batch ->
+            normalizedPoints.chunked(500).forEach { batch ->
                 trackPointDao.insertTrackPoints(batch.map { it.toEntity() })
             }
-            replaceSegmentsInternal(session.id, segments)
+            replaceSegmentsInternal(
+                sessionId = session.id,
+                segments = segments,
+                reassignPointSegmentsByTime = !allAssigned
+            )
         }
     }
 
     private suspend fun replaceSegmentsInternal(
         sessionId: String,
-        segments: List<SessionSegment>
+        segments: List<SessionSegment>,
+        reassignPointSegmentsByTime: Boolean = true
     ) {
         sessionSegmentDao.replaceSegmentsForSession(
             sessionId = sessionId,
             segments = segments.map { it.toEntity() }
         )
-        trackPointDao.clearSegmentAssignmentsForSession(sessionId)
-        segments.forEach { segment ->
-            trackPointDao.assignSegmentToRange(
-                sessionId = sessionId,
-                startEpochMs = segment.startTimeEpochMs,
-                endEpochMs = segment.endTimeEpochMs,
-                segmentId = segment.id
-            )
+        if (reassignPointSegmentsByTime) {
+            trackPointDao.clearSegmentAssignmentsForSession(sessionId)
+            segments.forEach { segment ->
+                trackPointDao.assignSegmentToRange(
+                    sessionId = sessionId,
+                    startEpochMs = segment.startTimeEpochMs,
+                    endEpochMs = segment.endTimeEpochMs,
+                    segmentId = segment.id
+                )
+            }
         }
     }
 
     override fun observeSegmentsForSession(sessionId: String): Flow<List<SessionSegment>> =
         sessionSegmentDao.observeSegmentsForSession(sessionId)
             .map { list -> list.map { it.toDomain() } }
+            .distinctUntilChanged()
 
     override suspend fun getSegmentsForSession(sessionId: String): List<SessionSegment> =
         sessionSegmentDao.getSegmentsForSession(sessionId).map { it.toDomain() }
@@ -434,8 +513,54 @@ class RoomSkiSessionRepository @Inject constructor(
     override suspend fun getMatchingRunsByOsmFeature(osmFeatureId: String): List<SessionSegment> =
         sessionSegmentDao.getMatchingRunsByOsmFeature(osmFeatureId).map { it.toDomain() }
 
+    override suspend fun getMatchingRunsByOsmFeatures(
+        osmFeatureIds: Collection<String>
+    ): List<SessionSegment> {
+        val unique = osmFeatureIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (unique.isEmpty()) return emptyList()
+        return unique
+            .chunked(500)
+            .flatMap { chunk -> sessionSegmentDao.getMatchingRunsByOsmFeatures(chunk) }
+            .map { it.toDomain() }
+            .sortedByDescending { it.startTimeEpochMs }
+    }
+
     override suspend fun getAllValidSkiRuns(): List<SessionSegment> =
         sessionSegmentDao.getAllValidSkiRuns().map { it.toDomain() }
+
+    override suspend fun getMaxValidSkiRunSpeedMps(): Float? =
+        sessionSegmentDao.getMaxValidSkiRunSpeedMps()
+
+    override suspend fun getDistinctResortNames(): List<String> =
+        skiSessionDao.getDistinctResortNames()
+
+    override suspend fun getSessionCentroid(sessionId: String): Pair<Double, Double>? =
+        trackPointDao.getSessionCentroid(sessionId)?.let { it.latitude to it.longitude }
+
+    override suspend fun getAllSessionCentroids(): Map<String, Pair<Double, Double>> =
+        trackPointDao.getAllSessionCentroids().associate { it.sessionId to (it.latitude to it.longitude) }
+
+    override suspend fun getValidSkiRunEndpoints(): Map<String, ValidSkiRunEndpointSummary> =
+        trackPointDao.getValidSkiRunEndpoints()
+            .mapNotNull { row ->
+                if (row.sampleCount < 2 ||
+                    row.startLatitude == null ||
+                    row.startLongitude == null ||
+                    row.endLatitude == null ||
+                    row.endLongitude == null
+                ) {
+                    null
+                } else {
+                    ValidSkiRunEndpointSummary(
+                        segmentId = row.segmentId,
+                        startLatitude = row.startLatitude,
+                        startLongitude = row.startLongitude,
+                        endLatitude = row.endLatitude,
+                        endLongitude = row.endLongitude
+                    )
+                }
+            }
+            .associateBy { it.segmentId }
 
     override suspend fun saveOsmMatchResult(
         sessionId: String,

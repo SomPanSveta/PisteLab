@@ -2,7 +2,6 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Traccia</string>
-    <string name="nav_group">Gruppo</string>
     <string name="nav_history">Storico</string>
     <string name="nav_settings">Impostazioni</string>
     <!-- Live Tracking screen & state badges -->
@@ -1068,10 +1067,8 @@
     <string name="cloud_backup_restore_action">Ripristina dal cloud</string>
     <string name="cloud_backup_disconnect_action">Disconnetti</string>
     <string name="cloud_backup_reconnect_action">Riconnetti</string>
-    <string name="cloud_backup_success_format">Backup cloud completato: %1$s, %2$d attrezzature.</string>
     <string name="cloud_backup_restore_success_format">Ripristinate %1$d nuove giornate (%2$d già sul dispositivo), %3$d attrezzature.</string>
     <string name="cloud_backup_disconnected_feedback">Backup cloud automatico disconnesso.</string>
-    <string name="cloud_backup_destination_saved_feedback">Destinazione cloud connessa: %1$s</string>
     <string name="cloud_backup_error_auth_failed">Autenticazione fallita. Controlla nome utente e password WebDAV.</string>
     <string name="cloud_backup_error_network">Rete non disponibile o server irraggiungibile. PisteLab riproverà automaticamente.</string>
     <string name="cloud_backup_error_permission_revoked">Accesso allo spazio di archiviazione scaduto o revocato. Tocca Riconnetti.</string>
@@ -1280,7 +1277,6 @@
     <string name="live_status_osm_tags_only_body">Nessun feed live dell\'operatore è disponibile per questo comprensorio. Gli stati seguenti provengono da OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Offline – ultimo stato salvato in cache</string>
     <string name="live_status_wind_advisory_high_title">Allerta vento forte in vetta (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">Le raffiche in vetta superano le soglie di sicurezza. Cabinovie e seggiovie in quota potrebbero fermarsi per vento.</string>
     <string name="live_status_wind_advisory_normal">Vento attuale in vetta (Open-Meteo): %1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">proprio ora</string>
@@ -1562,7 +1558,6 @@
     <string name="resort_search_placeholder">Cerca tra 114 località…</string>
     <string name="resort_search_clear_cd">Cancella ricerca</string>
     <string name="resort_search_no_results">Nessuna località trovata</string>
-    <string name="resort_section_favorites_recent">Preferite e recenti</string>
     <string name="resort_pin_cd">Fissa località preferita</string>
     <string name="resort_unpin_cd">Rimuovi dai preferiti</string>
     <string name="prestart_setup_picker_title">Attività e attrezzatura</string>

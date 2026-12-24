@@ -14,6 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
@@ -35,9 +36,10 @@ class DataStoreGearRepository @Inject constructor(
                 throw exception
             }
         }
-        .map { prefs ->
-            decodeGearList(prefs[KEY_GEAR_LOCKER_JSON])
-        }
+        .map { prefs -> prefs[KEY_GEAR_LOCKER_JSON] }
+        .distinctUntilChanged()
+        .map(::decodeGearList)
+        .distinctUntilChanged()
 
     override suspend fun getGearList(): List<SkiGear> = gearItems.first()
 

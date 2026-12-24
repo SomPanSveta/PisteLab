@@ -80,8 +80,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -446,50 +448,80 @@ class SessionDetailViewModel @Inject constructor(
     private val eventChannel = Channel<SessionDetailEvent>(capacity = Channel.BUFFERED)
     val events: Flow<SessionDetailEvent> = eventChannel.receiveAsFlow()
 
-    private val historicalRunsByOsmFlow: Flow<Pair<Map<String, List<SessionSegment>>, List<String>>> = combine(
-        skiSessionRepository.observeAllSessions(),
+    private val historicalRunsByOsmFlow: Flow<Pair<Map<String, List<SessionSegment>>, List<String>>> =
         skiSessionRepository.observeSegmentsForSession(sessionId)
-    ) { allSessions, _ ->
-        HistoryFilterEngine.extractResorts(allSessions)
-    }
-        .mapLatest { knownResorts ->
-            val runsByOsm = skiSessionRepository.getAllValidSkiRuns()
-                .filter { !it.osmFeatureId.isNullOrBlank() }
-                .groupBy { it.osmFeatureId.orEmpty() }
-            runsByOsm to knownResorts
-        }
+            .map { segs ->
+                segs.mapNotNull { it.osmFeatureId?.trim()?.takeIf(String::isNotEmpty) }
+                    .distinct()
+                    .sorted()
+            }
+            .distinctUntilChanged()
+            .mapLatest { osmIds ->
+                val runsByOsm = if (osmIds.isEmpty()) {
+                    emptyMap()
+                } else {
+                    skiSessionRepository.getMatchingRunsByOsmFeatures(osmIds)
+                        .groupBy { it.osmFeatureId.orEmpty() }
+                }
+                val knownResorts = skiSessionRepository.getDistinctResortNames()
+                runsByOsm to knownResorts
+            }
 
-    private val baseUiStateFlow: Flow<SessionDetailUiState> = combine(
-        combine(
-            skiSessionRepository.observeSessionById(sessionId),
-            skiSessionRepository.observeSegmentsForSession(sessionId),
-            skiSessionRepository.observeTrackPoints(sessionId)
-        ) { session, segments, allPoints ->
-            Triple(session, segments, allPoints)
-        },
-        combine(
-            userPreferencesRepository.userPreferences,
-            stravaAuthManager.connectionState,
-            stravaAuthManager.credentialsStatus
-        ) { prefs, stravaConnection, credsStatus ->
-            Triple(prefs, stravaConnection, credsStatus)
-        },
-        combine(
-            gearRepository.gearItems,
-            historicalRunsByOsmFlow,
-            osmPisteMatchingService.matchingSessionIds
-        ) { gears, (runsByOsm, knownResorts), matchingOsmIds ->
-            Triple(gears, runsByOsm to knownResorts, matchingOsmIds)
-        },
-        localControls
-    ) { (session, segments, allPoints), (prefs, stravaConnection, credsStatus), (gears, runsAndResorts, matchingOsmIds), controls ->
-        val (runsByOsm, knownResorts) = runsAndResorts
+    private data class PrecomputedSessionAnalytics(
+        val session: app.pistelab.android.domain.model.SkiSession?,
+        val segments: List<SessionSegment> = emptyList(),
+        val allPoints: List<TrackPoint> = emptyList(),
+        val activePoints: List<TrackPoint> = emptyList(),
+        val prefs: app.pistelab.android.domain.model.UserPreferences = app.pistelab.android.domain.model.UserPreferences(),
+        val knownResorts: List<String> = emptyList(),
+        val isTrimmed: Boolean = false,
+        val effectiveStartMs: Long = 0L,
+        val effectiveEndMs: Long? = null,
+        val suggestedTrimEnd: Long? = null,
+        val showCarTrimWarning: Boolean = false,
+        val efficiency: DayEfficiencyBreakdown = DayEfficiencyCalculator.calculate(0L, 0L, 0L, 0L),
+        val runItems: List<RunDetailItemUi> = emptyList(),
+        val fullDescentItems: List<RunDetailItemUi> = emptyList(),
+        val canExportSkiingOnly: Boolean = false,
+        val difficultyItems: List<DifficultyBreakdownItemUi> = emptyList(),
+        val matchedLiftsUi: UiText? = null,
+        val totalTurnsNum: Int? = null,
+        val totalTurnsUi: UiText? = null,
+        val dayLeftTurns: Int? = null,
+        val dayRightTurns: Int? = null,
+        val daySymmetryPct: Int? = null,
+        val dayLeftFrac: Float = 0.5f,
+        val dayAvgTurnDurFormatted: String? = null,
+        val peakGFormatted: String? = null,
+        val maxLateralGSubUi: UiText? = null,
+        val altitudeRangeText: UiText? = null,
+        val liftDistUi: UiText = UiText.DynamicString(""),
+        val hasWeather: Boolean = false,
+        val displayTitle: String = "",
+        val resortSub: String? = null,
+        val isSkitourMode: Boolean = false,
+        val skinningDurationMs: Long = 0L,
+        val hasSkinningSegments: Boolean = false,
+        val avgVamMetersPerHour: Double = 0.0,
+        val effectiveDayMaxSlopeDeg: Float = 0f,
+        val avalancheTier: AvalancheSlopeTier = AvalancheSlopeTier.NORMAL,
+        val baseSignalQualityUi: SignalQualityUi? = null,
+        val topPistesUi: List<PisteDaySummaryUi> = emptyList(),
+        val topLiftsUi: List<LiftDaySummaryUi> = emptyList(),
+        val heartRateZonesUi: HeartRateZonesUi? = null,
+        val silhouetteUi: TrackSilhouetteUi? = null,
+        val dayProfileSamples: List<ProfileSample> = emptyList()
+    )
+
+    private val precomputedAnalyticsFlow: Flow<PrecomputedSessionAnalytics> = combine(
+        skiSessionRepository.observeSessionById(sessionId),
+        skiSessionRepository.observeSegmentsForSession(sessionId),
+        skiSessionRepository.observeTrackPoints(sessionId),
+        userPreferencesRepository.userPreferences,
+        historicalRunsByOsmFlow
+    ) { session, segments, allPoints, prefs, (runsByOsm, knownResorts) ->
         if (session == null) {
-            return@combine SessionDetailUiState(
-                isLoading = false,
-                isNotFound = true,
-                sessionId = sessionId
-            )
+            return@combine PrecomputedSessionAnalytics(session = null)
         }
 
         val measurement = prefs.measurementSystem
@@ -758,11 +790,6 @@ class SessionDetailViewModel @Inject constructor(
             )
         }
 
-        val displayedRuns = when (controls.runGroupingMode) {
-            RunGroupingMode.FULL_DESCENTS -> fullDescentItems
-            RunGroupingMode.BY_SEGMENT -> runItems
-        }
-
         val difficultyItems = buildDifficultyBreakdown(
             easyMeters = session.easyDistanceMeters,
             intermediateMeters = session.intermediateDistanceMeters,
@@ -838,11 +865,6 @@ class SessionDetailViewModel @Inject constructor(
             )
         }
 
-        val highlightedRunItem = displayedRuns
-            .firstOrNull { it.segmentId == controls.highlightedSegmentId }
-        val highlightedSegmentIds = highlightedRunItem?.mapHighlightSegmentIds ?: emptySet()
-        val highlightedRunNumber = highlightedRunItem?.runNumber
-
         val altitudeRangeText = if (activePoints.isNotEmpty()) {
             val minAltUi = UnitFormatter.formatAltitude(
                 meters = session.minAltitudeMeters,
@@ -873,27 +895,6 @@ class SessionDetailViewModel @Inject constructor(
             )
 
         val canExportSkiingOnly = validSkiRuns.isNotEmpty()
-        val effectiveExportMode = if (!canExportSkiingOnly &&
-            controls.selectedExportMode == GpxExportMode.SKIING_ONLY
-        ) {
-            GpxExportMode.FULL_DAY
-        } else {
-            controls.selectedExportMode
-        }
-
-        val stravaConnectedStatus = if (stravaConnection.isConnected) {
-            val athleteName = stravaConnection.athleteName?.takeIf { it.isNotBlank() }
-            if (athleteName != null) {
-                UiText.StringResource(
-                    resId = R.string.settings_strava_status_connected_named,
-                    args = listOf(athleteName)
-                )
-            } else {
-                UiText.StringResource(R.string.settings_strava_status_connected)
-            }
-        } else {
-            null
-        }
 
         val displayTitle = session.title.trim().ifBlank {
             session.resortName?.trim().orEmpty()
@@ -921,11 +922,10 @@ class SessionDetailViewModel @Inject constructor(
         }
         val avalancheTier = AvalancheSlopeClassifier.classify(effectiveDayMaxSlopeDeg)
 
-        val assignedGear = gears.firstOrNull { it.id == session.gearId }
-        val signalQualityUi = buildSignalQualityUi(
+        val baseSignalQualityUi = buildSignalQualityUi(
             allPoints = allPoints,
             activePoints = activePoints,
-            forceDemAnchored = controls.lastDemAnchored
+            forceDemAnchored = false
         )
         val dayPisteLiftSummary = DayPisteAndLiftSummaryCalculator.calculate(enrichedSegments)
         val topPistesUi = dayPisteLiftSummary.pistes.map { piste ->
@@ -997,14 +997,20 @@ class SessionDetailViewModel @Inject constructor(
             )
         }
         val silhouetteUi = if (activePoints.size >= 2) {
+            val silStride = (activePoints.size / 180).coerceAtLeast(1)
+            val stridedSamples = ArrayList<SessionSilhouetteSample>((activePoints.size / silStride) + 2)
+            var idx = 0
+            while (idx < activePoints.size) {
+                val pt = activePoints[idx]
+                stridedSamples.add(SessionSilhouetteSample(pt.latitude, pt.longitude, pt.speedMps))
+                idx += silStride
+            }
+            if ((idx - silStride) != activePoints.lastIndex) {
+                val lastPt = activePoints.last()
+                stridedSamples.add(SessionSilhouetteSample(lastPt.latitude, lastPt.longitude, lastPt.speedMps))
+            }
             TrackSilhouetteBuilder.build(
-                samples = activePoints.map { pt ->
-                    SessionSilhouetteSample(
-                        latitude = pt.latitude,
-                        longitude = pt.longitude,
-                        speedMps = pt.speedMps
-                    )
-                },
+                samples = stridedSamples,
                 referenceMaxSpeedMps = session.maxSpeedMps,
                 maxPoints = 90
             )
@@ -1012,49 +1018,162 @@ class SessionDetailViewModel @Inject constructor(
             null
         }
 
+        PrecomputedSessionAnalytics(
+            session = session,
+            segments = segments,
+            allPoints = allPoints,
+            activePoints = activePoints,
+            prefs = prefs,
+            knownResorts = knownResorts,
+            isTrimmed = isTrimmed,
+            effectiveStartMs = effectiveStartMs,
+            effectiveEndMs = effectiveEndMs,
+            suggestedTrimEnd = suggestedTrimEnd,
+            showCarTrimWarning = showCarTrimWarning,
+            efficiency = efficiency,
+            runItems = runItems,
+            fullDescentItems = fullDescentItems,
+            canExportSkiingOnly = canExportSkiingOnly,
+            difficultyItems = difficultyItems,
+            matchedLiftsUi = matchedLiftsUi,
+            totalTurnsNum = totalTurnsNum,
+            totalTurnsUi = totalTurnsUi,
+            dayLeftTurns = dayLeftTurns,
+            dayRightTurns = dayRightTurns,
+            daySymmetryPct = daySymmetryPct,
+            dayLeftFrac = dayLeftFrac,
+            dayAvgTurnDurFormatted = dayAvgTurnDurFormatted,
+            peakGFormatted = peakGFormatted,
+            maxLateralGSubUi = maxLateralGSubUi,
+            altitudeRangeText = altitudeRangeText,
+            liftDistUi = liftDistUi,
+            hasWeather = hasWeather,
+            displayTitle = displayTitle,
+            resortSub = resortSub,
+            isSkitourMode = isSkitourMode,
+            skinningDurationMs = skinningDurationMs,
+            hasSkinningSegments = skinningSegments.isNotEmpty(),
+            avgVamMetersPerHour = avgVamMetersPerHour,
+            effectiveDayMaxSlopeDeg = effectiveDayMaxSlopeDeg,
+            avalancheTier = avalancheTier,
+            baseSignalQualityUi = baseSignalQualityUi,
+            topPistesUi = topPistesUi,
+            topLiftsUi = topLiftsUi,
+            heartRateZonesUi = heartRateZonesUi,
+            silhouetteUi = silhouetteUi,
+            dayProfileSamples = buildProfileSamples(
+                points = activePoints,
+                segments = segments,
+                maxSamples = 320
+            )
+        )
+    }.flowOn(defaultDispatcher)
+
+    private val baseUiStateFlow: Flow<SessionDetailUiState> = combine(
+        precomputedAnalyticsFlow,
+        combine(
+            stravaAuthManager.connectionState,
+            stravaAuthManager.credentialsStatus
+        ) { stravaConnection, credsStatus ->
+            stravaConnection to credsStatus
+        },
+        gearRepository.gearItems,
+        osmPisteMatchingService.matchingSessionIds,
+        localControls
+    ) { analytics, (stravaConnection, credsStatus), gears, matchingOsmIds, controls ->
+        val session = analytics.session
+        if (session == null) {
+            return@combine SessionDetailUiState(
+                isLoading = false,
+                isNotFound = true,
+                sessionId = sessionId
+            )
+        }
+        val prefs = analytics.prefs
+        val measurement = prefs.measurementSystem
+        val slopeUnit = prefs.slopeUnit
+        val displayedRuns = when (controls.runGroupingMode) {
+            RunGroupingMode.FULL_DESCENTS -> analytics.fullDescentItems
+            RunGroupingMode.BY_SEGMENT -> analytics.runItems
+        }
+        val highlightedRunItem = displayedRuns
+            .firstOrNull { it.segmentId == controls.highlightedSegmentId }
+        val highlightedSegmentIds = highlightedRunItem?.mapHighlightSegmentIds ?: emptySet()
+        val highlightedRunNumber = highlightedRunItem?.runNumber
+        val effectiveExportMode = if (!analytics.canExportSkiingOnly &&
+            controls.selectedExportMode == GpxExportMode.SKIING_ONLY
+        ) {
+            GpxExportMode.FULL_DAY
+        } else {
+            controls.selectedExportMode
+        }
+        val stravaConnectedStatus = if (stravaConnection.isConnected) {
+            val athleteName = stravaConnection.athleteName?.takeIf { it.isNotBlank() }
+            if (athleteName != null) {
+                UiText.StringResource(
+                    resId = R.string.settings_strava_status_connected_named,
+                    args = listOf(athleteName)
+                )
+            } else {
+                UiText.StringResource(R.string.settings_strava_status_connected)
+            }
+        } else {
+            null
+        }
+        val assignedGear = gears.firstOrNull { it.id == session.gearId }
+        val signalQualityUi = if (controls.lastDemAnchored && analytics.baseSignalQualityUi?.isDemAnchored == false) {
+            buildSignalQualityUi(
+                allPoints = analytics.allPoints,
+                activePoints = analytics.activePoints,
+                forceDemAnchored = true
+            )
+        } else {
+            analytics.baseSignalQualityUi
+        }
+
         SessionDetailUiState(
             isLoading = false,
             isNotFound = false,
             sessionId = session.id,
-            rawTitle = displayTitle,
+            rawTitle = analytics.displayTitle,
             rawResortName = session.resortName?.trim()?.takeIf { it.isNotEmpty() },
-            knownResorts = knownResorts,
-            title = UiText.DynamicString(displayTitle),
-            resortSubtitle = resortSub,
-            dateText = UnitFormatter.formatDate(effectiveStartMs),
-            startTimeEpochMs = effectiveStartMs,
-            endTimeEpochMs = effectiveEndMs,
+            knownResorts = analytics.knownResorts,
+            title = UiText.DynamicString(analytics.displayTitle),
+            resortSubtitle = analytics.resortSub,
+            dateText = UnitFormatter.formatDate(analytics.effectiveStartMs),
+            startTimeEpochMs = analytics.effectiveStartMs,
+            endTimeEpochMs = analytics.effectiveEndMs,
             mode = session.mode,
-            isSkitourMode = isSkitourMode,
-            isTrimmed = isTrimmed,
-            suggestedTrimEndEpochMs = suggestedTrimEnd,
-            showCarTrimWarning = showCarTrimWarning,
+            isSkitourMode = analytics.isSkitourMode,
+            isTrimmed = analytics.isTrimmed,
+            suggestedTrimEndEpochMs = analytics.suggestedTrimEnd,
+            showCarTrimWarning = analytics.showCarTrimWarning,
             selectedTab = controls.selectedTab,
             showRenameDialog = controls.showRenameDialog,
             showEditMetadataDialog = controls.showEditMetadataDialog,
             showDeleteDialog = controls.showDeleteDialog,
             isRecalculatingMetrics = controls.isRecalculatingMetrics,
             measurementSystem = measurement,
-            activeTrackPoints = activePoints,
-            segments = segments,
+            activeTrackPoints = analytics.activePoints,
+            segments = analytics.segments,
             rawMaxSpeedMps = session.maxSpeedMps,
             hideLifts = controls.hideLifts,
             replayCursor = null,
-            trackSilhouette = silhouetteUi,
+            trackSilhouette = analytics.silhouetteUi,
             expandedRunSegmentId = controls.expandedRunSegmentId,
             highlightedSegmentId = controls.highlightedSegmentId,
             highlightedSegmentIds = highlightedSegmentIds,
             highlightedRunNumber = highlightedRunNumber,
             runGroupingMode = controls.runGroupingMode,
-            fullDescentCount = fullDescentItems.size,
-            segmentRunCount = runItems.size,
+            fullDescentCount = analytics.fullDescentItems.size,
+            segmentRunCount = analytics.runItems.size,
             cleanSkiDistance = UnitFormatter.formatDistance(
                 meters = session.skiDistanceMeters,
                 preference = measurement
             ),
             liftDistanceText = UiText.StringResource(
                 resId = R.string.detail_metric_lift_distance_sub,
-                args = listOf(liftDistUi)
+                args = listOf(analytics.liftDistUi)
             ),
             verticalDrop = UnitFormatter.formatAltitude(
                 meters = session.totalDescentMeters,
@@ -1065,12 +1184,12 @@ class SessionDetailViewModel @Inject constructor(
                 preference = measurement
             ),
             avgVam = UnitFormatter.formatVam(
-                vamMetersPerHour = avgVamMetersPerHour,
+                vamMetersPerHour = analytics.avgVamMetersPerHour,
                 preference = measurement
             ),
-            skinningDurationText = UnitFormatter.formatDuration(skinningDurationMs),
-            hasSkinningSegments = skinningSegments.isNotEmpty(),
-            altitudeRangeText = altitudeRangeText,
+            skinningDurationText = UnitFormatter.formatDuration(analytics.skinningDurationMs),
+            hasSkinningSegments = analytics.hasSkinningSegments,
+            altitudeRangeText = analytics.altitudeRangeText,
             maxSpeed = UnitFormatter.formatDetailSpeed(
                 speedMps = session.maxSpeedMps,
                 preference = measurement
@@ -1084,29 +1203,29 @@ class SessionDetailViewModel @Inject constructor(
                 slopeUnit = slopeUnit
             ),
             maxSlope = UnitFormatter.formatSlope(
-                slopeDegrees = effectiveDayMaxSlopeDeg,
+                slopeDegrees = analytics.effectiveDayMaxSlopeDeg,
                 slopeUnit = slopeUnit
             ),
-            avalancheSlopeTier = avalancheTier,
-            validRunsNumber = fullDescentItems.size,
+            avalancheSlopeTier = analytics.avalancheTier,
+            validRunsNumber = analytics.fullDescentItems.size,
             validRunsCountText = UiText.pluralResource(
                 R.plurals.runs_count,
-                fullDescentItems.size,
-                fullDescentItems.size
+                analytics.fullDescentItems.size,
+                analytics.fullDescentItems.size
             ),
-            totalTurnsNumber = totalTurnsNum,
-            totalTurnsText = totalTurnsUi,
-            dayLeftTurnCount = dayLeftTurns,
-            dayRightTurnCount = dayRightTurns,
-            dayTurnSymmetryPct = daySymmetryPct,
-            dayLeftTurnFraction = dayLeftFrac,
-            dayAvgTurnDurationFormatted = dayAvgTurnDurFormatted,
-            maxLateralGFormatted = peakGFormatted,
-            maxLateralGSubText = maxLateralGSubUi,
-            difficultyBreakdown = difficultyItems,
-            topPistes = topPistesUi,
-            topLifts = topLiftsUi,
-            matchedLiftsText = matchedLiftsUi,
+            totalTurnsNumber = analytics.totalTurnsNum,
+            totalTurnsText = analytics.totalTurnsUi,
+            dayLeftTurnCount = analytics.dayLeftTurns,
+            dayRightTurnCount = analytics.dayRightTurns,
+            dayTurnSymmetryPct = analytics.daySymmetryPct,
+            dayLeftTurnFraction = analytics.dayLeftFrac,
+            dayAvgTurnDurationFormatted = analytics.dayAvgTurnDurFormatted,
+            maxLateralGFormatted = analytics.peakGFormatted,
+            maxLateralGSubText = analytics.maxLateralGSubUi,
+            difficultyBreakdown = analytics.difficultyItems,
+            topPistes = analytics.topPistesUi,
+            topLifts = analytics.topLiftsUi,
+            matchedLiftsText = analytics.matchedLiftsUi,
             isMatchingOsm = controls.isMatchingOsm || (sessionId in matchingOsmIds),
             osmMatchStatusText = controls.osmMatchStatusText
                 ?: if (sessionId in matchingOsmIds) {
@@ -1115,12 +1234,12 @@ class SessionDetailViewModel @Inject constructor(
                     null
                 },
             isOsmMatchError = controls.isOsmMatchError,
-            efficiency = efficiency,
+            efficiency = analytics.efficiency,
             skiDurationText = UnitFormatter.formatDuration(session.skiDurationMs),
             liftDurationText = UnitFormatter.formatDuration(session.liftDurationMs),
             queueDurationText = UnitFormatter.formatDuration(session.queueDurationMs),
             idleDurationText = UnitFormatter.formatDuration(session.idleDurationMs),
-            hasWeatherSnapshot = hasWeather,
+            hasWeatherSnapshot = analytics.hasWeather,
             weatherVisual = WmoWeatherMapper.map(session.weatherCode),
             peakTemp = session.peakTempC?.let {
                 UnitFormatter.formatTemperature(it, measurement)
@@ -1141,12 +1260,8 @@ class SessionDetailViewModel @Inject constructor(
             assignedGearName = assignedGear?.name,
             showGearPickerSheet = controls.showGearPickerSheet,
             chartAxisMode = controls.chartAxisMode,
-            dayProfileSamples = buildProfileSamples(
-                points = activePoints,
-                segments = segments,
-                maxSamples = 320
-            ),
-            heartRateZones = heartRateZonesUi,
+            dayProfileSamples = analytics.dayProfileSamples,
+            heartRateZones = analytics.heartRateZonesUi,
             signalQuality = signalQualityUi,
             runs = displayedRuns,
             showExportSheet = controls.showExportSheet,
@@ -1163,7 +1278,7 @@ class SessionDetailViewModel @Inject constructor(
                 )
             },
             selectedExportMode = effectiveExportMode,
-            canExportSkiingOnly = canExportSkiingOnly,
+            canExportSkiingOnly = analytics.canExportSkiingOnly,
             isGeneratingGpx = controls.isGeneratingGpx,
             isSavingPublicGpx = controls.isSavingPublicGpx,
             isGeneratingFit = controls.isGeneratingFit,

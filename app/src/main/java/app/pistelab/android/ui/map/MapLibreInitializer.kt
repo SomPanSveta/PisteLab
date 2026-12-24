@@ -68,9 +68,15 @@ object MapLibreInitializer {
         _isRadarOverlayEnabled.value = enabled
     }
 
-    private val rangeHttpClient: OkHttpClient by lazy {
+    private val sharedBaseHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(16, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val rangeHttpClient: OkHttpClient by lazy {
+        sharedBaseHttpClient.newBuilder()
             .readTimeout(18, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder()
@@ -93,10 +99,8 @@ object MapLibreInitializer {
         )
         pmTilesClient = clientInstance
 
-        return OkHttpClient.Builder()
+        return sharedBaseHttpClient.newBuilder()
             .cache(Cache(httpCacheDir, HTTP_CACHE_SIZE_BYTES))
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(16, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val req = chain.request()
                 if (req.url.host.equals(OFFLINE_STYLE_VIRTUAL_HOST, ignoreCase = true)) {

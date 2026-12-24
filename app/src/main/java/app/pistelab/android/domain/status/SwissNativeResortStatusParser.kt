@@ -1,5 +1,8 @@
 package app.pistelab.android.domain.status
 
+import app.pistelab.android.domain.common.HtmlEntityDecoder
+import app.pistelab.android.domain.common.TextNormalizer
+
 import app.pistelab.android.domain.engine.OsmFeatureKind
 import java.text.Normalizer
 import java.util.Locale
@@ -1019,25 +1022,18 @@ object SwissNativeResortStatusParser {
 
     private fun extractAttr(fragment: String, regex: Regex): String? =
         regex.find(fragment)?.groupValues?.getOrNull(1)
-            ?.let(GermanHtmlResortStatusParser::decodeGermanHtmlEntities)
+            ?.let(HtmlEntityDecoder::decode)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
     private fun plainText(html: String): String {
         val stripped = TAG_REGEX.replace(html, " ")
-        val decoded = GermanHtmlResortStatusParser.decodeGermanHtmlEntities(stripped)
+        val decoded = HtmlEntityDecoder.decode(stripped)
         return WHITESPACE_REGEX.replace(decoded, " ").trim()
     }
 
-    private fun normalizeText(raw: String): String {
-        val lowered = raw.trim()
-            .replace("ß", "ss")
-            .replace("ẞ", "ss")
-            .lowercase(Locale.ROOT)
-        val decomposed = Normalizer.normalize(lowered, Normalizer.Form.NFD)
-        val ascii = DIACRITICS_REGEX.replace(decomposed, "")
-        return WHITESPACE_REGEX.replace(ascii, " ").trim()
-    }
+    private fun normalizeText(raw: String): String =
+        WHITESPACE_REGEX.replace(TextNormalizer.stripDiacritics(raw.trim(), lowercase = true), " ").trim()
 
     private fun JsonObject.stringField(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.trim()

@@ -1,6 +1,5 @@
 package app.pistelab.wear.tile
 
-import android.graphics.Color
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
@@ -316,12 +315,12 @@ class PisteLabWearTileService : TileService() {
         private const val CLICK_ID_OPEN_APP = "open_pistelab_wear"
         private const val FRESHNESS_INTERVAL_MS = 60_000L
 
-        private val COLOR_OLED_BLACK = Color.parseColor("#000000")
-        private val COLOR_CARD_DARK = Color.parseColor("#111827")
-        private val COLOR_GLACIER_CYAN = Color.parseColor("#38BDF8")
-        private val COLOR_ALPINE_GREEN = Color.parseColor("#22C55E")
-        private val COLOR_SIGNAL_AMBER = Color.parseColor("#F59E0B")
-        private val COLOR_TEXT_PRIMARY = Color.parseColor("#F8FAFC")
-        private val COLOR_TEXT_SECONDARY = Color.parseColor("#94A3B8")
+        private val COLOR_OLED_BLACK = 0xFF000000.toInt()
+        private val COLOR_CARD_DARK = 0xFF111827.toInt()
+        private val COLOR_GLACIER_CYAN = 0xFF38BDF8.toInt()
+        private val COLOR_ALPINE_GREEN = 0xFF22C55E.toInt()
+        private val COLOR_SIGNAL_AMBER = 0xFFF59E0B.toInt()
+        private val COLOR_TEXT_PRIMARY = 0xFFF8FAFC.toInt()
+        private val COLOR_TEXT_SECONDARY = 0xFF94A3B8.toInt()
     }
 }

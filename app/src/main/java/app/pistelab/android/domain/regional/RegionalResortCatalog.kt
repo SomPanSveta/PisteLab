@@ -4,6 +4,7 @@ import app.pistelab.android.domain.austria.AustrianAvalancheCatalog
 import app.pistelab.android.domain.austria.AustrianResortCatalog
 import app.pistelab.android.domain.austria.AustrianSkiResortPreset
 import app.pistelab.android.domain.austria.AustrianStationsAndWebcams
+import app.pistelab.android.domain.common.TextNormalizer
 import app.pistelab.android.domain.croatia.CroatianResortCatalog
 import app.pistelab.android.domain.croatia.CroatianResortPreset
 import app.pistelab.android.domain.croatia.CroatianStationsAndWebcams
@@ -724,20 +725,9 @@ object RegionalResortCatalog {
         } ?: candidates.first()
     }
 
-    private fun containsWholePhrase(haystack: String, needle: String): Boolean {
-        if (needle.isEmpty() || haystack.length < needle.length) return false
-        return " $haystack ".contains(" $needle ")
-    }
+    private fun containsWholePhrase(haystack: String, needle: String): Boolean =
+        TextNormalizer.containsWholePhrase(haystack, needle)
 
-    internal fun normalize(raw: String?): String {
-        if (raw.isNullOrBlank()) return ""
-        val expanded = raw.trim()
-            .replace("ß", "ss")
-            .replace("ẞ", "ss")
-            .replace("ł", "l")
-            .replace("Ł", "l")
-        val decomposed = Normalizer.normalize(expanded, Normalizer.Form.NFD)
-        val ascii = DIACRITICS_REGEX.replace(decomposed, "")
-        return NON_ALNUM_REGEX.replace(ascii.lowercase(Locale.ROOT), " ").trim()
-    }
+    internal fun normalize(raw: String?): String =
+        if (raw.isNullOrBlank()) "" else TextNormalizer.normalizeAlphanumeric(raw)
 }

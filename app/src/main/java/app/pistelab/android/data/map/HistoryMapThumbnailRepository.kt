@@ -109,13 +109,15 @@ class HistoryMapThumbnailRepository @Inject constructor(
         val fetchedTiles = coroutineScope {
             viewport.tiles.map { tileCoord ->
                 async(ioDispatcher) {
-                    val base = fetchOrLoadBaseTile(tileCoord)
-                    val pisteOverlay = if (shouldFetchPisteRasterOverlay && base != null) {
-                        fetchOrLoadPisteOverlayTile(tileCoord)
+                    if (shouldFetchPisteRasterOverlay) {
+                        val baseDeferred = async { fetchOrLoadBaseTile(tileCoord) }
+                        val overlayDeferred = async { fetchOrLoadPisteOverlayTile(tileCoord) }
+                        val base = baseDeferred.await()
+                        val pisteOverlay = if (base != null) overlayDeferred.await() else null
+                        Triple(tileCoord, base, pisteOverlay)
                     } else {
-                        null
+                        Triple(tileCoord, fetchOrLoadBaseTile(tileCoord), null)
                     }
-                    Triple(tileCoord, base, pisteOverlay)
                 }
             }.awaitAll()
         }
@@ -229,13 +231,15 @@ class HistoryMapThumbnailRepository @Inject constructor(
         val fetchedTiles = coroutineScope {
             viewport.tiles.map { tileCoord ->
                 async(ioDispatcher) {
-                    val base = fetchOrLoadBaseTile(tileCoord)
-                    val pisteOverlay = if (shouldFetchPisteRasterOverlay && base != null) {
-                        fetchOrLoadPisteOverlayTile(tileCoord)
+                    if (shouldFetchPisteRasterOverlay) {
+                        val baseDeferred = async { fetchOrLoadBaseTile(tileCoord) }
+                        val overlayDeferred = async { fetchOrLoadPisteOverlayTile(tileCoord) }
+                        val base = baseDeferred.await()
+                        val pisteOverlay = if (base != null) overlayDeferred.await() else null
+                        Triple(tileCoord, base, pisteOverlay)
                     } else {
-                        null
+                        Triple(tileCoord, fetchOrLoadBaseTile(tileCoord), null)
                     }
-                    Triple(tileCoord, base, pisteOverlay)
                 }
             }.awaitAll()
         }

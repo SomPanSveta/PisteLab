@@ -5,10 +5,10 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import androidx.core.net.toUri
 import app.pistelab.android.MainActivity
 import app.pistelab.android.R
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
@@ -63,7 +63,7 @@ class TrackingQuickSettingsTileService : TileService() {
     private fun openLiveTrackingActivity() {
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            data = Uri.parse("pistelab://tracking")
+            data = "pistelab://tracking".toUri()
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

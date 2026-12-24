@@ -29,6 +29,7 @@ maplibre = "12.3.1"
 workRuntime = "2.10.1"
 healthConnect = "1.1.0-alpha11"
 profileinstaller = "1.4.1"
+playBilling = "8.0.0"
 junit4 = "4.13.2"
 junitJupiter = "5.12.1"
 junitPlatform = "1.12.1"
@@ -92,6 +93,7 @@ maplibre-android-sdk = { group = "org.maplibre.gl", name = "android-sdk", versio
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workRuntime" }
 androidx-health-connect-client = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+play-billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "playBilling" }
 
 junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
 junit-jupiter-api = { group = "org.junit.jupiter", name = "junit-jupiter-api", version.ref = "junitJupiter" }

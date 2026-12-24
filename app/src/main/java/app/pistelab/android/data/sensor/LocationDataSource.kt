@@ -13,6 +13,7 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import app.pistelab.android.domain.engine.GeoidModel
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -231,6 +232,10 @@ class LocationDataSource @Inject constructor(
                             GnssStatus.CONSTELLATION_GLONASS -> glonassUsed++
                             GnssStatus.CONSTELLATION_BEIDOU -> beidouUsed++
                             GnssStatus.CONSTELLATION_QZSS -> qzssUsed++
+                            GnssStatus.CONSTELLATION_IRNSS,
+                            GnssStatus.CONSTELLATION_SBAS,
+                            GnssStatus.CONSTELLATION_UNKNOWN -> Unit
+                            else -> Unit
                         }
                     }
 
@@ -245,8 +250,8 @@ class LocationDataSource @Inject constructor(
                 }
 
                 val meanCn0 = when {
-                    usedCn0Count > 0 -> (usedCn0Sum / usedCn0Count).toFloat()
-                    visibleCn0Count > 0 -> (visibleCn0Sum / visibleCn0Count).toFloat()
+                    usedCn0Count > 0 -> ((usedCn0Sum / usedCn0Count) * 10.0).roundToInt() / 10f
+                    visibleCn0Count > 0 -> ((visibleCn0Sum / visibleCn0Count) * 10.0).roundToInt() / 10f
                     else -> null
                 }
 
@@ -297,7 +302,7 @@ class LocationDataSource @Inject constructor(
         awaitClose {
             runCatching { locationManager.unregisterGnssStatusCallback(callback) }
         }
-    }
+    }.distinctUntilChanged()
 
     @SuppressLint("MissingPermission")
     suspend fun getFreshCurrentLocation(): RawLocationFix? {

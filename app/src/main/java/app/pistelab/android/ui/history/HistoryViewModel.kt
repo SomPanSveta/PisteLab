@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -250,36 +251,41 @@ class HistoryViewModel @Inject constructor(
     private val eventChannel = Channel<HistoryEvent>(capacity = Channel.BUFFERED)
     val events: Flow<HistoryEvent> = eventChannel.receiveAsFlow()
 
-    private val runCountChecked = mutableSetOf<String>()
+    private val allSessionsFlow: Flow<List<SkiSession>> = skiSessionRepository
+        .observeAllSessions()
+        .shareIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            replay = 1
+        )
 
     init {
-        // One-time repair: older saved sessions stored the fragmented per-piste run count.
-        // Recompute the full top-to-bottom descent count from stored segments (no schema change).
+        // One-shot repair: older saved sessions stored the fragmented per-piste run count.
+        // Recompute the full top-to-bottom descent count once on launch without holding a permanent Room observer.
         viewModelScope.launch(defaultDispatcher) {
-            skiSessionRepository.observeAllSessions().collect { sessions ->
-                for (s in sessions) {
-                    if (s.isRecording || !runCountChecked.add(s.id)) continue
-                    runCatching {
-                        val segments = skiSessionRepository.getSegmentsForSession(s.id)
-                        if (segments.isEmpty()) return@runCatching
-                        val full = RunGroupingEngine.groupIntoFullDescents(segments).size
-                        if (full != s.runCount) {
-                            val fresh = skiSessionRepository.getSessionById(s.id) ?: return@runCatching
-                            skiSessionRepository.upsertSession(fresh.copy(runCount = full))
-                        }
+            val sessions = runCatching { skiSessionRepository.observeAllSessions().first() }
+                .getOrDefault(emptyList())
+            for (s in sessions) {
+                if (s.isRecording) continue
+                runCatching {
+                    val segments = skiSessionRepository.getSegmentsForSession(s.id)
+                    if (segments.isEmpty()) return@runCatching
+                    val full = RunGroupingEngine.groupIntoFullDescents(segments).size
+                    if (full != s.runCount) {
+                        val fresh = skiSessionRepository.getSessionById(s.id) ?: return@runCatching
+                        skiSessionRepository.upsertSession(fresh.copy(runCount = full))
                     }
                 }
             }
         }
     }
 
-    private val allValidRunsFlow: Flow<List<SessionSegment>> = skiSessionRepository
-        .observeAllSessions()
+    private val allValidRunsFlow: Flow<List<SessionSegment>> = allSessionsFlow
         .mapLatest { skiSessionRepository.getAllValidSkiRuns() }
 
     val uiState: StateFlow<HistoryUiState> = combine(
         combine(
-            skiSessionRepository.observeAllSessions(),
+            allSessionsFlow,
             skiSessionRepository.observeAllSessionSilhouettePoints(),
             allValidRunsFlow
         ) { sessions, silhouettes, validRuns ->

@@ -1,5 +1,8 @@
 package app.pistelab.android.domain.status
 
+import app.pistelab.android.domain.common.HtmlEntityDecoder
+import app.pistelab.android.domain.common.TextNormalizer
+
 import app.pistelab.android.domain.engine.OsmFeatureKind
 import java.text.Normalizer
 import java.util.Locale
@@ -826,31 +829,9 @@ object GermanHtmlResortStatusParser {
         return WHITESPACE_REGEX.replace(decoded, " ").trim()
     }
 
-    internal fun decodeGermanHtmlEntities(raw: String): String {
-        val withoutSoftHyphen = raw
-            .replace("&shy;", "")
-            .replace("\u00AD", "")
-        if (!withoutSoftHyphen.contains('&')) return withoutSoftHyphen
-        val germanDecoded = withoutSoftHyphen
-            .replace("&auml;", "ä")
-            .replace("&ouml;", "ö")
-            .replace("&uuml;", "ü")
-            .replace("&Auml;", "Ä")
-            .replace("&Ouml;", "Ö")
-            .replace("&Uuml;", "Ü")
-            .replace("&szlig;", "ß")
-            .replace("&deg;", "°")
-        return TmrResortStatusParser.decodeHtmlEntities(germanDecoded)
-            .replace("\u00AD", "")
-    }
+    internal fun decodeGermanHtmlEntities(raw: String): String =
+        HtmlEntityDecoder.decode(raw)
 
-    private fun normalizeGerman(raw: String): String {
-        val lowered = raw.trim()
-            .replace("ß", "ss")
-            .replace("ẞ", "ss")
-            .lowercase(Locale.ROOT)
-        val decomposed = Normalizer.normalize(lowered, Normalizer.Form.NFD)
-        val ascii = DIACRITICS_REGEX.replace(decomposed, "")
-        return WHITESPACE_REGEX.replace(ascii, " ").trim()
-    }
+    private fun normalizeGerman(raw: String): String =
+        WHITESPACE_REGEX.replace(TextNormalizer.stripDiacritics(raw.trim(), lowercase = true), " ").trim()
 }

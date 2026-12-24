@@ -274,19 +274,26 @@ class SwitzerlandWeatherRepository private constructor(
 
             parsedResult.fold(
                 onSuccess = { baseReadings ->
-                    // Best-effort snow GeoJSON enrichment (never fails the primary CSV fetch)
-                    val totalSnowMap = meteoSwissTotalSnowUrl?.let { url ->
-                        when (val res = executeGetText(url, MAX_SNOW_GEOJSON_CHARS, "application/json, */*")) {
-                            is HttpTextResult.Ok -> MeteoSwissCsvParser.parseSnowGeoJson(res.body)
-                            is HttpTextResult.Error -> emptyMap()
+                    // Best-effort snow GeoJSON enrichment fetched concurrently (never fails primary CSV)
+                    val (totalSnowMap, newSnowMap) = coroutineScope {
+                        val totalJob = async {
+                            meteoSwissTotalSnowUrl?.let { url ->
+                                when (val res = executeGetText(url, MAX_SNOW_GEOJSON_CHARS, "application/json, */*")) {
+                                    is HttpTextResult.Ok -> MeteoSwissCsvParser.parseSnowGeoJson(res.body)
+                                    is HttpTextResult.Error -> emptyMap()
+                                }
+                            }.orEmpty()
                         }
-                    }.orEmpty()
-                    val newSnowMap = meteoSwissNewSnowUrl?.let { url ->
-                        when (val res = executeGetText(url, MAX_SNOW_GEOJSON_CHARS, "application/json, */*")) {
-                            is HttpTextResult.Ok -> MeteoSwissCsvParser.parseSnowGeoJson(res.body)
-                            is HttpTextResult.Error -> emptyMap()
+                        val newJob = async {
+                            meteoSwissNewSnowUrl?.let { url ->
+                                when (val res = executeGetText(url, MAX_SNOW_GEOJSON_CHARS, "application/json, */*")) {
+                                    is HttpTextResult.Ok -> MeteoSwissCsvParser.parseSnowGeoJson(res.body)
+                                    is HttpTextResult.Error -> emptyMap()
+                                }
+                            }.orEmpty()
                         }
-                    }.orEmpty()
+                        totalJob.await() to newJob.await()
+                    }
 
                     val enriched = MeteoSwissCsvParser.enrichWithSnowDepths(
                         readings = baseReadings,

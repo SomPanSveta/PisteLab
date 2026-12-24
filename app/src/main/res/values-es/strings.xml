@@ -2,7 +2,6 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Grabar</string>
-    <string name="nav_group">Grupo</string>
     <string name="nav_history">Historial</string>
     <string name="nav_settings">Ajustes</string>
     <!-- Live Tracking screen & state badges -->
@@ -1068,10 +1067,8 @@
     <string name="cloud_backup_restore_action">Restaurar de la nube</string>
     <string name="cloud_backup_disconnect_action">Desconectar</string>
     <string name="cloud_backup_reconnect_action">Reconectar</string>
-    <string name="cloud_backup_success_format">Copia en la nube completada: %1$s, %2$d equipos.</string>
     <string name="cloud_backup_restore_success_format">Restaurados %1$d días nuevos (%2$d ya en el dispositivo), %3$d equipos.</string>
     <string name="cloud_backup_disconnected_feedback">Copia automática en la nube desconectada.</string>
-    <string name="cloud_backup_destination_saved_feedback">Destino en la nube conectado: %1$s</string>
     <string name="cloud_backup_error_auth_failed">Error de autenticación. Comprueba tu usuario y contraseña WebDAV.</string>
     <string name="cloud_backup_error_network">Sin red o servidor inaccesible. PisteLab reintentará automáticamente.</string>
     <string name="cloud_backup_error_permission_revoked">Acceso al almacenamiento caducado o revocado. Toca Reconectar para concederlo de nuevo.</string>
@@ -1280,7 +1277,6 @@
     <string name="live_status_osm_tags_only_body">No hay un feed en vivo del operador disponible para esta estación. Los estados siguientes proceden de OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Sin conexión – último estado guardado</string>
     <string name="live_status_wind_advisory_high_title">Aviso de viento fuerte en cima (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">Las rachas en cima superan los límites de seguridad. Telecabinas y telesillas de cresta pueden detenerse por viento.</string>
     <string name="live_status_wind_advisory_normal">Viento actual en cima (Open-Meteo): %1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">ahora mismo</string>
@@ -1562,7 +1558,6 @@
     <string name="resort_search_placeholder">Buscar entre 114 estaciones…</string>
     <string name="resort_search_clear_cd">Borrar búsqueda</string>
     <string name="resort_search_no_results">No se encontraron estaciones</string>
-    <string name="resort_section_favorites_recent">Fijadas y recientes</string>
     <string name="resort_pin_cd">Fijar estación favorita</string>
     <string name="resort_unpin_cd">Quitar de favoritas</string>
     <string name="prestart_setup_picker_title">Actividad y equipo</string>

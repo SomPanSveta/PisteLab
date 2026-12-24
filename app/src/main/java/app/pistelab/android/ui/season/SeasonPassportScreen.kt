@@ -120,9 +120,9 @@ import java.util.Locale
 fun SeasonPassportScreen(
     onNavigateBack: () -> Unit,
     onOpenSessionDetail: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenResortExplorer: (resortName: String, latitude: Double?, longitude: Double?) -> Unit = { _, _, _ -> },
     onOpenForecast: (resortName: String, latitude: Double?, longitude: Double?) -> Unit = { _, _, _ -> },
-    modifier: Modifier = Modifier,
     viewModel: SeasonPassportViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()

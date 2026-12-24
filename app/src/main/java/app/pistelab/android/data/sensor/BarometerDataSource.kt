@@ -8,6 +8,7 @@ import android.hardware.SensorManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -41,16 +42,25 @@ class BarometerDataSource @Inject constructor(
         }
 
         return callbackFlow {
-            val medianWindow = ArrayDeque<Float>(PRESSURE_MEDIAN_WINDOW_SIZE)
+            val ringBuffer = FloatArray(PRESSURE_MEDIAN_WINDOW_SIZE)
+            val scratchBuffer = FloatArray(PRESSURE_MEDIAN_WINDOW_SIZE)
+            var count = 0
+            var writeIndex = 0
+            var lastSentHpa = Float.NaN
+
             val listener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent?) {
                     val hpa = event?.values?.firstOrNull() ?: return
                     if (hpa.isFinite() && hpa in MIN_VALID_HPA..MAX_VALID_HPA) {
-                        if (medianWindow.size >= PRESSURE_MEDIAN_WINDOW_SIZE) {
-                            medianWindow.removeFirst()
+                        ringBuffer[writeIndex] = hpa
+                        writeIndex = (writeIndex + 1) % PRESSURE_MEDIAN_WINDOW_SIZE
+                        if (count < PRESSURE_MEDIAN_WINDOW_SIZE) count++
+
+                        val median = computeMedianFromArray(ringBuffer, count, scratchBuffer)
+                        if (lastSentHpa.isNaN() || abs(median - lastSentHpa) >= DEADBAND_HPA) {
+                            lastSentHpa = median
+                            trySend(median)
                         }
-                        medianWindow.addLast(hpa)
-                        trySend(computeMedianFloat(medianWindow))
                     }
                 }
 
@@ -81,14 +91,38 @@ class BarometerDataSource @Inject constructor(
         private const val PRESSURE_MEDIAN_WINDOW_SIZE = 7
         private const val MIN_VALID_HPA = 300f
         private const val MAX_VALID_HPA = 1_150f
+        private const val DEADBAND_HPA = 0.005f
 
         internal fun computeMedianFloat(samples: Collection<Float>): Float {
-            val sorted = samples.sorted()
-            val mid = sorted.size / 2
-            return if (sorted.size % 2 == 1) {
-                sorted[mid]
+            val size = samples.size
+            if (size == 0) return 0f
+            val source = FloatArray(size)
+            var idx = 0
+            for (v in samples) {
+                source[idx++] = v
+            }
+            return computeMedianFromArray(source, size, FloatArray(size))
+        }
+
+        private fun computeMedianFromArray(
+            source: FloatArray,
+            size: Int,
+            scratch: FloatArray
+        ): Float {
+            for (i in 0 until size) {
+                val key = source[i]
+                var j = i - 1
+                while (j >= 0 && scratch[j] > key) {
+                    scratch[j + 1] = scratch[j]
+                    j--
+                }
+                scratch[j + 1] = key
+            }
+            val mid = size / 2
+            return if (size % 2 == 1) {
+                scratch[mid]
             } else {
-                0.5f * (sorted[mid - 1] + sorted[mid])
+                0.5f * (scratch[mid - 1] + scratch[mid])
             }
         }
     }

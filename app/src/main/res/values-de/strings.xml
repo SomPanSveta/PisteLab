@@ -2,7 +2,6 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Aufnahme</string>
-    <string name="nav_group">Gruppe</string>
     <string name="nav_history">Verlauf</string>
     <string name="nav_settings">Optionen</string>
     <!-- Live Tracking screen & state badges -->
@@ -1059,10 +1058,8 @@
     <string name="cloud_backup_restore_action">Aus Cloud wiederherstellen</string>
     <string name="cloud_backup_disconnect_action">Trennen</string>
     <string name="cloud_backup_reconnect_action">Erneut verbinden</string>
-    <string name="cloud_backup_success_format">Cloud-Backup abgeschlossen: %1$s, %2$d Ausrüstungsteile.</string>
     <string name="cloud_backup_restore_success_format">%1$d neue Skitage wiederhergestellt (%2$d bereits auf dem Gerät), %3$d Ausrüstungsteile.</string>
     <string name="cloud_backup_disconnected_feedback">Automatisches Cloud-Backup getrennt.</string>
-    <string name="cloud_backup_destination_saved_feedback">Cloud-Ziel verbunden: %1$s</string>
     <string name="cloud_backup_error_auth_failed">Authentifizierung fehlgeschlagen. Prüfe WebDAV-Benutzernamen und Passwort.</string>
     <string name="cloud_backup_error_network">Kein Netzwerk oder Server nicht erreichbar. PisteLab versucht es automatisch erneut.</string>
     <string name="cloud_backup_error_permission_revoked">Speicherzugriff abgelaufen oder widerrufen. Tippe auf Erneut verbinden.</string>
@@ -1269,7 +1266,6 @@
     <string name="live_status_osm_tags_only_body">Für dieses Skigebiet ist kein Live-Betreiberfeed verfügbar. Die folgenden Status stammen aus OpenStreetMap-Daten.</string>
     <string name="live_status_stale_cache_banner">Offline – zuletzt gespeicherter Status</string>
     <string name="live_status_wind_advisory_high_title">Warnung vor starkem Gipfelwind (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">Gipfelböen überschreiten sichere Grenzwerte. Obere Gondeln und Grat-Sessellifte können wegen Wind pausieren.</string>
     <string name="live_status_wind_advisory_normal">Aktueller Gipfelwind (Open-Meteo): %1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">gerade eben</string>
@@ -1549,7 +1545,6 @@
     <string name="resort_search_placeholder">114 Skigebiete durchsuchen…</string>
     <string name="resort_search_clear_cd">Suche löschen</string>
     <string name="resort_search_no_results">Keine passenden Skigebiete gefunden</string>
-    <string name="resort_section_favorites_recent">Angeheftet &amp; Zuletzt</string>
     <string name="resort_pin_cd">Favorit anheften</string>
     <string name="resort_unpin_cd">Favorit lösen</string>
     <string name="prestart_setup_picker_title">Aktivität &amp; Ausrüstung</string>

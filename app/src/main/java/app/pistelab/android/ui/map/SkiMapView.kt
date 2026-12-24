@@ -1,81 +1,45 @@
 package app.pistelab.android.ui.map
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.Paint
-import android.graphics.Path as AndroidPath
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.text.format.DateFormat
 import android.view.MotionEvent
-import android.view.View
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DownhillSkiing
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.GpsNotFixed
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Radar
-import androidx.compose.material.icons.outlined.Sensors
-import androidx.compose.material.icons.outlined.Terrain
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -83,34 +47,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.graphics.createBitmap
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -121,63 +67,37 @@ import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.data.remote.weather.PrecipitationRadarRepository
 import app.pistelab.android.domain.engine.GeoCoordinate
-import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.OsmFeature
+import app.pistelab.android.domain.engine.OsmFeatureKind
 import app.pistelab.android.domain.model.OsmAreaCache
 import app.pistelab.android.domain.model.SessionSegment
 import app.pistelab.android.domain.model.TrackPoint
 import app.pistelab.android.domain.model.UserPreferences
+import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.repository.OsmAreaCacheRepository
 import app.pistelab.android.domain.repository.UserPreferencesRepository
-import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.status.LiftQueueAnalyzer
 import app.pistelab.android.domain.status.MatchedOsmStatusFeature
-import app.pistelab.android.domain.status.OperationalStatus
-import app.pistelab.android.domain.status.QueueWaitSeverity
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import app.pistelab.android.domain.weather.PrecipitationRadarTimeline
-import app.pistelab.android.ui.components.PisteLabSwitch
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
-import app.pistelab.android.ui.i18n.PisteMarkerShape
-import app.pistelab.android.ui.i18n.PisteVisualSpec
 import app.pistelab.android.ui.i18n.UnitFormatter
-import app.pistelab.android.ui.i18n.asString
-import app.pistelab.android.ui.slovakia.CompactBadgePill
-import app.pistelab.android.ui.slovakia.SlovakiaLiveUiMappers
-import app.pistelab.android.ui.theme.AlpineGreen
 import app.pistelab.android.ui.theme.BorderSubtle
-import app.pistelab.android.ui.theme.GlacierCyan
-import app.pistelab.android.ui.theme.LocalTelemetryTypography
-import app.pistelab.android.ui.theme.MAP_LIFT_LINE_ALPHA
-import app.pistelab.android.ui.theme.MapLiftLine
+import app.pistelab.android.ui.theme.ForceDarkPalette
 import app.pistelab.android.ui.theme.OledBlack
-import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.PisteLabDimens
-import app.pistelab.android.ui.theme.RescueRed
-import app.pistelab.android.ui.theme.SignalAmber
-import app.pistelab.android.ui.theme.SpeedGradientFast
-import app.pistelab.android.ui.theme.SpeedGradientMedium
-import app.pistelab.android.ui.theme.SpeedGradientPeak
-import app.pistelab.android.ui.theme.SpeedGradientSlow
 import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
-import app.pistelab.android.ui.theme.TextSecondary
-import app.pistelab.android.ui.i18n.adaptPisteColorForSurface
-import app.pistelab.android.ui.theme.LocalPisteLabPalette
-import app.pistelab.android.ui.theme.ForceDarkPalette
 import app.pistelab.android.ui.theme.TextPrimary
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -187,13 +107,9 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.RasterLayer
-import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.RasterSource
 import org.maplibre.android.style.sources.TileSet
@@ -211,88 +127,7 @@ interface SkiMapDependenciesEntryPoint {
     fun precipitationRadarRepository(): PrecipitationRadarRepository
 }
 
-internal const val SOURCE_LOCAL_OSM_RUNS = "pistelab-local-osm-runs-source"
-internal const val LAYER_LOCAL_OSM_RUNS_CASING = "pistelab-local-osm-runs-casing"
-internal const val LAYER_LOCAL_OSM_RUNS = "pistelab-local-osm-runs"
-internal const val LAYER_LOCAL_OSM_RUNS_LABEL = "pistelab-local-osm-runs-label"
-
-internal const val SOURCE_LOCAL_OSM_LIFTS = "pistelab-local-osm-lifts-source"
-internal const val LAYER_LOCAL_OSM_LIFTS_CASING = "pistelab-local-osm-lifts-casing"
-internal const val LAYER_LOCAL_OSM_LIFTS = "pistelab-local-osm-lifts"
-internal const val LAYER_LOCAL_OSM_LIFTS_LABEL = "pistelab-local-osm-lifts-label"
-
-internal const val SOURCE_COMPLETION_UNSKIED = "pistelab-completion-unskied-source"
-internal const val LAYER_COMPLETION_UNSKIED = "pistelab-completion-unskied-layer"
-internal const val SOURCE_COMPLETION_DONE = "pistelab-completion-done-source"
-internal const val LAYER_COMPLETION_DONE_CASING = "pistelab-completion-done-casing"
-internal const val LAYER_COMPLETION_DONE = "pistelab-completion-done-layer"
-
-internal const val SOURCE_STATUS_OPEN = "pistelab-status-open-source"
-internal const val LAYER_STATUS_OPEN = "pistelab-status-open-layer"
-internal const val SOURCE_STATUS_WIND_HOLD = "pistelab-status-wind-hold-source"
-internal const val LAYER_STATUS_WIND_HOLD = "pistelab-status-wind-hold-layer"
-internal const val SOURCE_STATUS_CLOSED = "pistelab-status-closed-source"
-internal const val LAYER_STATUS_CLOSED = "pistelab-status-closed-layer"
-
-internal const val SOURCE_RADAR = "pistelab-precip-radar-source"
-internal const val LAYER_RADAR = "pistelab-precip-radar-layer"
-
-internal const val SOURCE_LIFT_QUEUE_BADGES = "pistelab-lift-queue-badges-source"
-internal const val LAYER_LIFT_QUEUE_BADGES = "pistelab-lift-queue-badges-layer"
-private const val PROP_QUEUE_ICON_ID = "queueIconId"
-private const val RADAR_FRAME_INTERVAL_MS = 700L
-
-private const val SOURCE_TRIMMED = "pistelab-trimmed-source"
-private const val LAYER_TRIMMED = "pistelab-trimmed-layer"
-
-private const val SOURCE_CONNECTOR = "pistelab-connector-source"
-private const val LAYER_CONNECTOR_CASING = "pistelab-connector-casing-layer"
-private const val LAYER_CONNECTOR = "pistelab-connector-layer"
-
-private const val SOURCE_LIFTS = "pistelab-lifts-source"
-private const val LAYER_LIFTS_CASING = "pistelab-lifts-casing-layer"
-private const val LAYER_LIFTS = "pistelab-lifts-layer"
-
-private const val SOURCE_SKINNING = "pistelab-skinning-source"
-private const val LAYER_SKINNING_CASING = "pistelab-skinning-casing-layer"
-private const val LAYER_SKINNING = "pistelab-skinning-layer"
-
-private const val SOURCE_SKI_DIM = "pistelab-ski-dim-source"
-private const val LAYER_SKI_DIM_CASING = "pistelab-ski-dim-casing-layer"
-private const val LAYER_SKI_DIM = "pistelab-ski-dim-layer"
-
-private const val SOURCE_SKI_ACTIVE = "pistelab-ski-active-source"
-private const val LAYER_SKI_ACTIVE_CASING = "pistelab-ski-active-casing-layer"
-private const val LAYER_SKI_ACTIVE = "pistelab-ski-active-layer"
-
-private const val SOURCE_START_MARKER = "pistelab-start-marker-source"
-private const val LAYER_START_MARKER = "pistelab-start-marker-layer"
-
-private const val SOURCE_END_MARKER = "pistelab-end-marker-source"
-private const val LAYER_END_MARKER_OUTER = "pistelab-end-marker-outer-layer"
-private const val LAYER_END_MARKER_INNER = "pistelab-end-marker-inner-layer"
-
-private const val SOURCE_USER_LOCATION = "pistelab-user-location-source"
-private const val LAYER_USER_HALO = "pistelab-user-halo-layer"
-private const val LAYER_USER_HEADING = "pistelab-user-heading-layer"
-private const val LAYER_USER_PUCK = "pistelab-user-puck-layer"
-
-private const val SOURCE_REPLAY_CURSOR = "pistelab-replay-cursor-source"
-private const val LAYER_REPLAY_HALO = "pistelab-replay-halo-layer"
-private const val LAYER_REPLAY_PUCK = "pistelab-replay-puck-layer"
-private const val PROP_REPLAY_ACCENT = "replayAccent"
-
-private const val SOURCE_CUSTOM_PINS = "pistelab-custom-pins-source"
-private const val LAYER_CUSTOM_PINS_CIRCLE = "pistelab-custom-pins-circle-layer"
-private const val LAYER_CUSTOM_PINS_LABEL = "pistelab-custom-pins-label-layer"
-private const val SOURCE_MEETUP_PINS = "pistelab-meetup-pins-source"
-private const val LAYER_MEETUP_PINS_HALO = "pistelab-meetup-pins-halo-layer"
-private const val LAYER_MEETUP_PINS_CORE = "pistelab-meetup-pins-core-layer"
-private const val LAYER_MEETUP_PINS_LABEL = "pistelab-meetup-pins-label-layer"
-private const val PROP_PIN_ACCENT = "pinAccent"
-private const val PROP_PIN_LABEL = "pinLabel"
-
-@androidx.compose.runtime.Immutable
+@Immutable
 data class MapAnnotationPin(
     val id: String,
     val latitude: Double,
@@ -301,26 +136,6 @@ data class MapAnnotationPin(
     val accentHex: String = "#FFB300",
     val isMeetupPin: Boolean = false,
     val secondaryLabel: String? = null
-)
-
-private const val IMAGE_USER_HEADING = "pistelab-user-heading-arrow"
-private const val PROP_BEARING = "bearing"
-private const val PROP_HALO_RADIUS = "haloRadius"
-private const val PITCH_3D_DEGREES = 52.0
-private const val PITCH_2D_DEGREES = 0.0
-
-private val INTERACTIVE_PISTE_LAYER_IDS = listOf(
-    SkiMapStyleBuilder.LAYER_PMTILES_RUNS,
-    SkiMapStyleBuilder.LAYER_PMTILES_RUNS_CASING,
-    LAYER_LOCAL_OSM_RUNS,
-    LAYER_LOCAL_OSM_RUNS_CASING
-)
-
-private val INTERACTIVE_LIFT_LAYER_IDS = listOf(
-    SkiMapStyleBuilder.LAYER_PMTILES_LIFTS,
-    SkiMapStyleBuilder.LAYER_PMTILES_LIFTS_CASING,
-    LAYER_LOCAL_OSM_LIFTS,
-    LAYER_LOCAL_OSM_LIFTS_CASING
 )
 
 /**
@@ -625,891 +440,6 @@ fun SkiMapFullscreenDialog(
     }
 }
 
-@Composable
-fun MapPitchToggleButton(
-    modifier: Modifier = Modifier
-) {
-    ForceDarkPalette { MapPitchToggleButtonContent(modifier) }
-}
-
-@Composable
-private fun MapPitchToggleButtonContent(
-    modifier: Modifier
-) {
-    val context = LocalContext.current
-    remember(context) {
-        MapLibreInitializer.ensureInitialized(context)
-        true
-    }
-    val is3dEnabled by MapLibreInitializer.is3dPitchEnabled.collectAsStateWithLifecycle()
-    val bgColor = if (is3dEnabled) GlacierCyan else OledBlack.copy(alpha = 0.72f)
-    val fgColor = if (is3dEnabled) OnGlacierCyan else TextPrimary
-    val a11yDesc = stringResource(R.string.map_action_toggle_3d)
-
-    Surface(
-        onClick = { MapLibreInitializer.togglePitch3d(context) },
-        modifier = modifier
-            .size(PisteLabDimens.MapFloatingButtonSize)
-            .semantics { contentDescription = a11yDesc },
-        shape = CircleShape,
-        color = bgColor,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (is3dEnabled) GlacierCyan else TextPrimary.copy(alpha = 0.18f)
-        )
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = stringResource(
-                    if (is3dEnabled) R.string.map_pitch_3d_label else R.string.map_pitch_2d_label
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = fgColor,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-fun MapAttributionButton(
-    modifier: Modifier = Modifier
-) {
-    var showDialog by rememberSaveable { mutableStateOf(false) }
-
-    ForceDarkPalette {
-    Surface(
-        onClick = { showDialog = true },
-        modifier = modifier.size(28.dp),
-        shape = CircleShape,
-        color = OledBlack.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, TextPrimary.copy(alpha = 0.16f))
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.map_action_attribution),
-                tint = TextPrimary.copy(alpha = 0.85f),
-                modifier = Modifier.size(16.dp)
-            )
-        }
-    }
-    }
-
-    if (showDialog) {
-        SkiMapAttributionDialog(onDismiss = { showDialog = false })
-    }
-}
-
-private data class AttributionProviderEntry(
-    val labelRes: Int,
-    val url: String
-)
-
-private val ATTRIBUTION_ENTRIES = listOf(
-    AttributionProviderEntry(
-        labelRes = R.string.map_attribution_osm,
-        url = "https://www.openstreetmap.org/copyright"
-    ),
-    AttributionProviderEntry(
-        labelRes = R.string.map_attribution_openfreemap,
-        url = "https://openfreemap.org/"
-    ),
-    AttributionProviderEntry(
-        labelRes = R.string.map_attribution_openskidata,
-        url = "https://openskimap.org/"
-    ),
-    AttributionProviderEntry(
-        labelRes = R.string.map_attribution_terrarium,
-        url = "https://registry.opendata.aws/terrain-tiles/"
-    )
-)
-
-@Composable
-private fun SkiMapAttributionDialog(
-    onDismiss: () -> Unit
-) {
-    val uriHandler = LocalUriHandler.current
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(PisteLabDimens.BentoCardCornerRadius),
-            colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-            border = BorderStroke(1.dp, BorderSubtle)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = GlacierCyan,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.map_attribution_dialog_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.dialog_action_cancel),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = stringResource(R.string.map_attribution_dialog_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-
-                ATTRIBUTION_ENTRIES.forEach { entry ->
-                    Surface(
-                        onClick = {
-                            runCatching { uriHandler.openUri(entry.url) }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = SurfaceElevated,
-                        border = BorderStroke(1.dp, BorderSubtle)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(entry.labelRes),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                contentDescription = null,
-                                tint = GlacierCyan,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MapBasemapPickerButton(
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    remember(context) {
-        MapLibreInitializer.ensureInitialized(context)
-        true
-    }
-    val selectedStyle by MapLibreInitializer.selectedBaseStyle.collectAsStateWithLifecycle()
-    val is3dPitchEnabled by MapLibreInitializer.is3dPitchEnabled.collectAsStateWithLifecycle()
-    val isRadarEnabled by MapLibreInitializer.radarOverlayEnabled.collectAsStateWithLifecycle()
-
-    val entryPoint = remember(context) {
-        runCatching {
-            EntryPointAccessors.fromApplication(
-                context.applicationContext,
-                SkiMapDependenciesEntryPoint::class.java
-            )
-        }.getOrNull()
-    }
-    val userPreferencesFlow = remember(entryPoint) {
-        entryPoint?.userPreferencesRepository()?.userPreferences ?: flowOf(UserPreferences())
-    }
-    val userPreferences by userPreferencesFlow.collectAsStateWithLifecycle(initialValue = UserPreferences())
-
-    val liveStatusPrefsFlow = remember(entryPoint) {
-        entryPoint?.liveStatusPreferencesRepository()?.preferences ?: flowOf(LiveStatusPreferences())
-    }
-    val liveStatusPrefs by liveStatusPrefsFlow.collectAsStateWithLifecycle(initialValue = LiveStatusPreferences())
-
-    var showPicker by rememberSaveable { mutableStateOf(false) }
-
-    val hasActiveLayer = selectedStyle != SkiMapBaseStyle.WINTER_LIGHT ||
-        is3dPitchEnabled ||
-        (isRadarEnabled && userPreferences.showWeatherInfo)
-
-    FloatingMapCircleButton(
-        icon = Icons.Outlined.Layers,
-        contentDescription = stringResource(R.string.map_layers_sheet_title),
-        isActive = hasActiveLayer,
-        onClick = { showPicker = true },
-        modifier = modifier
-    )
-
-    if (showPicker) {
-        MapLayersBottomSheet(
-            selectedStyle = selectedStyle,
-            is3dPitchEnabled = is3dPitchEnabled,
-            isLiveStatusEnabled = liveStatusPrefs.showStatusOverlayOnMap,
-            showWeatherRadarOption = userPreferences.showWeatherInfo,
-            isRadarEnabled = isRadarEnabled,
-            onSelectStyle = { chosen ->
-                MapLibreInitializer.selectBaseStyle(context, chosen)
-            },
-            onToggle3dPitch = { enabled ->
-                MapLibreInitializer.set3dPitchEnabled(context, enabled)
-            },
-            onToggleLiveStatus = { enabled ->
-                coroutineScope.launch {
-                    entryPoint?.liveStatusPreferencesRepository()?.setShowStatusOverlayOnMap(enabled)
-                }
-            },
-            onToggleRadar = { enabled ->
-                MapLibreInitializer.setRadarOverlayEnabled(enabled)
-            },
-            onDismiss = { showPicker = false }
-        )
-    }
-}
-
-private data class BasemapOptionItem(
-    val style: SkiMapBaseStyle,
-    val icon: ImageVector,
-    val titleRes: Int,
-    val descRes: Int
-)
-
-private val BASEMAP_OPTIONS = listOf(
-    BasemapOptionItem(
-        style = SkiMapBaseStyle.WINTER_LIGHT,
-        icon = Icons.Outlined.DownhillSkiing,
-        titleRes = R.string.map_style_winter_light,
-        descRes = R.string.map_style_winter_light_desc
-    ),
-    BasemapOptionItem(
-        style = SkiMapBaseStyle.WINTER_DARK,
-        icon = Icons.Outlined.DarkMode,
-        titleRes = R.string.map_style_winter_dark,
-        descRes = R.string.map_style_winter_dark_desc
-    ),
-    BasemapOptionItem(
-        style = SkiMapBaseStyle.SATELLITE,
-        icon = Icons.Outlined.Public,
-        titleRes = R.string.map_style_satellite,
-        descRes = R.string.map_style_satellite_desc
-    ),
-    BasemapOptionItem(
-        style = SkiMapBaseStyle.STANDARD_OSM,
-        icon = Icons.Outlined.Map,
-        titleRes = R.string.map_style_osm,
-        descRes = R.string.map_style_osm_desc
-    )
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MapLayersBottomSheet(
-    selectedStyle: SkiMapBaseStyle,
-    is3dPitchEnabled: Boolean,
-    isLiveStatusEnabled: Boolean,
-    showWeatherRadarOption: Boolean,
-    isRadarEnabled: Boolean,
-    onSelectStyle: (SkiMapBaseStyle) -> Unit,
-    onToggle3dPitch: (Boolean) -> Unit,
-    onToggleLiveStatus: (Boolean) -> Unit,
-    onToggleRadar: (Boolean) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = SurfaceElevated,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Layers,
-                        contentDescription = null,
-                        tint = GlacierCyan,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.map_layers_sheet_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.dialog_action_cancel),
-                        tint = TextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Section 1: Base Map 2x2 Visual Preview Cards
-            Text(
-                text = stringResource(R.string.map_layers_basemap_section),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                BASEMAP_OPTIONS.chunked(2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        rowItems.forEach { item ->
-                            val isSelected = item.style == selectedStyle
-                            BasemapVisualPreviewCard(
-                                item = item,
-                                isSelected = isSelected,
-                                onClick = { onSelectStyle(item.style) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        if (rowItems.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = BorderSubtle)
-
-            // Section 2: Overlays & Terrain Switches
-            Text(
-                text = stringResource(R.string.map_layers_overlays_section),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MapLayerOverlayToggleRow(
-                    icon = Icons.Outlined.Terrain,
-                    title = stringResource(R.string.map_layers_3d_terrain_title),
-                    subtitle = stringResource(R.string.map_layers_3d_terrain_subtitle),
-                    checked = is3dPitchEnabled,
-                    onCheckedChange = onToggle3dPitch
-                )
-
-                MapLayerOverlayToggleRow(
-                    icon = Icons.Outlined.Sensors,
-                    title = stringResource(R.string.map_layers_live_status_title),
-                    subtitle = stringResource(R.string.map_layers_live_status_subtitle),
-                    checked = isLiveStatusEnabled,
-                    onCheckedChange = onToggleLiveStatus
-                )
-
-                if (showWeatherRadarOption) {
-                    MapLayerOverlayToggleRow(
-                        icon = Icons.Outlined.Radar,
-                        title = stringResource(R.string.map_layers_radar_title),
-                        subtitle = stringResource(R.string.map_layers_radar_subtitle),
-                        checked = isRadarEnabled,
-                        onCheckedChange = onToggleRadar
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MapLayerOverlayToggleRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Surface(
-        onClick = { onCheckedChange(!checked) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = SurfaceCard,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (checked) GlacierCyan.copy(alpha = 0.5f) else BorderSubtle
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (checked) GlacierCyan else TextSecondary,
-                modifier = Modifier.size(22.dp)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            PisteLabSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange
-            )
-        }
-    }
-}
-
-@Composable
-private fun BasemapVisualPreviewCard(
-    item: BasemapOptionItem,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) GlacierCyan.copy(alpha = 0.14f) else SurfaceElevated,
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) GlacierCyan else BorderSubtle
-        )
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp))
-            ) {
-                BasemapVisualSwatch(
-                    style = item.style,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = null,
-                        tint = if (isSelected) Color(0xFF00E5FF) else Color.White,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.72f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = Color(0xFF00E5FF),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = stringResource(item.titleRes),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isSelected) GlacierCyan else TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(item.descRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BasemapVisualSwatch(
-    style: SkiMapBaseStyle,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-
-        val bgBrush = when (style) {
-            SkiMapBaseStyle.WINTER_LIGHT -> Brush.linearGradient(
-                colors = listOf(Color(0xFFEEF4FA), Color(0xFFD6E4F0))
-            )
-            SkiMapBaseStyle.WINTER_DARK -> Brush.linearGradient(
-                colors = listOf(Color(0xFF0C1524), Color(0xFF162235))
-            )
-            SkiMapBaseStyle.SATELLITE -> Brush.linearGradient(
-                colors = listOf(Color(0xFF1F382B), Color(0xFF2D4337), Color(0xFF6B7B85))
-            )
-            SkiMapBaseStyle.STANDARD_OSM -> Brush.linearGradient(
-                colors = listOf(Color(0xFFF2EFE9), Color(0xFFDCE8CE))
-            )
-        }
-        drawRect(brush = bgBrush)
-
-        // Subtle mountain / forest patch
-        val ridgePath = Path().apply {
-            moveTo(0f, h * 0.72f)
-            lineTo(w * 0.28f, h * 0.30f)
-            lineTo(w * 0.56f, h * 0.62f)
-            lineTo(w * 0.80f, h * 0.24f)
-            lineTo(w, h * 0.54f)
-            lineTo(w, h)
-            lineTo(0f, h)
-            close()
-        }
-        val ridgeFill = when (style) {
-            SkiMapBaseStyle.WINTER_LIGHT -> Color(0xFFCBD9E8).copy(alpha = 0.55f)
-            SkiMapBaseStyle.WINTER_DARK -> Color(0xFF1E2D45).copy(alpha = 0.70f)
-            SkiMapBaseStyle.SATELLITE -> Color(0xFFCBD5E1).copy(alpha = 0.38f)
-            SkiMapBaseStyle.STANDARD_OSM -> Color(0xFFC6DFB3).copy(alpha = 0.72f)
-        }
-        drawPath(path = ridgePath, color = ridgeFill)
-
-        // Topographic contour arcs
-        val contourColor = when (style) {
-            SkiMapBaseStyle.WINTER_LIGHT,
-            SkiMapBaseStyle.STANDARD_OSM -> Color(0xFF64748B).copy(alpha = 0.28f)
-            SkiMapBaseStyle.WINTER_DARK,
-            SkiMapBaseStyle.SATELLITE -> Color(0xFF94A3B8).copy(alpha = 0.24f)
-        }
-        for (i in 1..3) {
-            val y = h * (0.24f * i)
-            val contour = Path().apply {
-                moveTo(0f, y + h * 0.08f)
-                quadraticTo(w * 0.35f, y - h * 0.10f, w * 0.68f, y + h * 0.06f)
-                quadraticTo(w * 0.86f, y + h * 0.12f, w, y - h * 0.04f)
-            }
-            drawPath(
-                path = contour,
-                color = contourColor,
-                style = Stroke(width = 1.1.dp.toPx())
-            )
-        }
-
-        // Stylized ski piste curves (blue + red + cyan highlight)
-        val bluePiste = Path().apply {
-            moveTo(w * 0.16f, h * 0.18f)
-            cubicTo(w * 0.34f, h * 0.36f, w * 0.24f, h * 0.64f, w * 0.46f, h * 0.84f)
-        }
-        drawPath(
-            path = bluePiste,
-            color = Color(0xFF3B82F6),
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        val redPiste = Path().apply {
-            moveTo(w * 0.78f, h * 0.20f)
-            cubicTo(w * 0.64f, h * 0.40f, w * 0.72f, h * 0.60f, w * 0.54f, h * 0.84f)
-        }
-        drawPath(
-            path = redPiste,
-            color = Color(0xFFEF4444),
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // Dashed lift line
-        drawLine(
-            color = if (style.isDarkTheme) Color(0xFFFFB300).copy(alpha = 0.85f) else Color(0xFF334155),
-            start = Offset(w * 0.48f, h * 0.84f),
-            end = Offset(w * 0.78f, h * 0.20f),
-            strokeWidth = 1.6.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f)
-        )
-    }
-}
-
-@Composable
-fun FloatingMapCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isActive: Boolean = false
-) {
-    ForceDarkPalette {
-        FloatingMapCircleButtonContent(
-            icon = icon,
-            contentDescription = contentDescription,
-            onClick = onClick,
-            modifier = modifier,
-            isActive = isActive
-        )
-    }
-}
-
-@Composable
-private fun FloatingMapCircleButtonContent(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier,
-    isActive: Boolean
-) {
-    val bgColor = if (isActive) {
-        GlacierCyan
-    } else {
-        OledBlack.copy(alpha = 0.72f)
-    }
-    val fgColor = if (isActive) {
-        OnGlacierCyan
-    } else {
-        TextPrimary
-    }
-
-    Surface(
-        modifier = modifier.size(PisteLabDimens.MapFloatingButtonSize),
-        shape = CircleShape,
-        color = bgColor,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isActive) GlacierCyan else TextPrimary.copy(alpha = 0.18f)
-        )
-    ) {
-        IconButton(
-            onClick = onClick,
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = Color.Transparent,
-                contentColor = fgColor
-            )
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun HighlightedRunPill(
-    runNumber: Int,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    ForceDarkPalette { HighlightedRunPillContent(runNumber, onClear, modifier) }
-}
-
-@Composable
-private fun HighlightedRunPillContent(
-    runNumber: Int,
-    onClear: () -> Unit,
-    modifier: Modifier
-) {
-    Surface(
-        onClick = onClear,
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = OledBlack.copy(alpha = 0.84f),
-        border = BorderStroke(1.dp, GlacierCyan)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.map_action_clear_run_focus, runNumber),
-                style = MaterialTheme.typography.labelMedium,
-                color = GlacierCyan,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = null,
-                tint = GlacierCyan,
-                modifier = Modifier.size(14.dp)
-            )
-        }
-    }
-}
-
-@Composable
-fun SkiMapOverlayLegendPill(
-    modifier: Modifier = Modifier
-) {
-    ForceDarkPalette { SkiMapOverlayLegendPillContent(modifier) }
-}
-
-@Composable
-private fun SkiMapOverlayLegendPillContent(
-    modifier: Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = OledBlack.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, TextPrimary.copy(alpha = 0.14f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.map_legend_slow),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextPrimary.copy(alpha = 0.85f),
-                maxLines = 1
-            )
-            Box(
-                modifier = Modifier
-                    .width(56.dp)
-                    .height(5.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                SpeedGradientSlow,
-                                SpeedGradientMedium,
-                                SpeedGradientFast,
-                                SpeedGradientPeak
-                            )
-                        )
-                    )
-            )
-            Text(
-                text = stringResource(R.string.map_legend_peak),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextPrimary.copy(alpha = 0.85f),
-                maxLines = 1
-            )
-            Canvas(modifier = Modifier.size(width = 16.dp, height = 5.dp)) {
-                drawLine(
-                    color = MapLiftLine.copy(alpha = MAP_LIFT_LINE_ALPHA),
-                    start = Offset(0f, size.height / 2f),
-                    end = Offset(size.width, size.height / 2f),
-                    strokeWidth = 2.2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 6f), 0f)
-                )
-            }
-            Text(
-                text = stringResource(R.string.map_legend_lift),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextPrimary.copy(alpha = 0.85f),
-                maxLines = 1
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("ClickableViewAccessibility")
 @Composable
@@ -1651,8 +581,8 @@ fun SkiMapView(
         }
         raw.filter { item ->
             when (item.osmFeature.kind) {
-                app.pistelab.android.domain.engine.OsmFeatureKind.AERIALWAY -> userPreferences.showLiftStatus
-                app.pistelab.android.domain.engine.OsmFeatureKind.PISTE -> userPreferences.showPisteStatus
+                OsmFeatureKind.AERIALWAY -> userPreferences.showLiftStatus
+                OsmFeatureKind.PISTE -> userPreferences.showPisteStatus
             }
         }
     }
@@ -1672,8 +602,8 @@ fun SkiMapView(
             base.copy(
                 facilities = base.facilities.filter { facility ->
                     when (facility.kind) {
-                        app.pistelab.android.domain.engine.OsmFeatureKind.AERIALWAY -> userPreferences.showLiftStatus
-                        app.pistelab.android.domain.engine.OsmFeatureKind.PISTE -> userPreferences.showPisteStatus
+                        OsmFeatureKind.AERIALWAY -> userPreferences.showLiftStatus
+                        OsmFeatureKind.PISTE -> userPreferences.showPisteStatus
                     }
                 }
             )
@@ -2034,11 +964,10 @@ fun SkiMapView(
                 hideLifts = hideLifts,
                 isDarkMap = effectiveBaseStyle.isDarkTheme
             )
-            val emptyCollection = FeatureCollection.fromFeatures(emptyList())
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_LOCAL_OSM_RUNS)
-                ?.setGeoJson(overlays?.runsCollection ?: emptyCollection)
+                ?.setGeoJson(overlays?.runsCollection ?: EMPTY_FEATURE_COLLECTION)
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_LOCAL_OSM_LIFTS)
-                ?.setGeoJson(overlays?.liftsCollection ?: emptyCollection)
+                ?.setGeoJson(overlays?.liftsCollection ?: EMPTY_FEATURE_COLLECTION)
         }
     }
 
@@ -2057,19 +986,21 @@ fun SkiMapView(
                 hideLifts = hideLifts,
                 isDarkMap = effectiveBaseStyle.isDarkTheme
             )
-            val emptyCollection = FeatureCollection.fromFeatures(emptyList())
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_COMPLETION_UNSKIED)
-                ?.setGeoJson(overlays?.unskiedCollection ?: emptyCollection)
+                ?.setGeoJson(overlays?.unskiedCollection ?: EMPTY_FEATURE_COLLECTION)
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_COMPLETION_DONE)
-                ?.setGeoJson(overlays?.completedCollection ?: emptyCollection)
+                ?.setGeoJson(overlays?.completedCollection ?: EMPTY_FEATURE_COLLECTION)
         }
     }
 
     // Push 3-layer Live Operational Status overlay (OPEN / WIND_HOLD / CLOSED) strictly below user tracks
+    var hadLiveStatusApplied by remember { mutableStateOf(false) }
     LaunchedEffect(mapLibreMap, styleReadyEpoch, liveStatusOverlays) {
         val map = mapLibreMap ?: return@LaunchedEffect
         if (styleReadyEpoch == 0) return@LaunchedEffect
         val overlays = liveStatusOverlays
+        if (overlays == null && !hadLiveStatusApplied) return@LaunchedEffect
+        hadLiveStatusApplied = overlays != null
 
         map.getStyle { activeStyle ->
             ensureOverlayLayersInstalled(
@@ -2077,17 +1008,17 @@ fun SkiMapView(
                 hideLifts = hideLifts,
                 isDarkMap = effectiveBaseStyle.isDarkTheme
             )
-            val emptyCollection = FeatureCollection.fromFeatures(emptyList())
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_STATUS_OPEN)
-                ?.setGeoJson(overlays?.openCollection ?: emptyCollection)
+                ?.setGeoJson(overlays?.openCollection ?: EMPTY_FEATURE_COLLECTION)
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_STATUS_WIND_HOLD)
-                ?.setGeoJson(overlays?.windHoldCollection ?: emptyCollection)
+                ?.setGeoJson(overlays?.windHoldCollection ?: EMPTY_FEATURE_COLLECTION)
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_STATUS_CLOSED)
-                ?.setGeoJson(overlays?.closedCollection ?: emptyCollection)
+                ?.setGeoJson(overlays?.closedCollection ?: EMPTY_FEATURE_COLLECTION)
         }
     }
 
     // Push Live Lift Queue Wait Badges at each open matched lift's bottom station (minZoom 12.0)
+    var hadQueueBadgesApplied by remember { mutableStateOf(false) }
     LaunchedEffect(
         mapLibreMap,
         styleReadyEpoch,
@@ -2105,6 +1036,8 @@ fun SkiMapView(
         } else {
             emptyList()
         }
+        if (badges.isEmpty() && !hadQueueBadgesApplied) return@LaunchedEffect
+        hadQueueBadgesApplied = badges.isNotEmpty()
 
         map.getStyle { activeStyle ->
             ensureOverlayLayersInstalled(
@@ -2114,7 +1047,7 @@ fun SkiMapView(
             )
             if (badges.isEmpty()) {
                 activeStyle.getSourceAs<GeoJsonSource>(SOURCE_LIFT_QUEUE_BADGES)
-                    ?.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+                    ?.setGeoJson(EMPTY_FEATURE_COLLECTION)
                 return@getStyle
             }
             val features = badges.map { badge ->
@@ -2122,7 +1055,7 @@ fun SkiMapView(
                 if (activeStyle.getImage(iconId) == null) {
                     activeStyle.addImage(
                         iconId,
-                        createLiftQueueBadgeBitmap(
+                        SkiMapOverlayMemoryCache.getOrCreateLiftQueueBadgeBitmap(
                             label = badge.compactLabel,
                             severity = badge.severity
                         )
@@ -2184,46 +1117,85 @@ fun SkiMapView(
         }
     }
 
+    // Install one RasterSource + RasterLayer per radar timeline frame when enabled so 700ms loop
+    // playback only toggles `rasterOpacity` without destroying GPU textures in MapLibre Native C++.
+    var installedRadarFrameCount by remember { mutableIntStateOf(0) }
+    var installedRadarSignature by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(
         mapLibreMap,
         styleReadyEpoch,
         isRadarEnabled,
         userPreferences.showWeatherInfo,
-        radarTimeline,
-        radarFrameIndex
+        radarTimeline
     ) {
         val map = mapLibreMap ?: return@LaunchedEffect
         if (styleReadyEpoch == 0) return@LaunchedEffect
-        val activeFrame = if (isRadarEnabled && userPreferences.showWeatherInfo) {
-            radarTimeline?.frames?.getOrNull(radarFrameIndex)
-        } else {
+        val activeRadar = isRadarEnabled && userPreferences.showWeatherInfo
+        val frames = if (activeRadar) radarTimeline?.frames.orEmpty() else emptyList()
+        if (frames.isEmpty() && installedRadarFrameCount == 0) return@LaunchedEffect
+
+        val nextSignature = if (frames.isEmpty()) {
             null
+        } else {
+            "$styleReadyEpoch|${frames.joinToString("|") { it.tileUrlTemplate }}"
         }
+
+        if (nextSignature != installedRadarSignature) {
+            val prevCount = installedRadarFrameCount
+            map.getStyle { activeStyle ->
+                for (i in 0 until prevCount) {
+                    val layerId = "$LAYER_RADAR-$i"
+                    val sourceId = "$SOURCE_RADAR-$i"
+                    if (activeStyle.getLayer(layerId) != null) activeStyle.removeLayer(layerId)
+                    if (activeStyle.getSource(sourceId) != null) activeStyle.removeSource(sourceId)
+                }
+                if (frames.isNotEmpty()) {
+                    val belowAnchor = when {
+                        activeStyle.getLayer(LAYER_LOCAL_OSM_RUNS_CASING) != null -> LAYER_LOCAL_OSM_RUNS_CASING
+                        activeStyle.getLayer(LAYER_STATUS_OPEN) != null -> LAYER_STATUS_OPEN
+                        else -> null
+                    }
+                    frames.forEachIndexed { idx, frame ->
+                        val sourceId = "$SOURCE_RADAR-$idx"
+                        val layerId = "$LAYER_RADAR-$idx"
+                        val tileSet = TileSet("2.2.0", frame.tileUrlTemplate).apply {
+                            maxZoom = 7f
+                        }
+                        activeStyle.addSource(RasterSource(sourceId, tileSet, 256))
+                        val opacity = if (idx == radarFrameIndex) 0.62f else 0f
+                        val radarLayer = RasterLayer(layerId, sourceId).withProperties(
+                            PropertyFactory.rasterFadeDuration(0f),
+                            PropertyFactory.rasterOpacity(opacity)
+                        )
+                        if (belowAnchor != null) {
+                            activeStyle.addLayerBelow(radarLayer, belowAnchor)
+                        } else {
+                            activeStyle.addLayer(radarLayer)
+                        }
+                    }
+                }
+            }
+            installedRadarFrameCount = frames.size
+            installedRadarSignature = nextSignature
+        }
+    }
+
+    LaunchedEffect(
+        mapLibreMap,
+        styleReadyEpoch,
+        installedRadarSignature,
+        installedRadarFrameCount,
+        radarFrameIndex
+    ) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (styleReadyEpoch == 0 || installedRadarFrameCount <= 0) return@LaunchedEffect
+        val count = installedRadarFrameCount
+        val activeIdx = radarFrameIndex.coerceIn(0, count - 1)
         map.getStyle { activeStyle ->
-            if (activeStyle.getLayer(LAYER_RADAR) != null) {
-                activeStyle.removeLayer(LAYER_RADAR)
-            }
-            if (activeStyle.getSource(SOURCE_RADAR) != null) {
-                activeStyle.removeSource(SOURCE_RADAR)
-            }
-            if (activeFrame != null) {
-                val tileSet = TileSet("2.2.0", activeFrame.tileUrlTemplate).apply {
-                    maxZoom = 7f
-                }
-                activeStyle.addSource(RasterSource(SOURCE_RADAR, tileSet, 256))
-                val radarLayer = RasterLayer(LAYER_RADAR, SOURCE_RADAR).withProperties(
-                    PropertyFactory.rasterOpacity(0.62f)
+            for (idx in 0 until count) {
+                activeStyle.getLayer("$LAYER_RADAR-$idx")?.setProperties(
+                    PropertyFactory.rasterOpacity(if (idx == activeIdx) 0.62f else 0f)
                 )
-                val belowAnchor = when {
-                    activeStyle.getLayer(LAYER_LOCAL_OSM_RUNS_CASING) != null -> LAYER_LOCAL_OSM_RUNS_CASING
-                    activeStyle.getLayer(LAYER_STATUS_OPEN) != null -> LAYER_STATUS_OPEN
-                    else -> null
-                }
-                if (belowAnchor != null) {
-                    activeStyle.addLayerBelow(radarLayer, belowAnchor)
-                } else {
-                    activeStyle.addLayer(radarLayer)
-                }
             }
         }
     }
@@ -2305,6 +1277,7 @@ fun SkiMapView(
     }
 
     // Push live user location puck & follow camera when enabled
+    var hadUserLocationApplied by remember { mutableStateOf(false) }
     LaunchedEffect(
         mapLibreMap,
         styleReadyEpoch,
@@ -2314,6 +1287,8 @@ fun SkiMapView(
     ) {
         val map = mapLibreMap ?: return@LaunchedEffect
         if (styleReadyEpoch == 0) return@LaunchedEffect
+        if (liveUserLocation == null && !hadUserLocationApplied) return@LaunchedEffect
+        hadUserLocationApplied = liveUserLocation != null
 
         map.getStyle { activeStyle ->
             ensureOverlayLayersInstalled(
@@ -2365,20 +1340,24 @@ fun SkiMapView(
     }
 
     // Update Photo & Group Member Annotation Pins independently of track/replay updates
+    var hadAnnotationPinsApplied by remember { mutableStateOf(false) }
     LaunchedEffect(mapLibreMap, styleReadyEpoch, annotationPins, liveUserLocation, recenterTrigger) {
         val map = mapLibreMap ?: return@LaunchedEffect
         if (styleReadyEpoch == 0) return@LaunchedEffect
-        map.getStyle { activeStyle ->
-            ensureOverlayLayersInstalled(
-                style = activeStyle,
-                hideLifts = hideLifts,
-                isDarkMap = effectiveBaseStyle.isDarkTheme
-            )
-            val (meetupPins, standardPins) = annotationPins.partition { it.isMeetupPin }
-            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_CUSTOM_PINS)
-                ?.setGeoJson(buildAnnotationPinCollection(standardPins))
-            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_MEETUP_PINS)
-                ?.setGeoJson(buildAnnotationPinCollection(meetupPins))
+        if (annotationPins.isNotEmpty() || hadAnnotationPinsApplied) {
+            hadAnnotationPinsApplied = annotationPins.isNotEmpty()
+            map.getStyle { activeStyle ->
+                ensureOverlayLayersInstalled(
+                    style = activeStyle,
+                    hideLifts = hideLifts,
+                    isDarkMap = effectiveBaseStyle.isDarkTheme
+                )
+                val (meetupPins, standardPins) = annotationPins.partition { it.isMeetupPin }
+                activeStyle.getSourceAs<GeoJsonSource>(SOURCE_CUSTOM_PINS)
+                    ?.setGeoJson(buildAnnotationPinCollection(standardPins))
+                activeStyle.getSourceAs<GeoJsonSource>(SOURCE_MEETUP_PINS)
+                    ?.setGeoJson(buildAnnotationPinCollection(meetupPins))
+            }
         }
 
         // Fit group/photo pins into camera when no GPS track is displayed and user isn't locked on self
@@ -2453,9 +1432,13 @@ fun SkiMapView(
     }
 
     // Synchronized Run Replay rider puck driven by scrubbing/playing ElevationSpeedProfileChart
+    var hadReplayCursorApplied by remember { mutableStateOf(false) }
     LaunchedEffect(mapLibreMap, styleReadyEpoch, replayCursor) {
         val map = mapLibreMap ?: return@LaunchedEffect
         if (styleReadyEpoch == 0) return@LaunchedEffect
+        if (replayCursor == null && !hadReplayCursorApplied) return@LaunchedEffect
+        hadReplayCursorApplied = replayCursor != null
+
         map.getStyle { activeStyle ->
             ensureOverlayLayersInstalled(
                 style = activeStyle,
@@ -2463,7 +1446,7 @@ fun SkiMapView(
                 isDarkMap = effectiveBaseStyle.isDarkTheme
             )
             val replayCollection = if (replayCursor == null) {
-                FeatureCollection.fromFeatures(emptyList())
+                EMPTY_FEATURE_COLLECTION
             } else {
                 val feat = Feature.fromGeometry(
                     Point.fromLngLat(replayCursor.longitude, replayCursor.latitude)
@@ -2474,12 +1457,6 @@ fun SkiMapView(
             }
             activeStyle.getSourceAs<GeoJsonSource>(SOURCE_REPLAY_CURSOR)
                 ?.setGeoJson(replayCollection)
-
-            val (meetupPins, standardPins) = annotationPins.partition { it.isMeetupPin }
-            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_CUSTOM_PINS)
-                ?.setGeoJson(buildAnnotationPinCollection(standardPins))
-            activeStyle.getSourceAs<GeoJsonSource>(SOURCE_MEETUP_PINS)
-                ?.setGeoJson(buildAnnotationPinCollection(meetupPins))
         }
 
         if (replayCursor != null) {
@@ -2556,1600 +1533,5 @@ fun SkiMapView(
         ) {
             SkiFeatureDetailSheet(feature = currentInspected)
         }
-    }
-}
-
-private fun queryTopSkiFeature(
-    map: MapLibreMap,
-    style: Style,
-    tapBox: RectF
-): Pair<Feature, String>? {
-    val activePisteLayers = INTERACTIVE_PISTE_LAYER_IDS.filter { style.getLayer(it) != null }
-    if (activePisteLayers.isNotEmpty()) {
-        val hits = runCatching {
-            map.queryRenderedFeatures(tapBox, *activePisteLayers.toTypedArray())
-        }.getOrDefault(emptyList())
-        if (hits.isNotEmpty()) {
-            return hits.first() to activePisteLayers.first()
-        }
-    }
-
-    val activeLiftLayers = INTERACTIVE_LIFT_LAYER_IDS.filter { style.getLayer(it) != null }
-    if (activeLiftLayers.isNotEmpty()) {
-        val hits = runCatching {
-            map.queryRenderedFeatures(tapBox, *activeLiftLayers.toTypedArray())
-        }.getOrDefault(emptyList())
-        if (hits.isNotEmpty()) {
-            return hits.first() to activeLiftLayers.first()
-        }
-    }
-
-    return null
-}
-
-@Composable
-private fun SkiFeatureDetailSheet(
-    feature: InspectedSkiFeature
-) {
-    val telemetryType = LocalTelemetryTypography.current
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        when (feature) {
-            is InspectedSkiFeature.Piste -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.size(40.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        PisteDifficultyGlyph(
-                            spec = feature.visualSpec,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        if (feature.refBadge != null && feature.refBadge.length <= 3) {
-                            Text(
-                                text = feature.refBadge,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (feature.refBadge != null && feature.refBadge.length > 3) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = SurfaceCard,
-                                    border = BorderStroke(1.dp, BorderSubtle)
-                                ) {
-                                    Text(
-                                        text = feature.refBadge,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = GlacierCyan,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            Text(
-                                text = feature.title.asString(),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = feature.visualSpec.fillColor.copy(alpha = 0.22f),
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = adaptPisteColorForSurface(
-                                        feature.visualSpec.strokeColor ?: feature.visualSpec.chartColor,
-                                        LocalPisteLabPalette.current.isDark
-                                    )
-                                )
-                            ) {
-                                Text(
-                                    text = feature.visualSpec.label.asString(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                    maxLines = 1
-                                )
-                            }
-                            Text(
-                                text = feature.pisteTypeLabel.asString(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                feature.liveStatus?.let { liveStatus ->
-                    InspectedLiveStatusCard(liveStatus = liveStatus)
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FeatureMetadataRow(
-                        label = stringResource(R.string.map_feature_piste_type_label),
-                        value = feature.pisteTypeLabel.asString()
-                    )
-                    if (feature.lengthText != null) {
-                        FeatureMetadataRow(
-                            label = stringResource(R.string.map_feature_length_label),
-                            value = feature.lengthText.asString()
-                        )
-                    }
-                }
-
-                if (feature.hasSessionContext) {
-                    HorizontalDivider(color = BorderSubtle)
-                    Text(
-                        text = stringResource(R.string.map_feature_day_stats_title),
-                        style = telemetryType.kpiLabel,
-                        color = TextSecondary
-                    )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = SurfaceCard,
-                        border = BorderStroke(1.dp, BorderSubtle)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.map_feature_piste_runs_today,
-                                    feature.dayRunCount,
-                                    feature.dayRunCount
-                                ),
-                                style = telemetryType.bentoKpiValue,
-                                color = if (feature.dayRunCount > 0) GlacierCyan else TextSecondary,
-                                maxLines = 1
-                            )
-
-                            if (feature.dayMaxSpeed != null) {
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = stringResource(R.string.map_feature_your_max_speed_label),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = feature.dayMaxSpeed.toUiText().asString(),
-                                        style = telemetryType.secondaryKpiValue,
-                                        color = AlpineGreen,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            is InspectedSkiFeature.Lift -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = CircleShape,
-                        color = SignalAmber.copy(alpha = 0.16f),
-                        border = BorderStroke(1.5.dp, SignalAmber)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = feature.refBadge?.take(3) ?: "▲",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = SignalAmber,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = feature.title.asString(),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = feature.liftTypeLabel.asString(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SignalAmber,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                feature.liveStatus?.let { liveStatus ->
-                    InspectedLiveStatusCard(liveStatus = liveStatus)
-                }
-
-                if (feature.lengthText != null || feature.capacityText != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (feature.lengthText != null) {
-                            FeatureMetadataRow(
-                                label = stringResource(R.string.map_feature_length_label),
-                                value = feature.lengthText.asString()
-                            )
-                        }
-                        if (feature.capacityText != null) {
-                            FeatureMetadataRow(
-                                label = stringResource(R.string.map_feature_capacity_label),
-                                value = feature.capacityText.asString()
-                            )
-                        }
-                    }
-                }
-
-                if (feature.hasSessionContext) {
-                    HorizontalDivider(color = BorderSubtle)
-                    Text(
-                        text = stringResource(R.string.map_feature_day_stats_title),
-                        style = telemetryType.kpiLabel,
-                        color = TextSecondary
-                    )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = SurfaceCard,
-                        border = BorderStroke(1.dp, BorderSubtle)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.map_feature_lift_type_label),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.map_feature_lift_rides_today,
-                                    feature.dayRideCount,
-                                    feature.dayRideCount
-                                ),
-                                style = telemetryType.bentoKpiValue,
-                                color = if (feature.dayRideCount > 0) SignalAmber else TextSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun InspectedLiveStatusCard(
-    liveStatus: InspectedOperationalStatus
-) {
-    val (statusLabelRes, accentColor) = when (liveStatus.status) {
-        OperationalStatus.OPEN -> R.string.live_status_state_open to AlpineGreen
-        OperationalStatus.CLOSED -> R.string.live_status_state_closed to RescueRed
-        OperationalStatus.WIND_HOLD -> R.string.live_status_state_wind_hold to SignalAmber
-        OperationalStatus.SCHEDULED -> R.string.live_status_state_scheduled to GlacierCyan
-        OperationalStatus.UNKNOWN -> R.string.live_status_state_unknown to TextSecondary
-    }
-    val ageText = liveStatus.updatedAtEpochMs?.let { updatedMs ->
-        val ageMin = ((System.currentTimeMillis() - updatedMs).coerceAtLeast(0L) / 60_000L).toInt()
-        when {
-            ageMin < 1 -> stringResource(R.string.live_status_age_just_now)
-            ageMin < 60 -> stringResource(R.string.live_status_age_minutes, ageMin)
-            else -> stringResource(R.string.live_status_age_hours, (ageMin / 60).coerceAtLeast(1))
-        }
-    }
-    val metaText = when {
-        !liveStatus.sourceName.isNullOrBlank() && ageText != null ->
-            stringResource(R.string.live_status_source_updated_format, liveStatus.sourceName, ageText)
-        !liveStatus.sourceName.isNullOrBlank() -> liveStatus.sourceName
-        ageText != null -> ageText
-        else -> null
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = SurfaceCard,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.live_status_inspector_section_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = accentColor.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, accentColor)
-                ) {
-                    Text(
-                        text = stringResource(statusLabelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
-                }
-            }
-            if (liveStatus.snowDepthText != null ||
-                liveStatus.snowConditionText != null ||
-                liveStatus.waitTimeText != null
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    liveStatus.snowDepthText?.let { depthUi ->
-                        CompactBadgePill(
-                            text = stringResource(
-                                R.string.snow_forecast_snow_depth_format,
-                                depthUi.asString()
-                            ),
-                            accent = GlacierCyan
-                        )
-                    }
-                    liveStatus.snowConditionText?.let { condUi ->
-                        CompactBadgePill(
-                            text = condUi.asString(),
-                            accent = SlovakiaLiveUiMappers.snowConditionColor(liveStatus.snowConditionGrade)
-                        )
-                    }
-                    liveStatus.waitTimeText?.let { waitUi ->
-                        CompactBadgePill(
-                            text = waitUi.asString(),
-                            accent = SignalAmber
-                        )
-                    }
-                }
-            }
-            if (!liveStatus.reasonMessage.isNullOrBlank()) {
-                Text(
-                    text = liveStatus.reasonMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (metaText != null) {
-                Text(
-                    text = metaText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-internal fun isLiveStatusSnapshotRelevantForCoordinate(
-    snapshot: ResortLiveStatusSnapshot?,
-    mapCoordinate: Pair<Double, Double>?
-): Boolean {
-    if (snapshot == null) return false
-    val (mapLat, mapLon) = mapCoordinate ?: return true
-    if (!mapLat.isFinite() || !mapLon.isFinite()) return true
-
-    val snapLat = snapshot.centerLatitude
-    val snapLon = snapshot.centerLongitude
-    val snapPreset = RegionalResortCatalog.matchPreset(
-        resortName = snapshot.resortName,
-        latitude = snapLat,
-        longitude = snapLon
-    )
-    if (snapPreset != null) {
-        val mapPreset = RegionalResortCatalog.matchPreset(latitude = mapLat, longitude = mapLon)
-        return mapPreset?.id == snapPreset.id
-    }
-
-    if (snapLat != null && snapLon != null && snapLat.isFinite() && snapLon.isFinite()) {
-        val distMeters = GeoMath.haversineDistanceMeters(mapLat, mapLon, snapLat, snapLon)
-        return distMeters <= 25_000.0
-    }
-
-    return true
-}
-
-@Composable
-private fun FeatureMetadataRow(
-    label: String,
-    value: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun PisteDifficultyGlyph(
-    spec: PisteVisualSpec,
-    modifier: Modifier = Modifier
-) {
-    val pal = LocalPisteLabPalette.current
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val cx = w * 0.5f
-        val cy = h * 0.5f
-        val strokePx = 1.6.dp.toPx()
-
-        when (spec.shape) {
-            PisteMarkerShape.CIRCLE -> {
-                val r = minOf(w, h) * 0.45f
-                drawCircle(color = spec.fillColor, radius = r, center = Offset(cx, cy))
-                spec.strokeColor?.let { stroke ->
-                    drawCircle(
-                        color = stroke,
-                        radius = r,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = strokePx)
-                    )
-                }
-            }
-
-            PisteMarkerShape.SQUARE -> {
-                val pad = minOf(w, h) * 0.1f
-                val side = minOf(w, h) - pad * 2f
-                val topLeft = Offset(cx - side * 0.5f, cy - side * 0.5f)
-                val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                drawRoundRect(
-                    color = spec.fillColor,
-                    topLeft = topLeft,
-                    size = Size(side, side),
-                    cornerRadius = corner
-                )
-                spec.strokeColor?.let { stroke ->
-                    drawRoundRect(
-                        color = stroke,
-                        topLeft = topLeft,
-                        size = Size(side, side),
-                        cornerRadius = corner,
-                        style = Stroke(width = strokePx)
-                    )
-                }
-            }
-
-            PisteMarkerShape.DIAMOND,
-            PisteMarkerShape.DIAMOND_EXCLAMATION,
-            PisteMarkerShape.DOUBLE_DIAMOND,
-            PisteMarkerShape.DASHED_DIAMOND -> {
-                val r = minOf(w, h) * 0.48f
-                val diamond = Path().apply {
-                    moveTo(cx, cy - r)
-                    lineTo(cx + r, cy)
-                    lineTo(cx, cy + r)
-                    lineTo(cx - r, cy)
-                    close()
-                }
-                drawPath(path = diamond, color = spec.fillColor, style = Fill)
-                val outlineColor = if (pal.isDark) {
-                    spec.strokeColor ?: Color.White.copy(alpha = 0.85f)
-                } else {
-                    if (spec.strokeColor == null || spec.strokeColor == Color(0xFFF9FAFB)) {
-                        Color(0xFF1F2937).copy(alpha = 0.85f)
-                    } else {
-                        spec.strokeColor
-                    }
-                }
-                val pathEffect = if (spec.shape == PisteMarkerShape.DASHED_DIAMOND) {
-                    PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f)
-                } else {
-                    null
-                }
-                drawPath(
-                    path = diamond,
-                    color = outlineColor,
-                    style = Stroke(width = strokePx, pathEffect = pathEffect)
-                )
-            }
-
-            PisteMarkerShape.TRIANGLE -> {
-                val r = minOf(w, h) * 0.46f
-                val tri = Path().apply {
-                    moveTo(cx, cy - r)
-                    lineTo(cx + r, cy + r * 0.85f)
-                    lineTo(cx - r, cy + r * 0.85f)
-                    close()
-                }
-                drawPath(path = tri, color = spec.fillColor, style = Fill)
-                spec.strokeColor?.let { stroke ->
-                    drawPath(path = tri, color = stroke, style = Stroke(width = strokePx))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SkiMapLegendBar() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = stringResource(R.string.map_legend_slow),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Box(
-                modifier = Modifier
-                    .width(96.dp)
-                    .height(6.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                SpeedGradientSlow,
-                                SpeedGradientMedium,
-                                SpeedGradientFast,
-                                SpeedGradientPeak
-                            )
-                        )
-                    )
-            )
-            Text(
-                text = stringResource(R.string.map_legend_peak),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Canvas(modifier = Modifier.size(width = 24.dp, height = 6.dp)) {
-                drawLine(
-                    color = MapLiftLine.copy(alpha = MAP_LIFT_LINE_ALPHA),
-                    start = Offset(0f, size.height / 2f),
-                    end = Offset(size.width, size.height / 2f),
-                    strokeWidth = 2.5.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                )
-            }
-            Text(
-                text = stringResource(R.string.map_legend_lift),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-/**
- * Idempotently installs:
- * 0. Local cached OSM interactive GeoJSON pistes & lifts layers (immediately above basemap/hillshade/OpenSnowMap),
- * 1..8. User GPS track, markers, live location puck, and replay cursor strictly ABOVE all map & ski layers.
- */
-private fun ensureOverlayLayersInstalled(
-    style: Style,
-    hideLifts: Boolean,
-    isDarkMap: Boolean
-) {
-    if (style.getSource(SOURCE_SKI_ACTIVE) != null) return
-
-    val emptyCollection = FeatureCollection.fromFeatures(emptyList())
-    style.addSource(GeoJsonSource(SOURCE_LOCAL_OSM_RUNS, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_LOCAL_OSM_LIFTS, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_COMPLETION_UNSKIED, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_COMPLETION_DONE, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_STATUS_OPEN, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_STATUS_WIND_HOLD, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_STATUS_CLOSED, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_LIFT_QUEUE_BADGES, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_TRIMMED, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_CONNECTOR, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_LIFTS, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_SKINNING, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_SKI_DIM, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_SKI_ACTIVE, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_START_MARKER, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_END_MARKER, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_USER_LOCATION, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_REPLAY_CURSOR, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_CUSTOM_PINS, emptyCollection))
-    style.addSource(GeoJsonSource(SOURCE_MEETUP_PINS, emptyCollection))
-
-    if (style.getImage(IMAGE_USER_HEADING) == null) {
-        style.addImage(IMAGE_USER_HEADING, createHeadingArrowBitmap())
-    }
-
-    val localLabelTextHex = if (isDarkMap) "#F8FAFC" else "#0F172A"
-    val localLabelHaloHex = if (isDarkMap) "#070B12" else "#FFFFFF"
-    val localLiftHex = if (isDarkMap) "#CBD5E1" else "#334155"
-    val localLiftCasingHex = if (isDarkMap) "#05080D" else "#FFFFFF"
-
-    // 0. Interactive local OsmAreaCache pistes & lifts (strictly BELOW user GPS track layers!)
-    style.addLayer(
-        LineLayer(LAYER_LOCAL_OSM_RUNS_CASING, SOURCE_LOCAL_OSM_RUNS).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor(
-                Expression.toColor(Expression.get(SkiFeatureInspector.PROP_CASING_COLOR))
-            ),
-            PropertyFactory.lineOpacity(0.80f),
-            PropertyFactory.lineWidth(5.0f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_LOCAL_OSM_RUNS, SOURCE_LOCAL_OSM_RUNS).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor(
-                Expression.toColor(Expression.get(SkiFeatureInspector.PROP_COLOR))
-            ),
-            PropertyFactory.lineOpacity(0.88f),
-            PropertyFactory.lineWidth(3.0f)
-        )
-    )
-    style.addLayer(
-        SymbolLayer(LAYER_LOCAL_OSM_RUNS_LABEL, SOURCE_LOCAL_OSM_RUNS).withProperties(
-            PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
-            PropertyFactory.symbolSpacing(260f),
-            PropertyFactory.textField(Expression.toString(Expression.get(SkiFeatureInspector.PROP_LABEL))),
-            PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-            PropertyFactory.textSize(11.0f),
-            PropertyFactory.textColor(localLabelTextHex),
-            PropertyFactory.textHaloColor(localLabelHaloHex),
-            PropertyFactory.textHaloWidth(1.5f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_LOCAL_OSM_LIFTS_CASING, SOURCE_LOCAL_OSM_LIFTS).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor(localLiftCasingHex),
-            PropertyFactory.lineOpacity(0.70f),
-            PropertyFactory.lineWidth(3.6f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_LOCAL_OSM_LIFTS, SOURCE_LOCAL_OSM_LIFTS).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor(localLiftHex),
-            PropertyFactory.lineOpacity(0.88f),
-            PropertyFactory.lineDasharray(arrayOf(2.4f, 1.8f)),
-            PropertyFactory.lineWidth(2.0f)
-        )
-    )
-    style.addLayer(
-        SymbolLayer(LAYER_LOCAL_OSM_LIFTS_LABEL, SOURCE_LOCAL_OSM_LIFTS).withProperties(
-            PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
-            PropertyFactory.symbolSpacing(280f),
-            PropertyFactory.textField(Expression.toString(Expression.get(SkiFeatureInspector.PROP_LABEL))),
-            PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
-            PropertyFactory.textSize(10.5f),
-            PropertyFactory.textColor(localLiftHex),
-            PropertyFactory.textHaloColor(localLabelHaloHex),
-            PropertyFactory.textHaloWidth(1.5f)
-        )
-    )
-
-    // 0b. Resort Explorer Piste Completion Overlay (2 separate constant-paint GeoJSON layers)
-    style.addLayer(
-        LineLayer(LAYER_COMPLETION_UNSKIED, SOURCE_COMPLETION_UNSKIED).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#94A3B8"),
-            PropertyFactory.lineOpacity(0.58f),
-            PropertyFactory.lineDasharray(arrayOf(1.8f, 1.8f)),
-            PropertyFactory.lineWidth(2.8f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_COMPLETION_DONE_CASING, SOURCE_COMPLETION_DONE).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#001A1F"),
-            PropertyFactory.lineOpacity(0.86f),
-            PropertyFactory.lineWidth(6.6f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_COMPLETION_DONE, SOURCE_COMPLETION_DONE).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#00E5FF"),
-            PropertyFactory.lineOpacity(0.98f),
-            PropertyFactory.lineWidth(3.8f)
-        )
-    )
-
-    // 0c. Live Open/Wind-Hold/Closed Status Overlay (3 separate constant-paint GeoJSON layers;
-    // MapLibre C++ does NOT support data-driven line-dasharray! Strictly BELOW user GPS tracks.)
-    style.addLayer(
-        LineLayer(LAYER_STATUS_OPEN, SOURCE_STATUS_OPEN).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#22C55E"),
-            PropertyFactory.lineOpacity(0.90f),
-            PropertyFactory.lineGapWidth(3.2f),
-            PropertyFactory.lineWidth(2.2f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_STATUS_WIND_HOLD, SOURCE_STATUS_WIND_HOLD).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#F59E0B"),
-            PropertyFactory.lineOpacity(0.96f),
-            PropertyFactory.lineDasharray(arrayOf(2.0f, 2.0f)),
-            PropertyFactory.lineWidth(3.6f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_STATUS_CLOSED, SOURCE_STATUS_CLOSED).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#EF4444"),
-            PropertyFactory.lineOpacity(0.72f),
-            PropertyFactory.lineDasharray(arrayOf(1.2f, 2.4f)),
-            PropertyFactory.lineWidth(3.6f)
-        )
-    )
-    style.addLayer(
-        SymbolLayer(LAYER_LIFT_QUEUE_BADGES, SOURCE_LIFT_QUEUE_BADGES).apply {
-            minZoom = 12.0f
-            setProperties(
-                PropertyFactory.iconImage(Expression.get(PROP_QUEUE_ICON_ID)),
-                PropertyFactory.iconAllowOverlap(true),
-                PropertyFactory.iconIgnorePlacement(true),
-                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER)
-            )
-        }
-    )
-
-    // 1. Trimmed-out preview trace (TrimSessionScreen)
-    style.addLayer(
-        LineLayer(LAYER_TRIMMED, SOURCE_TRIMMED).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#64748B"),
-            PropertyFactory.lineOpacity(0.45f),
-            PropertyFactory.lineWidth(3.0f)
-        )
-    )
-
-    // 2. Continuous gap-free GPS connector trace (IDLE / QUEUE / transfers + dark casing)
-    style.addLayer(
-        LineLayer(LAYER_CONNECTOR_CASING, SOURCE_CONNECTOR).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#000000"),
-            PropertyFactory.lineOpacity(0.76f),
-            PropertyFactory.lineWidth(5.0f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_CONNECTOR, SOURCE_CONNECTOR).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#94A3B8"),
-            PropertyFactory.lineOpacity(0.88f),
-            PropertyFactory.lineWidth(2.4f)
-        )
-    )
-
-    // 3. Chairlift / Gondola dashed line (#FFB300 + dark casing, toggled by Hide Lifts)
-    val liftVisibility = if (hideLifts) Property.NONE else Property.VISIBLE
-    style.addLayer(
-        LineLayer(LAYER_LIFTS_CASING, SOURCE_LIFTS).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#000000"),
-            PropertyFactory.lineOpacity(0.78f),
-            PropertyFactory.lineWidth(5.8f),
-            PropertyFactory.visibility(liftVisibility)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_LIFTS, SOURCE_LIFTS).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#FFB300"),
-            PropertyFactory.lineOpacity(0.92f),
-            PropertyFactory.lineWidth(3.0f),
-            PropertyFactory.lineDasharray(arrayOf(2.2f, 1.8f)),
-            PropertyFactory.visibility(liftVisibility)
-        )
-    )
-
-    // 3b. Skialp / Backcountry SKINNING uphill line (#22E58A dotted/dashed + dark casing)
-    style.addLayer(
-        LineLayer(LAYER_SKINNING_CASING, SOURCE_SKINNING).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#000000"),
-            PropertyFactory.lineOpacity(0.84f),
-            PropertyFactory.lineWidth(6.2f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_SKINNING, SOURCE_SKINNING).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#22E58A"),
-            PropertyFactory.lineOpacity(0.96f),
-            PropertyFactory.lineWidth(3.4f),
-            PropertyFactory.lineDasharray(arrayOf(1.2f, 1.5f))
-        )
-    )
-
-    // 4. Dimmed non-selected ski runs when a specific run is highlighted
-    style.addLayer(
-        LineLayer(LAYER_SKI_DIM_CASING, SOURCE_SKI_DIM).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#000000"),
-            PropertyFactory.lineOpacity(0.28f),
-            PropertyFactory.lineWidth(5.8f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_SKI_DIM, SOURCE_SKI_DIM).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor(Expression.toColor(Expression.get(SkiMapTrackBuilder.PROP_COLOR))),
-            PropertyFactory.lineOpacity(0.32f),
-            PropertyFactory.lineWidth(3.2f)
-        )
-    )
-
-    // 5. Active / highlighted SKIING runs: thick #000000 contrast casing (width + 3dp) + speed gradient
-    style.addLayer(
-        LineLayer(LAYER_SKI_ACTIVE_CASING, SOURCE_SKI_ACTIVE).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor("#000000"),
-            PropertyFactory.lineOpacity(0.92f),
-            PropertyFactory.lineWidth(7.6f)
-        )
-    )
-    style.addLayer(
-        LineLayer(LAYER_SKI_ACTIVE, SOURCE_SKI_ACTIVE).withProperties(
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-            PropertyFactory.lineColor(Expression.toColor(Expression.get(SkiMapTrackBuilder.PROP_COLOR))),
-            PropertyFactory.lineOpacity(1.0f),
-            PropertyFactory.lineWidth(4.6f)
-        )
-    )
-
-    // 6. Start (#22E58A green) and Finish (#FF2D2D + #FFFFFF target) markers
-    style.addLayer(
-        CircleLayer(LAYER_START_MARKER, SOURCE_START_MARKER).withProperties(
-            PropertyFactory.circleColor("#22E58A"),
-            PropertyFactory.circleRadius(6.5f),
-            PropertyFactory.circleStrokeColor("#000000"),
-            PropertyFactory.circleStrokeWidth(2.5f)
-        )
-    )
-    style.addLayer(
-        CircleLayer(LAYER_END_MARKER_OUTER, SOURCE_END_MARKER).withProperties(
-            PropertyFactory.circleColor("#FF2D2D"),
-            PropertyFactory.circleRadius(7.2f),
-            PropertyFactory.circleStrokeColor("#FFFFFF"),
-            PropertyFactory.circleStrokeWidth(2.4f)
-        )
-    )
-    style.addLayer(
-        CircleLayer(LAYER_END_MARKER_INNER, SOURCE_END_MARKER).withProperties(
-            PropertyFactory.circleColor("#FFFFFF"),
-            PropertyFactory.circleRadius(2.6f)
-        )
-    )
-
-    // 7. Live User Location (topmost z-order): accuracy halo + heading arrow + cyan/white puck
-    style.addLayer(
-        CircleLayer(LAYER_USER_HALO, SOURCE_USER_LOCATION).withProperties(
-            PropertyFactory.circleColor("#00E5FF"),
-            PropertyFactory.circleOpacity(0.16f),
-            PropertyFactory.circleRadius(Expression.toNumber(Expression.get(PROP_HALO_RADIUS))),
-            PropertyFactory.circleStrokeColor("#00E5FF"),
-            PropertyFactory.circleStrokeOpacity(0.36f),
-            PropertyFactory.circleStrokeWidth(1.2f)
-        )
-    )
-    style.addLayer(
-        SymbolLayer(LAYER_USER_HEADING, SOURCE_USER_LOCATION).withProperties(
-            PropertyFactory.iconImage(IMAGE_USER_HEADING),
-            PropertyFactory.iconSize(0.75f),
-            PropertyFactory.iconRotate(Expression.toNumber(Expression.get(PROP_BEARING))),
-            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
-            PropertyFactory.iconAllowOverlap(true),
-            PropertyFactory.iconIgnorePlacement(true),
-            PropertyFactory.iconOffset(arrayOf(0f, -18f))
-        )
-    )
-    style.addLayer(
-        CircleLayer(LAYER_USER_PUCK, SOURCE_USER_LOCATION).withProperties(
-            PropertyFactory.circleColor("#00E5FF"),
-            PropertyFactory.circleRadius(8.0f),
-            PropertyFactory.circleStrokeColor("#FFFFFF"),
-            PropertyFactory.circleStrokeWidth(3.0f)
-        )
-    )
-
-    // 8. Synchronized Run Replay Rider Puck (topmost interactive chart cursor)
-    style.addLayer(
-        CircleLayer(LAYER_REPLAY_HALO, SOURCE_REPLAY_CURSOR).withProperties(
-            PropertyFactory.circleColor(Expression.toColor(Expression.get(PROP_REPLAY_ACCENT))),
-            PropertyFactory.circleOpacity(0.28f),
-            PropertyFactory.circleRadius(16.0f),
-            PropertyFactory.circleStrokeColor("#000000"),
-            PropertyFactory.circleStrokeOpacity(0.75f),
-            PropertyFactory.circleStrokeWidth(2.0f)
-        )
-    )
-    style.addLayer(
-        CircleLayer(LAYER_REPLAY_PUCK, SOURCE_REPLAY_CURSOR).withProperties(
-            PropertyFactory.circleColor("#FFFFFF"),
-            PropertyFactory.circleRadius(7.5f),
-            PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get(PROP_REPLAY_ACCENT))),
-            PropertyFactory.circleStrokeWidth(3.6f)
-        )
-    )
-
-    // 9. Photo & Group Member Annotation Pins
-    style.addLayer(
-        CircleLayer(LAYER_CUSTOM_PINS_CIRCLE, SOURCE_CUSTOM_PINS).withProperties(
-            PropertyFactory.circleColor(Expression.toColor(Expression.get(PROP_PIN_ACCENT))),
-            PropertyFactory.circleRadius(8.0f),
-            PropertyFactory.circleStrokeColor("#FFFFFF"),
-            PropertyFactory.circleStrokeWidth(2.6f)
-        )
-    )
-    style.addLayer(
-        SymbolLayer(LAYER_CUSTOM_PINS_LABEL, SOURCE_CUSTOM_PINS).withProperties(
-            PropertyFactory.textField(Expression.get(PROP_PIN_LABEL)),
-            PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-            PropertyFactory.textSize(12.0f),
-            PropertyFactory.textOffset(arrayOf(0f, 1.45f)),
-            PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
-            PropertyFactory.textColor("#FFFFFF"),
-            PropertyFactory.textHaloColor("#070B12"),
-            PropertyFactory.textHaloWidth(2.0f),
-            PropertyFactory.textAllowOverlap(true),
-            PropertyFactory.textIgnorePlacement(true)
-        )
-    )
-
-    // 10. High-Contrast Group Meet-up Pin (rendered above member pins so it never gets hidden)
-    style.addLayer(
-        CircleLayer(LAYER_MEETUP_PINS_HALO, SOURCE_MEETUP_PINS).withProperties(
-            PropertyFactory.circleColor(Expression.toColor(Expression.get(PROP_PIN_ACCENT))),
-            PropertyFactory.circleOpacity(0.28f),
-            PropertyFactory.circleRadius(20.0f),
-            PropertyFactory.circleStrokeColor(Expression.toColor(Expression.get(PROP_PIN_ACCENT))),
-            PropertyFactory.circleStrokeOpacity(0.75f),
-            PropertyFactory.circleStrokeWidth(1.5f)
-        )
-    )
-    style.addLayer(
-        CircleLayer(LAYER_MEETUP_PINS_CORE, SOURCE_MEETUP_PINS).withProperties(
-            PropertyFactory.circleColor(Expression.toColor(Expression.get(PROP_PIN_ACCENT))),
-            PropertyFactory.circleRadius(10.5f),
-            PropertyFactory.circleStrokeColor("#FFFFFF"),
-            PropertyFactory.circleStrokeWidth(3.2f)
-        )
-    )
-    style.addLayer(
-        SymbolLayer(LAYER_MEETUP_PINS_LABEL, SOURCE_MEETUP_PINS).withProperties(
-            PropertyFactory.textField(Expression.get(PROP_PIN_LABEL)),
-            PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-            PropertyFactory.textSize(13.5f),
-            PropertyFactory.textOffset(arrayOf(0f, 1.75f)),
-            PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
-            PropertyFactory.textColor("#FFFFFF"),
-            PropertyFactory.textHaloColor("#070B12"),
-            PropertyFactory.textHaloWidth(2.4f),
-            PropertyFactory.textAllowOverlap(true),
-            PropertyFactory.textIgnorePlacement(true)
-        )
-    )
-}
-
-private fun buildAnnotationPinCollection(pins: List<MapAnnotationPin>): FeatureCollection =
-    FeatureCollection.fromFeatures(
-        pins.map { pin ->
-            val combinedLabel = if (!pin.secondaryLabel.isNullOrBlank()) {
-                "${pin.label}\n${pin.secondaryLabel}"
-            } else {
-                pin.label
-            }
-            Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
-                addStringProperty(PROP_PIN_ACCENT, pin.accentHex)
-                addStringProperty(PROP_PIN_LABEL, combinedLabel)
-            }
-        }
-    )
-
-private fun buildUserLocationCollection(marker: LiveUserLocationMarker?): FeatureCollection {
-    if (marker == null) return FeatureCollection.fromFeatures(emptyList())
-    val haloRadiusDp = ((marker.horizontalAccuracyMeters ?: 12f) * 0.9f).coerceIn(16f, 44f)
-    val feature = Feature.fromGeometry(
-        Point.fromLngLat(marker.longitude, marker.latitude)
-    ).apply {
-        addNumberProperty(PROP_HALO_RADIUS, haloRadiusDp)
-        addNumberProperty(PROP_BEARING, marker.bearingDeg ?: 0f)
-    }
-    return FeatureCollection.fromFeature(feature)
-}
-
-private fun createHeadingArrowBitmap(): Bitmap {
-    val sizePx = 48
-    val bitmap = createBitmap(sizePx, sizePx)
-    val canvas = AndroidCanvas(bitmap)
-
-    val path = AndroidPath().apply {
-        moveTo(24f, 4f)
-        lineTo(39f, 38f)
-        lineTo(24f, 29f)
-        lineTo(9f, 38f)
-        close()
-    }
-
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = 0xFF00E5FF.toInt()
-    }
-    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 3.5f
-        strokeJoin = Paint.Join.ROUND
-        color = android.graphics.Color.WHITE
-    }
-
-    canvas.drawPath(path, fillPaint)
-    canvas.drawPath(path, strokePaint)
-    return bitmap
-}
-
-private fun fitGeoCoordinatesAfterLayout(
-    mapView: MapView,
-    map: MapLibreMap,
-    coords: List<GeoCoordinate>,
-    paddingPx: Int,
-    targetTilt: Double,
-    animate: Boolean
-) {
-    if (coords.isEmpty()) return
-
-    val executeFit = {
-        runCatching {
-            var minLat = Double.POSITIVE_INFINITY
-            var maxLat = Double.NEGATIVE_INFINITY
-            var minLon = Double.POSITIVE_INFINITY
-            var maxLon = Double.NEGATIVE_INFINITY
-            for (c in coords) {
-                if (c.latitude < minLat) minLat = c.latitude
-                if (c.latitude > maxLat) maxLat = c.latitude
-                if (c.longitude < minLon) minLon = c.longitude
-                if (c.longitude > maxLon) maxLon = c.longitude
-            }
-            val center = LatLng((minLat + maxLat) / 2.0, (minLon + maxLon) / 2.0)
-            val latSpan = maxLat - minLat
-            val lonSpan = maxLon - minLon
-            val safePadding = if (mapView.width > 0 && mapView.height > 0) {
-                paddingPx.coerceAtMost((minOf(mapView.width, mapView.height) / 4).coerceAtLeast(16))
-            } else {
-                32
-            }
-            if (latSpan < 0.00035 && lonSpan < 0.00035 || mapView.width <= safePadding * 2) {
-                val update = CameraUpdateFactory.newCameraPosition(
-                    CameraPosition.Builder(map.cameraPosition)
-                        .target(center)
-                        .zoom(13.8)
-                        .tilt(targetTilt)
-                        .build()
-                )
-                if (animate) map.easeCamera(update, 420) else map.moveCamera(update)
-            } else {
-                val latPad = max(latSpan * 0.08, 0.0005)
-                val lonPad = max(lonSpan * 0.08, 0.0005)
-                val bounds = LatLngBounds.from(
-                    (maxLat + latPad).coerceAtMost(85.0),
-                    (maxLon + lonPad).coerceAtMost(179.999),
-                    (minLat - latPad).coerceAtLeast(-85.0),
-                    (minLon - lonPad).coerceAtLeast(-179.999)
-                )
-                val paddingArr = intArrayOf(safePadding, safePadding, safePadding, safePadding)
-                val fittedPosition = map.getCameraForLatLngBounds(
-                    bounds,
-                    paddingArr,
-                    map.cameraPosition.bearing,
-                    targetTilt
-                )
-                val update = if (fittedPosition != null) {
-                    CameraUpdateFactory.newCameraPosition(fittedPosition)
-                } else {
-                    CameraUpdateFactory.newLatLngBounds(bounds, safePadding)
-                }
-                if (animate) map.easeCamera(update, 460) else map.moveCamera(update)
-            }
-        }
-    }
-
-    if (mapView.width > paddingPx * 2 + 24 && mapView.height > paddingPx * 2 + 24) {
-        executeFit()
-    } else {
-        mapView.post { executeFit() }
-    }
-}
-
-private fun fitCameraAfterLayout(
-    mapView: MapView,
-    map: MapLibreMap,
-    points: List<TrackPoint>,
-    paddingPx: Int,
-    targetTilt: Double,
-    animate: Boolean
-) {
-    if (points.isEmpty()) return
-
-    val executeFit = {
-        runCatching {
-            fitCameraSafely(
-                mapView = mapView,
-                map = map,
-                points = points,
-                paddingPx = paddingPx,
-                targetTilt = targetTilt,
-                animate = animate
-            )
-        }
-    }
-
-    if (mapView.width > paddingPx * 2 + 24 && mapView.height > paddingPx * 2 + 24) {
-        executeFit()
-    } else {
-        mapView.post { executeFit() }
-    }
-}
-
-private fun fitCameraSafely(
-    mapView: MapView,
-    map: MapLibreMap,
-    points: List<TrackPoint>,
-    paddingPx: Int,
-    targetTilt: Double,
-    animate: Boolean
-) {
-    if (points.isEmpty()) return
-
-    var minLat = Double.POSITIVE_INFINITY
-    var maxLat = Double.NEGATIVE_INFINITY
-    var minLon = Double.POSITIVE_INFINITY
-    var maxLon = Double.NEGATIVE_INFINITY
-
-    for (pt in points) {
-        if (pt.latitude < minLat) minLat = pt.latitude
-        if (pt.latitude > maxLat) maxLat = pt.latitude
-        if (pt.longitude < minLon) minLon = pt.longitude
-        if (pt.longitude > maxLon) maxLon = pt.longitude
-    }
-
-    val center = LatLng((minLat + maxLat) / 2.0, (minLon + maxLon) / 2.0)
-    val latSpan = maxLat - minLat
-    val lonSpan = maxLon - minLon
-
-    val safePadding = if (mapView.width > 0 && mapView.height > 0) {
-        paddingPx.coerceAtMost((minOf(mapView.width, mapView.height) / 4).coerceAtLeast(16))
-    } else {
-        32
-    }
-
-    if (latSpan < 0.00035 && lonSpan < 0.00035 || mapView.width <= safePadding * 2) {
-        val update = CameraUpdateFactory.newCameraPosition(
-            CameraPosition.Builder(map.cameraPosition)
-                .target(center)
-                .zoom(15.2)
-                .tilt(targetTilt)
-                .build()
-        )
-        if (animate) map.easeCamera(update, 420) else map.moveCamera(update)
-        return
-    }
-
-    val latPad = max(latSpan * 0.08, 0.0003)
-    val lonPad = max(lonSpan * 0.08, 0.0003)
-    val bounds = LatLngBounds.from(
-        (maxLat + latPad).coerceAtMost(85.0),
-        (maxLon + lonPad).coerceAtMost(179.999),
-        (minLat - latPad).coerceAtLeast(-85.0),
-        (minLon - lonPad).coerceAtLeast(-179.999)
-    )
-    val paddingArr = intArrayOf(safePadding, safePadding, safePadding, safePadding)
-    val fittedPosition = map.getCameraForLatLngBounds(
-        bounds,
-        paddingArr,
-        map.cameraPosition.bearing,
-        targetTilt
-    )
-    val update = if (fittedPosition != null) {
-        CameraUpdateFactory.newCameraPosition(fittedPosition)
-    } else {
-        CameraUpdateFactory.newLatLngBounds(bounds, safePadding)
-    }
-    if (animate) map.easeCamera(update, 460) else map.moveCamera(update)
-}
-
-/**
- * Deterministic lifecycle state machine around [MapView] guaranteeing paired
- * `onStart`/`onResume`/`onPause`/`onStop`/`onDestroy` calls and zero native memory leaks.
- */
-private class MapViewLifecycleHolder(val mapView: MapView) {
-
-    private enum class Stage {
-        CREATED,
-        STARTED,
-        RESUMED,
-        DESTROYED
-    }
-
-    private var stage: Stage = Stage.CREATED
-
-    fun syncToCurrentState(state: Lifecycle.State) {
-        when {
-            state.isAtLeast(Lifecycle.State.RESUMED) -> {
-                moveToStarted()
-                moveToResumed()
-            }
-            state.isAtLeast(Lifecycle.State.STARTED) -> {
-                moveToStarted()
-            }
-        }
-    }
-
-    fun dispatch(event: Lifecycle.Event) {
-        when (event) {
-            Lifecycle.Event.ON_START -> moveToStarted()
-            Lifecycle.Event.ON_RESUME -> {
-                moveToStarted()
-                moveToResumed()
-            }
-            Lifecycle.Event.ON_PAUSE -> moveToStartedFromResumed()
-            Lifecycle.Event.ON_STOP -> {
-                moveToStartedFromResumed()
-                moveToCreatedFromStarted()
-            }
-            Lifecycle.Event.ON_DESTROY -> destroy()
-            else -> Unit
-        }
-    }
-
-    fun destroy() {
-        if (stage == Stage.DESTROYED) return
-        mapView.visibility = View.INVISIBLE
-        moveToStartedFromResumed()
-        moveToCreatedFromStarted()
-        mapView.onDestroy()
-        stage = Stage.DESTROYED
-    }
-
-    private fun moveToStarted() {
-        if (stage == Stage.CREATED) {
-            mapView.visibility = View.VISIBLE
-            mapView.onStart()
-            stage = Stage.STARTED
-        }
-    }
-
-    private fun moveToResumed() {
-        if (stage == Stage.STARTED) {
-            mapView.visibility = View.VISIBLE
-            mapView.onResume()
-            stage = Stage.RESUMED
-        }
-    }
-
-    private fun moveToStartedFromResumed() {
-        if (stage == Stage.RESUMED) {
-            mapView.onPause()
-            stage = Stage.STARTED
-        }
-    }
-
-    private fun moveToCreatedFromStarted() {
-        if (stage == Stage.STARTED) {
-            mapView.visibility = View.INVISIBLE
-            mapView.onStop()
-            stage = Stage.CREATED
-        }
-    }
-}
-
-@Composable
-private fun RadarPlaybackBar(
-    frameCount: Int,
-    activeFrameIndex: Int,
-    frameTimestampText: String?,
-    isPlaying: Boolean,
-    isLoading: Boolean,
-    hasError: Boolean,
-    onTogglePlay: () -> Unit,
-    onSelectFrame: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
-        color = OledBlack.copy(alpha = 0.86f),
-        border = BorderStroke(1.dp, GlacierCyan.copy(alpha = 0.45f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            when {
-                isLoading && frameCount == 0 -> {
-                    Text(
-                        text = stringResource(R.string.map_radar_loading),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                        maxLines = 1
-                    )
-                }
-                hasError -> {
-                    Text(
-                        text = stringResource(R.string.map_radar_unavailable),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SignalAmber,
-                        maxLines = 1
-                    )
-                }
-                frameCount > 0 -> {
-                    Surface(
-                        onClick = onTogglePlay,
-                        shape = CircleShape,
-                        color = GlacierCyan,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                contentDescription = stringResource(
-                                    if (isPlaying) R.string.map_radar_pause_desc else R.string.map_radar_play_desc
-                                ),
-                                tint = OnGlacierCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        for (idx in 0 until frameCount) {
-                            val isSelected = idx == activeFrameIndex
-                            Box(
-                                modifier = Modifier
-                                    .size(if (isSelected) 9.dp else 7.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isSelected) GlacierCyan else TextSecondary.copy(alpha = 0.45f)
-                                    )
-                                    .clickable { onSelectFrame(idx) }
-                            )
-                        }
-                    }
-
-                    if (!frameTimestampText.isNullOrBlank()) {
-                        Text(
-                            text = frameTimestampText,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
-                            maxLines = 1
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.map_radar_attribution),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun createLiftQueueBadgeBitmap(
-    label: String,
-    severity: QueueWaitSeverity
-): Bitmap {
-    val bgColor = when (severity) {
-        QueueWaitSeverity.SHORT -> 0xFF16A34A.toInt()
-        QueueWaitSeverity.MODERATE -> 0xFFD97706.toInt()
-        QueueWaitSeverity.HEAVY -> 0xFFDC2626.toInt()
-    }
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        textSize = 26f
-        typeface = Typeface.DEFAULT_BOLD
-        textAlign = Paint.Align.CENTER
-    }
-    val textWidth = textPaint.measureText(label)
-    val horizontalPadding = 16f
-    val heightPx = 44
-    val widthPx = (textWidth + horizontalPadding * 2f).toInt().coerceAtLeast(64)
-
-    val bitmap = createBitmap(widthPx, heightPx)
-    val canvas = AndroidCanvas(bitmap)
-    val rect = RectF(2f, 2f, widthPx - 2f, heightPx - 2f)
-    val radius = heightPx / 2f
-
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = bgColor
-        style = Paint.Style.FILL
-    }
-    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        style = Paint.Style.STROKE
-        strokeWidth = 2.5f
-    }
-
-    canvas.drawRoundRect(rect, radius, radius, fillPaint)
-    canvas.drawRoundRect(rect, radius, radius, borderPaint)
-
-    val fm = textPaint.fontMetrics
-    val textY = heightPx / 2f - (fm.ascent + fm.descent) / 2f
-    canvas.drawText(label, widthPx / 2f, textY, textPaint)
-    return bitmap
-}
-
-/**
- * Process-wide in-memory cache for parsed offline OSM GeoJSON overlays and generated MapLibre
- * style JSON strings so returning to the Recording screen (e.g. Back from Snow Forecast) never
- * re-parses cached resort GeoJSON files or regenerates style JSON from scratch.
- */
-private object SkiMapOverlayMemoryCache {
-
-    private data class CachedLocalOsmOverlays(
-        val signature: String,
-        val collections: LocalOsmOverlayCollections
-    )
-
-    private val styleJsonCache = ConcurrentHashMap<String, String>()
-    private val localOsmCache = AtomicReference<CachedLocalOsmOverlays?>(null)
-
-    suspend fun getOrBuildStyleJson(
-        signature: String,
-        builder: suspend () -> String
-    ): String {
-        styleJsonCache[signature]?.let { return it }
-        val built = builder()
-        styleJsonCache[signature] = built
-        return built
-    }
-
-    fun buildLocalOsmSignature(
-        caches: List<OsmAreaCache>,
-        resolvedScheme: app.pistelab.android.domain.model.ResolvedPisteColorScheme,
-        isDarkMap: Boolean
-    ): String = buildString(caches.size * 32 + 24) {
-        append(resolvedScheme.name)
-        append('|')
-        append(isDarkMap)
-        for (cache in caches) {
-            append('|')
-            append(cache.areaKey)
-            append(':')
-            append(cache.fetchedAtEpochMs)
-        }
-    }
-
-    fun getLocalOsmOverlays(signature: String): LocalOsmOverlayCollections? {
-        val current = localOsmCache.get() ?: return null
-        return if (current.signature == signature) current.collections else null
-    }
-
-    fun putLocalOsmOverlays(signature: String, collections: LocalOsmOverlayCollections) {
-        localOsmCache.set(CachedLocalOsmOverlays(signature, collections))
     }
 }

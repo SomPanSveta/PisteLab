@@ -118,11 +118,11 @@ import app.pistelab.android.ui.theme.TextSecondary
 @Composable
 fun ResortExplorerScreen(
     resortName: String,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
     latitude: Double? = null,
     longitude: Double? = null,
-    onNavigateBack: () -> Unit,
     onOpenForecast: ((resortName: String, latitude: Double, longitude: Double) -> Unit)? = null,
-    modifier: Modifier = Modifier,
     viewModel: ResortExplorerViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -521,7 +521,11 @@ fun ResortExplorerScreen(
                                     )
                                 }
                             } else {
-                                items(items = pistes, key = { it.key }) { piste ->
+                                items(
+                                    items = pistes,
+                                    key = { it.key },
+                                    contentType = { "piste_row" }
+                                ) { piste ->
                                     PisteCompletionRowCard(
                                         item = piste,
                                         onClick = {
@@ -544,7 +548,11 @@ fun ResortExplorerScreen(
                                     )
                                 }
                             } else {
-                                items(items = lifts, key = { it.key }) { lift ->
+                                items(
+                                    items = lifts,
+                                    key = { it.key },
+                                    contentType = { "lift_row" }
+                                ) { lift ->
                                     LiftCompletionRowCard(
                                         item = lift,
                                         onClick = {

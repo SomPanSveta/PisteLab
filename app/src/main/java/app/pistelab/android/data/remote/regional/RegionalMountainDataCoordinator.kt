@@ -18,6 +18,7 @@ import app.pistelab.android.data.remote.slovenia.SloveniaAvalancheRepository
 import app.pistelab.android.data.remote.slovenia.SloveniaWeatherRepository
 import app.pistelab.android.data.remote.switzerland.SwitzerlandAvalancheRepository
 import app.pistelab.android.data.remote.switzerland.SwitzerlandWeatherRepository
+import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.austria.AustriaStationsSnapshot
 import app.pistelab.android.domain.austria.AustrianAvalancheCatalog
 import app.pistelab.android.domain.austria.AustrianFederalState
@@ -52,6 +53,8 @@ import app.pistelab.android.domain.switzerland.SwitzerlandStationsSnapshot
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 /**
  * Country-tagged real-time official mountain weather station snapshot across Slovakia (SHMÚ),
@@ -148,7 +151,8 @@ class RegionalMountainDataCoordinator @Inject constructor(
     private val switzerlandAvalancheRepository: SwitzerlandAvalancheRepository,
     private val italyAvalancheRepository: ItalyAvalancheRepository,
     private val polandAvalancheRepository: PolandAvalancheRepository,
-    private val sloveniaAvalancheRepository: SloveniaAvalancheRepository
+    private val sloveniaAvalancheRepository: SloveniaAvalancheRepository,
+    @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
 
     /**
@@ -162,21 +166,13 @@ class RegionalMountainDataCoordinator @Inject constructor(
         longitude: Double? = null,
         maxCount: Int = 3,
         forceRefresh: Boolean = false
-    ): RegionalWeatherResult? {
+    ): RegionalWeatherResult? = withContext(ioDispatcher) {
         val effectiveLat = latitude ?: preset?.latitude
         val effectiveLon = longitude ?: preset?.longitude
-        return when (country) {
+        when (country) {
             ResortCountry.SK -> {
-                val skPreset = preset?.slovakPreset
-                val hasCoverage = SlovakResortCatalog.resolveShmuStations(
-                    preset = skPreset,
-                    latitude = effectiveLat,
-                    longitude = effectiveLon,
-                    maxCount = maxCount
-                ).isNotEmpty()
-                if (!hasCoverage) return null
                 shmuWeatherRepository.getStationsForResort(
-                    preset = skPreset,
+                    preset = preset?.slovakPreset,
                     latitude = effectiveLat,
                     longitude = effectiveLon,
                     forceRefresh = forceRefresh
@@ -190,16 +186,8 @@ class RegionalMountainDataCoordinator @Inject constructor(
             }
 
             ResortCountry.CZ -> {
-                val czPreset = preset?.czechPreset
-                val hasCoverage = CzechResortCatalog.resolveChmuStations(
-                    preset = czPreset,
-                    latitude = effectiveLat,
-                    longitude = effectiveLon,
-                    maxCount = maxCount
-                ).isNotEmpty()
-                if (!hasCoverage) return null
                 chmuWeatherRepository.getStationsForLocation(
-                    preferredWsis = czPreset?.chmuStationWsis.orEmpty(),
+                    preferredWsis = preset?.czechPreset?.chmuStationWsis.orEmpty(),
                     latitude = effectiveLat,
                     longitude = effectiveLon,
                     maxCount = maxCount,
@@ -214,13 +202,6 @@ class RegionalMountainDataCoordinator @Inject constructor(
                 val preferredIds = atPreset?.geoSphereStationIds.orEmpty()
                 val includeLwd = atPreset?.includeLwdTirol == true ||
                     AustrianAvalancheCatalog.resolveStateForCoordinate(effectiveLat, effectiveLon) == AustrianFederalState.AT_07
-                val hasCoverage = AustrianStationsAndWebcams.resolveGeoSphereStations(
-                    preferredIds = preferredIds,
-                    latitude = effectiveLat,
-                    longitude = effectiveLon,
-                    maxCount = maxCount
-                ).isNotEmpty() || includeLwd
-                if (!hasCoverage) return null
                 austriaWeatherRepository.getStationsForLocation(
                     preferredStationIds = preferredIds,
                     latitude = effectiveLat,
@@ -235,23 +216,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
 
             ResortCountry.DE -> {
                 val dePreset = preset?.germanPreset
-                val preferredLwd = dePreset?.lwdBayernStationIds.orEmpty()
-                val preferredDwd = dePreset?.dwdStationIds.orEmpty()
-                val hasCoverage = GermanStationsAndWebcams.resolveLwdBayernStations(
-                    preferredIds = preferredLwd,
-                    latitude = effectiveLat,
-                    longitude = effectiveLon,
-                    maxCount = maxCount
-                ).isNotEmpty() || GermanStationsAndWebcams.resolveDwdStations(
-                    preferredIds = preferredDwd,
-                    latitude = effectiveLat,
-                    longitude = effectiveLon,
-                    maxCount = maxCount
-                ).isNotEmpty()
-                if (!hasCoverage) return null
                 germanyWeatherRepository.getStationsForLocation(
-                    preferredLwdStationIds = preferredLwd,
-                    preferredDwdStationIds = preferredDwd,
+                    preferredLwdStationIds = dePreset?.lwdBayernStationIds.orEmpty(),
+                    preferredDwdStationIds = dePreset?.dwdStationIds.orEmpty(),
                     latitude = effectiveLat,
                     longitude = effectiveLon,
                     maxCount = maxCount,
@@ -268,7 +235,7 @@ class RegionalMountainDataCoordinator @Inject constructor(
                 val hasCoverage = preferredMeteoSwiss.isNotEmpty() ||
                     preferredImis.isNotEmpty() ||
                     SwissStationsAndWebcams.isInSwissMountains(effectiveLat, effectiveLon)
-                if (!hasCoverage) return null
+                if (!hasCoverage) return@withContext null
                 switzerlandWeatherRepository.getStationsForLocation(
                     preferredMeteoSwissIds = preferredMeteoSwiss,
                     preferredImisCodes = preferredImis,
@@ -285,7 +252,7 @@ class RegionalMountainDataCoordinator @Inject constructor(
                 val itPreset = preset?.italianPreset
                 val weatherRegion = itPreset?.weatherRegion
                     ?: ItalianStationsAndWebcams.resolveWeatherRegion(effectiveLat, effectiveLon)
-                    ?: return null
+                    ?: return@withContext null
                 italyWeatherRepository.getStationsForLocation(
                     weatherRegion = weatherRegion,
                     latitude = effectiveLat,
@@ -349,16 +316,16 @@ class RegionalMountainDataCoordinator @Inject constructor(
         longitude: Double? = null,
         languageTag: String = Locale.getDefault().toLanguageTag(),
         forceRefresh: Boolean = false
-    ): RegionalAvalancheResult? {
+    ): RegionalAvalancheResult? = withContext(ioDispatcher) {
         val effectiveLat = latitude ?: preset?.latitude
         val effectiveLon = longitude ?: preset?.longitude
-        return when (country) {
+        when (country) {
             ResortCountry.SK -> {
                 val region = SlovakResortCatalog.resolveAvalancheRegion(
                     preset = preset?.slovakPreset,
                     latitude = effectiveLat,
                     longitude = effectiveLon
-                ) ?: return null
+                ) ?: return@withContext null
                 hzsAvalancheRepository.getBulletinForRegion(
                     region = region,
                     languageTag = languageTag,
@@ -377,7 +344,7 @@ class RegionalMountainDataCoordinator @Inject constructor(
                     preset = preset?.czechPreset,
                     latitude = effectiveLat,
                     longitude = effectiveLon
-                ) ?: return null
+                ) ?: return@withContext null
                 hsCzAvalancheRepository.getBulletinForRegion(
                     region = region,
                     forceRefresh = forceRefresh
@@ -394,7 +361,7 @@ class RegionalMountainDataCoordinator @Inject constructor(
                 val atPreset = preset?.austrianPreset
                 val state = atPreset?.federalState
                     ?: AustrianAvalancheCatalog.resolveStateForCoordinate(effectiveLat, effectiveLon)
-                    ?: return null
+                    ?: return@withContext null
                 austriaAvalancheRepository.getBulletinForResort(
                     state = state,
                     preferredRegionCode = atPreset?.avalancheRegionCode,
@@ -413,10 +380,10 @@ class RegionalMountainDataCoordinator @Inject constructor(
             ResortCountry.DE -> {
                 val dePreset = preset?.germanPreset
                 val regionCode = if (dePreset != null) {
-                    dePreset.avalancheRegionCode ?: return null
+                    dePreset.avalancheRegionCode ?: return@withContext null
                 } else {
                     GermanAvalancheCatalog.resolveRegionForCoordinate(effectiveLat, effectiveLon)?.code
-                        ?: return null
+                        ?: return@withContext null
                 }
                 germanyAvalancheRepository.getBulletinForRegion(
                     preferredRegionCode = regionCode,
@@ -436,7 +403,7 @@ class RegionalMountainDataCoordinator @Inject constructor(
                 val chPreset = preset?.swissPreset
                 val regionCode = chPreset?.slfAvalancheRegionCode
                     ?: SwissAvalancheCatalog.resolveRegionForCoordinate(effectiveLat, effectiveLon)?.code
-                    ?: return null
+                    ?: return@withContext null
                 switzerlandAvalancheRepository.getBulletinForRegion(
                     preferredRegionCode = regionCode,
                     appLanguageTag = languageTag,
@@ -455,7 +422,7 @@ class RegionalMountainDataCoordinator @Inject constructor(
                 val itPreset = preset?.italianPreset
                 val scope = itPreset?.avalancheScope
                     ?: ItalianAvalancheCatalog.resolveScopeForCoordinate(effectiveLat, effectiveLon)
-                    ?: return null
+                    ?: return@withContext null
                 italyAvalancheRepository.getBulletinForResort(
                     scope = scope,
                     preferredRegionCode = itPreset?.avalancheRegionCode,
@@ -474,10 +441,10 @@ class RegionalMountainDataCoordinator @Inject constructor(
             ResortCountry.PL -> {
                 val plPreset = preset?.polishPreset
                 val region = if (plPreset != null) {
-                    plPreset.avalancheRegion ?: return null
+                    plPreset.avalancheRegion ?: return@withContext null
                 } else {
                     PolishAvalancheCatalog.resolveRegionOrNull(effectiveLat, effectiveLon)
-                        ?: return null
+                        ?: return@withContext null
                 }
                 polandAvalancheRepository.getBulletinForRegion(
                     region = region,
@@ -495,10 +462,10 @@ class RegionalMountainDataCoordinator @Inject constructor(
             ResortCountry.SI -> {
                 val siPreset = preset?.slovenianPreset
                 val region = if (siPreset != null) {
-                    siPreset.avalancheRegion ?: return null
+                    siPreset.avalancheRegion ?: return@withContext null
                 } else {
                     SlovenianAvalancheCatalog.resolveRegionOrNull(effectiveLat, effectiveLon)
-                        ?: return null
+                        ?: return@withContext null
                 }
                 sloveniaAvalancheRepository.getBulletinForRegion(
                     region = region,
@@ -529,8 +496,8 @@ class RegionalMountainDataCoordinator @Inject constructor(
         latitude: Double? = null,
         longitude: Double? = null,
         forceRefresh: Boolean = false
-    ): ShmuAlertsSnapshot? {
-        return shmuAlertsRepository.getAlertsForResort(
+    ): ShmuAlertsSnapshot? = withContext(ioDispatcher) {
+        shmuAlertsRepository.getAlertsForResort(
             presetId = presetId,
             latitude = latitude,
             longitude = longitude,

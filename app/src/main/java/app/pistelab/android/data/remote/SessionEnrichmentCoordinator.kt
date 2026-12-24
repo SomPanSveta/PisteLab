@@ -13,6 +13,8 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,15 +63,34 @@ class SessionEnrichmentCoordinator @Inject constructor(
             var needsRefusion = false
             var transientFailure = false
 
-            // 1. Weather enrichment (Open-Meteo live or historical hourly up to 7 days)
+            // 1 & 2. Run Open-Meteo weather enrichment and Terrarium DEM tile preparation in parallel
+            // (neither touches segment rows; weather updates only ski_sessions weather columns while
+            // DEM prepares PNG tiles on disk).
             val missingWeather = session.weatherCode == null && (nowMs - endMs) <= MAX_WEATHER_AGE_MS
+            val hadDemOnDisk = terrariumDemSampler.hasCachedCoverageForPoints(points)
+
+            val (enrichedWeather, demLookup) = coroutineScope {
+                val weatherDeferred = if (missingWeather) {
+                    async {
+                        openMeteoWeatherService.enrichSessionWeather(
+                            sessionId = sessionId,
+                            points = points,
+                            targetEpochMs = sessionMidpointMs
+                        )
+                    }
+                } else {
+                    null
+                }
+                val demDeferred = async {
+                    runCatching {
+                        terrariumDemSampler.prepareLookupForPoints(points, networkTimeoutMs = 15_000L)
+                    }.getOrNull()
+                }
+                weatherDeferred?.await() to demDeferred.await()
+            }
+
             if (missingWeather) {
-                val enrichedWeather = openMeteoWeatherService.enrichSessionWeather(
-                    sessionId = sessionId,
-                    points = points,
-                    targetEpochMs = sessionMidpointMs
-                )
-                if (enrichedWeather) {
+                if (enrichedWeather == true) {
                     if (points.any { (it.pressureHpa ?: 0f) > 10f }) {
                         needsRefusion = true
                     }
@@ -78,11 +99,6 @@ class SessionEnrichmentCoordinator @Inject constructor(
                 }
             }
 
-            // 2. Terrarium DEM anchoring (if DEM tiles weren't yet cached when saved offline)
-            val hadDemOnDisk = terrariumDemSampler.hasCachedCoverageForPoints(points)
-            val demLookup = runCatching {
-                terrariumDemSampler.prepareLookupForPoints(points, networkTimeoutMs = 15_000L)
-            }.getOrNull()
             if (!hadDemOnDisk && demLookup != null) {
                 needsRefusion = true
             } else if (!hadDemOnDisk && demLookup == null) {

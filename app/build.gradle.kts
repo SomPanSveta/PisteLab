@@ -52,8 +52,8 @@ android {
         applicationId = "app.pistelab.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 64
-        versionName = "0.33.1"
+        versionCode = 65
+        versionName = "0.33.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -188,7 +188,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.health.connect.client)
     implementation(libs.androidx.profileinstaller)
-    "playImplementation"("com.android.billingclient:billing-ktx:8.0.0")
+    "playImplementation"(libs.play.billing.ktx)
 
     testImplementation(libs.junit4)
     testImplementation(libs.junit.jupiter.api)

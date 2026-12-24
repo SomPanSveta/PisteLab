@@ -129,7 +129,7 @@ object WearStandaloneStore {
         endedAtEpochMs: Long
     ): StandaloneFinishOutcome = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
-        val finalized: Pair<File, WearStandaloneSessionPayload>? = ioMutex.withLock {
+        val finalized: Pair<String, ByteArray>? = ioMutex.withLock {
             val sessionId = activeSessionId ?: return@withContext StandaloneFinishOutcome.NO_ACTIVE_SESSION
             val file = activeFile
             val header = activeHeader
@@ -163,13 +163,15 @@ object WearStandaloneStore {
                 header = updatedHeader,
                 points = parsed.points
             )
-            rewriteFileAtomicallyLocked(file, updatedPayload)
+            val rawUtf8Bytes = WearStandaloneSessionCodec.encodeNdjson(updatedPayload)
+                .toByteArray(StandardCharsets.UTF_8)
+            rewriteBytesAtomicallyLocked(file, rawUtf8Bytes)
             updatePendingCountLocked(appCtx)
-            file to updatedPayload
+            sessionId to rawUtf8Bytes
         }
 
         if (finalized != null) {
-            publishPayloadToDataLayer(appCtx, finalized.second)
+            publishRawBytesToDataLayer(appCtx, finalized.first, finalized.second)
             return@withContext StandaloneFinishOutcome.SAVED_AND_QUEUED
         }
         StandaloneFinishOutcome.DISCARDED_TOO_SHORT
@@ -184,7 +186,7 @@ object WearStandaloneStore {
         val payloadsToPublish = ioMutex.withLock {
             val currentActive = activeSessionId
             val files = listPendingFilesLocked(appCtx, excludeSessionId = currentActive)
-            val ready = ArrayList<WearStandaloneSessionPayload>()
+            val ready = ArrayList<Pair<String, ByteArray>>()
 
             for (file in files) {
                 val parsed = parseFileLocked(file)
@@ -193,26 +195,31 @@ object WearStandaloneStore {
                     continue
                 }
                 val needsFinalize = parsed.header.endedAtEpochMs <= parsed.header.startedAtEpochMs
-                val finalPayload = if (needsFinalize) {
+                val rawBytes = if (needsFinalize) {
                     val lastTs = parsed.points.maxOf { it.timestampEpochMs }
                     val fixedHeader = parsed.header.copy(
                         endedAtEpochMs = maxOf(lastTs, parsed.header.startedAtEpochMs)
                     )
                     val fixed = WearStandaloneSessionPayload(fixedHeader, parsed.points)
-                    rewriteFileAtomicallyLocked(file, fixed)
-                    fixed
+                    val encoded = WearStandaloneSessionCodec.encodeNdjson(fixed)
+                        .toByteArray(StandardCharsets.UTF_8)
+                    rewriteBytesAtomicallyLocked(file, encoded)
+                    encoded
                 } else {
-                    parsed
+                    runCatching { file.readBytes() }.getOrElse {
+                        WearStandaloneSessionCodec.encodeNdjson(parsed)
+                            .toByteArray(StandardCharsets.UTF_8)
+                    }
                 }
-                ready.add(finalPayload)
+                ready.add(parsed.header.sessionId to rawBytes)
             }
             updatePendingCountLocked(appCtx)
             ready
         }
 
         var published = 0
-        for (payload in payloadsToPublish) {
-            if (publishPayloadToDataLayer(appCtx, payload)) {
+        for ((sessionId, rawBytes) in payloadsToPublish) {
+            if (publishRawBytesToDataLayer(appCtx, sessionId, rawBytes)) {
                 published++
             }
         }
@@ -269,13 +276,13 @@ object WearStandaloneStore {
         }
     }
 
-    private suspend fun publishPayloadToDataLayer(
+    private suspend fun publishRawBytesToDataLayer(
         appContext: Context,
-        payload: WearStandaloneSessionPayload
+        sessionId: String,
+        rawNdjsonBytes: ByteArray
     ): Boolean {
-        val sessionId = payload.header.sessionId
         val gzipBytes = runCatching {
-            WearStandaloneSessionCodec.encodeToGzipBytes(payload)
+            WearStandaloneSessionCodec.gzipRawBytes(rawNdjsonBytes)
         }.getOrNull() ?: return false
 
         return runCatching {
@@ -302,15 +309,15 @@ object WearStandaloneStore {
         WearStandaloneSessionCodec.decodeNdjson(content)
     }.getOrNull()
 
-    private fun rewriteFileAtomicallyLocked(
+    private fun rewriteBytesAtomicallyLocked(
         targetFile: File,
-        payload: WearStandaloneSessionPayload
+        rawUtf8Bytes: ByteArray
     ) {
         val tempFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
         runCatching {
-            tempFile.writeText(WearStandaloneSessionCodec.encodeNdjson(payload), StandardCharsets.UTF_8)
+            tempFile.writeBytes(rawUtf8Bytes)
             if (!tempFile.renameTo(targetFile)) {
-                targetFile.writeText(WearStandaloneSessionCodec.encodeNdjson(payload), StandardCharsets.UTF_8)
+                targetFile.writeBytes(rawUtf8Bytes)
                 runCatching { tempFile.delete() }
             }
         }.onFailure {

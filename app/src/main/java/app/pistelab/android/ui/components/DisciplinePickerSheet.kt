@@ -60,11 +60,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun ModernDisciplineTriggerPill(
     selectedMode: SkiMode?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     allLabel: String = stringResource(R.string.history_filter_mode_all),
     secondaryLabel: String? = null,
-    fullWidth: Boolean = true,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    fullWidth: Boolean = true
 ) {
     val accent = selectedMode?.let { SkiModeUiMapper.accentColorFor(it) } ?: GlacierCyan
     val icon = selectedMode?.let { SkiModeUiMapper.iconFor(it) } ?: Icons.Outlined.DownhillSkiing

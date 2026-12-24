@@ -2,6 +2,7 @@ package app.pistelab.android.data.remote.slovenia
 
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import app.pistelab.android.data.remote.common.CachedBatchHttpLoader
 import app.pistelab.android.di.IoDispatcher
 import app.pistelab.android.domain.slovenia.SlovenianLiveFeedParser
 import app.pistelab.android.domain.slovenia.SlovenianResortCatalog
@@ -10,36 +11,26 @@ import app.pistelab.android.domain.slovenia.SlovenianResortLiveSnapshot
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Fetches and caches live lift, slope, and snow-depth operational status for all 16 verified
- * Slovenian ski resorts via a single batch HTTP request to:
- * `https://www.skiresort.info/livedatalist.json?uids=...`
- *
- * Uses a 15-minute memory + disk cache (`cacheDir/slovenia_live_cache/skiresort_si_batch.json`)
- * so opening any Slovenian resort is instant and costs only 1 HTTP request across all 16 resorts,
- * with graceful stale-cache fallback on network outage without poisoning the cache.
+ * Slovenian ski resorts via a single batch HTTP request (`skiresort.info/livedatalist.json`),
+ * backed by [CachedBatchHttpLoader].
  */
 @Singleton
 class SloveniaResortStatusRepository private constructor(
     baseOkHttpClient: OkHttpClient,
-    private val json: Json,
-    private val ioDispatcher: CoroutineDispatcher,
-    private val batchUrl: String,
-    private val cacheDirProvider: () -> File,
-    private val nowProvider: () -> Long
+    json: Json,
+    ioDispatcher: CoroutineDispatcher,
+    batchUrl: String,
+    cacheDirProvider: () -> File,
+    nowProvider: () -> Long
 ) {
 
     @Inject
@@ -80,33 +71,32 @@ class SloveniaResortStatusRepository private constructor(
         val resortsByUid: Map<Int, SlovenianResortLiveSnapshot> = emptyMap()
     )
 
-    private sealed interface HttpTextResult {
-        data class Ok(val body: String) : HttpTextResult
-        data class Error(val error: Throwable) : HttpTextResult
-    }
+    private val loader = CachedBatchHttpLoader(
+        baseOkHttpClient = baseOkHttpClient,
+        json = json,
+        ioDispatcher = ioDispatcher,
+        url = batchUrl,
+        cacheFileProvider = { File(cacheDirProvider(), "skiresort_si_batch.json") },
+        entrySerializer = CachedBatchEntry.serializer(),
+        cacheTtlMs = CACHE_TTL_MS,
+        maxChars = MAX_JSON_CHARS,
+        sourceLabel = "Slovenia resort status",
+        nowProvider = nowProvider,
+        extractFetchedAt = { it.fetchedAtEpochMs },
+        isNonEmpty = { it.resortsByUid.isNotEmpty() },
+        parseAndBuildEntry = { body, fetchedAtMs ->
+            SlovenianLiveFeedParser.parseBatchJson(body, fetchedAtMs).map { byUid ->
+                CachedBatchEntry(fetchedAtEpochMs = fetchedAtMs, resortsByUid = byUid)
+            }
+        }
+    )
 
-    private val httpClient: OkHttpClient = baseOkHttpClient.newBuilder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
-
-    private val batchMutex = Mutex()
-
-    @Volatile
-    private var memoryCache: CachedBatchEntry? = null
-
-    private val cacheDir: File by lazy { cacheDirProvider() }
-
-    /**
-     * Returns the canonical SI [ResortLiveStatusSnapshot] for [key] backed by the cached
-     * 16-resort batch feed.
-     */
     suspend fun getStatus(
         key: SlovenianResortKey,
         forceRefresh: Boolean = false
-    ): Result<ResortLiveStatusSnapshot> = withContext(ioDispatcher) {
+    ): Result<ResortLiveStatusSnapshot> {
         val preset = SlovenianResortCatalog.findByKey(key)
-        getBatch(forceRefresh = forceRefresh).map { (entry, isStale) ->
+        return loader.getOrFetch(forceRefresh).map { (entry, isStale) ->
             val snapshot = entry.resortsByUid[key.skiresortUid]
             snapshot?.toResortLiveStatusSnapshot(
                 centerLatitude = preset?.latitude,
@@ -129,144 +119,19 @@ class SloveniaResortStatusRepository private constructor(
         }
     }
 
-    /**
-     * Returns the rich [SlovenianResortLiveSnapshot] (including exact open/total slope kilometers,
-     * operating status enum, snow quality label, and last snowfall label) for [key].
-     */
     suspend fun getLiveSnapshot(
         key: SlovenianResortKey,
         forceRefresh: Boolean = false
-    ): Result<SlovenianResortLiveSnapshot> = withContext(ioDispatcher) {
-        getBatch(forceRefresh = forceRefresh).mapCatching { (entry, _) ->
+    ): Result<SlovenianResortLiveSnapshot> =
+        loader.getOrFetch(forceRefresh).mapCatching { (entry, _) ->
             entry.resortsByUid[key.skiresortUid]
                 ?: throw IllegalStateException("Slovenian resort ${key.canonicalName} (uid=${key.skiresortUid}) missing from batch feed")
         }
-    }
 
-    /**
-     * Returns all parsed Slovenian resorts from the single batch feed, keyed by SkiResort.info UID.
-     */
     suspend fun getAllResorts(
         forceRefresh: Boolean = false
-    ): Result<Map<Int, SlovenianResortLiveSnapshot>> = withContext(ioDispatcher) {
-        getBatch(forceRefresh = forceRefresh).map { (entry, _) -> entry.resortsByUid }
-    }
-
-    private suspend fun getBatch(
-        forceRefresh: Boolean
-    ): Result<Pair<CachedBatchEntry, Boolean>> {
-        val nowMs = nowProvider()
-        if (!forceRefresh) {
-            memoryCache
-                ?.takeIf { isCacheFresh(it.fetchedAtEpochMs, nowMs) && it.resortsByUid.isNotEmpty() }
-                ?.let { return Result.success(it to false) }
-        }
-
-        return batchMutex.withLock {
-            val lockedNowMs = nowProvider()
-            if (!forceRefresh) {
-                memoryCache
-                    ?.takeIf { isCacheFresh(it.fetchedAtEpochMs, lockedNowMs) && it.resortsByUid.isNotEmpty() }
-                    ?.let { return@withLock Result.success(it to false) }
-
-                val diskFresh = readDiskCache()
-                    ?.takeIf { isCacheFresh(it.fetchedAtEpochMs, lockedNowMs) && it.resortsByUid.isNotEmpty() }
-                if (diskFresh != null) {
-                    memoryCache = diskFresh
-                    return@withLock Result.success(diskFresh to false)
-                }
-            }
-
-            val staleFallback = memoryCache ?: readDiskCache()
-            val fetched = when (val http = executeGetText(batchUrl)) {
-                is HttpTextResult.Ok -> SlovenianLiveFeedParser.parseBatchJson(
-                    rawJson = http.body,
-                    fetchedAtEpochMs = lockedNowMs
-                )
-                is HttpTextResult.Error -> Result.failure(http.error)
-            }
-
-            fetched.fold(
-                onSuccess = { byUid ->
-                    val entry = CachedBatchEntry(
-                        fetchedAtEpochMs = lockedNowMs,
-                        resortsByUid = byUid
-                    )
-                    memoryCache = entry
-                    writeDiskCache(entry)
-                    Result.success(entry to false)
-                },
-                onFailure = { err ->
-                    if (staleFallback != null && staleFallback.resortsByUid.isNotEmpty()) {
-                        Result.success(staleFallback to true)
-                    } else {
-                        Result.failure(err)
-                    }
-                }
-            )
-        }
-    }
-
-    private fun executeGetText(url: String): HttpTextResult {
-        return try {
-            val request = Request.Builder()
-                .url(url)
-                .header("Accept", "application/json, */*")
-                .get()
-                .build()
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    HttpTextResult.Error(
-                        IllegalStateException("Slovenia resort status HTTP ${response.code} for $url")
-                    )
-                } else {
-                    val body = response.body?.string()
-                    when {
-                        body.isNullOrBlank() -> HttpTextResult.Error(
-                            IllegalStateException("Empty Slovenia resort status response for $url")
-                        )
-                        body.length > MAX_JSON_CHARS -> HttpTextResult.Error(
-                            IllegalStateException("Slovenia resort status payload exceeds size limit")
-                        )
-                        else -> HttpTextResult.Ok(body)
-                    }
-                }
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            HttpTextResult.Error(t)
-        }
-    }
-
-    private fun isCacheFresh(fetchedAtEpochMs: Long, nowMs: Long): Boolean {
-        val ageMs = nowMs - fetchedAtEpochMs
-        return ageMs in 0..CACHE_TTL_MS
-    }
-
-    private fun cacheFile(): File = File(cacheDir, "skiresort_si_batch.json")
-
-    private fun readDiskCache(): CachedBatchEntry? {
-        val file = cacheFile()
-        if (!file.isFile || file.length() == 0L) return null
-        return runCatching {
-            json.decodeFromString(CachedBatchEntry.serializer(), file.readText(Charsets.UTF_8))
-        }.getOrNull()
-    }
-
-    private fun writeDiskCache(entry: CachedBatchEntry) {
-        runCatching {
-            val file = cacheFile()
-            file.parentFile?.mkdirs()
-            val payload = json.encodeToString(CachedBatchEntry.serializer(), entry)
-            val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.writeText(payload, Charsets.UTF_8)
-            if (!tmp.renameTo(file)) {
-                file.writeText(payload, Charsets.UTF_8)
-                tmp.delete()
-            }
-        }
-    }
+    ): Result<Map<Int, SlovenianResortLiveSnapshot>> =
+        loader.getOrFetch(forceRefresh).map { (entry, _) -> entry.resortsByUid }
 
     companion object {
         const val CACHE_TTL_MS = 15L * 60L * 1_000L

@@ -1,17 +1,13 @@
 package app.pistelab.android.domain.croatia
 
-import java.io.StringReader
+import app.pistelab.android.domain.common.SecureXmlDomSupport
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import javax.xml.XMLConstants
-import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
-import org.w3c.dom.Node
-import org.xml.sax.InputSource
 
 /**
  * Pure-Kotlin XXE-safe XML parser for official DHMZ (Croatian Meteorological and Hydrological
@@ -254,34 +250,14 @@ object DhmzWeatherXmlParser {
         )
     }
 
-    private fun parseXmlSafely(rawXml: String): org.w3c.dom.Document {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = false
-            isXIncludeAware = false
-            isExpandEntityReferences = false
-            runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
-            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-            runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
-        }
-        val builder = factory.newDocumentBuilder()
-        return builder.parse(InputSource(StringReader(rawXml)))
-    }
+    private fun parseXmlSafely(rawXml: String): org.w3c.dom.Document =
+        SecureXmlDomSupport.parseXmlDocument(rawXml, namespaceAware = false)
 
-    private fun Element.firstChildElement(tagName: String): Element? {
-        val children = childNodes
-        for (i in 0 until children.length) {
-            val node = children.item(i)
-            if (node.nodeType == Node.ELEMENT_NODE && node.nodeName.equals(tagName, ignoreCase = true)) {
-                return node as Element
-            }
-        }
-        return null
-    }
+    private fun Element.firstChildElement(tagName: String): Element? =
+        SecureXmlDomSupport.firstChildElement(this, tagName, ignoreCase = true)
 
     private fun Element.childText(tagName: String): String? =
-        firstChildElement(tagName)?.textContent
+        SecureXmlDomSupport.childText(this, tagName, ignoreCase = true)
 
     private fun String.stripStationPressureMarker(): String =
         trim().removeSuffix("*").trim()

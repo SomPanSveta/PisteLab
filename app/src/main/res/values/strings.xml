@@ -16,7 +16,6 @@
     <string name="language_name_zh_cn" translatable="false">简体中文</string>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Track</string>
-    <string name="nav_group">Group</string>
     <string name="nav_history">History</string>
     <string name="nav_settings">Settings</string>
     <!-- Live Tracking screen & state badges -->
@@ -1084,10 +1083,8 @@
     <string name="cloud_backup_restore_action">Restore from cloud</string>
     <string name="cloud_backup_disconnect_action">Disconnect</string>
     <string name="cloud_backup_reconnect_action">Reconnect</string>
-    <string name="cloud_backup_success_format">Cloud backup complete: %1$s, %2$d gear items.</string>
     <string name="cloud_backup_restore_success_format">Restored %1$d new ski days (%2$d already on device), %3$d gear items.</string>
     <string name="cloud_backup_disconnected_feedback">Automatic cloud backup disconnected.</string>
-    <string name="cloud_backup_destination_saved_feedback">Cloud destination connected: %1$s</string>
     <string name="cloud_backup_error_auth_failed">Authentication failed. Check your WebDAV username and password.</string>
     <string name="cloud_backup_error_network">Network unavailable or server unreachable. PisteLab will retry automatically.</string>
     <string name="cloud_backup_error_permission_revoked">Storage access expired or was revoked. Tap Reconnect to grant access again.</string>
@@ -1294,7 +1291,6 @@
     <string name="live_status_osm_tags_only_body">No built-in live operator feed is available for this resort. Statuses below come from community OpenStreetMap tags.</string>
     <string name="live_status_stale_cache_banner">Offline – showing last cached status</string>
     <string name="live_status_wind_advisory_high_title">High summit wind advisory (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">Summit gusts exceed safe lift thresholds. Upper gondolas and ridge chairlifts may experience wind holds.</string>
     <string name="live_status_wind_advisory_normal">Current summit wind (Open-Meteo): %1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">just now</string>
@@ -1574,7 +1570,6 @@
     <string name="resort_search_placeholder">Search 114 resorts…</string>
     <string name="resort_search_clear_cd">Clear search</string>
     <string name="resort_search_no_results">No matching resorts found</string>
-    <string name="resort_section_favorites_recent">Pinned &amp; Recent</string>
     <string name="resort_pin_cd">Pin favorite resort</string>
     <string name="resort_unpin_cd">Unpin favorite resort</string>
     <string name="prestart_setup_picker_title">Activity &amp; Gear</string>

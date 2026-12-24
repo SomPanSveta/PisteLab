@@ -9,6 +9,7 @@ import java.util.Locale
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /**
  * Header metadata written on line 1 of a standalone Wear OS NDJSON session file.
@@ -165,27 +166,27 @@ object WearStandaloneSessionCodec {
             0.0
         }
         val bearing = if (point.bearingDeg.isFinite()) point.bearingDeg.toDouble() else 0.0
-        val hasSpeedFlag = if (point.hasSpeed) "1" else "0"
-        val pressureStr = point.pressureHpa
+        val hasSpeedFlag = if (point.hasSpeed) '1' else '0'
+        val validPressure = point.pressureHpa
             ?.takeIf { it.isFinite() && it in MIN_VALID_PRESSURE_HPA..MAX_VALID_PRESSURE_HPA }
-            ?.let { formatFixed(it.toDouble(), decimals = 2) }
-            .orEmpty()
-        val hrStr = point.heartRateBpm
-            ?.takeIf(WearSyncCodec::isValidHeartRateBpm)
-            ?.toString()
-            .orEmpty()
+        val validHr = point.heartRateBpm?.takeIf(WearSyncCodec::isValidHeartRateBpm)
 
         return buildString(80) {
             append(ts).append(',')
-            append(formatFixed(lat, decimals = 6)).append(',')
-            append(formatFixed(lon, decimals = 6)).append(',')
-            append(formatFixed(alt, decimals = 2)).append(',')
-            append(formatFixed(acc, decimals = 2)).append(',')
-            append(formatFixed(speed, decimals = 3)).append(',')
-            append(formatFixed(bearing, decimals = 1)).append(',')
+            appendFixed(lat, decimals = 6).append(',')
+            appendFixed(lon, decimals = 6).append(',')
+            appendFixed(alt, decimals = 2).append(',')
+            appendFixed(acc, decimals = 2).append(',')
+            appendFixed(speed, decimals = 3).append(',')
+            appendFixed(bearing, decimals = 1).append(',')
             append(hasSpeedFlag).append(',')
-            append(pressureStr).append(',')
-            append(hrStr)
+            if (validPressure != null) {
+                appendFixed(validPressure.toDouble(), decimals = 2)
+            }
+            append(',')
+            if (validHr != null) {
+                append(validHr)
+            }
         }
     }
 
@@ -285,17 +286,18 @@ object WearStandaloneSessionCodec {
         )
     }
 
-    fun encodeToGzipBytes(
-        header: WearStandaloneSessionHeader,
-        points: List<WearStandaloneTrackPoint>
-    ): ByteArray {
-        val raw = encodeNdjson(header, points).toByteArray(StandardCharsets.UTF_8)
-        val out = ByteArrayOutputStream(maxOf(256, raw.size / 3))
+    fun gzipRawBytes(rawUtf8Bytes: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream(maxOf(256, rawUtf8Bytes.size / 3))
         GZIPOutputStream(out).use { gzip ->
-            gzip.write(raw)
+            gzip.write(rawUtf8Bytes)
         }
         return out.toByteArray()
     }
+
+    fun encodeToGzipBytes(
+        header: WearStandaloneSessionHeader,
+        points: List<WearStandaloneTrackPoint>
+    ): ByteArray = gzipRawBytes(encodeNdjson(header, points).toByteArray(StandardCharsets.UTF_8))
 
     fun encodeToGzipBytes(payload: WearStandaloneSessionPayload): ByteArray =
         encodeToGzipBytes(payload.header, payload.points)
@@ -368,15 +370,37 @@ object WearStandaloneSessionCodec {
         )
     }
 
-    private fun formatFixed(value: Double, decimals: Int): String {
-        val clean = if (abs(value) < 1e-12) 0.0 else value
-        val formatted = String.format(Locale.US, "%.${decimals}f", clean)
-        val trimmed = if (formatted.contains('.')) {
-            formatted.trimEnd('0').trimEnd('.')
-        } else {
-            formatted
+    private val POW10 = longArrayOf(1L, 10L, 100L, 1_000L, 10_000L, 100_000L, 1_000_000L)
+
+    private fun StringBuilder.appendFixed(value: Double, decimals: Int): StringBuilder {
+        val clean = if (!value.isFinite() || abs(value) < 1e-12) 0.0 else value
+        if (decimals !in 1..6 || abs(clean) >= 1e9) {
+            val formatted = String.format(Locale.US, "%.${decimals}f", clean)
+            val trimmed = if (formatted.contains('.')) formatted.trimEnd('0').trimEnd('.') else formatted
+            append(if (trimmed == "-0") "0" else trimmed)
+            return this
         }
-        return if (trimmed == "-0") "0" else trimmed
+        val scale = POW10[decimals]
+        val scaled = (abs(clean) * scale).roundToLong()
+        if (scaled == 0L) {
+            append('0')
+            return this
+        }
+        if (clean < 0.0) {
+            append('-')
+        }
+        append(scaled / scale)
+        var frac = (scaled % scale).toInt()
+        if (frac > 0) {
+            append('.')
+            var divisor = (scale / 10L).toInt()
+            while (divisor > 0 && frac > 0) {
+                append(('0'.code + (frac / divisor)).toChar())
+                frac %= divisor
+                divisor /= 10
+            }
+        }
+        return this
     }
 
     private fun escapeJsonString(input: String): String {

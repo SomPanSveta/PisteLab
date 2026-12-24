@@ -2,7 +2,6 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">记录</string>
-    <string name="nav_group">群组</string>
     <string name="nav_history">历史</string>
     <string name="nav_settings">设置</string>
     <!-- Live Tracking screen & state badges -->
@@ -1050,10 +1049,8 @@
     <string name="cloud_backup_restore_action">从云端恢复</string>
     <string name="cloud_backup_disconnect_action">断开连接</string>
     <string name="cloud_backup_reconnect_action">重新连接</string>
-    <string name="cloud_backup_success_format">云端备份完成：%1$s，%2$d 件装备。</string>
     <string name="cloud_backup_restore_success_format">已恢复 %1$d 个新滑雪日（%2$d 个已在设备中），%3$d 件装备。</string>
     <string name="cloud_backup_disconnected_feedback">已断开自动云端备份。</string>
-    <string name="cloud_backup_destination_saved_feedback">已连接云端目标：%1$s</string>
     <string name="cloud_backup_error_auth_failed">身份验证失败。请检查 WebDAV 用户名和密码。</string>
     <string name="cloud_backup_error_network">网络不可用或服务器无法连接。PisteLab 将自动重试。</string>
     <string name="cloud_backup_error_permission_revoked">存储访问权限已过期或被撤销。请点击“重新连接”再次授权。</string>
@@ -1258,7 +1255,6 @@
     <string name="live_status_osm_tags_only_body">该雪场暂无内置实时数据源。以下状态来自 OpenStreetMap 社区标签。</string>
     <string name="live_status_stale_cache_banner">离线 – 显示最近缓存状态</string>
     <string name="live_status_wind_advisory_high_title">山顶强风预警 (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">山顶阵风超过缆车安全阈值，高海拔吊厢和山脊吊椅可能因大风暂停运行。</string>
     <string name="live_status_wind_advisory_normal">当前山顶风速 (Open-Meteo)：%1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">刚刚</string>
@@ -1536,7 +1532,6 @@
     <string name="resort_search_placeholder">搜索 114 个雪场…</string>
     <string name="resort_search_clear_cd">清除搜索</string>
     <string name="resort_search_no_results">未找到匹配的雪场</string>
-    <string name="resort_section_favorites_recent">收藏与最近</string>
     <string name="resort_pin_cd">收藏雪场</string>
     <string name="resort_unpin_cd">取消收藏</string>
     <string name="prestart_setup_picker_title">运动与装备</string>

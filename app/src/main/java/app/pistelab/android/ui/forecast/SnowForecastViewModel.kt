@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -839,8 +840,13 @@ class SnowForecastViewModel @Inject constructor(
 
         val appLocale = UnitFormatter.activeAppLocale()
         regionalLiveJob = viewModelScope.launch {
+            val prefs = runCatching { userPreferencesRepository.userPreferences.first() }.getOrNull()
+            val allowLiveFacilities = forceRefresh || prefs == null || prefs.showLiftStatus || prefs.showPisteStatus
+            val allowWeather = forceRefresh || prefs == null || prefs.showWeatherInfo
+            val allowAvalanche = forceRefresh || prefs == null || prefs.showAvalancheInfo
+
             // 1. Built-in live lifts/slopes/snow/wait status (keep map overlay untouched)
-            if (matchedPreset?.liveFeedTarget != null) {
+            if (matchedPreset?.liveFeedTarget != null && allowLiveFacilities) {
                 launch {
                     val liveSnap = runCatching {
                         resortLiveStatusRepository.getLiveStatus(
@@ -859,38 +865,42 @@ class SnowForecastViewModel @Inject constructor(
                 }
             }
 
-            // 2. Country-routed real-time mountain weather stations + EAWS avalanche bulletin (SK / CZ / AT)
+            // 2. Country-routed real-time mountain weather stations + EAWS avalanche bulletin
             if (country != null) {
-                launch {
-                    val weatherResult = regionalMountainDataCoordinator.getWeatherStations(
-                        country = country,
-                        preset = matchedPreset,
-                        latitude = resort.latitude,
-                        longitude = resort.longitude,
-                        forceRefresh = forceRefresh
-                    )
-                    if (weatherResult != null) {
-                        regionalLiveFlow.update { current ->
-                            if (current.targetKey == targetKey) current.copy(weatherResult = weatherResult) else current
+                if (allowWeather) {
+                    launch {
+                        val weatherResult = regionalMountainDataCoordinator.getWeatherStations(
+                            country = country,
+                            preset = matchedPreset,
+                            latitude = resort.latitude,
+                            longitude = resort.longitude,
+                            forceRefresh = forceRefresh
+                        )
+                        if (weatherResult != null) {
+                            regionalLiveFlow.update { current ->
+                                if (current.targetKey == targetKey) current.copy(weatherResult = weatherResult) else current
+                            }
                         }
                     }
                 }
-                launch {
-                    val avalancheResult = regionalMountainDataCoordinator.getAvalancheBulletin(
-                        country = country,
-                        preset = matchedPreset,
-                        latitude = resort.latitude,
-                        longitude = resort.longitude,
-                        languageTag = appLocale.toLanguageTag(),
-                        forceRefresh = forceRefresh
-                    )
-                    if (avalancheResult != null) {
-                        regionalLiveFlow.update { current ->
-                            if (current.targetKey == targetKey) current.copy(avalancheResult = avalancheResult) else current
+                if (allowAvalanche) {
+                    launch {
+                        val avalancheResult = regionalMountainDataCoordinator.getAvalancheBulletin(
+                            country = country,
+                            preset = matchedPreset,
+                            latitude = resort.latitude,
+                            longitude = resort.longitude,
+                            languageTag = appLocale.toLanguageTag(),
+                            forceRefresh = forceRefresh
+                        )
+                        if (avalancheResult != null) {
+                            regionalLiveFlow.update { current ->
+                                if (current.targetKey == targetKey) current.copy(avalancheResult = avalancheResult) else current
+                            }
                         }
                     }
                 }
-                if (country == ResortCountry.SK) {
+                if (country == ResortCountry.SK && allowWeather) {
                     launch {
                         val shmuAlerts = regionalMountainDataCoordinator.getSlovakiaWeatherAlerts(
                             presetId = matchedPreset?.id,
@@ -1447,12 +1457,11 @@ class SnowForecastViewModel @Inject constructor(
             todayLocal -> UiText.StringResource(R.string.snow_forecast_today)
             todayLocal.plusDays(1) -> UiText.StringResource(R.string.snow_forecast_tomorrow)
             else -> {
-                val pattern = if (locale.country.equals("US", ignoreCase = true)) {
-                    "EEE, MMM d"
-                } else {
-                    "EEE, d MMM"
+                val isUs = locale.country.equals("US", ignoreCase = true)
+                val formatter = cachedDayHeadingFormatters.computeIfAbsent("${locale.toLanguageTag()}|$isUs") {
+                    DateTimeFormatter.ofPattern(if (isUs) "EEE, MMM d" else "EEE, d MMM", locale)
                 }
-                val formatted = date.format(DateTimeFormatter.ofPattern(pattern, locale))
+                val formatted = date.format(formatter)
                     .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
                 UiText.DynamicString(formatted)
             }
@@ -1496,5 +1505,6 @@ class SnowForecastViewModel @Inject constructor(
         private const val SEARCH_DEBOUNCE_MS = 350L
         private const val FREEZING_MARGIN_METERS = 200.0
         private const val FREEZING_GAUGE_HALF_SPAN_METERS = 1_000.0
+        private val cachedDayHeadingFormatters = java.util.concurrent.ConcurrentHashMap<String, DateTimeFormatter>()
     }
 }

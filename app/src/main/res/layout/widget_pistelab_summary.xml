@@ -53,8 +53,10 @@
         android:layout_marginTop="8dp"
         android:layout_marginBottom="8dp"
         android:layout_weight="1"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        tools:ignore="NestedWeights">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -80,7 +82,7 @@
                 android:maxLines="1"
                 android:text="@string/history_season_metric_distance"
                 android:textColor="#FFA0B0C0"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -108,7 +110,7 @@
                 android:maxLines="1"
                 android:text="@string/tracking_metric_vertical_drop"
                 android:textColor="#FFA0B0C0"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -136,7 +138,7 @@
                 android:maxLines="1"
                 android:text="@string/history_season_metric_runs"
                 android:textColor="#FFA0B0C0"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
 

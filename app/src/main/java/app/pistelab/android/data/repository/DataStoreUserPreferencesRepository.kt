@@ -21,6 +21,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @Singleton
@@ -81,6 +82,7 @@ class DataStoreUserPreferencesRepository @Inject constructor(
                 isSupporter = prefs[Keys.IS_SUPPORTER] ?: false
             )
         }
+        .distinctUntilChanged()
 
     override suspend fun setMeasurementSystem(system: MeasurementSystem) {
         dataStore.edit { prefs ->

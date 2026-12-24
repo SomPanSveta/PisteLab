@@ -2,7 +2,6 @@
 <resources>
     <!-- Bottom navigation -->
     <string name="nav_live_tracking">Zapis</string>
-    <string name="nav_group">Grupa</string>
     <string name="nav_history">Historia</string>
     <string name="nav_settings">Ustawienia</string>
     <!-- Live Tracking screen & state badges -->
@@ -1077,10 +1076,8 @@
     <string name="cloud_backup_restore_action">Przywróć z chmury</string>
     <string name="cloud_backup_disconnect_action">Rozłącz</string>
     <string name="cloud_backup_reconnect_action">Połącz ponownie</string>
-    <string name="cloud_backup_success_format">Kopia w chmurze ukończona: %1$s, %2$d pozycji sprzętu.</string>
     <string name="cloud_backup_restore_success_format">Przywrócono %1$d nowych dni (%2$d już na urządzeniu), %3$d pozycji sprzętu.</string>
     <string name="cloud_backup_disconnected_feedback">Automatyczna kopia w chmurze została rozłączona.</string>
-    <string name="cloud_backup_destination_saved_feedback">Połączono cel kopii w chmurze: %1$s</string>
     <string name="cloud_backup_error_auth_failed">Błąd uwierzytelniania. Sprawdź nazwę użytkownika i hasło WebDAV.</string>
     <string name="cloud_backup_error_network">Brak sieci lub serwer nie odpowiada. PisteLab ponowi próbę automatycznie.</string>
     <string name="cloud_backup_error_permission_revoked">Dostęp do pamięci wygasł lub został cofnięty. Stuknij Połącz ponownie.</string>
@@ -1291,7 +1288,6 @@
     <string name="live_status_osm_tags_only_body">Dla tego ośrodka nie ma wbudowanego źródła na żywo. Poniższe statusy pochodzą ze społecznościowych tagów OpenStreetMap.</string>
     <string name="live_status_stale_cache_banner">Offline – pokazano ostatni zapisany status</string>
     <string name="live_status_wind_advisory_high_title">Ostrzeżenie o silnym wietrze na szczycie (%1$s)</string>
-    <string name="live_status_wind_advisory_high_body">Porywy wiatru na szczycie przekraczają bezpieczne limity. Górne koleje i wyciągi mogą zostać wstrzymane.</string>
     <string name="live_status_wind_advisory_normal">Bieżący wiatr na szczycie (Open-Meteo): %1$s</string>
     <string name="live_status_source_updated_format">%1$s · %2$s</string>
     <string name="live_status_age_just_now">przed chwilą</string>
@@ -1575,7 +1571,6 @@
     <string name="resort_search_placeholder">Szukaj wśród 114 ośrodków…</string>
     <string name="resort_search_clear_cd">Wyczyść wyszukiwanie</string>
     <string name="resort_search_no_results">Nie znaleziono pasujących ośrodków</string>
-    <string name="resort_section_favorites_recent">Przypięte i ostatnie</string>
     <string name="resort_pin_cd">Przypnij ulubiony ośrodek</string>
     <string name="resort_unpin_cd">Odepnij ulubiony ośrodek</string>
     <string name="prestart_setup_picker_title">Dyscyplina i sprzęt</string>

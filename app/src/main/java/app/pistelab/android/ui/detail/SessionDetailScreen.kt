@@ -89,8 +89,8 @@ fun SessionDetailScreen(
     onNavigateBack: () -> Unit,
     onOpenTrim: (String) -> Unit,
     onOpenRunCompare: (sessionId: String, initialSegmentId: String, targetSegmentBId: String) -> Unit,
-    onOpenReplay: (sessionId: String, segmentId: String, segmentIdsCsv: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier,
+    onOpenReplay: (sessionId: String, segmentId: String, segmentIdsCsv: String) -> Unit = { _, _, _ -> },
     viewModel: SessionDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -447,7 +447,8 @@ fun SessionDetailScreen(
                                 } else {
                                     itemsIndexed(
                                         items = state.runs,
-                                        key = { _, run -> run.segmentId }
+                                        key = { _, run -> run.segmentId },
+                                        contentType = { _, _ -> "run_card" }
                                     ) { index, run ->
                                         val isRunExpanded = state.expandedRunSegmentId == run.segmentId
                                         ExpandableRunCard(
