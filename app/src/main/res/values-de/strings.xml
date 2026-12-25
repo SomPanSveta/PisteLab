@@ -1589,4 +1589,14 @@
     <string name="group_extend_room_24h_action">+24 Std. verlängern</string>
     <string name="group_extend_room_max_reached">Max. 7 Tage</string>
     <string name="group_room_extended_snackbar">Raum für die gesamte Gruppe um 24 Std. verlängert</string>
+    <string name="detail_day_note_add">Tagesnotiz hinzufügen</string>
+    <string name="detail_day_note_dialog_title">Tagesnotiz &amp; Tag</string>
+    <string name="detail_day_note_hint">z. B. Knietiefer Powder, Kaiserwetter</string>
+    <string name="detail_day_note_clear">Löschen</string>
+    <string name="skicard_note_label">Karten-Notiz / Tag</string>
+    <string name="skicard_day_photos_label">Tagesfotos</string>
+    <string name="day_note_preset_powder">Knietiefer Powder</string>
+    <string name="day_note_preset_bluebird">Kaiserwetter</string>
+    <string name="day_note_preset_first_tracks">Erste Spur</string>
+    <string name="day_note_preset_groomers">Frische Pisten</string>
 </resources>

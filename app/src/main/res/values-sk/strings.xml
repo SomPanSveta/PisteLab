@@ -1615,4 +1615,14 @@
     <string name="group_extend_room_24h_action">Predĺžiť +24 h</string>
     <string name="group_extend_room_max_reached">Max. 7 dní</string>
     <string name="group_room_extended_snackbar">Miestnosť predĺžená o 24 h pre celú skupinu</string>
+    <string name="detail_day_note_add">Pridať poznámku dňa</string>
+    <string name="detail_day_note_dialog_title">Poznámka a tag dňa</string>
+    <string name="detail_day_note_hint">napr. Prašan po kolená, azúro na vrchole</string>
+    <string name="detail_day_note_clear">Vymazať</string>
+    <string name="skicard_note_label">Popis / tag na karte</string>
+    <string name="skicard_day_photos_label">Fotky dňa</string>
+    <string name="day_note_preset_powder">Prašan po kolená</string>
+    <string name="day_note_preset_bluebird">Azúro na svahu</string>
+    <string name="day_note_preset_first_tracks">Prvá stopa</string>
+    <string name="day_note_preset_groomers">Čerstvý mančester</string>
 </resources>

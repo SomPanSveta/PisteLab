@@ -9,9 +9,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,32 +24,41 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,15 +66,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import app.pistelab.android.R
 import app.pistelab.android.data.export.SkiCardAspectRatio
 import app.pistelab.android.data.export.SkiCardMetricSlot
 import app.pistelab.android.data.export.SkiCardRenderSpec
+import app.pistelab.android.data.repository.SessionNoteRepository
+import app.pistelab.android.domain.model.SessionPhotoPin
 import app.pistelab.android.ui.history.TrackSilhouetteUi
 import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.asString
@@ -72,13 +88,171 @@ import app.pistelab.android.ui.theme.OledBlack
 import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.PisteLabDimens
 import app.pistelab.android.ui.theme.SurfaceCard
-import app.pistelab.android.ui.theme.TextSecondary
+import app.pistelab.android.ui.theme.SurfaceElevated
 import app.pistelab.android.ui.theme.TextPrimary
+import app.pistelab.android.ui.theme.TextSecondary
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val DAY_NOTE_PRESET_RES_IDS: List<Int> = listOf(
+    R.string.day_note_preset_powder,
+    R.string.day_note_preset_bluebird,
+    R.string.day_note_preset_first_tracks,
+    R.string.day_note_preset_groomers
+)
+
+@Composable
+internal fun DayNoteOverviewPill(
+    dayNote: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasNote = !dayNote.isNullOrBlank()
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = if (hasNote) GlacierCyan.copy(alpha = 0.10f) else SurfaceCard,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (hasNote) GlacierCyan.copy(alpha = 0.45f) else BorderSubtle
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (hasNote) "“$dayNote”" else stringResource(R.string.detail_day_note_add),
+                style = MaterialTheme.typography.bodyMedium,
+                fontStyle = if (hasNote) FontStyle.Italic else FontStyle.Normal,
+                color = if (hasNote) TextPrimary else TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            )
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = stringResource(R.string.detail_day_note_dialog_title),
+                tint = if (hasNote) GlacierCyan else TextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DayNoteEditorDialog(
+    initialNote: String,
+    onSave: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var noteText by rememberSaveable(initialNote) { mutableStateOf(initialNote) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceElevated,
+        title = {
+            Text(
+                text = stringResource(R.string.detail_day_note_dialog_title),
+                color = TextPrimary
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it.take(SessionNoteRepository.MAX_NOTE_LENGTH) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.detail_day_note_hint),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (noteText.isNotEmpty()) {
+                            IconButton(onClick = { noteText = "" }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.detail_day_note_clear),
+                                    tint = TextSecondary
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    DAY_NOTE_PRESET_RES_IDS.forEach { presetRes ->
+                        val presetText = stringResource(presetRes)
+                        val selected = noteText.trim().equals(presetText, ignoreCase = true)
+                        FilterChip(
+                            selected = selected,
+                            onClick = { noteText = presetText },
+                            label = {
+                                Text(
+                                    text = presetText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = SurfaceCard,
+                                labelColor = TextSecondary,
+                                selectedContainerColor = GlacierCyan,
+                                selectedLabelColor = OnGlacierCyan
+                            )
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(noteText) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GlacierCyan,
+                    contentColor = OnGlacierCyan
+                )
+            ) {
+                Text(stringResource(R.string.dialog_action_save))
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (initialNote.isNotBlank()) {
+                    TextButton(onClick = { onSave(null) }) {
+                        Text(
+                            text = stringResource(R.string.detail_day_note_clear),
+                            color = TextSecondary
+                        )
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.dialog_action_cancel),
+                        color = TextSecondary
+                    )
+                }
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SkiCardShareDialog(
     state: SessionDetailUiState,
@@ -86,10 +260,15 @@ fun SkiCardShareDialog(
     onRenderBitmap: suspend (SkiCardRenderSpec) -> Bitmap,
     onShareBitmap: (Bitmap, SkiCardRenderSpec) -> Unit,
     onDismiss: () -> Unit,
-    initialPhotoUri: Uri? = null
+    initialPhotoUri: Uri? = null,
+    onSaveDayNote: ((String?) -> Unit)? = null,
+    decodePhotoThumbnail: (suspend (String) -> Bitmap?)? = null
 ) {
     var selectedAspect by remember { mutableStateOf(SkiCardAspectRatio.STORY_9_16) }
     var selectedPhotoUri by remember(initialPhotoUri) { mutableStateOf<Uri?>(initialPhotoUri) }
+    var cardNoteText by rememberSaveable(state.sessionId, state.dayNote) {
+        mutableStateOf(state.dayNote.orEmpty())
+    }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(true) }
 
@@ -140,6 +319,10 @@ fun SkiCardShareDialog(
         }.getOrDefault("session")
     }
 
+    val normalizedCardNote = remember(cardNoteText) {
+        SessionNoteRepository.normalizeNote(cardNoteText)
+    }
+
     val currentSpec = remember(
         state.rawTitle,
         state.dateText,
@@ -147,6 +330,7 @@ fun SkiCardShareDialog(
         modeBadge,
         modeBadgeAccent,
         conditionsLine,
+        normalizedCardNote,
         selectedAspect,
         selectedPhotoUri,
         silhouette,
@@ -185,6 +369,7 @@ fun SkiCardShareDialog(
             subtitleDate = state.dateText,
             modeBadgeText = modeBadge,
             conditionsLine = conditionsLine,
+            dayNote = normalizedCardNote,
             aspectRatio = selectedAspect,
             backgroundPhotoUri = selectedPhotoUri,
             silhouette = silhouette,
@@ -220,8 +405,15 @@ fun SkiCardShareDialog(
         isRendering = false
     }
 
+    val persistAndDismiss = {
+        if (normalizedCardNote != state.dayNote) {
+            onSaveDayNote?.invoke(normalizedCardNote)
+        }
+        onDismiss()
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = persistAndDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -251,7 +443,7 @@ fun SkiCardShareDialog(
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = persistAndDismiss) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.detail_back_desc),
@@ -352,6 +544,101 @@ fun SkiCardShareDialog(
                     }
                 }
 
+                // Quick-pick strip of photos already attached to this ski day
+                if (state.photoPins.isNotEmpty() && decodePhotoThumbnail != null) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.skicard_day_photos_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(
+                                items = state.photoPins,
+                                key = { it.id },
+                                contentType = { "day_photo_thumb" }
+                            ) { pin ->
+                                SkiCardDayPhotoThumb(
+                                    pin = pin,
+                                    isSelected = selectedPhotoUri?.toString() == pin.contentUri,
+                                    decodeThumbnail = decodePhotoThumbnail,
+                                    onClick = { selectedPhotoUri = pin.contentUri.toUri() }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Custom caption / tag input + 1-tap preset chips
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = cardNoteText,
+                        onValueChange = { cardNoteText = it.take(SessionNoteRepository.MAX_NOTE_LENGTH) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.skicard_note_label),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.detail_day_note_hint),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        singleLine = true,
+                        trailingIcon = {
+                            if (cardNoteText.isNotEmpty()) {
+                                IconButton(onClick = { cardNoteText = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.detail_day_note_clear),
+                                        tint = TextSecondary
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        DAY_NOTE_PRESET_RES_IDS.forEach { presetRes ->
+                            val presetText = stringResource(presetRes)
+                            val isSelected = cardNoteText.trim().equals(presetText, ignoreCase = true)
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { cardNoteText = if (isSelected) "" else presetText },
+                                label = {
+                                    Text(
+                                        text = presetText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = SurfaceCard,
+                                    labelColor = TextSecondary,
+                                    selectedContainerColor = GlacierCyan,
+                                    selectedLabelColor = OnGlacierCyan
+                                )
+                            )
+                        }
+                    }
+                }
+
                 // Live Preview Box
                 val ratioFloat = if (selectedAspect == SkiCardAspectRatio.STORY_9_16) {
                     9f / 16f
@@ -386,6 +673,9 @@ fun SkiCardShareDialog(
                     onClick = {
                         val bmp = previewBitmap
                         if (bmp != null) {
+                            if (normalizedCardNote != state.dayNote) {
+                                onSaveDayNote?.invoke(normalizedCardNote)
+                            }
                             onShareBitmap(bmp, currentSpec)
                         }
                     },
@@ -412,6 +702,52 @@ fun SkiCardShareDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SkiCardDayPhotoThumb(
+    pin: SessionPhotoPin,
+    isSelected: Boolean,
+    decodeThumbnail: suspend (String) -> Bitmap?,
+    onClick: () -> Unit
+) {
+    var thumb by remember(pin.contentUri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(pin.contentUri) {
+        thumb = runCatching { decodeThumbnail(pin.contentUri) }.getOrNull()
+    }
+
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = Modifier
+            .size(62.dp)
+            .clip(shape)
+            .background(SurfaceCard)
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) GlacierCyan else BorderSubtle,
+                shape = shape
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        val loaded = thumb
+        if (loaded != null && !loaded.isRecycled) {
+            val img = remember(loaded) { loaded.asImageBitmap() }
+            Image(
+                bitmap = img,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.PhotoLibrary,
+                contentDescription = null,
+                tint = TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

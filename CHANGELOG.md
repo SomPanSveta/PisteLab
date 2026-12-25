@@ -3,6 +3,18 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.34.0] - 2026-12-24
+
+### Added
+- **Day Notes & Tags in Session Detail & Shareable Ski Card (`SessionNoteRepository`, `SessionDetailScreen`, `SkiCardShareDialog`, `SkiCardGenerator`)**:
+  - Added a custom day note / tag (up to 120 characters, e.g. *"Knee-deep powder"*) editable directly from the Session Detail overview and live inside Ski Card Studio, complete with 1-tap preset chips (*Knee-deep powder*, *Bluebird day*, *First tracks*, *Fresh groomers*) across all 12 app languages.
+  - Added a quick-pick strip of photos attached to the ski day directly inside Ski Card Studio so users can set any day photo as the card background in 1 tap.
+  - Rendered the custom day note as a crisp, high-contrast OLED pill directly on exported 9:16 Story and 4:5 Post Ski Cards (stored as lightweight per-session sidecar files with zero Room schema migration).
+
+### Changed
+- **Dependency Updates (`gradle/libs.versions.toml`)**:
+  - Updated AndroidX Core (`1.17.0`), Splashscreen (`1.2.0`), AppCompat (`1.8.0`), Lifecycle (`2.10.0`), Activity Compose (`1.13.1`), Browser (`1.10.0`), ExifInterface (`1.4.2`), DataStore (`1.3.0`), WorkManager (`2.12.0`), Concurrent Futures (`1.3.0`), Hilt Navigation Compose (`1.3.0`), Health Connect (`1.1.0` stable, migrated `Metadata.activelyRecorded`), Play Services Location (`21.4.0`) & Wearable (`20.0.1`), Wear Compose (`1.5.0`), Wear Tiles (`1.6.2`), Wear ProtoLayout (`1.4.2`), Play Billing (`9.2.1`), Retrofit (`3.0.0`), OkHttp (`5.3.2`), MapLibre (`13.8.1`), Coroutines (`1.11.0`), and test/ASM tooling — keeping full `compileSdk = 36` compatibility.
+
 ## [0.33.2] - 2026-12-24
 
 ### Changed

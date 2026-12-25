@@ -1615,4 +1615,14 @@
     <string name="group_extend_room_24h_action">Przedłuż +24 h</string>
     <string name="group_extend_room_max_reached">Maks. 7 dni</string>
     <string name="group_room_extended_snackbar">Pokój przedłużony o 24 h dla całej grupy</string>
+    <string name="detail_day_note_add">Dodaj notatkę dnia</string>
+    <string name="detail_day_note_dialog_title">Notatka i tag dnia</string>
+    <string name="detail_day_note_hint">np. Puch po kolana, pełne słońce</string>
+    <string name="detail_day_note_clear">Wyczyść</string>
+    <string name="skicard_note_label">Podpis / tag na karcie</string>
+    <string name="skicard_day_photos_label">Zdjęcia z dnia</string>
+    <string name="day_note_preset_powder">Puch po kolana</string>
+    <string name="day_note_preset_bluebird">Lampa na stoku</string>
+    <string name="day_note_preset_first_tracks">Pierwszy ślad</string>
+    <string name="day_note_preset_groomers">Świeży sztruks</string>
 </resources>

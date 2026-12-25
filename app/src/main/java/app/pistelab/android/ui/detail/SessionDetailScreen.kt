@@ -284,6 +284,11 @@ fun SessionDetailScreen(
                                             onEditGearClick = viewModel::onOpenGearPicker,
                                             onEditResortClick = viewModel::onOpenEditMetadataDialog
                                         )
+
+                                        DayNoteOverviewPill(
+                                            dayNote = state.dayNote,
+                                            onClick = viewModel::onOpenDayNoteDialog
+                                        )
                                     }
                                 }
 
@@ -691,12 +696,22 @@ fun SessionDetailScreen(
         )
     }
 
+    if (state.showDayNoteDialog) {
+        DayNoteEditorDialog(
+            initialNote = state.dayNote.orEmpty(),
+            onSave = viewModel::onSaveDayNote,
+            onDismiss = viewModel::onDismissDayNoteDialog
+        )
+    }
+
     if (state.showSkiCardDialog) {
         SkiCardShareDialog(
             state = state,
             silhouette = state.trackSilhouette,
             onRenderBitmap = viewModel::renderSkiCardBitmap,
             onShareBitmap = viewModel::onShareSkiCard,
+            onSaveDayNote = viewModel::onSaveDayNote,
+            decodePhotoThumbnail = viewModel::decodePhotoThumbnail,
             onDismiss = viewModel::onDismissSkiCardStudio,
             initialPhotoUri = state.preselectedSkiCardPhotoUri?.toUri()
         )

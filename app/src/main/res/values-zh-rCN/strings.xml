@@ -1576,4 +1576,14 @@
     <string name="group_extend_room_24h_action">延长 +24 小时</string>
     <string name="group_extend_room_max_reached">已达 7 天上限</string>
     <string name="group_room_extended_snackbar">已为全组延长房间有效期 24 小时</string>
+    <string name="detail_day_note_add">添加当日备注</string>
+    <string name="detail_day_note_dialog_title">当日备注与标签</string>
+    <string name="detail_day_note_hint">例如：没膝粉雪、晴空万里</string>
+    <string name="detail_day_note_clear">清除</string>
+    <string name="skicard_note_label">卡片文案 / 标签</string>
+    <string name="skicard_day_photos_label">当日照片</string>
+    <string name="day_note_preset_powder">没膝粉雪</string>
+    <string name="day_note_preset_bluebird">蓝天艳阳</string>
+    <string name="day_note_preset_first_tracks">首滑道</string>
+    <string name="day_note_preset_groomers">新压面条雪</string>
 </resources>

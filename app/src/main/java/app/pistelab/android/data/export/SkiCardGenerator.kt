@@ -48,6 +48,7 @@ data class SkiCardRenderSpec(
     val subtitleDate: String,
     val modeBadgeText: String,
     val conditionsLine: String?,
+    val dayNote: String? = null,
     val aspectRatio: SkiCardAspectRatio,
     val backgroundPhotoUri: Uri? = null,
     val silhouette: TrackSilhouetteUi?,
@@ -190,6 +191,40 @@ class SkiCardGenerator @Inject constructor(
             val clippedCond = ellipsizeText(spec.conditionsLine, condPaint, w - padX * 2f)
             canvas.drawText(clippedCond, padX, contentTopY + 26f, condPaint)
             contentTopY += 52f
+        }
+
+        val cleanedNote = spec.dayNote?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanedNote != null) {
+            val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_WHITE
+                textSize = 28f
+                typeface = Typeface.create("sans-serif-medium", Typeface.ITALIC)
+            }
+            val quoteText = "“$cleanedNote”"
+            val maxPillTextW = (w - padX * 2f - 48f).coerceAtLeast(160f)
+            val clippedNote = ellipsizeText(quoteText, notePaint, maxPillTextW)
+            val textW = notePaint.measureText(clippedNote)
+            val pillTop = contentTopY + 12f
+            val pillHeight = 56f
+            val pillRect = RectF(
+                padX,
+                pillTop,
+                (padX + textW + 48f).coerceAtMost(w - padX),
+                pillTop + pillHeight
+            )
+            val pillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = if (backgroundPhoto != null) 0xB80D121A.toInt() else 0xCC111824.toInt()
+            }
+            val pillStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = (spec.modeBadgeAccentArgb and 0x00FFFFFF) or 0x88000000.toInt()
+            }
+            canvas.drawRoundRect(pillRect, 28f, 28f, pillBg)
+            canvas.drawRoundRect(pillRect, 28f, 28f, pillStroke)
+            canvas.drawText(clippedNote, pillRect.left + 24f, pillTop + 37f, notePaint)
+            contentTopY = pillRect.bottom + 14f
         }
 
         // 3. Bottom Bento Glass Telemetry Panel (2x2 Grid)

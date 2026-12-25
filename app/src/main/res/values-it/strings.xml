@@ -1602,4 +1602,14 @@
     <string name="group_extend_room_24h_action">Estendi +24 h</string>
     <string name="group_extend_room_max_reached">Max 7 g</string>
     <string name="group_room_extended_snackbar">Stanza estesa di 24 h per tutto il gruppo</string>
+    <string name="detail_day_note_add">Aggiungi nota del giorno</string>
+    <string name="detail_day_note_dialog_title">Nota e tag del giorno</string>
+    <string name="detail_day_note_hint">es. Neve fresca fino alle ginocchia, cielo limpido</string>
+    <string name="detail_day_note_clear">Cancella</string>
+    <string name="skicard_note_label">Didascalia / tag sulla scheda</string>
+    <string name="skicard_day_photos_label">Foto del giorno</string>
+    <string name="day_note_preset_powder">Neve fresca al ginocchio</string>
+    <string name="day_note_preset_bluebird">Giornata spettacolare</string>
+    <string name="day_note_preset_first_tracks">Prime tracce</string>
+    <string name="day_note_preset_groomers">Piste appena battute</string>
 </resources>

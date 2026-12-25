@@ -1576,4 +1576,14 @@
     <string name="group_extend_room_24h_action">+24時間延長</string>
     <string name="group_extend_room_max_reached">最大7日間</string>
     <string name="group_room_extended_snackbar">グループ全員のルーム有効期限を24時間延長しました</string>
+    <string name="detail_day_note_add">メモを追加</string>
+    <string name="detail_day_note_dialog_title">今日のメモ・タグ</string>
+    <string name="detail_day_note_hint">例：膝までパウダー、快晴の朝</string>
+    <string name="detail_day_note_clear">クリア</string>
+    <string name="skicard_note_label">カードのキャプション・タグ</string>
+    <string name="skicard_day_photos_label">この日の写真</string>
+    <string name="day_note_preset_powder">膝までパウダー</string>
+    <string name="day_note_preset_bluebird">快晴ブルーバード</string>
+    <string name="day_note_preset_first_tracks">ファーストトラック</string>
+    <string name="day_note_preset_groomers">朝イチ圧雪バーン</string>
 </resources>

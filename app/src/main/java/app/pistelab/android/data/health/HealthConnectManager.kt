@@ -314,10 +314,9 @@ class HealthConnectManager @Inject constructor(
     private fun buildActivelyRecordedMetadata(
         device: Device,
         clientRecordId: String
-    ): Metadata = Metadata(
-        clientRecordId = clientRecordId,
+    ): Metadata = Metadata.activelyRecorded(
         device = device,
-        recordingMethod = Metadata.RECORDING_METHOD_ACTIVELY_RECORDED
+        clientRecordId = clientRecordId
     )
 
     private fun loadSyncedSessionIds(): Set<String> {

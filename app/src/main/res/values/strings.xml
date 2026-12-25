@@ -1614,4 +1614,14 @@
     <string name="group_extend_room_24h_action">Extend +24 h</string>
     <string name="group_extend_room_max_reached">Max 7 d</string>
     <string name="group_room_extended_snackbar">Room extended by +24 h for the whole group</string>
+    <string name="detail_day_note_add">Add day note</string>
+    <string name="detail_day_note_dialog_title">Day note &amp; tag</string>
+    <string name="detail_day_note_hint">e.g. Knee-deep powder, bluebird morning</string>
+    <string name="detail_day_note_clear">Clear</string>
+    <string name="skicard_note_label">Card caption / tag</string>
+    <string name="skicard_day_photos_label">Day photos</string>
+    <string name="day_note_preset_powder">Knee-deep powder</string>
+    <string name="day_note_preset_bluebird">Bluebird day</string>
+    <string name="day_note_preset_first_tracks">First tracks</string>
+    <string name="day_note_preset_groomers">Fresh groomers</string>
 </resources>

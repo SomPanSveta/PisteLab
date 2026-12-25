@@ -21,6 +21,7 @@ import app.pistelab.android.data.remote.osm.OsmSyncOutcome
 import app.pistelab.android.data.remote.strava.StravaAuthManager
 import app.pistelab.android.data.remote.strava.StravaWebUploadCoordinator
 import app.pistelab.android.data.remote.strava.StravaWebUploadPrepOutcome
+import app.pistelab.android.data.repository.SessionNoteRepository
 import app.pistelab.android.data.repository.SessionPhotoRepository
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
@@ -320,6 +321,8 @@ data class SessionDetailUiState(
     val showExportSheet: Boolean = false,
     val showSkiCardDialog: Boolean = false,
     val preselectedSkiCardPhotoUri: String? = null,
+    val dayNote: String? = null,
+    val showDayNoteDialog: Boolean = false,
     val photoPins: List<SessionPhotoPin> = emptyList(),
     val mapPhotoAnnotations: List<MapAnnotationPin> = emptyList(),
     val selectedExportMode: GpxExportMode = GpxExportMode.FULL_DAY,
@@ -382,6 +385,8 @@ internal data class LocalDetailControls(
     val showExportSheet: Boolean = false,
     val showSkiCardDialog: Boolean = false,
     val preselectedSkiCardPhotoUri: String? = null,
+    val dayNote: String? = null,
+    val showDayNoteDialog: Boolean = false,
     val photoPins: List<SessionPhotoPin> = emptyList(),
     val showStravaCredentialsDialog: Boolean = false,
     val selectedExportMode: GpxExportMode = GpxExportMode.FULL_DAY,
@@ -413,6 +418,7 @@ class SessionDetailViewModel @Inject constructor(
     stravaAuthManager: StravaAuthManager,
     private val terrariumDemSampler: TerrariumDemElevationSampler,
     private val sessionPhotoRepository: SessionPhotoRepository,
+    private val sessionNoteRepository: SessionNoteRepository,
     private val exportDelegate: SessionExportDelegate,
     private val stravaDelegate: SessionStravaDelegate,
     private val healthConnectManager: HealthConnectManager,
@@ -436,8 +442,14 @@ class SessionDetailViewModel @Inject constructor(
         if (sessionId.isNotBlank()) {
             viewModelScope.launch {
                 val savedPins = sessionPhotoRepository.getPinsForSession(sessionId)
-                if (savedPins.isNotEmpty()) {
-                    localControls.update { it.copy(photoPins = savedPins) }
+                val savedNote = sessionNoteRepository.getNoteForSession(sessionId)
+                if (savedPins.isNotEmpty() || savedNote != null) {
+                    localControls.update {
+                        it.copy(
+                            photoPins = savedPins,
+                            dayNote = savedNote
+                        )
+                    }
                 }
             }
         }
@@ -1267,6 +1279,8 @@ class SessionDetailViewModel @Inject constructor(
             showExportSheet = controls.showExportSheet,
             showSkiCardDialog = controls.showSkiCardDialog,
             preselectedSkiCardPhotoUri = controls.preselectedSkiCardPhotoUri,
+            dayNote = controls.dayNote,
+            showDayNoteDialog = controls.showDayNoteDialog,
             photoPins = controls.photoPins,
             mapPhotoAnnotations = controls.photoPins.mapIndexed { idx, pin ->
                 MapAnnotationPin(
@@ -1548,7 +1562,30 @@ class SessionDetailViewModel @Inject constructor(
         if (sessionId.isBlank()) return
         viewModelScope.launch {
             skiSessionRepository.deleteSession(sessionId)
+            sessionNoteRepository.deleteNoteForSession(sessionId)
             eventChannel.trySend(SessionDetailEvent.NavigateBackAfterDelete)
+        }
+    }
+
+    fun onOpenDayNoteDialog() {
+        localControls.update { it.copy(showDayNoteDialog = true) }
+    }
+
+    fun onDismissDayNoteDialog() {
+        localControls.update { it.copy(showDayNoteDialog = false) }
+    }
+
+    fun onSaveDayNote(rawNote: String?) {
+        val normalized = SessionNoteRepository.normalizeNote(rawNote)
+        localControls.update {
+            it.copy(
+                dayNote = normalized,
+                showDayNoteDialog = false
+            )
+        }
+        if (sessionId.isBlank()) return
+        viewModelScope.launch {
+            sessionNoteRepository.saveNoteForSession(sessionId, normalized)
         }
     }
 

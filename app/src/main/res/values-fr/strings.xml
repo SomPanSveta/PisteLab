@@ -1602,4 +1602,14 @@
     <string name="group_extend_room_24h_action">Prolonger +24 h</string>
     <string name="group_extend_room_max_reached">Max 7 j</string>
     <string name="group_room_extended_snackbar">Salon prolongé de 24 h pour tout le groupe</string>
+    <string name="detail_day_note_add">Ajouter une note du jour</string>
+    <string name="detail_day_note_dialog_title">Note &amp; tag du jour</string>
+    <string name="detail_day_note_hint">ex. Poudreuse jusqu’aux genoux, grand bleu</string>
+    <string name="detail_day_note_clear">Effacer</string>
+    <string name="skicard_note_label">Légende / tag sur la carte</string>
+    <string name="skicard_day_photos_label">Photos du jour</string>
+    <string name="day_note_preset_powder">Poudreuse jusqu’aux genoux</string>
+    <string name="day_note_preset_bluebird">Grand ciel bleu</string>
+    <string name="day_note_preset_first_tracks">Premières traces</string>
+    <string name="day_note_preset_groomers">Pistes fraîchement damées</string>
 </resources>

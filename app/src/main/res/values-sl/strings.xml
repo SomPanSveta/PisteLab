@@ -1617,4 +1617,14 @@
     <string name="group_extend_room_24h_action">Podaljšaj +24 h</string>
     <string name="group_extend_room_max_reached">Maks. 7 d</string>
     <string name="group_room_extended_snackbar">Soba podaljšana za +24 h za celotno skupino</string>
+    <string name="detail_day_note_add">Dodaj opombo dneva</string>
+    <string name="detail_day_note_dialog_title">Opomba in oznaka dneva</string>
+    <string name="detail_day_note_hint">npr. Pršič do kolen, sončno jutro</string>
+    <string name="detail_day_note_clear">Počisti</string>
+    <string name="skicard_note_label">Napis / oznaka na kartici</string>
+    <string name="skicard_day_photos_label">Fotografije dneva</string>
+    <string name="day_note_preset_powder">Pršič do kolen</string>
+    <string name="day_note_preset_bluebird">Sončen dan</string>
+    <string name="day_note_preset_first_tracks">Prva sled</string>
+    <string name="day_note_preset_groomers">Svež rebrast sneg</string>
 </resources>
