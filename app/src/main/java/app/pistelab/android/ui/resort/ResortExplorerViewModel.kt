@@ -10,6 +10,7 @@ import app.pistelab.android.data.remote.osm.ResortExplorerRepository
 import app.pistelab.android.data.remote.regional.RegionalMountainDataCoordinator
 import app.pistelab.android.data.remote.slovakia.WebcamPreviewRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
+import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.GeoCoordinate
 import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.engine.OsmFeatureKind
@@ -38,6 +39,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -104,7 +106,7 @@ data class ResortExplorerUiState(
     val resortName: String = "",
     val activePresetId: String? = null,
     val selectedCountryFilter: ResortCountry? = null,
-    val regionalPresets: List<RegionalSkiResortPreset> = RegionalResortCatalog.ALL_PRESETS,
+    val regionalPresets: List<RegionalSkiResortPreset> = emptyList(),
     val resolvedCentroid: GeoCentroid? = null,
     val isLoading: Boolean = true,
     val isRefreshingOsm: Boolean = false,
@@ -131,23 +133,31 @@ data class ResortExplorerUiState(
     val selectedFilter: ResortCompletionFilter = ResortCompletionFilter.ALL,
     val allPistes: List<ResortPisteRowUi> = emptyList(),
     val allLifts: List<ResortLiftRowUi> = emptyList(),
+    val visiblePistes: List<ResortPisteRowUi> = filterPisteRows(allPistes, selectedFilter),
+    val visibleLifts: List<ResortLiftRowUi> = filterLiftRows(allLifts, selectedFilter),
     val completedPisteFeatureIds: Set<String> = emptySet(),
     val completionPisteFeatures: List<OsmFeature> = emptyList(),
     val mapBoundsCoordinates: List<GeoCoordinate> = emptyList()
 ) {
-    val visiblePistes: List<ResortPisteRowUi>
-        get() = when (selectedFilter) {
+    companion object {
+        internal fun filterPisteRows(
+            allPistes: List<ResortPisteRowUi>,
+            filter: ResortCompletionFilter
+        ): List<ResortPisteRowUi> = when (filter) {
             ResortCompletionFilter.ALL -> allPistes
             ResortCompletionFilter.UNSKIED -> allPistes.filter { !it.isCompleted }
             ResortCompletionFilter.COMPLETED -> allPistes.filter { it.isCompleted }
         }
 
-    val visibleLifts: List<ResortLiftRowUi>
-        get() = when (selectedFilter) {
+        internal fun filterLiftRows(
+            allLifts: List<ResortLiftRowUi>,
+            filter: ResortCompletionFilter
+        ): List<ResortLiftRowUi> = when (filter) {
             ResortCompletionFilter.ALL -> allLifts
             ResortCompletionFilter.UNSKIED -> allLifts.filter { !it.isCompleted }
             ResortCompletionFilter.COMPLETED -> allLifts.filter { it.isCompleted }
         }
+    }
 }
 
 @HiltViewModel
@@ -156,25 +166,27 @@ class ResortExplorerViewModel @Inject constructor(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val resortLiveStatusRepository: ResortLiveStatusRepository,
     private val regionalMountainDataCoordinator: RegionalMountainDataCoordinator,
-    private val webcamPreviewRepository: WebcamPreviewRepository
+    private val webcamPreviewRepository: WebcamPreviewRepository,
+    @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        ResortExplorerUiState(
-            regionalPresets = RegionalResortCatalog.orderedPresetsForLocale(
-                UnitFormatter.activeAppLocale().toLanguageTag()
-            )
-        )
-    )
+    private val _uiState = MutableStateFlow(ResortExplorerUiState())
     val uiState: StateFlow<ResortExplorerUiState> = _uiState.asStateFlow()
 
     private val eventChannel = Channel<ResortExplorerEvent>(capacity = Channel.BUFFERED)
     val events: Flow<ResortExplorerEvent> = eventChannel.receiveAsFlow()
 
+    @Volatile
+    private var initializedRequestSignature: String? = null
+    @Volatile
     private var initializedKey: String? = null
+    @Volatile
     private var activeResortName: String = ""
+    @Volatile
     private var explicitCentroid: GeoCentroid? = null
+    @Volatile
     private var activeSeason: SkiSeasonKey? = null
+    private var initJob: Job? = null
     private var dataLoadJob: Job? = null
     private var regionalLiveJob: Job? = null
     private var webcamRefreshJob: Job? = null
@@ -190,44 +202,72 @@ class ResortExplorerViewModel @Inject constructor(
         } else {
             null
         }
-        val orderedPresets = RegionalResortCatalog.orderedPresetsForLocale(
-            languageTag = UnitFormatter.activeAppLocale().toLanguageTag(),
-            countryFilter = _uiState.value.selectedCountryFilter
-        )
-        val fallbackPreset = if (rawName.isEmpty() && candidateCentroid == null) {
-            orderedPresets.firstOrNull() ?: RegionalResortCatalog.ALL_PRESETS.first()
-        } else {
-            RegionalResortCatalog.matchPreset(
-                resortName = rawName,
-                latitude = candidateCentroid?.latitude,
-                longitude = candidateCentroid?.longitude
-            )
-        }
-        val cleanName = rawName.ifBlank { fallbackPreset?.name.orEmpty() }
-        val effectiveCentroid = candidateCentroid
-            ?: fallbackPreset?.let { GeoCentroid(it.latitude, it.longitude) }
+        val reqSig = "$rawName|${candidateCentroid?.latitude}|${candidateCentroid?.longitude}"
+        if (initializedRequestSignature == reqSig) return
+        initializedRequestSignature = reqSig
 
-        val key = "$cleanName|${effectiveCentroid?.latitude}|${effectiveCentroid?.longitude}"
-        if (initializedKey == key) return
-        initializedKey = key
-        activeResortName = cleanName
-        explicitCentroid = effectiveCentroid
-        activeSeason = null
-        _uiState.update { it.copy(regionalPresets = orderedPresets) }
-        loadData(forceRefreshOsm = false)
-        loadRegionalLiveDetails(forceRefresh = false)
+        if (rawName.isNotEmpty()) {
+            _uiState.update { current ->
+                if (current.resortName.isEmpty()) current.copy(resortName = rawName) else current
+            }
+        }
+
+        initJob?.cancel()
+        initJob = viewModelScope.launch(defaultDispatcher) {
+            val langTag = UnitFormatter.activeAppLocale().toLanguageTag()
+            val orderedPresets = RegionalResortCatalog.orderedPresetsForLocale(
+                languageTag = langTag,
+                countryFilter = _uiState.value.selectedCountryFilter
+            )
+            val fallbackPreset = if (rawName.isEmpty() && candidateCentroid == null) {
+                orderedPresets.firstOrNull() ?: RegionalResortCatalog.ALL_PRESETS.first()
+            } else {
+                RegionalResortCatalog.matchPreset(
+                    resortName = rawName,
+                    latitude = candidateCentroid?.latitude,
+                    longitude = candidateCentroid?.longitude
+                )
+            }
+            val cleanName = rawName.ifBlank { fallbackPreset?.name.orEmpty() }
+            val effectiveCentroid = candidateCentroid
+                ?: fallbackPreset?.let { GeoCentroid(it.latitude, it.longitude) }
+
+            val key = "$cleanName|${effectiveCentroid?.latitude}|${effectiveCentroid?.longitude}"
+            if (initializedKey == key) {
+                if (_uiState.value.regionalPresets.isEmpty()) {
+                    _uiState.update { it.copy(regionalPresets = orderedPresets) }
+                }
+                return@launch
+            }
+            initializedKey = key
+            activeResortName = cleanName
+            explicitCentroid = effectiveCentroid
+            activeSeason = null
+            _uiState.update {
+                it.copy(
+                    resortName = cleanName,
+                    activePresetId = fallbackPreset?.id,
+                    resolvedCentroid = effectiveCentroid ?: it.resolvedCentroid,
+                    regionalPresets = orderedPresets
+                )
+            }
+            loadData(forceRefreshOsm = false)
+            loadRegionalLiveDetails(forceRefresh = false)
+        }
     }
 
     fun onSelectCountryFilter(country: ResortCountry?) {
-        val updatedPresets = RegionalResortCatalog.orderedPresetsForLocale(
-            languageTag = UnitFormatter.activeAppLocale().toLanguageTag(),
-            countryFilter = country
-        )
-        _uiState.update {
-            it.copy(
-                selectedCountryFilter = country,
-                regionalPresets = updatedPresets
+        viewModelScope.launch(defaultDispatcher) {
+            val updatedPresets = RegionalResortCatalog.orderedPresetsForLocale(
+                languageTag = UnitFormatter.activeAppLocale().toLanguageTag(),
+                countryFilter = country
             )
+            _uiState.update {
+                it.copy(
+                    selectedCountryFilter = country,
+                    regionalPresets = updatedPresets
+                )
+            }
         }
     }
 
@@ -238,8 +278,10 @@ class ResortExplorerViewModel @Inject constructor(
         ) {
             return
         }
+        initJob?.cancel()
         webcamRefreshJob?.cancel()
-        initializedKey = "${preset.name}|${preset.latitude}|${preset.longitude}"
+        initializedRequestSignature = "${preset.name}|${preset.latitude}|${preset.longitude}"
+        initializedKey = initializedRequestSignature
         activeResortName = preset.name
         explicitCentroid = GeoCentroid(preset.latitude, preset.longitude)
         activeSeason = null
@@ -262,10 +304,11 @@ class ResortExplorerViewModel @Inject constructor(
     }
 
     fun onRefreshWebcams() {
-        val preset = RegionalResortCatalog.findById(_uiState.value.activePresetId) ?: return
-        if (preset.webcams.isEmpty()) return
+        val activeId = _uiState.value.activePresetId ?: return
         webcamRefreshJob?.cancel()
-        webcamRefreshJob = viewModelScope.launch {
+        webcamRefreshJob = viewModelScope.launch(defaultDispatcher) {
+            val preset = RegionalResortCatalog.findById(activeId) ?: return@launch
+            if (preset.webcams.isEmpty()) return@launch
             val prefs = runCatching { userPreferencesRepository.userPreferences.first() }
                 .getOrDefault(UserPreferences())
             val locale = UnitFormatter.activeAppLocale()
@@ -312,68 +355,99 @@ class ResortExplorerViewModel @Inject constructor(
     ) {
         regionalLiveJob?.cancel()
         webcamRefreshJob?.cancel()
+        val requestedResortName = activeResortName
         val targetLat = overrideCentroid?.latitude
             ?: explicitCentroid?.latitude
             ?: _uiState.value.resolvedCentroid?.latitude
         val targetLon = overrideCentroid?.longitude
             ?: explicitCentroid?.longitude
             ?: _uiState.value.resolvedCentroid?.longitude
-        val matchedPreset = RegionalResortCatalog.matchPreset(
-            resortName = activeResortName,
-            latitude = targetLat,
-            longitude = targetLon
-        )
-        val country = RegionalResortCatalog.resolveMountainCountry(
-            preset = matchedPreset,
-            latitude = targetLat,
-            longitude = targetLon
-        )
 
-        _uiState.update { it.copy(activePresetId = matchedPreset?.id) }
+        regionalLiveJob = viewModelScope.launch(defaultDispatcher) {
+            val matchedPreset = RegionalResortCatalog.matchPreset(
+                resortName = requestedResortName,
+                latitude = targetLat,
+                longitude = targetLon
+            )
+            val country = RegionalResortCatalog.resolveMountainCountry(
+                preset = matchedPreset,
+                latitude = targetLat,
+                longitude = targetLon
+            )
 
-        if (matchedPreset == null && country == null) {
-            _uiState.update {
-                it.copy(
-                    slovakLiveStatus = null,
-                    shmuStations = null,
-                    hzsAvalanche = null,
-                    webcams = emptyList(),
-                    webcamAttribution = null
-                )
+            _uiState.update { it.copy(activePresetId = matchedPreset?.id) }
+
+            if (matchedPreset == null && country == null) {
+                _uiState.update {
+                    it.copy(
+                        slovakLiveStatus = null,
+                        shmuStations = null,
+                        hzsAvalanche = null,
+                        webcams = emptyList(),
+                        webcamAttribution = null
+                    )
+                }
+                return@launch
             }
-            return
-        }
 
-        regionalLiveJob = viewModelScope.launch {
             val prefs = runCatching { userPreferencesRepository.userPreferences.first() }
                 .getOrDefault(UserPreferences())
             val measurement = prefs.measurementSystem
             val locale = UnitFormatter.activeAppLocale()
+            val langTag = locale.toLanguageTag()
 
-            if (matchedPreset != null && matchedPreset.webcams.isNotEmpty()) {
-                val attribution = SlovakiaLiveUiMappers.resolveWebcamAttribution(matchedPreset.webcams)
-                _uiState.update {
-                    it.copy(
-                        webcams = SlovakiaLiveUiMappers.mapWebcams(
-                            webcams = matchedPreset.webcams,
-                            bitmapsById = emptyMap(),
-                            isLoading = true,
-                            measurementSystem = measurement,
-                            locale = locale
-                        ),
-                        webcamAttribution = attribution
-                    )
+            // Emit 0 ms memory-cached weather & avalanche badges immediately
+            if (country != null) {
+                val memWx = regionalMountainDataCoordinator.peekCachedWeatherStations(
+                    country = country,
+                    preset = matchedPreset,
+                    latitude = targetLat,
+                    longitude = targetLon
+                )?.let { SlovakiaLiveUiMappers.mapRegionalStations(it, measurement, locale) }
+
+                val memAv = regionalMountainDataCoordinator.peekCachedAvalancheBulletin(
+                    country = country,
+                    preset = matchedPreset,
+                    latitude = targetLat,
+                    longitude = targetLon,
+                    languageTag = langTag
+                )?.let { SlovakiaLiveUiMappers.mapRegionalAvalanche(it, measurement, locale) }
+
+                if (memWx != null || memAv != null) {
+                    _uiState.update { current ->
+                        current.copy(
+                            shmuStations = memWx ?: current.shmuStations,
+                            hzsAvalanche = memAv ?: current.hzsAvalanche
+                        )
+                    }
                 }
             }
 
             if (matchedPreset?.liveFeedTarget != null) {
                 launch {
+                    val cachedSnap = runCatching {
+                        resortLiveStatusRepository.getCachedLiveStatus(
+                            resortName = matchedPreset.name,
+                            latitude = matchedPreset.latitude,
+                            longitude = matchedPreset.longitude,
+                            publishToMapOverlay = false
+                        )
+                    }.getOrNull()
+                    if (cachedSnap != null) {
+                        val cachedUi = SlovakiaLiveUiMappers.mapLiveStatusSummary(cachedSnap, measurement, locale)
+                        if (cachedUi != null) {
+                            _uiState.update { it.copy(slovakLiveStatus = cachedUi) }
+                        }
+                        if (!forceRefresh && !cachedSnap.isStaleFromCache) {
+                            return@launch
+                        }
+                    }
                     val snap = runCatching {
                         resortLiveStatusRepository.getLiveStatus(
                             resortName = matchedPreset.name,
                             latitude = matchedPreset.latitude,
                             longitude = matchedPreset.longitude,
-                            forceRefresh = forceRefresh,
+                            forceRefresh = forceRefresh || cachedSnap?.isStaleFromCache == true,
                             publishToMapOverlay = false
                         )
                     }.getOrNull()
@@ -408,7 +482,7 @@ class ResortExplorerViewModel @Inject constructor(
                         preset = matchedPreset,
                         latitude = targetLat,
                         longitude = targetLon,
-                        languageTag = locale.toLanguageTag(),
+                        languageTag = langTag,
                         forceRefresh = forceRefresh
                     )
                     val avalancheUi = avalancheRes?.let {
@@ -422,8 +496,49 @@ class ResortExplorerViewModel @Inject constructor(
 
             if (matchedPreset != null && matchedPreset.webcams.isNotEmpty()) {
                 launch {
-                    val bitmaps = loadWebcamsForPreset(matchedPreset, forceRefresh = forceRefresh)
                     val attribution = SlovakiaLiveUiMappers.resolveWebcamAttribution(matchedPreset.webcams)
+                    if (!forceRefresh) {
+                        val (cachedBitmaps, hasMissingOrStale) = loadCachedWebcamsForPreset(matchedPreset)
+                        val anyCached = cachedBitmaps.values.any { it != null }
+                        _uiState.update { current ->
+                            if (current.activePresetId == matchedPreset.id) {
+                                current.copy(
+                                    webcams = SlovakiaLiveUiMappers.mapWebcams(
+                                        webcams = matchedPreset.webcams,
+                                        bitmapsById = cachedBitmaps,
+                                        isLoading = !anyCached && hasMissingOrStale,
+                                        measurementSystem = measurement,
+                                        locale = locale
+                                    ),
+                                    webcamAttribution = attribution
+                                )
+                            } else {
+                                current
+                            }
+                        }
+                        if (!hasMissingOrStale) {
+                            return@launch
+                        }
+                    } else {
+                        _uiState.update { current ->
+                            if (current.activePresetId == matchedPreset.id) {
+                                current.copy(
+                                    webcams = SlovakiaLiveUiMappers.mapWebcams(
+                                        webcams = matchedPreset.webcams,
+                                        bitmapsById = emptyMap(),
+                                        isLoading = true,
+                                        measurementSystem = measurement,
+                                        locale = locale
+                                    ),
+                                    webcamAttribution = attribution
+                                )
+                            } else {
+                                current
+                            }
+                        }
+                    }
+
+                    val bitmaps = loadWebcamsForPreset(matchedPreset, forceRefresh = forceRefresh)
                     _uiState.update { current ->
                         if (current.activePresetId == matchedPreset.id) {
                             current.copy(
@@ -443,6 +558,28 @@ class ResortExplorerViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun loadCachedWebcamsForPreset(
+        preset: RegionalSkiResortPreset
+    ): Pair<Map<String, Bitmap?>, Boolean> = coroutineScope {
+        val entries = preset.webcams.map { cam ->
+            async {
+                cam.id to webcamPreviewRepository.getCachedPreviewBitmap(cam)
+            }
+        }.awaitAll()
+        val bitmaps = LinkedHashMap<String, Bitmap?>(entries.size)
+        var anyMissingOrStale = false
+        for ((id, pair) in entries) {
+            if (pair == null) {
+                bitmaps[id] = null
+                anyMissingOrStale = true
+            } else {
+                bitmaps[id] = pair.first
+                if (pair.second) anyMissingOrStale = true
+            }
+        }
+        bitmaps to anyMissingOrStale
     }
 
     private suspend fun loadWebcamsForPreset(
@@ -467,7 +604,13 @@ class ResortExplorerViewModel @Inject constructor(
     }
 
     fun onSelectFilter(filter: ResortCompletionFilter) {
-        _uiState.update { it.copy(selectedFilter = filter) }
+        _uiState.update { current ->
+            current.copy(
+                selectedFilter = filter,
+                visiblePistes = ResortExplorerUiState.filterPisteRows(current.allPistes, filter),
+                visibleLifts = ResortExplorerUiState.filterLiftRows(current.allLifts, filter)
+            )
+        }
     }
 
     fun onRefreshOsmClick() {
@@ -489,7 +632,10 @@ class ResortExplorerViewModel @Inject constructor(
         dataLoadJob?.cancel()
         val hadCentroidBefore = explicitCentroid != null || _uiState.value.resolvedCentroid != null
         val requestedResortName = activeResortName
-        dataLoadJob = viewModelScope.launch {
+        val requestedSeason = activeSeason
+        val targetCentroid = explicitCentroid ?: _uiState.value.resolvedCentroid
+
+        dataLoadJob = viewModelScope.launch(defaultDispatcher) {
             _uiState.update {
                 it.copy(
                     resortName = requestedResortName,
@@ -499,16 +645,58 @@ class ResortExplorerViewModel @Inject constructor(
             }
             val prefs = runCatching { userPreferencesRepository.userPreferences.first() }
                 .getOrDefault(UserPreferences())
+
+            // Fast Cache-First / Segment-Preview path before full TrackPoint spatial pass
+            if (!forceRefreshOsm) {
+                val previewPair = runCatching {
+                    resortExplorerRepository.loadFastPreviewIfAvailable(
+                        resortName = requestedResortName,
+                        centroid = targetCentroid,
+                        selectedSeason = requestedSeason
+                    )
+                }.getOrNull()
+
+                if (activeResortName != requestedResortName || activeSeason != requestedSeason) {
+                    return@launch
+                }
+
+                if (previewPair != null) {
+                    val (previewResult, isExact) = previewPair
+                    _uiState.update { current ->
+                        mapLoadResultToUiState(
+                            previous = current,
+                            result = previewResult,
+                            measurement = prefs.measurementSystem,
+                            pisteColorScheme = prefs.pisteColorScheme
+                        )
+                    }
+                    if (!hadCentroidBefore &&
+                        previewResult.resolvedCentroid != null &&
+                        previewResult.resolvedCentroid.isValid()
+                    ) {
+                        loadRegionalLiveDetails(
+                            forceRefresh = false,
+                            overrideCentroid = previewResult.resolvedCentroid
+                        )
+                    }
+                    if (isExact) {
+                        return@launch
+                    }
+                }
+            }
+
             val result = runCatching {
                 resortExplorerRepository.loadResortExplorer(
                     resortName = requestedResortName,
                     centroid = explicitCentroid ?: _uiState.value.resolvedCentroid,
-                    selectedSeason = activeSeason,
+                    selectedSeason = requestedSeason,
                     forceRefreshOsm = forceRefreshOsm
                 )
             }.getOrNull()
 
-            if (activeResortName != requestedResortName) return@launch
+            if (activeResortName != requestedResortName || activeSeason != requestedSeason) {
+                return@launch
+            }
 
             if (result == null) {
                 _uiState.update { it.copy(isLoading = false, isRefreshingOsm = false) }
@@ -541,13 +729,14 @@ class ResortExplorerViewModel @Inject constructor(
                 }
             }
 
-            val mapped = mapLoadResultToUiState(
-                previous = _uiState.value,
-                result = result,
-                measurement = prefs.measurementSystem,
-                pisteColorScheme = prefs.pisteColorScheme
-            )
-            _uiState.value = mapped
+            _uiState.update { current ->
+                mapLoadResultToUiState(
+                    previous = current,
+                    result = result,
+                    measurement = prefs.measurementSystem,
+                    pisteColorScheme = prefs.pisteColorScheme
+                )
+            }
 
             if (!hadCentroidBefore && result.resolvedCentroid != null && result.resolvedCentroid.isValid()) {
                 loadRegionalLiveDetails(
@@ -771,6 +960,8 @@ class ResortExplorerViewModel @Inject constructor(
             difficultyBars = difficultyBars,
             allPistes = pisteRows,
             allLifts = liftRows,
+            visiblePistes = ResortExplorerUiState.filterPisteRows(pisteRows, previous.selectedFilter),
+            visibleLifts = ResortExplorerUiState.filterLiftRows(liftRows, previous.selectedFilter),
             completedPisteFeatureIds = summary.completedPisteFeatureIds,
             completionPisteFeatures = pisteFeatures,
             mapBoundsCoordinates = boundsCoords

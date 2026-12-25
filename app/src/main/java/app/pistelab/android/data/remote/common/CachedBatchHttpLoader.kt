@@ -49,6 +49,20 @@ class CachedBatchHttpLoader<E>(
     @Volatile
     private var memoryCache: E? = null
 
+    /**
+     * Returns any cached entry from memory or disk immediately on [ioDispatcher] without
+     * performing network I/O, paired with `isStale = true` when older than [cacheTtlMs].
+     */
+    suspend fun getCached(): Pair<E, Boolean>? = withContext(ioDispatcher) {
+        val nowMs = nowProvider()
+        memoryCache?.takeIf(isNonEmpty)?.let { entry ->
+            return@withContext entry to !isCacheFresh(extractFetchedAt(entry), nowMs)
+        }
+        val disk = readDiskCache()?.takeIf(isNonEmpty) ?: return@withContext null
+        memoryCache = disk
+        disk to !isCacheFresh(extractFetchedAt(disk), nowMs)
+    }
+
     suspend fun getOrFetch(forceRefresh: Boolean = false): Result<Pair<E, Boolean>> =
         withContext(ioDispatcher) {
             val nowMs = nowProvider()

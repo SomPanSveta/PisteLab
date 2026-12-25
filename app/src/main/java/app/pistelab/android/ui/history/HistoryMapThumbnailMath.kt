@@ -37,19 +37,20 @@ data class HistoryMapViewportSpec(
     val aspectRatio: Float,
     val tiles: List<HistoryMapTileCoord>
 ) {
-    fun cacheKey(isDarkTheme: Boolean): String {
-        val themeTag = if (isDarkTheme) "dark" else "light"
-        return String.format(
-            Locale.US,
-            "%s_z%d_%.6f_%.6f_%.6f_%.6f",
-            themeTag,
-            zoom,
-            minWx,
-            minWy,
-            maxWx,
-            maxWy
-        )
-    }
+    private val coordinateKeySuffix: String = String.format(
+        Locale.US,
+        "z%d_%.6f_%.6f_%.6f_%.6f",
+        zoom,
+        minWx,
+        minWy,
+        maxWx,
+        maxWy
+    )
+    private val lightCacheKey: String = "light_$coordinateKeySuffix"
+    private val darkCacheKey: String = "dark_$coordinateKeySuffix"
+
+    fun cacheKey(isDarkTheme: Boolean): String =
+        if (isDarkTheme) darkCacheKey else lightCacheKey
 }
 
 /**

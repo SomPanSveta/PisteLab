@@ -4,8 +4,8 @@ import app.pistelab.android.domain.common.TextNormalizer
 import app.pistelab.android.domain.engine.OsmAreaDataset
 import app.pistelab.android.domain.engine.OsmFeature
 import app.pistelab.android.domain.engine.OsmFeatureKind
-import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -19,9 +19,8 @@ import kotlin.math.min
 object LiveStatusFeatureMatcher {
 
     const val MIN_MATCH_SCORE: Float = 0.56f
+    private const val MAX_NORMALIZED_ENTRY_CACHE_SIZE: Int = 4_096
 
-    private val DIACRITICS_REGEX = Regex("""\p{InCombiningDiacriticalMarks}+""")
-    private val NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
     private val PAREN_SUFFIX_REGEX = Regex("""\([^)]{2,40}\)""")
     private val LEADING_REF_REGEX = Regex("""^([a-z]{0,2}\d{1,3}[a-z]?)(?:\s+|$)""")
     private val SINGLE_LETTER_REF_REGEX = Regex("""^([A-Z])(?:\s+|[-–—]\s*)(?=[\p{Lu}\d])""")
@@ -75,12 +74,117 @@ object LiveStatusFeatureMatcher {
         "del"
     )
 
+    private data class EntryCacheKey(
+        val rawName: String,
+        val rawRef: String
+    )
+
     private data class NormalizedCandidate(
         val fullNormalized: String,
         val explicitOrLeadingRef: String?,
         val descriptiveNormalized: String,
         val meaningfulTokens: Set<String>
     )
+
+    private class PreparedFacilitiesIndex(
+        val sourceFacilities: List<LiveFacilityStatus>,
+        val sourceSize: Int,
+        val firstFacility: LiveFacilityStatus?,
+        val lastFacility: LiveFacilityStatus?,
+        val hasActiveFacilities: Boolean,
+        val wayIdFacilitiesByKind: Map<OsmFeatureKind, Map<Long, LiveFacilityStatus>>,
+        val wayIdFacilitiesAnyKind: Map<Long, LiveFacilityStatus>,
+        val candidatesByKind: Map<OsmFeatureKind, List<Pair<LiveFacilityStatus, NormalizedCandidate>>>,
+        val exactFullNormByKind: Map<OsmFeatureKind, Map<String, LiveFacilityStatus>>,
+        val refCountsByKind: Map<OsmFeatureKind, Map<String, Int>>
+    )
+
+    private val normalizedEntryCache = ConcurrentHashMap<EntryCacheKey, NormalizedCandidate>(512)
+
+    @Volatile
+    private var lastPreparedIndex: PreparedFacilitiesIndex? = null
+
+    private fun prepareFacilitiesIndex(facilities: List<LiveFacilityStatus>): PreparedFacilitiesIndex {
+        val cached = lastPreparedIndex
+        if (cached != null &&
+            cached.sourceFacilities === facilities &&
+            cached.sourceSize == facilities.size &&
+            cached.firstFacility === facilities.firstOrNull() &&
+            cached.lastFacility === facilities.lastOrNull()
+        ) {
+            return cached
+        }
+
+        val activeFacilities = ArrayList<LiveFacilityStatus>(facilities.size)
+        for (f in facilities) {
+            if (f.status != OperationalStatus.UNKNOWN) {
+                activeFacilities.add(f)
+            }
+        }
+        if (activeFacilities.isEmpty()) {
+            val emptyIdx = PreparedFacilitiesIndex(
+                sourceFacilities = facilities,
+                sourceSize = facilities.size,
+                firstFacility = facilities.firstOrNull(),
+                lastFacility = facilities.lastOrNull(),
+                hasActiveFacilities = false,
+                wayIdFacilitiesByKind = emptyMap(),
+                wayIdFacilitiesAnyKind = emptyMap(),
+                candidatesByKind = emptyMap(),
+                exactFullNormByKind = emptyMap(),
+                refCountsByKind = emptyMap()
+            )
+            lastPreparedIndex = emptyIdx
+            return emptyIdx
+        }
+
+        val wayIdFacilitiesByKind = HashMap<OsmFeatureKind, HashMap<Long, LiveFacilityStatus>>(2)
+        val wayIdFacilitiesAnyKind = HashMap<Long, LiveFacilityStatus>()
+        val candidatesByKind =
+            HashMap<OsmFeatureKind, MutableList<Pair<LiveFacilityStatus, NormalizedCandidate>>>(2)
+        val exactFullNormByKind = HashMap<OsmFeatureKind, HashMap<String, LiveFacilityStatus>>(2)
+        val refCountsByKind = HashMap<OsmFeatureKind, HashMap<String, Int>>(2)
+
+        for (facility in activeFacilities) {
+            if (facility.osmWayIds.isNotEmpty()) {
+                val kindWayMap = wayIdFacilitiesByKind.getOrPut(facility.kind) { HashMap() }
+                for (wayId in facility.osmWayIds) {
+                    kindWayMap.putIfAbsent(wayId, facility)
+                    wayIdFacilitiesAnyKind.putIfAbsent(wayId, facility)
+                }
+            }
+
+            val norm = normalizeEntryCached(rawName = facility.name, rawRef = facility.ref)
+            candidatesByKind.getOrPut(facility.kind) { ArrayList() }.add(facility to norm)
+
+            if (norm.fullNormalized.isNotEmpty()) {
+                exactFullNormByKind
+                    .getOrPut(facility.kind) { HashMap() }
+                    .putIfAbsent(norm.fullNormalized, facility)
+            }
+
+            val ref = norm.explicitOrLeadingRef
+            if (ref != null) {
+                val counts = refCountsByKind.getOrPut(facility.kind) { HashMap() }
+                counts[ref] = (counts[ref] ?: 0) + 1
+            }
+        }
+
+        val built = PreparedFacilitiesIndex(
+            sourceFacilities = facilities,
+            sourceSize = facilities.size,
+            firstFacility = facilities.firstOrNull(),
+            lastFacility = facilities.lastOrNull(),
+            hasActiveFacilities = true,
+            wayIdFacilitiesByKind = wayIdFacilitiesByKind,
+            wayIdFacilitiesAnyKind = wayIdFacilitiesAnyKind,
+            candidatesByKind = candidatesByKind,
+            exactFullNormByKind = exactFullNormByKind,
+            refCountsByKind = refCountsByKind
+        )
+        lastPreparedIndex = built
+        return built
+    }
 
     fun matchDataset(
         dataset: OsmAreaDataset,
@@ -89,34 +193,8 @@ object LiveStatusFeatureMatcher {
     ): List<MatchedOsmStatusFeature> {
         if (dataset.features.isEmpty() || facilities.isEmpty()) return emptyList()
 
-        val activeFacilities = facilities.filter { it.status != OperationalStatus.UNKNOWN }
-        if (activeFacilities.isEmpty()) return emptyList()
-
-        // Priority 0 index: deterministic OSM Way ID -> facility lookup (kind-specific first, exact way fallback)
-        val wayIdFacilitiesByKind = HashMap<OsmFeatureKind, HashMap<Long, LiveFacilityStatus>>()
-        val wayIdFacilitiesAnyKind = HashMap<Long, LiveFacilityStatus>()
-        for (facility in activeFacilities) {
-            if (facility.osmWayIds.isEmpty()) continue
-            val kindMap = wayIdFacilitiesByKind.getOrPut(facility.kind) { HashMap() }
-            for (wayId in facility.osmWayIds) {
-                kindMap.putIfAbsent(wayId, facility)
-                wayIdFacilitiesAnyKind.putIfAbsent(wayId, facility)
-            }
-        }
-
-        val normalizedFacilitiesByKind = activeFacilities.groupBy { it.kind }.mapValues { (_, list) ->
-            list.map { facility ->
-                facility to normalizeEntry(rawName = facility.name, rawRef = facility.ref)
-            }
-        }
-        val refCountsByKind = normalizedFacilitiesByKind.mapValues { (_, entries) ->
-            val counts = HashMap<String, Int>()
-            for ((_, norm) in entries) {
-                val ref = norm.explicitOrLeadingRef ?: continue
-                counts[ref] = (counts[ref] ?: 0) + 1
-            }
-            counts
-        }
+        val index = prepareFacilitiesIndex(facilities)
+        if (!index.hasActiveFacilities) return emptyList()
 
         val matches = ArrayList<MatchedOsmStatusFeature>()
         val seenFeatureIds = HashSet<String>(dataset.features.size)
@@ -126,9 +204,9 @@ object LiveStatusFeatureMatcher {
 
             // Priority 0: deterministic OSM Way ID match (overrides fuzzy name/ref matching)
             val featureWayId = extractOsmWayId(feature.osmFeatureId)
-            if (featureWayId != null && wayIdFacilitiesAnyKind.isNotEmpty()) {
-                val wayMatched = wayIdFacilitiesByKind[feature.kind]?.get(featureWayId)
-                    ?: wayIdFacilitiesAnyKind[featureWayId]
+            if (featureWayId != null && index.wayIdFacilitiesAnyKind.isNotEmpty()) {
+                val wayMatched = index.wayIdFacilitiesByKind[feature.kind]?.get(featureWayId)
+                    ?: index.wayIdFacilitiesAnyKind[featureWayId]
                 if (wayMatched != null) {
                     matches.add(
                         MatchedOsmStatusFeature(
@@ -141,13 +219,28 @@ object LiveStatusFeatureMatcher {
                 }
             }
 
-            val candidates = normalizedFacilitiesByKind[feature.kind].orEmpty()
-            if (candidates.isEmpty()) continue
-            val refCounts = refCountsByKind[feature.kind].orEmpty()
+            val candidates = index.candidatesByKind[feature.kind]
+            if (candidates.isNullOrEmpty()) continue
 
-            val osmNorm = normalizeEntry(rawName = feature.displayName, rawRef = feature.ref)
+            val osmNorm = normalizeEntryCached(rawName = feature.displayName, rawRef = feature.ref)
             if (osmNorm.fullNormalized.isEmpty() && osmNorm.explicitOrLeadingRef == null) continue
 
+            // O(1) exact fullNormalized match fast-path (1.0f is the theoretical maximum score)
+            if (osmNorm.fullNormalized.isNotEmpty() && 1.0f >= minScore) {
+                val exactMatch = index.exactFullNormByKind[feature.kind]?.get(osmNorm.fullNormalized)
+                if (exactMatch != null) {
+                    matches.add(
+                        MatchedOsmStatusFeature(
+                            osmFeature = feature,
+                            facilityStatus = exactMatch,
+                            matchScore = 1.0f
+                        )
+                    )
+                    continue
+                }
+            }
+
+            val refCounts = index.refCountsByKind[feature.kind].orEmpty()
             var bestFacility: LiveFacilityStatus? = null
             var bestScore = 0f
 
@@ -192,29 +285,28 @@ object LiveStatusFeatureMatcher {
     ): LiveFacilityStatus? {
         if (facilities.isEmpty()) return null
 
+        val index = prepareFacilitiesIndex(facilities)
+        if (!index.hasActiveFacilities) return null
+
         // Priority 0: deterministic OSM Way ID match when osmFeatureId is available
         val wayId = extractOsmWayId(osmFeatureId)
-        if (wayId != null) {
-            val activeWithWay = facilities.filter {
-                it.status != OperationalStatus.UNKNOWN && wayId in it.osmWayIds
-            }
-            val exactKindMatch = activeWithWay.firstOrNull { it.kind == kind }
-                ?: activeWithWay.firstOrNull()
+        if (wayId != null && index.wayIdFacilitiesAnyKind.isNotEmpty()) {
+            val exactKindMatch = index.wayIdFacilitiesByKind[kind]?.get(wayId)
+                ?: index.wayIdFacilitiesAnyKind[wayId]
             if (exactKindMatch != null) return exactKindMatch
         }
 
-        val targetNorm = normalizeEntry(rawName = rawName, rawRef = rawRef)
+        val candidates = index.candidatesByKind[kind]
+        if (candidates.isNullOrEmpty()) return null
+
+        val targetNorm = normalizeEntryCached(rawName = rawName, rawRef = rawRef)
         if (targetNorm.fullNormalized.isEmpty() && targetNorm.explicitOrLeadingRef == null) return null
 
-        val candidates = facilities
-            .filter { it.kind == kind && it.status != OperationalStatus.UNKNOWN }
-            .map { it to normalizeEntry(rawName = it.name, rawRef = it.ref) }
-        val refCounts = HashMap<String, Int>()
-        for ((_, norm) in candidates) {
-            val ref = norm.explicitOrLeadingRef ?: continue
-            refCounts[ref] = (refCounts[ref] ?: 0) + 1
+        if (targetNorm.fullNormalized.isNotEmpty() && 1.0f >= minScore) {
+            index.exactFullNormByKind[kind]?.get(targetNorm.fullNormalized)?.let { return it }
         }
 
+        val refCounts = index.refCountsByKind[kind].orEmpty()
         var best: LiveFacilityStatus? = null
         var bestScore = 0f
 
@@ -248,13 +340,36 @@ object LiveStatusFeatureMatcher {
     internal fun normalizeText(raw: String?): String =
         if (raw.isNullOrBlank()) "" else TextNormalizer.normalizeAlphanumeric(raw)
 
-    private fun normalizeEntry(rawName: String?, rawRef: String?): NormalizedCandidate {
-        val trimmedRawName = rawName?.trim().orEmpty()
-        val strippedParenName = PAREN_SUFFIX_REGEX.replace(trimmedRawName, " ").trim()
-            .ifEmpty { trimmedRawName }
+    private fun normalizeEntryCached(rawName: String?, rawRef: String?): NormalizedCandidate {
+        val nameKey = rawName?.trim().orEmpty()
+        val refKey = rawRef?.trim().orEmpty()
+        val cacheKey = EntryCacheKey(nameKey, refKey)
+        normalizedEntryCache[cacheKey]?.let { return it }
+
+        val computed = normalizeEntry(nameKey, refKey)
+        if (normalizedEntryCache.size >= MAX_NORMALIZED_ENTRY_CACHE_SIZE) {
+            normalizedEntryCache.clear()
+        }
+        normalizedEntryCache[cacheKey] = computed
+        return computed
+    }
+
+    private fun normalizeEntry(trimmedRawName: String, trimmedRawRef: String): NormalizedCandidate {
+        val strippedParenName = if ('(' in trimmedRawName) {
+            PAREN_SUFFIX_REGEX.replace(trimmedRawName, " ").trim().ifEmpty { trimmedRawName }
+        } else {
+            trimmedRawName
+        }
         val normName = normalizeText(strippedParenName)
-        val normExplicitRef = normalizeText(rawRef).replace(" ", "").takeIf { it.isNotEmpty() }
-        val singleLetterPrefixRef = if (normExplicitRef == null) {
+        val normExplicitRef = if (trimmedRawRef.isNotEmpty()) {
+            normalizeText(trimmedRawRef).replace(" ", "").takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        val singleLetterPrefixRef = if (normExplicitRef == null &&
+            strippedParenName.length >= 3 &&
+            strippedParenName[0] in 'A'..'Z'
+        ) {
             SINGLE_LETTER_REF_REGEX.find(strippedParenName)?.groupValues?.getOrNull(1)
                 ?.lowercase(Locale.ROOT)
         } else {
@@ -275,8 +390,12 @@ object LiveStatusFeatureMatcher {
         }
 
         val detectedRef = normExplicitRef
-            ?: LEADING_REF_REGEX.find(fullNormalized)?.groupValues?.getOrNull(1)
-                ?.takeIf { it.isNotEmpty() }
+            ?: if (fullNormalized.any { it.isDigit() }) {
+                LEADING_REF_REGEX.find(fullNormalized)?.groupValues?.getOrNull(1)
+                    ?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
             ?: singleLetterPrefixRef
 
         val descriptive = when {
@@ -286,11 +405,26 @@ object LiveStatusFeatureMatcher {
             else -> fullNormalized
         }
 
-        val tokens = descriptive
-            .split(' ')
-            .asSequence()
-            .filter { it.length >= 2 && it !in GENERIC_STOPWORDS }
-            .toSet()
+        val tokens = if (descriptive.isEmpty()) {
+            emptySet()
+        } else {
+            val set = LinkedHashSet<String>(4)
+            var start = 0
+            val len = descriptive.length
+            while (start < len) {
+                val spaceIdx = descriptive.indexOf(' ', start)
+                val end = if (spaceIdx < 0) len else spaceIdx
+                if (end - start >= 2) {
+                    val token = descriptive.substring(start, end)
+                    if (token !in GENERIC_STOPWORDS) {
+                        set.add(token)
+                    }
+                }
+                if (spaceIdx < 0) break
+                start = spaceIdx + 1
+            }
+            set
+        }
 
         return NormalizedCandidate(
             fullNormalized = fullNormalized,

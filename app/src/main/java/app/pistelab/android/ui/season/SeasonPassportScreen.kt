@@ -674,8 +674,8 @@ internal fun MonthlySeasonBarChartCard(
                 }
             }
 
-            val values = bars.map { it.distanceDisplayValue }
-            val maxValue = values.maxOrNull()?.coerceAtLeast(1f) ?: 1f
+            val values = remember(bars) { bars.map { it.distanceDisplayValue } }
+            val maxValue = remember(values) { values.maxOrNull()?.coerceAtLeast(1f) ?: 1f }
 
             if (bars.isEmpty() || values.all { it <= 0f }) {
                 Text(

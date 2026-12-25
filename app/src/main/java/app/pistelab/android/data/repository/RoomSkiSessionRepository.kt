@@ -24,10 +24,12 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -47,16 +49,19 @@ class RoomSkiSessionRepository @Inject constructor(
         skiSessionDao.observeAllSessions()
             .map { list -> list.map { it.toDomain() } }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override fun observeSessionById(sessionId: String): Flow<SkiSession?> =
         skiSessionDao.observeSessionById(sessionId)
             .map { it?.toDomain() }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override fun observeActiveRecordingSession(): Flow<SkiSession?> =
         skiSessionDao.observeActiveRecordingSession()
             .map { it?.toDomain() }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun getSessionById(sessionId: String): SkiSession? =
         skiSessionDao.getSessionById(sessionId)?.toDomain()
@@ -78,6 +83,12 @@ class RoomSkiSessionRepository @Inject constructor(
     private val silhouetteCache = ConcurrentHashMap<String, List<SessionSilhouetteSample>>()
     private val silhouetteMutex = Mutex()
 
+    private fun invalidateSilhouetteCacheForSession(sessionId: String) {
+        if (sessionId.isBlank()) return
+        val prefix = "$sessionId:"
+        silhouetteCache.keys.removeIf { it.startsWith(prefix) }
+    }
+
     private data class SilhouetteQueryKey(
         val cacheKey: String,
         val sessionId: String,
@@ -85,6 +96,7 @@ class RoomSkiSessionRepository @Inject constructor(
         val endEpochMs: Long
     )
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeAllSessionSilhouettePoints(): Flow<Map<String, List<SessionSilhouetteSample>>> =
         skiSessionDao.observeAllSessions()
             .map { sessions ->
@@ -100,14 +112,39 @@ class RoomSkiSessionRepository @Inject constructor(
                     }
             }
             .distinctUntilChanged()
-            .map { completedKeys ->
+            .transformLatest { completedKeys ->
+                if (completedKeys.isEmpty()) {
+                    silhouetteCache.clear()
+                    emit(emptyMap())
+                    return@transformLatest
+                }
+
+                // Lock-free fast path: emit any already-cached silhouettes immediately (0 ms on revisit).
+                val warmSnapshot = LinkedHashMap<String, List<SessionSilhouetteSample>>(completedKeys.size)
+                var hasMissing = false
+                for (entry in completedKeys) {
+                    val cached = silhouetteCache[entry.cacheKey]
+                    if (cached == null) {
+                        hasMissing = true
+                    } else if (cached.isNotEmpty()) {
+                        warmSnapshot[entry.sessionId] = cached
+                    }
+                }
+                if (!hasMissing) {
+                    emit(warmSnapshot)
+                    return@transformLatest
+                }
+                if (warmSnapshot.isNotEmpty()) {
+                    emit(LinkedHashMap(warmSnapshot))
+                }
+
                 silhouetteMutex.withLock {
-                    val activeCacheKeys = completedKeys.mapTo(HashSet()) { it.cacheKey }
+                    val activeCacheKeys = completedKeys.mapTo(HashSet(completedKeys.size * 2)) { it.cacheKey }
                     silhouetteCache.keys.retainAll(activeCacheKeys)
 
                     val uncachedUntrimmedIds = completedKeys
                         .filter {
-                            silhouetteCache[it.cacheKey] == null &&
+                            !silhouetteCache.containsKey(it.cacheKey) &&
                                 it.startEpochMs == Long.MIN_VALUE &&
                                 it.endEpochMs == Long.MAX_VALUE
                         }
@@ -127,6 +164,9 @@ class RoomSkiSessionRepository @Inject constructor(
                     }
 
                     val result = LinkedHashMap<String, List<SessionSilhouetteSample>>(completedKeys.size)
+                    var newlyLoadedCount = 0
+                    var emittedFirstVisibleBatch = warmSnapshot.isNotEmpty()
+
                     for (entry in completedKeys) {
                         val cached = silhouetteCache[entry.cacheKey]
                         val samples = if (cached != null) {
@@ -145,37 +185,65 @@ class RoomSkiSessionRepository @Inject constructor(
                             }
                             val raw = if (totalCount > 144) {
                                 val stride = (totalCount / 72).coerceAtLeast(1)
-                                val strided = trackPointDao.getStridedSilhouettePointsForSession(
-                                    sessionId = entry.sessionId,
-                                    startEpochMs = entry.startEpochMs,
-                                    endEpochMs = entry.endEpochMs,
-                                    stride = stride
-                                )
+                                val strided = if (isUntrimmed) {
+                                    trackPointDao.getUntrimmedStridedSilhouettePointsForSession(
+                                        sessionId = entry.sessionId,
+                                        stride = stride
+                                    )
+                                } else {
+                                    trackPointDao.getStridedSilhouettePointsForSession(
+                                        sessionId = entry.sessionId,
+                                        startEpochMs = entry.startEpochMs,
+                                        endEpochMs = entry.endEpochMs,
+                                        stride = stride
+                                    )
+                                }
                                 strided.ifEmpty {
+                                    if (isUntrimmed) {
+                                        trackPointDao.getUntrimmedSilhouettePointsForSession(
+                                            sessionId = entry.sessionId
+                                        )
+                                    } else {
+                                        trackPointDao.getSilhouettePointsForSession(
+                                            sessionId = entry.sessionId,
+                                            startEpochMs = entry.startEpochMs,
+                                            endEpochMs = entry.endEpochMs
+                                        )
+                                    }
+                                }
+                            } else if (totalCount > 0) {
+                                if (isUntrimmed) {
+                                    trackPointDao.getUntrimmedSilhouettePointsForSession(
+                                        sessionId = entry.sessionId
+                                    )
+                                } else {
                                     trackPointDao.getSilhouettePointsForSession(
                                         sessionId = entry.sessionId,
                                         startEpochMs = entry.startEpochMs,
                                         endEpochMs = entry.endEpochMs
                                     )
                                 }
-                            } else if (totalCount > 0) {
-                                trackPointDao.getSilhouettePointsForSession(
-                                    sessionId = entry.sessionId,
-                                    startEpochMs = entry.startEpochMs,
-                                    endEpochMs = entry.endEpochMs
-                                )
                             } else {
                                 emptyList()
                             }
                             val decimated = decimateSilhouettePoints(raw, maxPoints = 72)
                             silhouetteCache[entry.cacheKey] = decimated
+                            newlyLoadedCount++
                             decimated
                         }
                         if (samples.isNotEmpty()) {
                             result[entry.sessionId] = samples
                         }
+                        // Emit the top visible screenful early when cold-loading a large history.
+                        if (!emittedFirstVisibleBatch &&
+                            newlyLoadedCount >= INITIAL_VISIBLE_SILHOUETTE_BATCH &&
+                            completedKeys.size > INITIAL_VISIBLE_SILHOUETTE_BATCH
+                        ) {
+                            emittedFirstVisibleBatch = true
+                            emit(LinkedHashMap(result))
+                        }
                     }
-                    result
+                    emit(result)
                 }
             }
             .distinctUntilChanged()
@@ -294,6 +362,7 @@ class RoomSkiSessionRepository @Inject constructor(
             sessionId = sessionId,
             fromEpochMs = fromEpochMs
         )
+        invalidateSilhouetteCacheForSession(sessionId)
     }
 
     override suspend fun mergeSessions(
@@ -368,14 +437,18 @@ class RoomSkiSessionRepository @Inject constructor(
 
     override suspend fun deleteSession(sessionId: String) {
         skiSessionDao.deleteSessionById(sessionId)
+        invalidateSilhouetteCacheForSession(sessionId)
         autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
-    override suspend fun insertTrackPoint(point: TrackPoint): Long =
-        trackPointDao.insertTrackPoint(point.toEntity())
+    override suspend fun insertTrackPoint(point: TrackPoint): Long {
+        invalidateSilhouetteCacheForSession(point.sessionId)
+        return trackPointDao.insertTrackPoint(point.toEntity())
+    }
 
     override suspend fun insertTrackPoints(points: List<TrackPoint>) {
         if (points.isEmpty()) return
+        points.asSequence().map { it.sessionId }.distinct().forEach(::invalidateSilhouetteCacheForSession)
         database.withTransaction {
             points.chunked(500).forEach { batch ->
                 trackPointDao.insertTrackPoints(batch.map { it.toEntity() })
@@ -387,6 +460,7 @@ class RoomSkiSessionRepository @Inject constructor(
         trackPointDao.observeTrackPointsForSession(sessionId)
             .map { list -> list.map { it.toDomain() } }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun getTrackPoints(sessionId: String): List<TrackPoint> =
         trackPointDao.getTrackPointsForSession(sessionId).map { it.toDomain() }
@@ -450,6 +524,7 @@ class RoomSkiSessionRepository @Inject constructor(
                 reassignPointSegmentsByTime = persistedUpdates.isEmpty()
             )
         }
+        invalidateSilhouetteCacheForSession(session.id)
         autoBackupWorkScheduler.markDataDirtyAndSchedule()
     }
 
@@ -458,6 +533,7 @@ class RoomSkiSessionRepository @Inject constructor(
         points: List<TrackPoint>,
         segments: List<SessionSegment>
     ) {
+        invalidateSilhouetteCacheForSession(session.id)
         val validSegmentIds = segments.mapTo(HashSet()) { it.id }
         val normalizedPoints = points.map { pt ->
             if (pt.segmentId != null && pt.segmentId !in validSegmentIds) {
@@ -506,6 +582,7 @@ class RoomSkiSessionRepository @Inject constructor(
         sessionSegmentDao.observeSegmentsForSession(sessionId)
             .map { list -> list.map { it.toDomain() } }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun getSegmentsForSession(sessionId: String): List<SessionSegment> =
         sessionSegmentDao.getSegmentsForSession(sessionId).map { it.toDomain() }
@@ -593,5 +670,9 @@ class RoomSkiSessionRepository @Inject constructor(
                 )
             }
         }
+    }
+
+    companion object {
+        private const val INITIAL_VISIBLE_SILHOUETTE_BATCH = 8
     }
 }

@@ -37,8 +37,9 @@ import app.pistelab.android.domain.switzerland.SwissResortCatalog
 import app.pistelab.android.domain.switzerland.SwissSkiResortPreset
 import app.pistelab.android.domain.switzerland.SwissStationsAndWebcams
 import app.pistelab.android.domain.weather.FavoriteResort
-import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 /**
  * Supported Central European regional live-pack countries.
@@ -56,9 +57,12 @@ enum class ResortCountry(val isoCode: String) {
     HR("HR");
 
     companion object {
+        private val BY_ISO_CODE: Map<String, ResortCountry> =
+            entries.associateBy { it.isoCode }
+
         fun fromIsoCode(code: String?): ResortCountry? {
-            val norm = code?.trim()?.uppercase(Locale.ROOT) ?: return null
-            return entries.firstOrNull { it.isoCode == norm }
+            if (code.isNullOrBlank()) return null
+            return BY_ISO_CODE[code.trim().uppercase(Locale.ROOT)]
         }
     }
 }
@@ -94,28 +98,32 @@ data class RegionalSkiResortPreset(
     val slovenianPreset: SlovenianSkiResortPreset? = null,
     val croatianPreset: CroatianResortPreset? = null
 ) {
-    fun toFavoriteResort(): FavoriteResort = when {
-        slovakPreset != null -> slovakPreset.toFavoriteResort()
-        czechPreset != null -> czechPreset.toFavoriteResort()
-        austrianPreset != null -> austrianPreset.toFavoriteResort()
-        germanPreset != null -> germanPreset.toFavoriteResort()
-        swissPreset != null -> swissPreset.toFavoriteResort()
-        italianPreset != null -> italianPreset.toFavoriteResort()
-        polishPreset != null -> polishPreset.toFavoriteResort()
-        slovenianPreset != null -> slovenianPreset.toFavoriteResort()
-        croatianPreset != null -> croatianPreset.toFavoriteResort()
-        else -> FavoriteResort(
-            id = id,
-            name = name,
-            countryCode = country.isoCode,
-            latitude = latitude,
-            longitude = longitude,
-            summitElevationMeters = summitElevationMeters,
-            baseElevationMeters = baseElevationMeters,
-            isPinned = false,
-            adminRegion = mountainRange
-        )
+    private val cachedFavoriteResort: FavoriteResort by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        when {
+            slovakPreset != null -> slovakPreset.toFavoriteResort()
+            czechPreset != null -> czechPreset.toFavoriteResort()
+            austrianPreset != null -> austrianPreset.toFavoriteResort()
+            germanPreset != null -> germanPreset.toFavoriteResort()
+            swissPreset != null -> swissPreset.toFavoriteResort()
+            italianPreset != null -> italianPreset.toFavoriteResort()
+            polishPreset != null -> polishPreset.toFavoriteResort()
+            slovenianPreset != null -> slovenianPreset.toFavoriteResort()
+            croatianPreset != null -> croatianPreset.toFavoriteResort()
+            else -> FavoriteResort(
+                id = id,
+                name = name,
+                countryCode = country.isoCode,
+                latitude = latitude,
+                longitude = longitude,
+                summitElevationMeters = summitElevationMeters,
+                baseElevationMeters = baseElevationMeters,
+                isPinned = false,
+                adminRegion = mountainRange
+            )
+        }
     }
+
+    fun toFavoriteResort(): FavoriteResort = cachedFavoriteResort
 
     companion object {
         fun fromSlovak(preset: SlovakSkiResortPreset): RegionalSkiResortPreset =
@@ -319,44 +327,159 @@ data class RegionalSkiResortPreset(
  */
 object RegionalResortCatalog {
 
-    private val DIACRITICS_REGEX = Regex("""\p{InCombiningDiacriticalMarks}+""")
-    private val NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
+    private class IndexedPreset(
+        val preset: RegionalSkiResortPreset,
+        val normName: String,
+        val normShortName: String,
+        val normMountainRange: String,
+        val normAliases: List<String>,
+        val longNormAliases: List<String>,
+        val searchableConcat: String
+    )
 
-    val SK_PRESETS: List<RegionalSkiResortPreset> =
+    val SK_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         SlovakResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromSlovak)
+    }
 
-    val CZ_PRESETS: List<RegionalSkiResortPreset> =
+    val CZ_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         CzechResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromCzech)
+    }
 
-    val AT_PRESETS: List<RegionalSkiResortPreset> =
+    val AT_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         AustrianResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromAustria)
+    }
 
-    val DE_PRESETS: List<RegionalSkiResortPreset> =
+    val DE_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         GermanResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromGermany)
+    }
 
-    val CH_PRESETS: List<RegionalSkiResortPreset> =
+    val CH_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         SwissResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromSwitzerland)
+    }
 
-    val IT_PRESETS: List<RegionalSkiResortPreset> =
+    val IT_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         ItalianResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromItaly)
+    }
 
-    val PL_PRESETS: List<RegionalSkiResortPreset> =
+    val PL_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         PolishResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromPoland)
+    }
 
-    val SI_PRESETS: List<RegionalSkiResortPreset> =
+    val SI_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         SlovenianResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromSlovenia)
+    }
 
-    val HR_PRESETS: List<RegionalSkiResortPreset> =
+    val HR_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         CroatianResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromCroatia)
+    }
 
-    val ALL_PRESETS: List<RegionalSkiResortPreset> =
+    val ALL_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         SK_PRESETS + CZ_PRESETS + AT_PRESETS + DE_PRESETS + CH_PRESETS + IT_PRESETS + PL_PRESETS + SI_PRESETS + HR_PRESETS
+    }
 
-    val LIVE_FEED_PRESETS: List<RegionalSkiResortPreset> =
+    val LIVE_FEED_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         ALL_PRESETS.filter { it.liveFeedTarget != null }
+    }
 
-    private val PRESETS_BY_ID: Map<String, RegionalSkiResortPreset> =
+    private val LIVE_FEED_PRESETS_BY_COUNTRY: Map<ResortCountry, List<RegionalSkiResortPreset>> by lazy(
+        LazyThreadSafetyMode.PUBLICATION
+    ) {
+        ResortCountry.entries.associateWith { country ->
+            presetsForCountry(country).filter { it.liveFeedTarget != null }
+        }
+    }
+
+    private val PRESETS_BY_ID: Map<String, RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         ALL_PRESETS.associateBy { it.id }
+    }
+
+    private val PRESETS_BY_LIVE_TARGET: Map<BuiltInLiveFeedTarget, RegionalSkiResortPreset> by lazy(
+        LazyThreadSafetyMode.PUBLICATION
+    ) {
+        val map = LinkedHashMap<BuiltInLiveFeedTarget, RegionalSkiResortPreset>(LIVE_FEED_PRESETS.size)
+        for (preset in LIVE_FEED_PRESETS) {
+            val target = preset.liveFeedTarget ?: continue
+            map.putIfAbsent(target, preset)
+        }
+        map
+    }
+
+    private val INDEXED_ALL_PRESETS: List<IndexedPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        ALL_PRESETS.map(::buildIndexedPreset)
+    }
+
+    private val INDEXED_BY_COUNTRY: Map<ResortCountry, List<IndexedPreset>> by lazy(
+        LazyThreadSafetyMode.PUBLICATION
+    ) {
+        INDEXED_ALL_PRESETS.groupBy { it.preset.country }
+    }
+
+    private val EXACT_MATCH_INDEX: Map<String, List<RegionalSkiResortPreset>> by lazy(
+        LazyThreadSafetyMode.PUBLICATION
+    ) {
+        val map = HashMap<String, MutableList<RegionalSkiResortPreset>>(INDEXED_ALL_PRESETS.size * 4)
+        for (indexed in INDEXED_ALL_PRESETS) {
+            val keys = LinkedHashSet<String>(2 + indexed.normAliases.size)
+            if (indexed.normName.isNotEmpty()) keys.add(indexed.normName)
+            if (indexed.normShortName.isNotEmpty()) keys.add(indexed.normShortName)
+            for (alias in indexed.normAliases) {
+                if (alias.isNotEmpty()) keys.add(alias)
+            }
+            for (key in keys) {
+                map.getOrPut(key) { ArrayList(1) }.add(indexed.preset)
+            }
+        }
+        map
+    }
+
+    private val orderedPresetsCache =
+        ConcurrentHashMap<List<ResortCountry>, List<RegionalSkiResortPreset>>()
+    private val orderedLivePresetsCache =
+        ConcurrentHashMap<List<ResortCountry>, List<RegionalSkiResortPreset>>()
+    private val localePresetOrderIndexCache =
+        ConcurrentHashMap<List<ResortCountry>, Map<String, Int>>()
+
+    /**
+     * Pre-warms all lazy preset lists, ID/target maps, and normalized search indexes off the main
+     * thread so subsequent UI lookups execute in O(1) without string normalization overhead.
+     */
+    fun prewarm() {
+        PRESETS_BY_ID
+        PRESETS_BY_LIVE_TARGET
+        EXACT_MATCH_INDEX
+        INDEXED_BY_COUNTRY
+        LIVE_FEED_PRESETS_BY_COUNTRY
+    }
+
+    private fun buildIndexedPreset(preset: RegionalSkiResortPreset): IndexedPreset {
+        val normName = normalize(preset.name)
+        val normShort = normalize(preset.shortName)
+        val normRange = normalize(preset.mountainRange)
+        val normAliases = preset.aliases.map(::normalize).filter { it.isNotEmpty() }
+        val longAliases = normAliases.filter { it.length >= 5 }
+        val searchable = buildString(
+            normName.length + normShort.length + normRange.length + normAliases.sumOf { it.length + 1 } + 4
+        ) {
+            append(normName)
+            append('\n')
+            append(normShort)
+            append('\n')
+            append(normRange)
+            for (alias in normAliases) {
+                append('\n')
+                append(alias)
+            }
+        }
+        return IndexedPreset(
+            preset = preset,
+            normName = normName,
+            normShortName = normShort,
+            normMountainRange = normRange,
+            normAliases = normAliases,
+            longNormAliases = longAliases,
+            searchableConcat = searchable
+        )
+    }
 
     fun presetsForCountry(country: ResortCountry?): List<RegionalSkiResortPreset> = when (country) {
         ResortCountry.SK -> SK_PRESETS
@@ -489,27 +612,53 @@ object RegionalResortCatalog {
     }
 
     /**
-     * Returns presets filtered by [countryFilter] (or all SK+CZ+AT when `null`), prioritized by
-     * [countryOrderForLocale].
+     * Returns presets filtered by [countryFilter] (or all presets when `null`), prioritized by
+     * [countryOrderForLocale] and cached per country order so repeated lookups allocate nothing.
      */
     fun orderedPresetsForLocale(
         languageTag: String,
         countryFilter: ResortCountry? = null
     ): List<RegionalSkiResortPreset> {
         if (countryFilter != null) return presetsForCountry(countryFilter)
-        return countryOrderForLocale(languageTag).flatMap(::presetsForCountry)
+        val order = countryOrderForLocale(languageTag)
+        return orderedPresetsCache.computeIfAbsent(order) { countries ->
+            countries.flatMap(::presetsForCountry)
+        }
     }
 
     /**
-     * Returns built-in live-feed presets prioritized by [countryOrderForLocale].
+     * Returns cached 0-based preset ID ordering index for [languageTag].
+     */
+    fun localePresetOrderIndex(languageTag: String): Map<String, Int> {
+        val order = countryOrderForLocale(languageTag)
+        return localePresetOrderIndexCache.computeIfAbsent(order) { countries ->
+            val ordered = orderedPresetsCache.computeIfAbsent(countries) {
+                it.flatMap(::presetsForCountry)
+            }
+            val indexMap = HashMap<String, Int>(ordered.size * 2)
+            for (i in ordered.indices) {
+                indexMap[ordered[i].id] = i
+            }
+            indexMap
+        }
+    }
+
+    /**
+     * Returns built-in live-feed presets prioritized by [countryOrderForLocale] and cached per
+     * country order.
      */
     fun orderedLiveFeedPresetsForLocale(
         languageTag: String,
         countryFilter: ResortCountry? = null
-    ): List<RegionalSkiResortPreset> = orderedPresetsForLocale(
-        languageTag = languageTag,
-        countryFilter = countryFilter
-    ).filter { it.liveFeedTarget != null }
+    ): List<RegionalSkiResortPreset> {
+        if (countryFilter != null) {
+            return LIVE_FEED_PRESETS_BY_COUNTRY[countryFilter].orEmpty()
+        }
+        val order = countryOrderForLocale(languageTag)
+        return orderedLivePresetsCache.computeIfAbsent(order) { countries ->
+            countries.flatMap { LIVE_FEED_PRESETS_BY_COUNTRY[it].orEmpty() }
+        }
+    }
 
     fun findById(id: String?): RegionalSkiResortPreset? {
         if (id.isNullOrBlank()) return null
@@ -517,12 +666,12 @@ object RegionalResortCatalog {
     }
 
     fun findByLiveFeedTarget(target: BuiltInLiveFeedTarget): RegionalSkiResortPreset? =
-        LIVE_FEED_PRESETS.firstOrNull { it.liveFeedTarget == target }
+        PRESETS_BY_LIVE_TARGET[target]
 
     /**
-     * Uniform 3-pass matching across ALL SK + CZ + AT presets with `ß -> ss` pre-NFD normalization:
-     * 1. Exact name / shortName / alias match (GPS tie-breaker if multiple match),
-     * 2. Whole-phrase containment match against shortName or alias (>= 5 chars) (GPS tie-breaker),
+     * Uniform 3-pass matching across ALL regional presets using pre-computed normalized indexes:
+     * 1. O(1) exact name / shortName / alias lookup (GPS tie-breaker if multiple match),
+     * 2. Whole-phrase containment match against pre-normalized shortName or alias (>= 5 chars),
      * 3. Closest GPS proximity within each preset's [RegionalSkiResortPreset.matchRadiusMeters].
      */
     fun matchPreset(
@@ -534,51 +683,59 @@ object RegionalResortCatalog {
         val normName = normalize(resortName)
 
         if (normName.isNotEmpty()) {
-            // Pass 1: Exact name, shortName, or alias match across all countries
-            val exactMatches = ALL_PRESETS.filter { preset ->
-                normalize(preset.name) == normName ||
-                    normalize(preset.shortName) == normName ||
-                    preset.aliases.any { normalize(it) == normName }
-            }
-            if (exactMatches.isNotEmpty()) {
+            // Pass 1: O(1) exact name, shortName, or alias match across all countries
+            val exactMatches = EXACT_MATCH_INDEX[normName]
+            if (!exactMatches.isNullOrEmpty()) {
                 return pickClosestOrFirst(exactMatches, latitude, longitude, hasCoords)
             }
 
-            // Pass 2: Whole-phrase containment match across all countries
-            val containmentMatches = ALL_PRESETS.filter { preset ->
-                val shortNorm = normalize(preset.shortName)
-                containsWholePhrase(normName, shortNorm) ||
-                    preset.aliases.any { alias ->
-                        val aliasNorm = normalize(alias)
-                        aliasNorm.length >= 5 && containsWholePhrase(normName, aliasNorm)
+            // Pass 2: Whole-phrase containment match against pre-normalized tokens
+            var containmentMatches: MutableList<RegionalSkiResortPreset>? = null
+            for (indexed in INDEXED_ALL_PRESETS) {
+                val matched = containsWholePhrase(normName, indexed.normShortName) ||
+                    indexed.longNormAliases.any { aliasNorm -> containsWholePhrase(normName, aliasNorm) }
+                if (matched) {
+                    if (containmentMatches == null) {
+                        containmentMatches = ArrayList(2)
                     }
+                    containmentMatches.add(indexed.preset)
+                }
             }
-            if (containmentMatches.isNotEmpty()) {
+            if (!containmentMatches.isNullOrEmpty()) {
                 return pickClosestOrFirst(containmentMatches, latitude, longitude, hasCoords)
             }
         }
 
-        // Pass 3: GPS proximity within matchRadiusMeters
+        // Pass 3: GPS proximity within matchRadiusMeters with fast latitude bounding-box pre-filter
         if (hasCoords) {
-            return ALL_PRESETS
-                .map { preset ->
-                    preset to GeoMath.haversineDistanceMeters(
-                        lat1 = latitude!!,
-                        lon1 = longitude!!,
-                        lat2 = preset.latitude,
-                        lon2 = preset.longitude
-                    )
+            val lat = latitude!!
+            val lon = longitude!!
+            var bestPreset: RegionalSkiResortPreset? = null
+            var bestDist = Double.POSITIVE_INFINITY
+            for (preset in ALL_PRESETS) {
+                if (abs(lat - preset.latitude) * CONSERVATIVE_METERS_PER_LAT_DEG > preset.matchRadiusMeters) {
+                    continue
                 }
-                .filter { (preset, dist) -> dist <= preset.matchRadiusMeters }
-                .minByOrNull { it.second }
-                ?.first
+                val dist = GeoMath.haversineDistanceMeters(
+                    lat1 = lat,
+                    lon1 = lon,
+                    lat2 = preset.latitude,
+                    lon2 = preset.longitude
+                )
+                if (dist <= preset.matchRadiusMeters && dist < bestDist) {
+                    bestDist = dist
+                    bestPreset = preset
+                }
+            }
+            return bestPreset
         }
 
         return null
     }
 
     /**
-     * Searches SK, CZ, and AT presets locally (optionally narrowed by [countryFilter]).
+     * Searches presets locally (optionally narrowed by [countryFilter]) against pre-computed
+     * normalized search strings without per-preset regex or NFD overhead.
      */
     fun searchPresets(
         query: String,
@@ -586,12 +743,18 @@ object RegionalResortCatalog {
     ): List<RegionalSkiResortPreset> {
         val norm = normalize(query)
         if (norm.length < 2) return emptyList()
-        return presetsForCountry(countryFilter).filter { preset ->
-            normalize(preset.name).contains(norm) ||
-                normalize(preset.shortName).contains(norm) ||
-                normalize(preset.mountainRange).contains(norm) ||
-                preset.aliases.any { normalize(it).contains(norm) }
+        val candidates = if (countryFilter != null) {
+            INDEXED_BY_COUNTRY[countryFilter].orEmpty()
+        } else {
+            INDEXED_ALL_PRESETS
         }
+        val matches = ArrayList<RegionalSkiResortPreset>()
+        for (indexed in candidates) {
+            if (indexed.searchableConcat.contains(norm)) {
+                matches.add(indexed.preset)
+            }
+        }
+        return matches
     }
 
     /**
@@ -727,6 +890,8 @@ object RegionalResortCatalog {
 
     private fun containsWholePhrase(haystack: String, needle: String): Boolean =
         TextNormalizer.containsWholePhrase(haystack, needle)
+
+    private const val CONSERVATIVE_METERS_PER_LAT_DEG = 110_000.0
 
     internal fun normalize(raw: String?): String =
         if (raw.isNullOrBlank()) "" else TextNormalizer.normalizeAlphanumeric(raw)

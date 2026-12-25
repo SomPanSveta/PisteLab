@@ -46,7 +46,25 @@ object MapLibreInitializer {
     private var initialized = false
 
     @Volatile
+    private var prefsLoaded = false
+
+    @Volatile
+    private var styleExplicitlyModified = false
+
+    @Volatile
+    private var pitchExplicitlyModified = false
+
+    private val prefsLock = Any()
+    private val httpClientLock = Any()
+
+    @Volatile
+    private var cachedMapHttpClient: OkHttpClient? = null
+
+    @Volatile
     private var latestOfflineStyleJson: String? = null
+
+    @Volatile
+    private var prewarmedFallbackOfflineStyle: Pair<SkiMapBaseStyle, String>? = null
 
     fun registerOfflineStyleJson(styleJson: String) {
         latestOfflineStyleJson = styleJson
@@ -104,17 +122,20 @@ object MapLibreInitializer {
             .addInterceptor { chain ->
                 val req = chain.request()
                 if (req.url.host.equals(OFFLINE_STYLE_VIRTUAL_HOST, ignoreCase = true)) {
+                    val activeStyle = _selectedBaseStyle.value
                     val bodyJson = latestOfflineStyleJson
                         ?: runCatching {
                             File(appCtx.filesDir, OFFLINE_STYLE_FILENAME)
                                 .takeIf { it.exists() }
                                 ?.readText(Charsets.UTF_8)
+                                ?.also { latestOfflineStyleJson = it }
                         }.getOrNull()
+                        ?: prewarmedFallbackOfflineStyle?.takeIf { it.first == activeStyle }?.second
                         ?: SkiMapStyleBuilder.buildStyleJson(
-                            baseStyle = _selectedBaseStyle.value,
+                            baseStyle = activeStyle,
                             skiPmTilesUrl = "",
                             includeFairUseRestrictedRasterOverlays = false
-                        )
+                        ).also { prewarmedFallbackOfflineStyle = activeStyle to it }
                     return@addInterceptor Response.Builder()
                         .request(req)
                         .protocol(Protocol.HTTP_1_1)
@@ -189,26 +210,85 @@ object MapLibreInitializer {
         return "https://tile.waymarkedtrails.org/slopes/$z/$x/$y.png".toHttpUrlOrNull()
     }
 
+    private fun ensurePrefsLoaded(appCtx: Context) {
+        if (prefsLoaded) return
+        synchronized(prefsLock) {
+            if (prefsLoaded) return
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!styleExplicitlyModified) {
+                val storedStyle = prefs.getString(KEY_BASE_STYLE, null)
+                _selectedBaseStyle.value = SkiMapBaseStyle.fromStoredName(storedStyle)
+            }
+            if (!pitchExplicitlyModified) {
+                _is3dPitchEnabled.value = prefs.getBoolean(KEY_PITCH_3D_ENABLED, false)
+            }
+            prefsLoaded = true
+        }
+    }
+
+    private fun getOrBuildMapOkHttpClient(appCtx: Context): OkHttpClient {
+        cachedMapHttpClient?.let { return it }
+        return synchronized(httpClientLock) {
+            cachedMapHttpClient ?: buildMapOkHttpClient(appCtx).also {
+                cachedMapHttpClient = it
+            }
+        }
+    }
+
+    /**
+     * Pre-warms MapLibre preferences, 64 MB disk-cached [OkHttpClient], offline style JSON, and
+     * native library loading off the main thread so mounting a map later avoids main-thread I/O.
+     */
+    fun prewarm(context: Context) {
+        val appCtx = context.applicationContext
+        ensurePrefsLoaded(appCtx)
+        getOrBuildMapOkHttpClient(appCtx)
+        if (latestOfflineStyleJson == null) {
+            runCatching {
+                File(appCtx.filesDir, OFFLINE_STYLE_FILENAME)
+                    .takeIf { it.exists() }
+                    ?.readText(Charsets.UTF_8)
+            }.getOrNull()?.let { loaded ->
+                if (latestOfflineStyleJson == null) {
+                    latestOfflineStyleJson = loaded
+                }
+            }
+        }
+        val currentStyle = _selectedBaseStyle.value
+        if (prewarmedFallbackOfflineStyle?.first != currentStyle) {
+            runCatching {
+                val fallbackJson = SkiMapStyleBuilder.buildStyleJson(
+                    baseStyle = currentStyle,
+                    skiPmTilesUrl = "",
+                    includeFairUseRestrictedRasterOverlays = false
+                )
+                prewarmedFallbackOfflineStyle = currentStyle to fallbackJson
+            }
+        }
+        runCatching { System.loadLibrary("maplibre") }
+    }
+
     fun ensureInitialized(context: Context) {
         if (initialized) return
         synchronized(this) {
             if (initialized) return
             val appCtx = context.applicationContext
-            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val storedStyle = prefs.getString(KEY_BASE_STYLE, null)
-            _selectedBaseStyle.value = SkiMapBaseStyle.fromStoredName(storedStyle)
-            _is3dPitchEnabled.value = prefs.getBoolean(KEY_PITCH_3D_ENABLED, false)
-
+            ensurePrefsLoaded(appCtx)
+            val httpClient = getOrBuildMapOkHttpClient(appCtx)
             MapLibre.getInstance(appCtx)
-            HttpRequestUtil.setOkHttpClient(buildMapOkHttpClient(appCtx))
+            HttpRequestUtil.setOkHttpClient(httpClient)
             initialized = true
         }
     }
 
     fun selectBaseStyle(context: Context, style: SkiMapBaseStyle) {
-        ensureInitialized(context)
-        _selectedBaseStyle.value = style
-        context.applicationContext
+        val appCtx = context.applicationContext
+        synchronized(prefsLock) {
+            styleExplicitlyModified = true
+            _selectedBaseStyle.value = style
+        }
+        ensurePrefsLoaded(appCtx)
+        appCtx
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit {
                 putString(KEY_BASE_STYLE, style.name)
@@ -224,9 +304,13 @@ object MapLibreInitializer {
     }
 
     fun selectPitch3d(context: Context, enabled: Boolean) {
-        ensureInitialized(context)
-        _is3dPitchEnabled.value = enabled
-        context.applicationContext
+        val appCtx = context.applicationContext
+        synchronized(prefsLock) {
+            pitchExplicitlyModified = true
+            _is3dPitchEnabled.value = enabled
+        }
+        ensurePrefsLoaded(appCtx)
+        appCtx
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit {
                 putBoolean(KEY_PITCH_3D_ENABLED, enabled)

@@ -38,6 +38,11 @@ class WebcamPreviewRepository @Inject constructor(
         val fetchedAtEpochMs: Long
     )
 
+    private data class CachedDecodedBitmap(
+        val bitmap: Bitmap,
+        val fetchedAtEpochMs: Long
+    )
+
     private val httpClient: OkHttpClient = baseOkHttpClient.newBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
@@ -48,25 +53,80 @@ class WebcamPreviewRepository @Inject constructor(
             value.bytes.size.coerceAtLeast(1)
     }
 
+    private val decodedBitmapCache =
+        object : LruCache<String, CachedDecodedBitmap>(MAX_DECODED_BITMAP_CACHE_BYTES) {
+            override fun sizeOf(key: String, value: CachedDecodedBitmap): Int =
+                value.bitmap.allocationByteCount.coerceAtLeast(1)
+        }
+
     private val keyLocks = ConcurrentHashMap<String, Mutex>()
 
     private val cacheDir: File by lazy {
         File(context.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }
     }
 
+    /**
+     * Returns any decoded memory-, byte-memory-, or disk-cached webcam preview [Bitmap]
+     * immediately on [ioDispatcher] without performing network I/O, paired with `isStale = true`
+     * when older than [CACHE_TTL_MS].
+     */
+    suspend fun getCachedPreviewBitmap(
+        webcam: ResortWebcam
+    ): Pair<Bitmap, Boolean>? = withContext(ioDispatcher) {
+        val cacheKey = SAFE_KEY_REGEX.replace(webcam.id, "_")
+        val nowMs = System.currentTimeMillis()
+
+        decodedBitmapCache.get(cacheKey)
+            ?.takeIf { !it.bitmap.isRecycled }
+            ?.let { cached ->
+                return@withContext cached.bitmap to (nowMs - cached.fetchedAtEpochMs > CACHE_TTL_MS)
+            }
+
+        memoryCache.get(cacheKey)?.let { cachedBytes ->
+            val bmp = decodeDownsampledBitmap(cachedBytes.bytes) ?: return@withContext null
+            decodedBitmapCache.put(cacheKey, CachedDecodedBitmap(bmp, cachedBytes.fetchedAtEpochMs))
+            return@withContext bmp to (nowMs - cachedBytes.fetchedAtEpochMs > CACHE_TTL_MS)
+        }
+
+        val diskFile = File(cacheDir, "$cacheKey.jpg")
+        if (!diskFile.isFile || diskFile.length() <= 100L) return@withContext null
+        val diskBytes = runCatching { diskFile.readBytes() }.getOrNull() ?: return@withContext null
+        if (!isValidImageHeader(diskBytes)) return@withContext null
+        val modifiedAt = diskFile.lastModified()
+        memoryCache.put(cacheKey, CachedBytes(diskBytes, modifiedAt))
+        val bmp = decodeDownsampledBitmap(diskBytes) ?: return@withContext null
+        decodedBitmapCache.put(cacheKey, CachedDecodedBitmap(bmp, modifiedAt))
+        bmp to (nowMs - modifiedAt > CACHE_TTL_MS)
+    }
+
     suspend fun loadPreviewBitmap(
         webcam: ResortWebcam,
         forceRefresh: Boolean = false
     ): Bitmap? = withContext(ioDispatcher) {
-        val bytes = loadPreviewBytes(webcam, forceRefresh) ?: return@withContext null
-        decodeDownsampledBitmap(bytes)
+        val cacheKey = SAFE_KEY_REGEX.replace(webcam.id, "_")
+        val nowMs = System.currentTimeMillis()
+        if (!forceRefresh) {
+            decodedBitmapCache.get(cacheKey)
+                ?.takeIf { !it.bitmap.isRecycled && nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
+                ?.let { return@withContext it.bitmap }
+        }
+        val (bytes, fetchedAtMs) = loadPreviewBytes(webcam, cacheKey, forceRefresh)
+            ?: return@withContext null
+        if (!forceRefresh) {
+            decodedBitmapCache.get(cacheKey)
+                ?.takeIf { !it.bitmap.isRecycled && it.fetchedAtEpochMs == fetchedAtMs }
+                ?.let { return@withContext it.bitmap }
+        }
+        decodeDownsampledBitmap(bytes)?.also { decoded ->
+            decodedBitmapCache.put(cacheKey, CachedDecodedBitmap(decoded, fetchedAtMs))
+        }
     }
 
     private suspend fun loadPreviewBytes(
         webcam: ResortWebcam,
+        cacheKey: String,
         forceRefresh: Boolean
-    ): ByteArray? {
-        val cacheKey = SAFE_KEY_REGEX.replace(webcam.id, "_")
+    ): Pair<ByteArray, Long>? {
         val mutex = keyLocks.computeIfAbsent(cacheKey) { Mutex() }
 
         return mutex.withLock {
@@ -76,15 +136,16 @@ class WebcamPreviewRepository @Inject constructor(
             if (!forceRefresh) {
                 memoryCache.get(cacheKey)
                     ?.takeIf { nowMs - it.fetchedAtEpochMs <= CACHE_TTL_MS }
-                    ?.let { return@withLock it.bytes }
+                    ?.let { return@withLock it.bytes to it.fetchedAtEpochMs }
 
                 if (diskFile.isFile && diskFile.length() > 100L &&
                     nowMs - diskFile.lastModified() <= CACHE_TTL_MS
                 ) {
                     val diskBytes = runCatching { diskFile.readBytes() }.getOrNull()
                     if (diskBytes != null && isValidImageHeader(diskBytes)) {
-                        memoryCache.put(cacheKey, CachedBytes(diskBytes, diskFile.lastModified()))
-                        return@withLock diskBytes
+                        val modifiedAt = diskFile.lastModified()
+                        memoryCache.put(cacheKey, CachedBytes(diskBytes, modifiedAt))
+                        return@withLock diskBytes to modifiedAt
                     }
                 }
             }
@@ -100,15 +161,15 @@ class WebcamPreviewRepository @Inject constructor(
                         tmp.delete()
                     }
                 }
-                return@withLock fetched
+                return@withLock fetched to nowMs
             }
 
             // Graceful stale fallback when offline or CDN temporarily unreachable
-            memoryCache.get(cacheKey)?.let { return@withLock it.bytes }
+            memoryCache.get(cacheKey)?.let { return@withLock it.bytes to it.fetchedAtEpochMs }
             if (diskFile.isFile && diskFile.length() > 100L) {
                 val stale = runCatching { diskFile.readBytes() }.getOrNull()
                 if (stale != null && isValidImageHeader(stale)) {
-                    return@withLock stale
+                    return@withLock stale to diskFile.lastModified()
                 }
             }
             null
@@ -176,6 +237,7 @@ class WebcamPreviewRepository @Inject constructor(
         private const val CACHE_DIR_NAME = "slovakia_live_cache/webcams"
         private const val MAX_IMAGE_BYTES = 1_500_000
         private const val MAX_MEMORY_CACHE_BYTES = 8 * 1024 * 1024
+        private const val MAX_DECODED_BITMAP_CACHE_BYTES = 6 * 1024 * 1024
         private const val MAX_PREVIEW_DIMENSION_PX = 640
         private val SAFE_KEY_REGEX = Regex("[^A-Za-z0-9._-]")
     }

@@ -86,6 +86,8 @@ import app.pistelab.android.ui.theme.TextSecondary
 import app.pistelab.android.ui.theme.TextPrimary
 import app.pistelab.android.ui.theme.LocalPisteLabPalette
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlinx.coroutines.delay
 
@@ -120,21 +122,41 @@ fun buildProfileSamples(
 ): List<ProfileSample> {
     if (points.isEmpty()) return emptyList()
 
-    val sortedSegments = segments.sortedBy { it.startTimeEpochMs }
-    var segCursor = 0
+    val sortedSegments = if (isSortedByStartTime(segments)) {
+        segments
+    } else {
+        segments.sortedBy { it.startTimeEpochMs }
+    }
 
-    val full = ArrayList<ProfileSample>(points.size)
+    val safeTarget = maxSamples.coerceAtLeast(3)
+    val selectedPoints: List<TrackPoint> = if (points.size <= safeTarget) {
+        points
+    } else {
+        TrackDecimator.downsampleForChart(
+            items = points,
+            targetCount = safeTarget,
+            xSelector = { it.timestampEpochMs.toDouble() },
+            yPrimarySelector = { it.speedMps.coerceAtLeast(0f).toDouble() },
+            ySecondarySelector = { it.fusedAltitudeMeters }
+        )
+    }
+
+    val out = ArrayList<ProfileSample>(selectedPoints.size)
+    var segCursor = 0
+    var selCursor = 0
     var cumulativeMeters = 0.0
+    var cosLat = cos(Math.toRadians(points[0].latitude))
+
     for (i in points.indices) {
         val curr = points[i]
         if (i > 0) {
             val prev = points[i - 1]
-            val horiz = GeoMath.haversineDistanceMeters(
-                prev.latitude,
-                prev.longitude,
-                curr.latitude,
-                curr.longitude
-            )
+            if ((i and 31) == 0) {
+                cosLat = cos(Math.toRadians(curr.latitude))
+            }
+            val dyMeters = (curr.latitude - prev.latitude) * METERS_PER_DEGREE_LAT
+            val dxMeters = (curr.longitude - prev.longitude) * METERS_PER_DEGREE_LAT * cosLat
+            val horiz = hypot(dxMeters, dyMeters)
             cumulativeMeters += GeoMath.distance3dMeters(
                 horiz,
                 prev.fusedAltitudeMeters,
@@ -142,48 +164,52 @@ fun buildProfileSamples(
             )
         }
 
-        while (segCursor < sortedSegments.size &&
-            sortedSegments[segCursor].endTimeEpochMs < curr.timestampEpochMs
-        ) {
-            segCursor++
-        }
-        val matchedSeg = sortedSegments.getOrNull(segCursor)?.takeIf {
-            curr.timestampEpochMs in it.startTimeEpochMs..it.endTimeEpochMs
-        }
-        val state = when (matchedSeg?.type) {
-            SegmentType.SKIING -> ActivityState.SKIING
-            SegmentType.SKINNING -> ActivityState.SKINNING
-            SegmentType.LIFT -> ActivityState.LIFT
-            SegmentType.QUEUE -> ActivityState.QUEUE
-            SegmentType.IDLE -> ActivityState.IDLE
-            null -> curr.rawState
-        }
-
-        full.add(
-            ProfileSample(
-                timestampEpochMs = curr.timestampEpochMs,
-                cumulativeDistanceMeters = cumulativeMeters,
-                altitudeMeters = curr.fusedAltitudeMeters,
-                speedMps = curr.speedMps.coerceAtLeast(0f),
-                activityState = state,
-                latitude = curr.latitude,
-                longitude = curr.longitude,
-                slopeDeg = curr.slopeDeg,
-                hasCoordinates = curr.latitude.isFinite() && curr.longitude.isFinite(),
-                heartRateBpm = curr.heartRateBpm?.takeIf { it in 30..240 }
+        if (selCursor < selectedPoints.size && curr === selectedPoints[selCursor]) {
+            while (segCursor < sortedSegments.size &&
+                sortedSegments[segCursor].endTimeEpochMs < curr.timestampEpochMs
+            ) {
+                segCursor++
+            }
+            val matchedSeg = sortedSegments.getOrNull(segCursor)?.takeIf {
+                curr.timestampEpochMs in it.startTimeEpochMs..it.endTimeEpochMs
+            }
+            val state = when (matchedSeg?.type) {
+                SegmentType.SKIING -> ActivityState.SKIING
+                SegmentType.SKINNING -> ActivityState.SKINNING
+                SegmentType.LIFT -> ActivityState.LIFT
+                SegmentType.QUEUE -> ActivityState.QUEUE
+                SegmentType.IDLE -> ActivityState.IDLE
+                null -> curr.rawState
+            }
+            out.add(
+                ProfileSample(
+                    timestampEpochMs = curr.timestampEpochMs,
+                    cumulativeDistanceMeters = cumulativeMeters,
+                    altitudeMeters = curr.fusedAltitudeMeters,
+                    speedMps = curr.speedMps.coerceAtLeast(0f),
+                    activityState = state,
+                    latitude = curr.latitude,
+                    longitude = curr.longitude,
+                    slopeDeg = curr.slopeDeg,
+                    hasCoordinates = curr.latitude.isFinite() && curr.longitude.isFinite(),
+                    heartRateBpm = curr.heartRateBpm?.takeIf { it in 30..240 }
+                )
             )
-        )
+            selCursor++
+            if (selCursor >= selectedPoints.size) break
+        }
     }
 
-    if (full.size <= maxSamples) return full
+    return out
+}
 
-    return TrackDecimator.downsampleForChart(
-        items = full,
-        targetCount = maxSamples,
-        xSelector = { it.timestampEpochMs.toDouble() },
-        yPrimarySelector = { it.speedMps.toDouble() },
-        ySecondarySelector = { it.altitudeMeters }
-    )
+private const val METERS_PER_DEGREE_LAT = 111_194.9266
+
+private fun isSortedByStartTime(segments: List<SessionSegment>): Boolean {
+    for (i in 1 until segments.size) {
+        if (segments[i].startTimeEpochMs < segments[i - 1].startTimeEpochMs) return false
+    }
+    return true
 }
 
 /**

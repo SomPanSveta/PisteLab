@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -59,9 +60,13 @@ class SnowForecastRepository @Inject constructor(
 ) {
     private val favoritesMutex = Mutex()
     private val forecastLocks = ConcurrentHashMap<String, Mutex>()
+    private val memoryForecastCache = ConcurrentHashMap<String, ResortSnowForecast>()
+    private val sessionCentroidCache = ConcurrentHashMap<String, Pair<Double, Double>>()
     private val pinnedFavoritesState = MutableStateFlow<List<FavoriteResort>>(emptyList())
     @Volatile
     private var favoritesLoaded = false
+    @Volatile
+    private var latestAvailableResorts: List<FavoriteResort> = emptyList()
 
     private val favoritesFile: File by lazy {
         File(context.filesDir, FAVORITE_RESORTS_FILENAME)
@@ -72,22 +77,71 @@ class SnowForecastRepository @Inject constructor(
     }
 
     /**
+     * Returns the most recently computed resort list synchronously in 0 ms when already warm.
+     */
+    fun peekAvailableResorts(): List<FavoriteResort> = latestAvailableResorts
+
+    /**
+     * Lock-free 0 ms memory-cache peek for instant UI rendering on screen entry or resort switch.
+     */
+    fun peekMemoryForecast(resort: FavoriteResort): ResortSnowForecast? {
+        val cached = memoryForecastCache[buildSafeCacheId(resort)] ?: return null
+        val isStale = (System.currentTimeMillis() - cached.fetchedAtEpochMs) >= CACHE_TTL_MS
+        return cached.copy(
+            resort = resort.copy(
+                summitElevationMeters = resort.summitElevationMeters ?: cached.summitElevationMeters
+            ),
+            isStale = isStale
+        )
+    }
+
+    /**
+     * Returns any memory- or disk-cached [ResortSnowForecast] immediately on [ioDispatcher]
+     * without network I/O (`isStale = true` when older than [CACHE_TTL_MS]) so the UI can render
+     * cached data in milliseconds while revalidating silently in the background.
+     */
+    suspend fun getCachedForecast(resort: FavoriteResort): ResortSnowForecast? =
+        withContext(ioDispatcher) {
+            val safeId = buildSafeCacheId(resort)
+            val nowMs = System.currentTimeMillis()
+            val cached = memoryForecastCache[safeId] ?: readCachedForecast(resort)?.also { disk ->
+                memoryForecastCache[safeId] = disk
+            } ?: return@withContext null
+            val isStale = (nowMs - cached.fetchedAtEpochMs) >= CACHE_TTL_MS
+            cached.copy(
+                resort = resort.copy(
+                    summitElevationMeters = resort.summitElevationMeters ?: cached.summitElevationMeters
+                ),
+                isStale = isStale
+            )
+        }
+
+    /**
      * Reactive stream of deduplicated resorts ordered by priority:
      * 1. User-pinned favorites (`filesDir/favorite_resorts.json`)
-     * 2. Visited resorts derived from completed sessions & GPS centroids
+     * 2. Visited resorts derived from completed sessions & cached/preset GPS centroids
      * 3. Downloaded offline resort packs (`ResortOfflineManager`)
+     * 4. Regional catalog presets prioritized by active locale
+     *
+     * Decoupled from `observeAllSessionSilhouettePoints()` so initial loading never blocks on
+     * scanning all `track_points` rows across recorded sessions.
      */
     fun observeAvailableResorts(): Flow<List<FavoriteResort>> {
         val favoritesFlow = pinnedFavoritesState.onStart {
+            RegionalResortCatalog.prewarm()
             ensureFavoritesLoaded()
+        }
+        val sessionsFlow = skiSessionRepository.observeAllSessions().onStart {
+            if (pinnedFavoritesState.value.isNotEmpty() || latestAvailableResorts.isNotEmpty()) {
+                emit(emptyList())
+            }
         }
         return combine(
             favoritesFlow,
-            skiSessionRepository.observeAllSessions(),
-            skiSessionRepository.observeAllSessionSilhouettePoints(),
+            sessionsFlow,
             resortOfflineManager.downloadedPacks
-        ) { pinned, sessions, silhouettes, offlinePacks ->
-            val visited = extractVisitedResorts(sessions, silhouettes)
+        ) { pinned, sessions, offlinePacks ->
+            val visited = extractVisitedResortsFast(sessions)
             val offline = extractOfflinePackResorts(offlinePacks)
             val presets = RegionalResortCatalog.orderedPresetsForLocale(
                 Locale.getDefault().toLanguageTag()
@@ -97,8 +151,94 @@ class SnowForecastRepository @Inject constructor(
                 visited = visited,
                 offlinePacks = offline,
                 presets = presets
-            )
+            ).also { merged ->
+                latestAvailableResorts = merged
+            }
         }.flowOn(ioDispatcher)
+    }
+
+    private suspend fun extractVisitedResortsFast(
+        sessions: List<SkiSession>
+    ): List<FavoriteResort> {
+        if (sessions.isEmpty()) return emptyList()
+
+        class FastVisitedAcc(
+            val displayName: String,
+            var latSum: Double = 0.0,
+            var lonSum: Double = 0.0,
+            var centroidCount: Int = 0,
+            var maxAltMeters: Double = Double.NEGATIVE_INFINITY,
+            var minAltMeters: Double = Double.POSITIVE_INFINITY,
+            var lastVisitedEpochMs: Long = Long.MIN_VALUE
+        )
+
+        val grouped = LinkedHashMap<String, FastVisitedAcc>()
+        var uncachedCentroidQueries = 0
+
+        for (session in sessions) {
+            if (session.isRecording) continue
+            val rawName = session.resortName?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            val key = normalizeResortName(rawName)
+            if (key.isEmpty()) continue
+
+            val acc = grouped.getOrPut(key) { FastVisitedAcc(displayName = rawName) }
+            if (session.startTimeEpochMs > acc.lastVisitedEpochMs) {
+                acc.lastVisitedEpochMs = session.startTimeEpochMs
+            }
+            if (session.maxAltitudeMeters.isFinite() && session.maxAltitudeMeters > 50.0) {
+                if (session.maxAltitudeMeters > acc.maxAltMeters) {
+                    acc.maxAltMeters = session.maxAltitudeMeters
+                }
+            }
+            if (session.minAltitudeMeters.isFinite() && session.minAltitudeMeters > 0.0) {
+                if (session.minAltitudeMeters < acc.minAltMeters) {
+                    acc.minAltMeters = session.minAltitudeMeters
+                }
+            }
+
+            // Fast O(1) preset coordinate lookup avoids querying track_points for all 156 regional resorts
+            val matchedPreset = RegionalResortCatalog.matchPreset(resortName = rawName)
+            val coords: Pair<Double, Double>? = if (matchedPreset != null) {
+                matchedPreset.latitude to matchedPreset.longitude
+            } else {
+                sessionCentroidCache[session.id] ?: if (uncachedCentroidQueries < MAX_INITIAL_CENTROID_QUERIES) {
+                    uncachedCentroidQueries++
+                    runCatching { skiSessionRepository.getSessionCentroid(session.id) }
+                        .getOrNull()
+                        ?.takeIf { (lat, lon) ->
+                            lat.isFinite() && lon.isFinite() && !(lat == 0.0 && lon == 0.0)
+                        }
+                        ?.also { resolved -> sessionCentroidCache[session.id] = resolved }
+                } else {
+                    null
+                }
+            }
+
+            if (coords != null) {
+                acc.latSum += coords.first
+                acc.lonSum += coords.second
+                acc.centroidCount += 1
+            }
+        }
+
+        return grouped.entries
+            .sortedByDescending { it.value.lastVisitedEpochMs }
+            .mapNotNull { (normalizedKey, acc) ->
+                if (acc.centroidCount <= 0) return@mapNotNull null
+                val summit = acc.maxAltMeters.takeIf { it.isFinite() && it > 50.0 }?.roundToInt()
+                val base = acc.minAltMeters.takeIf { it.isFinite() && it > 0.0 }?.roundToInt()
+                FavoriteResort(
+                    id = "visited_${normalizedKey.replace(' ', '_')}",
+                    name = acc.displayName,
+                    countryCode = null,
+                    latitude = acc.latSum / acc.centroidCount,
+                    longitude = acc.lonSum / acc.centroidCount,
+                    summitElevationMeters = summit,
+                    baseElevationMeters = base,
+                    isPinned = false,
+                    source = ResortSource.VISITED
+                )
+            }
     }
 
     fun refreshOfflinePacks() {
@@ -238,12 +378,38 @@ class SnowForecastRepository @Inject constructor(
         forceRefresh: Boolean = false
     ): Result<ResortSnowForecast> = withContext(ioDispatcher) {
         val lockKey = buildSafeCacheId(resort)
+        val fastNowMs = System.currentTimeMillis()
+        if (!forceRefresh) {
+            memoryForecastCache[lockKey]
+                ?.takeIf { (fastNowMs - it.fetchedAtEpochMs) < CACHE_TTL_MS }
+                ?.let { fresh ->
+                    return@withContext Result.success(
+                        fresh.copy(
+                            resort = resort.copy(
+                                summitElevationMeters = resort.summitElevationMeters
+                                    ?: fresh.summitElevationMeters
+                            ),
+                            isStale = false
+                        )
+                    )
+                }
+        }
         val mutex = forecastLocks.computeIfAbsent(lockKey) { Mutex() }
         mutex.withLock {
             val nowMs = System.currentTimeMillis()
-            val cached = readCachedForecast(resort)
+            val cached = memoryForecastCache[lockKey] ?: readCachedForecast(resort)?.also { disk ->
+                memoryForecastCache[lockKey] = disk
+            }
             if (!forceRefresh && cached != null && (nowMs - cached.fetchedAtEpochMs) < CACHE_TTL_MS) {
-                return@withLock Result.success(cached.copy(resort = resort, isStale = false))
+                return@withLock Result.success(
+                    cached.copy(
+                        resort = resort.copy(
+                            summitElevationMeters = resort.summitElevationMeters
+                                ?: cached.summitElevationMeters
+                        ),
+                        isStale = false
+                    )
+                )
             }
 
             try {
@@ -281,8 +447,10 @@ class SnowForecastRepository @Inject constructor(
                     resolvedSummitElevationMeters = resolvedElevation,
                     nowLocalDateTime = LocalDateTime.now(zoneId)
                 )
-                writeCachedForecast(resort, forecast)
-                Result.success(forecast.copy(isStale = false))
+                val freshForecast = forecast.copy(isStale = false)
+                memoryForecastCache[lockKey] = freshForecast
+                writeCachedForecast(resort, freshForecast)
+                Result.success(freshForecast)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
@@ -367,8 +535,10 @@ class SnowForecastRepository @Inject constructor(
         private const val CACHE_TTL_MS = 2L * 60L * 60L * 1_000L
         private const val MIN_SEARCH_QUERY_LENGTH = 2
         private const val SEARCH_RESULT_LIMIT = 15
+        private const val MAX_INITIAL_CENTROID_QUERIES = 12
         private const val HARD_PROXIMITY_DEDUPE_METERS = 1_500.0
         private const val SOFT_PROXIMITY_DEDUPE_METERS = 4_000.0
+        private const val MAX_SOFT_DEDUPE_LAT_DELTA_DEG = 0.04
 
         private val SAFE_CACHE_ID_REGEX = Regex("[^A-Za-z0-9._-]")
 
@@ -485,14 +655,21 @@ class SnowForecastRepository @Inject constructor(
         private fun buildDedupeIdentity(resort: FavoriteResort): ResortDedupeIdentity {
             val norm = normalizeResortName(resort.name)
             val directPreset = RegionalResortCatalog.findById(resort.id)
-            val matchedPreset = directPreset ?: RegionalResortCatalog.matchPreset(
+            if (directPreset != null) {
+                return ResortDedupeIdentity(
+                    resort = resort,
+                    normName = norm,
+                    presetId = directPreset.id,
+                    isNameMatchedToPreset = true
+                )
+            }
+            val matchedPreset = RegionalResortCatalog.matchPreset(
                 resortName = resort.name,
                 latitude = resort.latitude,
                 longitude = resort.longitude
             )
             val nameMatched = matchedPreset != null && (
                 resort.source == ResortSource.PRESET ||
-                    directPreset != null ||
                     RegionalResortCatalog.matchPreset(resortName = resort.name)?.id == matchedPreset.id
                 )
             return ResortDedupeIdentity(
@@ -513,6 +690,9 @@ class SnowForecastRepository @Inject constructor(
                 (a.isNameMatchedToPreset || b.isNameMatchedToPreset)
             ) {
                 return true
+            }
+            if (abs(a.resort.latitude - b.resort.latitude) > MAX_SOFT_DEDUPE_LAT_DELTA_DEG) {
+                return false
             }
             val distMeters = GeoMath.haversineDistanceMeters(
                 lat1 = a.resort.latitude,

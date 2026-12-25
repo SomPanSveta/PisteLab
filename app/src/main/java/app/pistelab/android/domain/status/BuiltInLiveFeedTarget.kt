@@ -385,8 +385,7 @@ sealed interface BuiltInLiveFeedTarget {
         override val providerName: String = "Intermaps Live",
         val countryPrefix: String = "at"
     ) : BuiltInLiveFeedTarget {
-        override val cacheKeySlug: String
-            get() = "${countryPrefix}_intermaps_$slug"
+        override val cacheKeySlug: String = "${countryPrefix}_intermaps_$slug"
 
         companion object {
             val STUHLECK = IntermapsResort(

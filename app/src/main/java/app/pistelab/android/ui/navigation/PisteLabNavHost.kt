@@ -107,13 +107,11 @@ fun PisteLabAppScaffold(
 ) {
     val navController = rememberNavController()
     val context = LocalContext.current
+    val initialStartDestination: Any = remember {
+        if (showOnboardingInitially) OnboardingRoute() else LiveTrackingRoute
+    }
     var showBannerInstallPermissionHint by remember { mutableStateOf(false) }
     var bannerInstallFailed by remember { mutableStateOf(false) }
-    val launchApkInstall = rememberApkInstallTrigger(
-        installer = appUpdateInstaller,
-        onPermissionHintChanged = { showBannerInstallPermissionHint = it },
-        onInstallLaunchFailed = { bannerInstallFailed = true }
-    )
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val hideBottomBar = currentDestination?.hasRoute(SosRoute::class) == true ||
@@ -218,6 +216,11 @@ fun PisteLabAppScaffold(
                 )
         ) {
             if (showUpdateBanner && bannerUpdate != null) {
+                val launchApkInstall = rememberApkInstallTrigger(
+                    installer = appUpdateInstaller,
+                    onPermissionHintChanged = { showBannerInstallPermissionHint = it },
+                    onInstallLaunchFailed = { bannerInstallFailed = true }
+                )
                 AppUpdateBanner(
                     update = bannerUpdate,
                     downloadState = appUpdateDownloadState,
@@ -254,7 +257,7 @@ fun PisteLabAppScaffold(
             }
             NavHost(
                 navController = navController,
-                startDestination = if (showOnboardingInitially) OnboardingRoute() else LiveTrackingRoute,
+                startDestination = initialStartDestination,
                 enterTransition = { EnterTransition.None },
                 exitTransition = { ExitTransition.None },
                 popEnterTransition = { EnterTransition.None },

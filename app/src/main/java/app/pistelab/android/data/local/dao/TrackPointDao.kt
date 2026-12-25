@@ -132,6 +132,32 @@ interface TrackPointDao {
         SELECT sessionId, latitude, longitude, speedMps
         FROM track_points
         WHERE sessionId = :sessionId
+          AND (id % :stride) = 0
+        ORDER BY timestampEpochMs ASC
+        """
+    )
+    suspend fun getUntrimmedStridedSilhouettePointsForSession(
+        sessionId: String,
+        stride: Int
+    ): List<SessionSilhouettePointTuple>
+
+    @Query(
+        """
+        SELECT sessionId, latitude, longitude, speedMps
+        FROM track_points
+        WHERE sessionId = :sessionId
+        ORDER BY timestampEpochMs ASC
+        """
+    )
+    suspend fun getUntrimmedSilhouettePointsForSession(
+        sessionId: String
+    ): List<SessionSilhouettePointTuple>
+
+    @Query(
+        """
+        SELECT sessionId, latitude, longitude, speedMps
+        FROM track_points
+        WHERE sessionId = :sessionId
           AND timestampEpochMs BETWEEN :startEpochMs AND :endEpochMs
           AND (id % :stride) = 0
         ORDER BY timestampEpochMs ASC

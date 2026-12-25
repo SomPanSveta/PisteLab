@@ -26,12 +26,15 @@ import app.pistelab.android.data.repository.SessionPhotoRepository
 import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
+import app.pistelab.android.domain.engine.CombinedRun
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator
 import app.pistelab.android.domain.engine.DayEfficiencyCalculator.DayEfficiencyBreakdown
 import app.pistelab.android.domain.engine.DayPisteAndLiftSummaryCalculator
+import app.pistelab.android.domain.engine.DayPisteAndLiftSummaryCalculator.DayPisteAndLiftSummary
 import app.pistelab.android.domain.engine.GeoidModel
 import app.pistelab.android.domain.engine.HeartRateZone
 import app.pistelab.android.domain.engine.HeartRateZoneCalculator
+import app.pistelab.android.domain.engine.HeartRateZonesSummary
 import app.pistelab.android.domain.engine.MetricsCalculator
 import app.pistelab.android.domain.engine.PisteLeaderboardCalculator
 import app.pistelab.android.domain.engine.RunGroupingEngine
@@ -70,12 +73,18 @@ import app.pistelab.android.ui.navigation.SessionDetailRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -86,7 +95,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -216,7 +227,7 @@ data class RunDetailItemUi(
     val avgSpeed: FormattedQuantity,
     val avgSlope: FormattedQuantity,
     val maxSlope: FormattedQuantity,
-    val profileSamples: List<ProfileSample>,
+    val profileSamples: List<ProfileSample> = emptyList(),
     val turnCount: Int? = null,
     val turnCountText: UiText? = null,
     val leftTurnCount: Int? = null,
@@ -231,6 +242,7 @@ data class RunDetailItemUi(
 data class SessionDetailUiState(
     val isLoading: Boolean = true,
     val isNotFound: Boolean = false,
+    val isTrackPointsLoading: Boolean = false,
     val sessionId: String = "",
     val rawTitle: String = "",
     val rawResortName: String? = null,
@@ -440,9 +452,11 @@ class SessionDetailViewModel @Inject constructor(
 
     init {
         if (sessionId.isNotBlank()) {
-            viewModelScope.launch {
-                val savedPins = sessionPhotoRepository.getPinsForSession(sessionId)
-                val savedNote = sessionNoteRepository.getNoteForSession(sessionId)
+            viewModelScope.launch(defaultDispatcher) {
+                val pinsDeferred = async { sessionPhotoRepository.getPinsForSession(sessionId) }
+                val noteDeferred = async { sessionNoteRepository.getNoteForSession(sessionId) }
+                val savedPins = pinsDeferred.await()
+                val savedNote = noteDeferred.await()
                 if (savedPins.isNotEmpty() || savedNote != null) {
                     localControls.update {
                         it.copy(
@@ -460,28 +474,415 @@ class SessionDetailViewModel @Inject constructor(
     private val eventChannel = Channel<SessionDetailEvent>(capacity = Channel.BUFFERED)
     val events: Flow<SessionDetailEvent> = eventChannel.receiveAsFlow()
 
-    private val historicalRunsByOsmFlow: Flow<Pair<Map<String, List<SessionSegment>>, List<String>>> =
+    private data class SegmentsSnapshot(
+        val segments: List<SessionSegment>,
+        val isLoaded: Boolean
+    )
+
+    private data class TrackPointsSnapshot(
+        val allPoints: List<TrackPoint>,
+        val isLoaded: Boolean
+    )
+
+    private val sessionFlow: Flow<app.pistelab.android.domain.model.SkiSession?> =
+        skiSessionRepository.observeSessionById(sessionId)
+            .shareIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                replay = 1
+            )
+
+    // Non-blocking segment & track-point streams so Overview header, weather, and stored KPIs
+    // render on Frame 1 immediately when SkiSession arrives (~1 ms), without waiting on 25k points.
+    private val segmentsSnapshotFlow: Flow<SegmentsSnapshot> =
         skiSessionRepository.observeSegmentsForSession(sessionId)
-            .map { segs ->
-                segs.mapNotNull { it.osmFeatureId?.trim()?.takeIf(String::isNotEmpty) }
+            .map { SegmentsSnapshot(segments = it, isLoaded = true) }
+            .onStart { emit(SegmentsSnapshot(segments = emptyList(), isLoaded = false)) }
+            .distinctUntilChanged()
+            .shareIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                replay = 1
+            )
+
+    private val trackPointsSnapshotFlow: Flow<TrackPointsSnapshot> =
+        skiSessionRepository.observeTrackPoints(sessionId)
+            .map { TrackPointsSnapshot(allPoints = it, isLoaded = true) }
+            .onStart { emit(TrackPointsSnapshot(allPoints = emptyList(), isLoaded = false)) }
+            .distinctUntilChanged()
+            .shareIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                replay = 1
+            )
+
+    private val gearsFlow: Flow<List<SkiGear>> = gearRepository.gearItems
+        .onStart { emit(emptyList()) }
+        .distinctUntilChanged()
+
+    private val historicalRunsByOsmFlow: Flow<Pair<Map<String, List<SessionSegment>>, List<String>>> =
+        segmentsSnapshotFlow
+            .map { snap ->
+                snap.isLoaded to snap.segments
+                    .mapNotNull { it.osmFeatureId?.trim()?.takeIf(String::isNotEmpty) }
                     .distinct()
                     .sorted()
             }
             .distinctUntilChanged()
-            .mapLatest { osmIds ->
-                val runsByOsm = if (osmIds.isEmpty()) {
-                    emptyMap()
+            .mapLatest { (isLoaded, osmIds) ->
+                if (!isLoaded) {
+                    emptyMap<String, List<SessionSegment>>() to emptyList<String>()
                 } else {
-                    skiSessionRepository.getMatchingRunsByOsmFeatures(osmIds)
-                        .groupBy { it.osmFeatureId.orEmpty() }
+                    coroutineScope {
+                        val runsDeferred = async {
+                            if (osmIds.isEmpty()) {
+                                emptyMap()
+                            } else {
+                                skiSessionRepository.getMatchingRunsByOsmFeatures(osmIds)
+                                    .groupBy { it.osmFeatureId.orEmpty() }
+                            }
+                        }
+                        val resortsDeferred = async {
+                            skiSessionRepository.getDistinctResortNames()
+                        }
+                        runsDeferred.await() to resortsDeferred.await()
+                    }
                 }
-                val knownResorts = skiSessionRepository.getDistinctResortNames()
-                runsByOsm to knownResorts
             }
+            .onStart { emit(emptyMap<String, List<SessionSegment>>() to emptyList<String>()) }
+            .distinctUntilChanged()
+            .flowOn(defaultDispatcher)
+
+    private val telemetryEpochCounter = AtomicLong(0L)
+
+    @Volatile
+    private var activeProfileCacheEpoch: Long = -1L
+    private val runProfileSamplesCache = ConcurrentHashMap<String, List<ProfileSample>>(16)
+
+    @Volatile
+    private var cachedDayProfileSamples: List<ProfileSample>? = null
+    private var prewarmDayProfileJob: Job? = null
+
+    private fun resetProfileCachesForNewEpoch(newEpoch: Long) {
+        activeProfileCacheEpoch = newEpoch
+        runProfileSamplesCache.clear()
+        cachedDayProfileSamples = null
+    }
+
+    private fun getOrBuildRunProfileSamples(
+        epoch: Long,
+        runKey: String,
+        activePoints: List<TrackPoint>,
+        constituentSegments: List<SessionSegment>,
+        startTimeEpochMs: Long,
+        endTimeEpochMs: Long,
+        maxSamples: Int
+    ): List<ProfileSample> {
+        if (activePoints.isEmpty()) return emptyList()
+        if (activeProfileCacheEpoch == epoch) {
+            runProfileSamplesCache[runKey]?.let { return it }
+        }
+        val runPts = sliceSortedPointsByTime(activePoints, startTimeEpochMs, endTimeEpochMs)
+        val built = buildProfileSamples(
+            points = runPts,
+            segments = constituentSegments,
+            maxSamples = maxSamples
+        )
+        if (activeProfileCacheEpoch == epoch) {
+            runProfileSamplesCache[runKey] = built
+        }
+        return built
+    }
+
+    private fun getOrBuildDayProfileSamples(
+        epoch: Long,
+        activePoints: List<TrackPoint>,
+        segments: List<SessionSegment>
+    ): List<ProfileSample> {
+        if (activePoints.size < 2) return emptyList()
+        if (activeProfileCacheEpoch == epoch) {
+            cachedDayProfileSamples?.let { return it }
+        }
+        val built = buildProfileSamples(
+            points = activePoints,
+            segments = segments,
+            maxSamples = 320
+        )
+        if (activeProfileCacheEpoch == epoch) {
+            cachedDayProfileSamples = built
+        }
+        return built
+    }
+
+    private fun scheduleDayProfilePrewarm(
+        epoch: Long,
+        activePoints: List<TrackPoint>,
+        segments: List<SessionSegment>
+    ) {
+        prewarmDayProfileJob?.cancel()
+        if (activePoints.size < 2) return
+        prewarmDayProfileJob = viewModelScope.launch(defaultDispatcher) {
+            delay(120L)
+            if (activeProfileCacheEpoch == epoch && cachedDayProfileSamples == null) {
+                val built = buildProfileSamples(
+                    points = activePoints,
+                    segments = segments,
+                    maxSamples = 320
+                )
+                if (activeProfileCacheEpoch == epoch) {
+                    cachedDayProfileSamples = built
+                }
+            }
+        }
+    }
+
+    private data class PointAndSegmentTelemetry(
+        val epoch: Long,
+        val isSegmentsLoaded: Boolean,
+        val isTrackPointsLoaded: Boolean,
+        val segments: List<SessionSegment>,
+        val enrichedSegments: List<SessionSegment>,
+        val validSkiRuns: List<SessionSegment>,
+        val combinedRuns: List<CombinedRun>,
+        val allPoints: List<TrackPoint>,
+        val activePoints: List<TrackPoint>,
+        val dayPisteLiftSummary: DayPisteAndLiftSummary,
+        val heartRateSummary: HeartRateZonesSummary?,
+        val baseSignalQualityUi: SignalQualityUi?,
+        val silhouetteSamples: List<SessionSilhouetteSample>
+    )
+
+    private val trimBoundsFlow: Flow<Pair<Long?, Long?>> = sessionFlow
+        .map { s -> s?.trimStartTimeMs to s?.trimEndTimeMs }
+        .distinctUntilChanged()
+
+    // Heavy 25k-point & segment telemetry runs ONLY when segments, points, or trim bounds change —
+    // never re-running on title/snow/gear/weather edits, UserPreferences updates, or tab clicks.
+    private val pointTelemetryFlow: Flow<PointAndSegmentTelemetry> = combine(
+        segmentsSnapshotFlow,
+        trackPointsSnapshotFlow,
+        trimBoundsFlow
+    ) { segSnap, ptSnap, (trimStartMs, trimEndMs) ->
+        val epoch = telemetryEpochCounter.incrementAndGet()
+        resetProfileCachesForNewEpoch(epoch)
+
+        val rawSegments = segSnap.segments
+        val allPoints = ptSnap.allPoints
+        val isTrimmed = trimStartMs != null || trimEndMs != null
+
+        val activePoints = if (!ptSnap.isLoaded || allPoints.isEmpty()) {
+            emptyList()
+        } else if (isTrimmed) {
+            val minBound = trimStartMs ?: allPoints.first().timestampEpochMs
+            val maxBound = trimEndMs ?: allPoints.last().timestampEpochMs
+            sliceSortedPointsByTime(allPoints, minBound, maxBound)
+        } else {
+            allPoints
+        }
+
+        val enrichedSegments = if (!ptSnap.isLoaded || activePoints.isEmpty()) {
+            rawSegments
+        } else {
+            val metricsCalculator = MetricsCalculator()
+            rawSegments.map { seg ->
+                if (seg.type == SegmentType.SKIING && seg.runNumber != null) {
+                    val segPts = sliceSortedPointsByTime(
+                        activePoints,
+                        seg.startTimeEpochMs,
+                        seg.endTimeEpochMs
+                    )
+                    val cleanedMaxSlope = if (segPts.size >= 2) {
+                        maxOf(
+                            seg.avgSlopeDeg,
+                            metricsCalculator.computeRollingMaxSlopeDeg(SegmentType.SKIING, segPts)
+                        )
+                    } else {
+                        seg.maxSlopeDeg
+                    }
+                    val withCleanSlope = if (cleanedMaxSlope != seg.maxSlopeDeg) {
+                        seg.copy(maxSlopeDeg = cleanedMaxSlope)
+                    } else {
+                        seg
+                    }
+                    if ((withCleanSlope.turnCount ?: 0) <= 0) {
+                        val gpsTurns = TurnAnalyzer.estimateTurnsFromGps(segPts)
+                        if (gpsTurns.turnCount > 0) {
+                            withCleanSlope.copy(
+                                turnCount = gpsTurns.turnCount,
+                                leftTurnCount = gpsTurns.leftTurnCount,
+                                rightTurnCount = gpsTurns.rightTurnCount,
+                                avgTurnDurationSec = gpsTurns.avgTurnDurationSec,
+                                turnSymmetryPct = gpsTurns.turnSymmetryPct,
+                                maxLateralG = withCleanSlope.maxLateralG ?: gpsTurns.maxLateralG
+                            )
+                        } else {
+                            withCleanSlope
+                        }
+                    } else {
+                        withCleanSlope
+                    }
+                } else {
+                    seg
+                }
+            }
+        }
+
+        val validSkiRuns = enrichedSegments
+            .filter { it.type == SegmentType.SKIING && it.runNumber != null }
+            .sortedBy { it.orderIndex }
+
+        val combinedRuns = if (enrichedSegments.isEmpty()) {
+            emptyList()
+        } else {
+            RunGroupingEngine.groupIntoFullDescents(enrichedSegments)
+        }
+
+        val dayPisteLiftSummary = DayPisteAndLiftSummaryCalculator.calculate(enrichedSegments)
+
+        if (!ptSnap.isLoaded || allPoints.isEmpty()) {
+            return@combine PointAndSegmentTelemetry(
+                epoch = epoch,
+                isSegmentsLoaded = segSnap.isLoaded,
+                isTrackPointsLoaded = ptSnap.isLoaded,
+                segments = rawSegments,
+                enrichedSegments = enrichedSegments,
+                validSkiRuns = validSkiRuns,
+                combinedRuns = combinedRuns,
+                allPoints = allPoints,
+                activePoints = activePoints,
+                dayPisteLiftSummary = dayPisteLiftSummary,
+                heartRateSummary = null,
+                baseSignalQualityUi = null,
+                silhouetteSamples = emptyList()
+            )
+        }
+
+        // Single unified linear scan across allPoints & activePoints for signal quality, HR, and silhouette:
+        val rawCount = allPoints.size
+        val accStride = (rawCount / 1_500).coerceAtLeast(1)
+        val accuracySamples = ArrayList<Float>((rawCount / accStride) + 2)
+        var hasBaro = false
+        var nextAccIndex = 0
+        for (i in 0 until rawCount) {
+            val pt = allPoints[i]
+            if (!hasBaro && pt.pressureHpa != null && pt.pressureHpa > 10f) {
+                hasBaro = true
+            }
+            if (i == nextAccIndex) {
+                if (pt.horizontalAccuracyMeters.isFinite() && pt.horizontalAccuracyMeters > 0f) {
+                    accuracySamples.add(pt.horizontalAccuracyMeters)
+                }
+                nextAccIndex += accStride
+            }
+        }
+
+        val hrScopePoints = activePoints.ifEmpty { allPoints }
+        val collectSilhouettes = activePoints.size >= 2
+        val silStride = if (collectSilhouettes) (activePoints.size / 180).coerceAtLeast(1) else 1
+        val silhouetteSamples = ArrayList<SessionSilhouetteSample>(
+            if (collectSilhouettes) (activePoints.size / silStride) + 2 else 0
+        )
+        var nextSilIndex = 0
+
+        var hrSum = 0L
+        var hrCount = 0
+        var hrMax = 0
+        var validHrPoints: ArrayList<TrackPoint>? = null
+
+        for (i in hrScopePoints.indices) {
+            val pt = hrScopePoints[i]
+            val bpm = pt.heartRateBpm
+            if (bpm != null && bpm in 25..240) {
+                hrSum += bpm
+                hrCount++
+                if (bpm > hrMax) hrMax = bpm
+                if (bpm >= 30) {
+                    val hrList = validHrPoints ?: ArrayList<TrackPoint>(256).also { validHrPoints = it }
+                    hrList.add(pt)
+                }
+            }
+            if (collectSilhouettes && hrScopePoints === activePoints && i == nextSilIndex) {
+                silhouetteSamples.add(
+                    SessionSilhouetteSample(pt.latitude, pt.longitude, pt.speedMps)
+                )
+                nextSilIndex += silStride
+            }
+        }
+        if (collectSilhouettes) {
+            if (hrScopePoints !== activePoints) {
+                var idx = 0
+                while (idx < activePoints.size) {
+                    val pt = activePoints[idx]
+                    silhouetteSamples.add(SessionSilhouetteSample(pt.latitude, pt.longitude, pt.speedMps))
+                    idx += silStride
+                }
+                nextSilIndex = idx
+            }
+            if ((nextSilIndex - silStride) != activePoints.lastIndex) {
+                val lastPt = activePoints.last()
+                silhouetteSamples.add(
+                    SessionSilhouetteSample(lastPt.latitude, lastPt.longitude, lastPt.speedMps)
+                )
+            }
+        }
+
+        val baseSignalQualityUi = buildSignalQualityFromScan(
+            rawCount = rawCount,
+            accuracySamples = accuracySamples,
+            hasBaro = hasBaro,
+            refPt = activePoints.firstOrNull() ?: allPoints.first(),
+            demProbePoints = hrScopePoints,
+            hrScopeSize = hrScopePoints.size,
+            hrSum = hrSum,
+            hrCount = hrCount,
+            hrMax = hrMax
+        )
+
+        val hrZoneSummary = validHrPoints?.takeIf { it.size >= 2 }?.let { hrPts ->
+            HeartRateZoneCalculator.calculate(
+                points = hrPts,
+                segments = enrichedSegments
+            )
+        }
+
+        scheduleDayProfilePrewarm(
+            epoch = epoch,
+            activePoints = activePoints,
+            segments = rawSegments
+        )
+
+        PointAndSegmentTelemetry(
+            epoch = epoch,
+            isSegmentsLoaded = segSnap.isLoaded,
+            isTrackPointsLoaded = true,
+            segments = rawSegments,
+            enrichedSegments = enrichedSegments,
+            validSkiRuns = validSkiRuns,
+            combinedRuns = combinedRuns,
+            allPoints = allPoints,
+            activePoints = activePoints,
+            dayPisteLiftSummary = dayPisteLiftSummary,
+            heartRateSummary = hrZoneSummary,
+            baseSignalQualityUi = baseSignalQualityUi,
+            silhouetteSamples = silhouetteSamples
+        )
+    }
+        .distinctUntilChanged()
+        .flowOn(defaultDispatcher)
+        .shareIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            replay = 1
+        )
 
     private data class PrecomputedSessionAnalytics(
         val session: app.pistelab.android.domain.model.SkiSession?,
+        val telemetryEpoch: Long = 0L,
+        val isSegmentsLoaded: Boolean = false,
+        val isTrackPointsLoading: Boolean = false,
         val segments: List<SessionSegment> = emptyList(),
+        val combinedRunsByKey: Map<String, CombinedRun> = emptyMap(),
+        val validRunsByKey: Map<String, SessionSegment> = emptyMap(),
         val allPoints: List<TrackPoint> = emptyList(),
         val activePoints: List<TrackPoint> = emptyList(),
         val prefs: app.pistelab.android.domain.model.UserPreferences = app.pistelab.android.domain.model.UserPreferences(),
@@ -521,17 +922,15 @@ class SessionDetailViewModel @Inject constructor(
         val topPistesUi: List<PisteDaySummaryUi> = emptyList(),
         val topLiftsUi: List<LiftDaySummaryUi> = emptyList(),
         val heartRateZonesUi: HeartRateZonesUi? = null,
-        val silhouetteUi: TrackSilhouetteUi? = null,
-        val dayProfileSamples: List<ProfileSample> = emptyList()
+        val silhouetteUi: TrackSilhouetteUi? = null
     )
 
     private val precomputedAnalyticsFlow: Flow<PrecomputedSessionAnalytics> = combine(
-        skiSessionRepository.observeSessionById(sessionId),
-        skiSessionRepository.observeSegmentsForSession(sessionId),
-        skiSessionRepository.observeTrackPoints(sessionId),
+        sessionFlow,
+        pointTelemetryFlow,
         userPreferencesRepository.userPreferences,
         historicalRunsByOsmFlow
-    ) { session, segments, allPoints, prefs, (runsByOsm, knownResorts) ->
+    ) { session, telemetry, prefs, (runsByOsm, knownResorts) ->
         if (session == null) {
             return@combine PrecomputedSessionAnalytics(session = null)
         }
@@ -539,14 +938,12 @@ class SessionDetailViewModel @Inject constructor(
         val measurement = prefs.measurementSystem
         val slopeUnit = prefs.slopeUnit
         val isTrimmed = session.trimStartTimeMs != null || session.trimEndTimeMs != null
-
-        val activePoints = if (isTrimmed && allPoints.isNotEmpty()) {
-            val minBound = session.trimStartTimeMs ?: allPoints.first().timestampEpochMs
-            val maxBound = session.trimEndTimeMs ?: allPoints.last().timestampEpochMs
-            sliceSortedPointsByTime(allPoints, minBound, maxBound)
-        } else {
-            allPoints
-        }
+        val segments = telemetry.segments
+        val allPoints = telemetry.allPoints
+        val activePoints = telemetry.activePoints
+        val validSkiRuns = telemetry.validSkiRuns
+        val combinedRuns = telemetry.combinedRuns
+        val isTrackPointsLoading = !telemetry.isTrackPointsLoaded
 
         val effectiveStartMs = session.trimStartTimeMs
             ?: activePoints.firstOrNull()?.timestampEpochMs
@@ -562,45 +959,7 @@ class SessionDetailViewModel @Inject constructor(
         val efficiency = DayEfficiencyCalculator.calculate(session)
         val firstPt = activePoints.firstOrNull()
 
-        val metricsCalculator = MetricsCalculator()
-        val enrichedSegments = segments.map { seg ->
-            if (seg.type == SegmentType.SKIING && seg.runNumber != null) {
-                val segPts = sliceSortedPointsByTime(activePoints, seg.startTimeEpochMs, seg.endTimeEpochMs)
-                val cleanedMaxSlope = if (segPts.size >= 2) {
-                    maxOf(
-                        seg.avgSlopeDeg,
-                        metricsCalculator.computeRollingMaxSlopeDeg(SegmentType.SKIING, segPts)
-                    )
-                } else {
-                    seg.maxSlopeDeg
-                }
-                val withCleanSlope = seg.copy(maxSlopeDeg = cleanedMaxSlope)
-                if ((withCleanSlope.turnCount ?: 0) <= 0) {
-                    val gpsTurns = TurnAnalyzer.estimateTurnsFromGps(segPts)
-                    if (gpsTurns.turnCount > 0) {
-                        withCleanSlope.copy(
-                            turnCount = gpsTurns.turnCount,
-                            leftTurnCount = gpsTurns.leftTurnCount,
-                            rightTurnCount = gpsTurns.rightTurnCount,
-                            avgTurnDurationSec = gpsTurns.avgTurnDurationSec,
-                            turnSymmetryPct = gpsTurns.turnSymmetryPct,
-                            maxLateralG = withCleanSlope.maxLateralG ?: gpsTurns.maxLateralG
-                        )
-                    } else {
-                        withCleanSlope
-                    }
-                } else {
-                    withCleanSlope
-                }
-            } else {
-                seg
-            }
-        }
-
-        val validSkiRuns = enrichedSegments
-            .filter { it.type == SegmentType.SKIING && it.runNumber != null }
-            .sortedBy { it.orderIndex }
-
+        val runItemsById = HashMap<String, RunDetailItemUi>(validSkiRuns.size)
         val runItems = validSkiRuns.map { seg ->
             val runNum = seg.runNumber ?: 1
             val segPisteNames = listOfNotNull(seg.featureName?.trim()?.takeIf(String::isNotEmpty))
@@ -618,8 +977,6 @@ class SessionDetailViewModel @Inject constructor(
                     longitude = firstPt?.longitude
                 )
             }
-
-            val runPts = sliceSortedPointsByTime(activePoints, seg.startTimeEpochMs, seg.endTimeEpochMs)
 
             val runTurns = seg.turnCount?.takeIf { it > 0 }
             val runLeft = seg.leftTurnCount
@@ -692,11 +1049,7 @@ class SessionDetailViewModel @Inject constructor(
                 avgSpeed = UnitFormatter.formatDetailSpeed(seg.avgSpeedMps, measurement),
                 avgSlope = UnitFormatter.formatSlope(seg.avgSlopeDeg, slopeUnit),
                 maxSlope = UnitFormatter.formatSlope(seg.maxSlopeDeg, slopeUnit),
-                profileSamples = buildProfileSamples(
-                    points = runPts,
-                    segments = listOf(seg),
-                    maxSamples = 96
-                ),
+                profileSamples = emptyList(),
                 turnCount = runTurns,
                 turnCountText = runTurns?.let {
                     UiText.pluralResource(R.plurals.turns_count, it, it)
@@ -711,10 +1064,9 @@ class SessionDetailViewModel @Inject constructor(
                 maxLateralGFormatted = seg.maxLateralG?.takeIf { it > 0.05f }?.let {
                     UnitFormatter.formatDecimal(it.toDouble(), fractionDigits = 2)
                 }
-            )
+            ).also { runItemsById[seg.id] = it }
         }
 
-        val combinedRuns = RunGroupingEngine.groupIntoFullDescents(enrichedSegments)
         val fullDescentItems = combinedRuns.map { combined ->
             val header = formatRunHeaderTexts(
                 runNumber = combined.runNumber,
@@ -732,12 +1084,10 @@ class SessionDetailViewModel @Inject constructor(
             }
 
             val singleUnderlyingPr = if (combined.constituentSegments.size == 1) {
-                runItems.firstOrNull { it.segmentId == combined.primarySegmentId }?.prBadge
+                runItemsById[combined.primarySegmentId]?.prBadge
             } else {
                 null
             }
-
-            val runPts = sliceSortedPointsByTime(activePoints, combined.startTimeEpochMs, combined.endTimeEpochMs)
 
             val runTurns = combined.turnCount?.takeIf { it > 0 }
             val runLeft = combined.leftTurnCount
@@ -780,11 +1130,7 @@ class SessionDetailViewModel @Inject constructor(
                 avgSpeed = UnitFormatter.formatDetailSpeed(combined.avgSpeedMps, measurement),
                 avgSlope = UnitFormatter.formatSlope(combined.avgSlopeDeg, slopeUnit),
                 maxSlope = UnitFormatter.formatSlope(combined.maxSlopeDeg, slopeUnit),
-                profileSamples = buildProfileSamples(
-                    points = runPts,
-                    segments = combined.constituentSegments,
-                    maxSamples = 120
-                ),
+                profileSamples = emptyList(),
                 turnCount = runTurns,
                 turnCountText = runTurns?.let {
                     UiText.pluralResource(R.plurals.turns_count, it, it)
@@ -877,7 +1223,10 @@ class SessionDetailViewModel @Inject constructor(
             )
         }
 
-        val altitudeRangeText = if (activePoints.isNotEmpty()) {
+        val altitudeRangeText = if (
+            activePoints.isNotEmpty() ||
+                (isTrackPointsLoading && (session.maxAltitudeMeters != 0.0 || session.minAltitudeMeters != 0.0))
+        ) {
             val minAltUi = UnitFormatter.formatAltitude(
                 meters = session.minAltitudeMeters,
                 preference = measurement
@@ -906,7 +1255,8 @@ class SessionDetailViewModel @Inject constructor(
                 session.weatherCode != null
             )
 
-        val canExportSkiingOnly = validSkiRuns.isNotEmpty()
+        val canExportSkiingOnly = validSkiRuns.isNotEmpty() ||
+            (!telemetry.isSegmentsLoaded && session.runCount > 0)
 
         val displayTitle = session.title.trim().ifBlank {
             session.resortName?.trim().orEmpty()
@@ -934,12 +1284,8 @@ class SessionDetailViewModel @Inject constructor(
         }
         val avalancheTier = AvalancheSlopeClassifier.classify(effectiveDayMaxSlopeDeg)
 
-        val baseSignalQualityUi = buildSignalQualityUi(
-            allPoints = allPoints,
-            activePoints = activePoints,
-            forceDemAnchored = false
-        )
-        val dayPisteLiftSummary = DayPisteAndLiftSummaryCalculator.calculate(enrichedSegments)
+        val baseSignalQualityUi = telemetry.baseSignalQualityUi
+        val dayPisteLiftSummary = telemetry.dayPisteLiftSummary
         val topPistesUi = dayPisteLiftSummary.pistes.map { piste ->
             PisteDaySummaryUi(
                 key = piste.key,
@@ -983,10 +1329,7 @@ class SessionDetailViewModel @Inject constructor(
                 }
             )
         }
-        val heartRateZonesUi = HeartRateZoneCalculator.calculate(
-            points = activePoints,
-            segments = enrichedSegments
-        )?.let { hr ->
+        val heartRateZonesUi = telemetry.heartRateSummary?.let { hr ->
             HeartRateZonesUi(
                 avgHrBpm = hr.avgHrBpm,
                 maxHrBpm = hr.maxHrBpm,
@@ -1008,21 +1351,12 @@ class SessionDetailViewModel @Inject constructor(
                 }
             )
         }
-        val silhouetteUi = if (activePoints.size >= 2) {
-            val silStride = (activePoints.size / 180).coerceAtLeast(1)
-            val stridedSamples = ArrayList<SessionSilhouetteSample>((activePoints.size / silStride) + 2)
-            var idx = 0
-            while (idx < activePoints.size) {
-                val pt = activePoints[idx]
-                stridedSamples.add(SessionSilhouetteSample(pt.latitude, pt.longitude, pt.speedMps))
-                idx += silStride
-            }
-            if ((idx - silStride) != activePoints.lastIndex) {
-                val lastPt = activePoints.last()
-                stridedSamples.add(SessionSilhouetteSample(lastPt.latitude, lastPt.longitude, lastPt.speedMps))
-            }
-            TrackSilhouetteBuilder.build(
-                samples = stridedSamples,
+        val silhouetteUi = if (telemetry.silhouetteSamples.size >= 2) {
+            TrackSilhouetteBuilder.getOrBuild(
+                sessionId = session.id,
+                trimStartTimeMs = session.trimStartTimeMs,
+                trimEndTimeMs = session.trimEndTimeMs,
+                samples = telemetry.silhouetteSamples,
                 referenceMaxSpeedMps = session.maxSpeedMps,
                 maxPoints = 90
             )
@@ -1032,7 +1366,12 @@ class SessionDetailViewModel @Inject constructor(
 
         PrecomputedSessionAnalytics(
             session = session,
+            telemetryEpoch = telemetry.epoch,
+            isSegmentsLoaded = telemetry.isSegmentsLoaded,
+            isTrackPointsLoading = isTrackPointsLoading,
             segments = segments,
+            combinedRunsByKey = combinedRuns.associateBy { it.id },
+            validRunsByKey = validSkiRuns.associateBy { it.id },
             allPoints = allPoints,
             activePoints = activePoints,
             prefs = prefs,
@@ -1072,12 +1411,7 @@ class SessionDetailViewModel @Inject constructor(
             topPistesUi = topPistesUi,
             topLiftsUi = topLiftsUi,
             heartRateZonesUi = heartRateZonesUi,
-            silhouetteUi = silhouetteUi,
-            dayProfileSamples = buildProfileSamples(
-                points = activePoints,
-                segments = segments,
-                maxSamples = 320
-            )
+            silhouetteUi = silhouetteUi
         )
     }.flowOn(defaultDispatcher)
 
@@ -1089,7 +1423,7 @@ class SessionDetailViewModel @Inject constructor(
         ) { stravaConnection, credsStatus ->
             stravaConnection to credsStatus
         },
-        gearRepository.gearItems,
+        gearsFlow,
         osmPisteMatchingService.matchingSessionIds,
         localControls
     ) { analytics, (stravaConnection, credsStatus), gears, matchingOsmIds, controls ->
@@ -1104,9 +1438,56 @@ class SessionDetailViewModel @Inject constructor(
         val prefs = analytics.prefs
         val measurement = prefs.measurementSystem
         val slopeUnit = prefs.slopeUnit
-        val displayedRuns = when (controls.runGroupingMode) {
+        val baseRuns = when (controls.runGroupingMode) {
             RunGroupingMode.FULL_DESCENTS -> analytics.fullDescentItems
             RunGroupingMode.BY_SEGMENT -> analytics.runItems
+        }
+        val expandedRunId = controls.expandedRunSegmentId
+        val displayedRuns = if (expandedRunId == null || analytics.activePoints.isEmpty()) {
+            baseRuns
+        } else {
+            baseRuns.map { run ->
+                if (run.segmentId != expandedRunId) {
+                    run
+                } else {
+                    val constituentSegs = when (controls.runGroupingMode) {
+                        RunGroupingMode.FULL_DESCENTS -> {
+                            analytics.combinedRunsByKey[run.segmentId]?.constituentSegments.orEmpty()
+                        }
+                        RunGroupingMode.BY_SEGMENT -> {
+                            listOfNotNull(analytics.validRunsByKey[run.segmentId])
+                        }
+                    }
+                    val maxSamples = if (controls.runGroupingMode == RunGroupingMode.FULL_DESCENTS) 120 else 96
+                    run.copy(
+                        profileSamples = getOrBuildRunProfileSamples(
+                            epoch = analytics.telemetryEpoch,
+                            runKey = run.segmentId,
+                            activePoints = analytics.activePoints,
+                            constituentSegments = constituentSegs,
+                            startTimeEpochMs = run.startTimeEpochMs,
+                            endTimeEpochMs = run.endTimeEpochMs,
+                            maxSamples = maxSamples
+                        )
+                    )
+                }
+            }
+        }
+        val dayProfileSamples = if (controls.selectedTab == DetailSectionTab.ANALYTICS) {
+            getOrBuildDayProfileSamples(
+                epoch = analytics.telemetryEpoch,
+                activePoints = analytics.activePoints,
+                segments = analytics.segments
+            )
+        } else if (activeProfileCacheEpoch == analytics.telemetryEpoch) {
+            cachedDayProfileSamples.orEmpty()
+        } else {
+            emptyList()
+        }
+        val resolvedFullDescentCount = if (analytics.isSegmentsLoaded) {
+            analytics.fullDescentItems.size
+        } else {
+            session.runCount
         }
         val highlightedRunItem = displayedRuns
             .firstOrNull { it.segmentId == controls.highlightedSegmentId }
@@ -1134,11 +1515,7 @@ class SessionDetailViewModel @Inject constructor(
         }
         val assignedGear = gears.firstOrNull { it.id == session.gearId }
         val signalQualityUi = if (controls.lastDemAnchored && analytics.baseSignalQualityUi?.isDemAnchored == false) {
-            buildSignalQualityUi(
-                allPoints = analytics.allPoints,
-                activePoints = analytics.activePoints,
-                forceDemAnchored = true
-            )
+            analytics.baseSignalQualityUi.copy(isDemAnchored = true)
         } else {
             analytics.baseSignalQualityUi
         }
@@ -1146,6 +1523,7 @@ class SessionDetailViewModel @Inject constructor(
         SessionDetailUiState(
             isLoading = false,
             isNotFound = false,
+            isTrackPointsLoading = analytics.isTrackPointsLoading,
             sessionId = session.id,
             rawTitle = analytics.displayTitle,
             rawResortName = session.resortName?.trim()?.takeIf { it.isNotEmpty() },
@@ -1177,7 +1555,7 @@ class SessionDetailViewModel @Inject constructor(
             highlightedSegmentIds = highlightedSegmentIds,
             highlightedRunNumber = highlightedRunNumber,
             runGroupingMode = controls.runGroupingMode,
-            fullDescentCount = analytics.fullDescentItems.size,
+            fullDescentCount = resolvedFullDescentCount,
             segmentRunCount = analytics.runItems.size,
             cleanSkiDistance = UnitFormatter.formatDistance(
                 meters = session.skiDistanceMeters,
@@ -1219,11 +1597,11 @@ class SessionDetailViewModel @Inject constructor(
                 slopeUnit = slopeUnit
             ),
             avalancheSlopeTier = analytics.avalancheTier,
-            validRunsNumber = analytics.fullDescentItems.size,
+            validRunsNumber = resolvedFullDescentCount,
             validRunsCountText = UiText.pluralResource(
                 R.plurals.runs_count,
-                analytics.fullDescentItems.size,
-                analytics.fullDescentItems.size
+                resolvedFullDescentCount,
+                resolvedFullDescentCount
             ),
             totalTurnsNumber = analytics.totalTurnsNum,
             totalTurnsText = analytics.totalTurnsUi,
@@ -1272,7 +1650,7 @@ class SessionDetailViewModel @Inject constructor(
             assignedGearName = assignedGear?.name,
             showGearPickerSheet = controls.showGearPickerSheet,
             chartAxisMode = controls.chartAxisMode,
-            dayProfileSamples = analytics.dayProfileSamples,
+            dayProfileSamples = dayProfileSamples,
             heartRateZones = analytics.heartRateZonesUi,
             signalQuality = signalQualityUi,
             runs = displayedRuns,
@@ -2023,33 +2401,18 @@ class SessionDetailViewModel @Inject constructor(
         }
     }
 
-    private fun buildSignalQualityUi(
-        allPoints: List<TrackPoint>,
-        activePoints: List<TrackPoint>,
-        forceDemAnchored: Boolean
-    ): SignalQualityUi? {
-        if (allPoints.isEmpty()) return null
-        val rawCount = allPoints.size
+    private fun buildSignalQualityFromScan(
+        rawCount: Int,
+        accuracySamples: ArrayList<Float>,
+        hasBaro: Boolean,
+        refPt: TrackPoint,
+        demProbePoints: List<TrackPoint>,
+        hrScopeSize: Int,
+        hrSum: Long,
+        hrCount: Int,
+        hrMax: Int
+    ): SignalQualityUi {
         val formattedCount = NumberFormat.getIntegerInstance(Locale.getDefault()).format(rawCount.toLong())
-
-        val stride = (rawCount / 1_500).coerceAtLeast(1)
-        val accuracySamples = ArrayList<Float>((rawCount / stride) + 2)
-        var hasBaro = false
-        var idx = 0
-        while (idx < rawCount) {
-            val pt = allPoints[idx]
-            if (pt.horizontalAccuracyMeters.isFinite() && pt.horizontalAccuracyMeters > 0f) {
-                accuracySamples.add(pt.horizontalAccuracyMeters)
-            }
-            if (!hasBaro && pt.pressureHpa != null && pt.pressureHpa > 10f) {
-                hasBaro = true
-            }
-            idx += stride
-        }
-        if (!hasBaro) {
-            hasBaro = allPoints.any { it.pressureHpa != null && it.pressureHpa > 10f }
-        }
-
         val medianAccMeters = if (accuracySamples.isEmpty()) {
             0.0
         } else {
@@ -2063,7 +2426,6 @@ class SessionDetailViewModel @Inject constructor(
         }
         val medianAccFormatted = UnitFormatter.formatDecimal(medianAccMeters, fractionDigits = 1)
 
-        val refPt = activePoints.firstOrNull() ?: allPoints.first()
         val undulationM = GeoidModel.undulationMeters(refPt.latitude, refPt.longitude)
         val signPrefix = if (undulationM >= 0.0) "+" else "-"
         val geoidSignedFormatted = signPrefix + UnitFormatter.formatDecimal(
@@ -2071,25 +2433,12 @@ class SessionDetailViewModel @Inject constructor(
             fractionDigits = 1
         )
 
-        val isDemAvailable = forceDemAnchored ||
-            terrariumDemSampler.hasCachedCoverageForPoints(activePoints.ifEmpty { allPoints })
+        val isDemAvailable = terrariumDemSampler.hasCachedCoverageForPoints(demProbePoints)
 
-        val hrScopePoints = activePoints.ifEmpty { allPoints }
-        var hrSum = 0L
-        var hrCount = 0
-        var hrMax = 0
-        for (pt in hrScopePoints) {
-            val bpm = pt.heartRateBpm
-            if (bpm != null && bpm in 25..240) {
-                hrSum += bpm
-                hrCount++
-                if (bpm > hrMax) hrMax = bpm
-            }
-        }
         val avgHr = if (hrCount > 0) (hrSum.toDouble() / hrCount).roundToInt() else null
         val maxHr = if (hrCount > 0) hrMax else null
-        val hrCoveragePct = if (hrCount > 0 && hrScopePoints.isNotEmpty()) {
-            ((hrCount.toDouble() / hrScopePoints.size) * 100.0).roundToInt().coerceIn(1, 100)
+        val hrCoveragePct = if (hrCount > 0 && hrScopeSize > 0) {
+            ((hrCount.toDouble() / hrScopeSize) * 100.0).roundToInt().coerceIn(1, 100)
         } else {
             null
         }

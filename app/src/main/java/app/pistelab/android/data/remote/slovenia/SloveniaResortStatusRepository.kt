@@ -91,6 +91,18 @@ class SloveniaResortStatusRepository private constructor(
         }
     )
 
+    suspend fun getCachedStatus(
+        key: SlovenianResortKey
+    ): ResortLiveStatusSnapshot? {
+        val (entry, isStale) = loader.getCached() ?: return null
+        val preset = SlovenianResortCatalog.findByKey(key)
+        return entry.resortsByUid[key.skiresortUid]?.toResortLiveStatusSnapshot(
+            centerLatitude = preset?.latitude,
+            centerLongitude = preset?.longitude,
+            isStaleFromCache = isStale
+        )
+    }
+
     suspend fun getStatus(
         key: SlovenianResortKey,
         forceRefresh: Boolean = false

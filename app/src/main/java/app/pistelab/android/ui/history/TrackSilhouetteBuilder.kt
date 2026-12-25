@@ -3,6 +3,7 @@ package app.pistelab.android.ui.history
 import androidx.compose.runtime.Immutable
 import app.pistelab.android.domain.repository.SessionSilhouetteSample
 import app.pistelab.android.ui.map.SpeedColorInterpolator
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -37,6 +38,65 @@ data class TrackSilhouetteUi(
 object TrackSilhouetteBuilder {
 
     const val DEFAULT_MAX_POINTS = 60
+    private const val MAX_CACHED_SILHOUETTES = 256
+
+    private data class SilhouetteUiCacheKey(
+        val sessionId: String,
+        val sampleCount: Int,
+        val trimStartTimeMs: Long?,
+        val trimEndTimeMs: Long?,
+        val maxSpeedBits: Int,
+        val maxPoints: Int,
+        val firstLatBits: Long,
+        val firstLonBits: Long,
+        val lastLatBits: Long,
+        val lastLonBits: Long
+    )
+
+    private val silhouetteUiCache = ConcurrentHashMap<SilhouetteUiCacheKey, TrackSilhouetteUi>(64)
+
+    /**
+     * Returns a memoized [TrackSilhouetteUi] keyed by [sessionId], sample count, and trim bounds
+     * so revisiting `HistoryScreen` or toggling list filters reuses precomputed normalized polylines
+     * and Web Mercator tile viewports in 0 ms.
+     */
+    fun getOrBuild(
+        sessionId: String,
+        trimStartTimeMs: Long?,
+        trimEndTimeMs: Long?,
+        samples: List<SessionSilhouetteSample>,
+        referenceMaxSpeedMps: Float = 0f,
+        maxPoints: Int = DEFAULT_MAX_POINTS
+    ): TrackSilhouetteUi? {
+        if (samples.size < 2) return null
+        val first = samples.first()
+        val last = samples.last()
+        val key = SilhouetteUiCacheKey(
+            sessionId = sessionId,
+            sampleCount = samples.size,
+            trimStartTimeMs = trimStartTimeMs,
+            trimEndTimeMs = trimEndTimeMs,
+            maxSpeedBits = referenceMaxSpeedMps.toRawBits(),
+            maxPoints = maxPoints,
+            firstLatBits = first.latitude.toRawBits(),
+            firstLonBits = first.longitude.toRawBits(),
+            lastLatBits = last.latitude.toRawBits(),
+            lastLonBits = last.longitude.toRawBits()
+        )
+        silhouetteUiCache[key]?.let { return it }
+
+        val built = build(
+            samples = samples,
+            referenceMaxSpeedMps = referenceMaxSpeedMps,
+            maxPoints = maxPoints
+        ) ?: return null
+
+        if (silhouetteUiCache.size >= MAX_CACHED_SILHOUETTES) {
+            silhouetteUiCache.clear()
+        }
+        silhouetteUiCache[key] = built
+        return built
+    }
 
     fun build(
         samples: List<SessionSilhouetteSample>,

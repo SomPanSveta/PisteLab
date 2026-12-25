@@ -31,11 +31,14 @@ import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class HealthConnectAvailability {
@@ -70,18 +73,27 @@ class HealthConnectManager @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
 
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+
     private val prefs by lazy {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    private val _status = MutableStateFlow(
-        HealthConnectStatusSnapshot(
-            availability = checkAvailability(),
-            hasWritePermissions = false,
-            syncedSessionIds = loadSyncedSessionIds()
-        )
-    )
+    private val _status = MutableStateFlow(HealthConnectStatusSnapshot())
     val status: StateFlow<HealthConnectStatusSnapshot> = _status.asStateFlow()
+
+    init {
+        scope.launch {
+            val availability = checkAvailability()
+            val syncedIds = loadSyncedSessionIds()
+            _status.update { current ->
+                current.copy(
+                    availability = availability,
+                    syncedSessionIds = current.syncedSessionIds + syncedIds
+                )
+            }
+        }
+    }
 
     fun checkAvailability(): HealthConnectAvailability {
         val sdkStatus = runCatching {
@@ -344,13 +356,15 @@ class HealthConnectManager @Inject constructor(
         private const val PREFS_NAME: String = "pistelab_health_connect_prefs"
         private const val KEY_SYNCED_SESSION_IDS: String = "synced_session_ids"
 
-        val REQUIRED_WRITE_PERMISSIONS: Set<String> = setOf(
-            HealthPermission.getWritePermission(ExerciseSessionRecord::class),
-            HealthPermission.getWritePermission(DistanceRecord::class),
-            HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
-            HealthPermission.getWritePermission(ElevationGainedRecord::class),
-            HealthPermission.getWritePermission(HeartRateRecord::class)
-        )
+        val REQUIRED_WRITE_PERMISSIONS: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            setOf(
+                HealthPermission.getWritePermission(ExerciseSessionRecord::class),
+                HealthPermission.getWritePermission(DistanceRecord::class),
+                HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
+                HealthPermission.getWritePermission(ElevationGainedRecord::class),
+                HealthPermission.getWritePermission(HeartRateRecord::class)
+            )
+        }
 
         fun exerciseTypeFor(kind: HealthExerciseKind): Int = when (kind) {
             HealthExerciseKind.ALPINE_SKIING,

@@ -4,6 +4,7 @@ import android.content.Context
 import app.pistelab.android.di.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -18,25 +19,39 @@ class SessionNoteRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
+    private data class CachedNote(val value: String?)
+
+    private val noteCache = ConcurrentHashMap<String, CachedNote>()
+
     private val notesDir: File by lazy {
         File(context.filesDir, NOTES_DIR_NAME).apply { mkdirs() }
     }
 
-    suspend fun getNoteForSession(sessionId: String): String? = withContext(ioDispatcher) {
-        if (sessionId.isBlank()) return@withContext null
-        val file = sidecarFile(sessionId)
-        if (!file.isFile || file.length() == 0L) return@withContext null
-        runCatching {
-            file.readText(Charsets.UTF_8)
-                .trim()
-                .take(MAX_NOTE_LENGTH)
-                .takeIf { it.isNotEmpty() }
-        }.getOrNull()
+    suspend fun getNoteForSession(sessionId: String): String? {
+        if (sessionId.isBlank()) return null
+        noteCache[sessionId]?.let { return it.value }
+        return withContext(ioDispatcher) {
+            noteCache[sessionId]?.let { return@withContext it.value }
+            val file = sidecarFile(sessionId)
+            val loaded = if (!file.isFile || file.length() == 0L) {
+                null
+            } else {
+                runCatching {
+                    file.readText(Charsets.UTF_8)
+                        .trim()
+                        .take(MAX_NOTE_LENGTH)
+                        .takeIf { it.isNotEmpty() }
+                }.getOrNull()
+            }
+            noteCache[sessionId] = CachedNote(loaded)
+            loaded
+        }
     }
 
     suspend fun saveNoteForSession(sessionId: String, rawNote: String?): String? = withContext(ioDispatcher) {
         if (sessionId.isBlank()) return@withContext null
         val normalized = normalizeNote(rawNote)
+        noteCache[sessionId] = CachedNote(normalized)
         val target = sidecarFile(sessionId)
         if (normalized == null) {
             runCatching { target.delete() }
@@ -55,21 +70,24 @@ class SessionNoteRepository @Inject constructor(
 
     suspend fun deleteNoteForSession(sessionId: String) = withContext(ioDispatcher) {
         if (sessionId.isBlank()) return@withContext
+        noteCache.remove(sessionId)
         runCatching { sidecarFile(sessionId).delete() }
     }
 
     private fun sidecarFile(sessionId: String): File {
-        val safeName = sessionId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val safeName = sessionId.replace(SAFE_FILE_NAME_REGEX, "_")
         return File(notesDir, "$safeName.txt")
     }
 
     companion object {
         const val MAX_NOTE_LENGTH = 120
         private const val NOTES_DIR_NAME = "session_notes"
+        private val SAFE_FILE_NAME_REGEX = Regex("[^A-Za-z0-9_-]")
+        private val WHITESPACE_COLLAPSE_REGEX = Regex("\\s+")
 
         fun normalizeNote(rawNote: String?): String? {
             val cleaned = rawNote
-                ?.replace(Regex("\\s+"), " ")
+                ?.replace(WHITESPACE_COLLAPSE_REGEX, " ")
                 ?.trim()
                 ?.take(MAX_NOTE_LENGTH)
                 ?.trim()

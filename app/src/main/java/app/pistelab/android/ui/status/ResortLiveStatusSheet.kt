@@ -67,6 +67,7 @@ import app.pistelab.android.data.remote.regional.RegionalMountainDataCoordinator
 import app.pistelab.android.data.remote.regional.RegionalWeatherResult
 import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
+import app.pistelab.android.di.DefaultDispatcher
 import app.pistelab.android.domain.engine.OsmFeatureKind
 import app.pistelab.android.domain.model.MeasurementSystem
 import app.pistelab.android.domain.regional.RegionalResortCatalog
@@ -105,13 +106,15 @@ import app.pistelab.android.ui.theme.TextMuted
 import app.pistelab.android.ui.theme.TextPrimary
 import app.pistelab.android.ui.theme.TextSecondary
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -144,7 +147,7 @@ data class ResortLiveStatusUiState(
     val searchQuery: String = "",
     val pinnedPresetIds: Set<String> = emptySet(),
     val recentPresetIds: List<String> = emptyList(),
-    val liveFeedPresets: List<RegionalSkiResortPreset> = RegionalResortCatalog.LIVE_FEED_PRESETS,
+    val liveFeedPresets: List<RegionalSkiResortPreset> = emptyList(),
     val isLoading: Boolean = false,
     val snapshot: ResortLiveStatusSnapshot? = null,
     val showStatusOverlayOnMap: Boolean = true,
@@ -164,11 +167,25 @@ data class ResortLiveStatusUiState(
     val showWeatherInfo: Boolean = true,
     val showAvalancheInfo: Boolean = true,
     val showLiftStatus: Boolean = true,
-    val showPisteStatus: Boolean = true
+    val showPisteStatus: Boolean = true,
+    val filteredFacilities: List<LiveFacilityStatus> = computeFilteredFacilities(
+        snapshot = snapshot,
+        showLiftStatus = showLiftStatus,
+        showPisteStatus = showPisteStatus,
+        kindFilter = kindFilter,
+        stateFilter = stateFilter
+    )
 ) {
-    val filteredFacilities: List<LiveFacilityStatus>
-        get() {
+    companion object {
+        internal fun computeFilteredFacilities(
+            snapshot: ResortLiveStatusSnapshot?,
+            showLiftStatus: Boolean,
+            showPisteStatus: Boolean,
+            kindFilter: LiveStatusKindFilter,
+            stateFilter: LiveStatusStateFilter
+        ): List<LiveFacilityStatus> {
             val all = snapshot?.facilities.orEmpty()
+            if (all.isEmpty()) return emptyList()
             return all.filter { item ->
                 val allowedByPref = when (item.kind) {
                     OsmFeatureKind.AERIALWAY -> showLiftStatus
@@ -189,6 +206,7 @@ data class ResortLiveStatusUiState(
                 matchesKind && matchesState
             }
         }
+    }
 }
 
 @HiltViewModel
@@ -196,7 +214,8 @@ class ResortLiveStatusViewModel @Inject constructor(
     private val resortLiveStatusRepository: ResortLiveStatusRepository,
     private val liveStatusPreferencesRepository: LiveStatusPreferencesRepository,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val regionalMountainDataCoordinator: RegionalMountainDataCoordinator
+    private val regionalMountainDataCoordinator: RegionalMountainDataCoordinator,
+    @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
     private data class CompactStationReading(
@@ -226,6 +245,7 @@ class ResortLiveStatusViewModel @Inject constructor(
     )
 
     private val localState = MutableStateFlow(SheetLocalState())
+    private val loadGeneration = AtomicLong(0L)
     private var loadJob: Job? = null
 
     val uiState: StateFlow<ResortLiveStatusUiState> = combine(
@@ -374,13 +394,22 @@ class ResortLiveStatusViewModel @Inject constructor(
             showWeatherInfo = userPrefs.showWeatherInfo,
             showAvalancheInfo = userPrefs.showAvalancheInfo,
             showLiftStatus = userPrefs.showLiftStatus,
-            showPisteStatus = userPrefs.showPisteStatus
+            showPisteStatus = userPrefs.showPisteStatus,
+            filteredFacilities = ResortLiveStatusUiState.computeFilteredFacilities(
+                snapshot = local.snapshot,
+                showLiftStatus = userPrefs.showLiftStatus,
+                showPisteStatus = userPrefs.showPisteStatus,
+                kindFilter = local.kindFilter,
+                stateFilter = local.stateFilter
+            )
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = ResortLiveStatusUiState()
-    )
+    }
+        .flowOn(defaultDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = ResortLiveStatusUiState()
+        )
 
     fun load(
         resortName: String,
@@ -392,148 +421,188 @@ class ResortLiveStatusViewModel @Inject constructor(
         val cleanName = resortName.trim()
         val safeLat = latitude?.takeIf { it.isFinite() }
         val safeLon = longitude?.takeIf { it.isFinite() }
-        val matchedPreset = RegionalResortCatalog.matchPreset(
-            resortName = cleanName,
-            latitude = safeLat,
-            longitude = safeLon
-        )
-        val resolvedCountry = RegionalResortCatalog.resolveMountainCountry(
-            preset = matchedPreset,
-            latitude = safeLat ?: matchedPreset?.latitude,
-            longitude = safeLon ?: matchedPreset?.longitude
-        )
+        val generation = loadGeneration.incrementAndGet()
 
-        localState.update {
-            val switchingPreset = matchedPreset?.id != it.activePresetId || resolvedCountry != it.activeCountry
-            val seededCountryFilter = if (autoSeedCountryFilter && !it.hasManualCountryFilter && resolvedCountry != null) {
-                resolvedCountry
-            } else {
-                it.selectedCountryFilter
+        if (cleanName.isNotEmpty() || safeLat != null || safeLon != null) {
+            localState.update { current ->
+                current.copy(
+                    resortName = cleanName.ifBlank { current.resortName },
+                    latitude = safeLat ?: current.latitude,
+                    longitude = safeLon ?: current.longitude,
+                    isLoading = true
+                )
             }
-            it.copy(
-                resortName = cleanName.ifBlank { matchedPreset?.name.orEmpty() },
-                latitude = safeLat ?: matchedPreset?.latitude,
-                longitude = safeLon ?: matchedPreset?.longitude,
-                activePresetId = matchedPreset?.id,
-                activeCountry = resolvedCountry,
-                selectedCountryFilter = seededCountryFilter,
-                isLoading = true,
-                primaryStationReading = if (switchingPreset) null else it.primaryStationReading,
-                shmuAlertsSnapshot = if (switchingPreset) null else it.shmuAlertsSnapshot,
-                avalancheDangerLevel = if (switchingPreset) null else it.avalancheDangerLevel,
-                avalancheCountry = if (switchingPreset) null else it.avalancheCountry
-            )
         }
 
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
+        loadJob = viewModelScope.launch(defaultDispatcher) {
+            val matchedPreset = RegionalResortCatalog.matchPreset(
+                resortName = cleanName,
+                latitude = safeLat,
+                longitude = safeLon
+            )
             val effectiveLat = safeLat ?: matchedPreset?.latitude
             val effectiveLon = safeLon ?: matchedPreset?.longitude
+            val effectiveName = cleanName.ifBlank { matchedPreset?.name.orEmpty() }
+            val resolvedCountry = RegionalResortCatalog.resolveMountainCountry(
+                preset = matchedPreset,
+                latitude = effectiveLat,
+                longitude = effectiveLon
+            )
             val appLanguageTag = UnitFormatter.activeAppLocale().toLanguageTag()
 
-            val statusDeferred = async {
-                runCatching {
-                    resortLiveStatusRepository.getLiveStatus(
-                        resortName = cleanName.ifBlank { matchedPreset?.name.orEmpty() },
-                        latitude = effectiveLat,
-                        longitude = effectiveLon,
-                        forceRefresh = forceRefresh
-                    )
-                }.getOrNull()
+            val memSnapshot = resortLiveStatusRepository.peekMemoryLiveStatus(
+                resortName = effectiveName,
+                latitude = effectiveLat,
+                longitude = effectiveLon
+            )
+            val memStation = resolvedCountry?.let { c ->
+                regionalMountainDataCoordinator.peekCachedWeatherStations(
+                    country = c,
+                    preset = matchedPreset,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    maxCount = 1
+                )?.let(::extractCompactStationReading)
+            }
+            val memAvalanche = resolvedCountry?.let { c ->
+                regionalMountainDataCoordinator.peekCachedAvalancheBulletin(
+                    country = c,
+                    preset = matchedPreset,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    languageTag = appLanguageTag
+                )?.let { res ->
+                    res.bulletin.maxDangerLevel.takeIf { it in 1..5 }?.let { level ->
+                        level to res.country
+                    }
+                }
+            }
+            val memAlerts = if (resolvedCountry == ResortCountry.SK) {
+                regionalMountainDataCoordinator.peekCachedSlovakiaWeatherAlerts(
+                    presetId = matchedPreset?.id,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon
+                )
+            } else {
+                null
             }
 
-            val stationDeferred = resolvedCountry?.let { country ->
-                async {
+            if (loadGeneration.get() != generation) return@launch
+
+            localState.update { current ->
+                val switchingPreset = matchedPreset?.id != current.activePresetId ||
+                    resolvedCountry != current.activeCountry
+                val seededCountryFilter = if (autoSeedCountryFilter &&
+                    !current.hasManualCountryFilter &&
+                    resolvedCountry != null
+                ) {
+                    resolvedCountry
+                } else {
+                    current.selectedCountryFilter
+                }
+                val initialSnap = memSnapshot ?: if (switchingPreset) null else current.snapshot
+                val needsStatusRevalidation = forceRefresh ||
+                    initialSnap == null ||
+                    initialSnap.isStaleFromCache
+                current.copy(
+                    resortName = effectiveName,
+                    latitude = effectiveLat,
+                    longitude = effectiveLon,
+                    activePresetId = matchedPreset?.id,
+                    activeCountry = resolvedCountry,
+                    selectedCountryFilter = seededCountryFilter,
+                    snapshot = initialSnap,
+                    isLoading = needsStatusRevalidation,
+                    primaryStationReading = memStation
+                        ?: if (switchingPreset) null else current.primaryStationReading,
+                    shmuAlertsSnapshot = memAlerts
+                        ?: if (switchingPreset) null else current.shmuAlertsSnapshot,
+                    avalancheDangerLevel = memAvalanche?.first
+                        ?: if (switchingPreset) null else current.avalancheDangerLevel,
+                    avalancheCountry = memAvalanche?.second
+                        ?: if (switchingPreset) null else current.avalancheCountry
+                )
+            }
+
+            // 1. Live lifts & pistes status: emit disk cache in milliseconds, revalidate silently
+            launch {
+                val cachedSnap = memSnapshot ?: runCatching {
+                    resortLiveStatusRepository.getCachedLiveStatus(
+                        resortName = effectiveName,
+                        latitude = effectiveLat,
+                        longitude = effectiveLon,
+                        publishToMapOverlay = true
+                    )
+                }.getOrNull()
+
+                if (cachedSnap != null && loadGeneration.get() == generation) {
+                    val freshEnough = !forceRefresh && !cachedSnap.isStaleFromCache
+                    localState.update { current ->
+                        current.copy(
+                            snapshot = cachedSnap,
+                            isLoading = !freshEnough
+                        )
+                    }
+                    if (freshEnough) {
+                        if (memSnapshot != null) {
+                            runCatching {
+                                resortLiveStatusRepository.getCachedLiveStatus(
+                                    resortName = effectiveName,
+                                    latitude = effectiveLat,
+                                    longitude = effectiveLon,
+                                    publishToMapOverlay = true
+                                )
+                            }
+                        }
+                        return@launch
+                    }
+                }
+
+                val snap = runCatching {
+                    resortLiveStatusRepository.getLiveStatus(
+                        resortName = effectiveName,
+                        latitude = effectiveLat,
+                        longitude = effectiveLon,
+                        forceRefresh = forceRefresh || cachedSnap?.isStaleFromCache == true
+                    )
+                }.getOrNull()
+
+                if (loadGeneration.get() == generation) {
+                    localState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            snapshot = snap ?: current.snapshot
+                        )
+                    }
+                }
+            }
+
+            // 2. Nearest mountain weather station badge (updates independently without blocking sheet)
+            if (resolvedCountry != null) {
+                launch {
                     val weather = regionalMountainDataCoordinator.getWeatherStations(
-                        country = country,
+                        country = resolvedCountry,
                         preset = matchedPreset,
                         latitude = effectiveLat,
                         longitude = effectiveLon,
                         maxCount = 1,
                         forceRefresh = forceRefresh
                     )
-                    when (weather) {
-                        is RegionalWeatherResult.Slovakia -> weather.snapshot.readings.firstOrNull()?.let { r ->
-                            CompactStationReading(
-                                stationName = r.stationName,
-                                temperatureC = r.temperatureC,
-                                windSpeedMps = r.windSpeedMps,
-                                isWindHoldRisk = r.isWindHoldRisk
+                    val primaryStation = extractCompactStationReading(weather)
+                    if (loadGeneration.get() == generation) {
+                        localState.update { current ->
+                            current.copy(
+                                primaryStationReading = primaryStation ?: current.primaryStationReading
                             )
                         }
-                        is RegionalWeatherResult.Czechia -> weather.snapshot.readings.firstOrNull()?.let { r ->
-                            CompactStationReading(
-                                stationName = r.stationName,
-                                temperatureC = r.temperatureC,
-                                windSpeedMps = r.windSpeedMps,
-                                isWindHoldRisk = r.isWindHoldRisk
-                            )
-                        }
-                        is RegionalWeatherResult.Austria -> weather.snapshot.readings.firstOrNull()?.let { r ->
-                            CompactStationReading(
-                                stationName = r.stationName,
-                                temperatureC = r.temperatureC,
-                                windSpeedMps = r.windSpeedMps,
-                                isWindHoldRisk = r.isWindHoldRisk
-                            )
-                        }
-                        is RegionalWeatherResult.Germany -> weather.snapshot.readings.firstOrNull()?.let { r ->
-                            CompactStationReading(
-                                stationName = r.stationName,
-                                temperatureC = r.temperatureC,
-                                windSpeedMps = r.windSpeedMps,
-                                isWindHoldRisk = r.isWindHoldRisk
-                            )
-                        }
-                        is RegionalWeatherResult.Switzerland -> weather.snapshot.readings.firstOrNull()?.let { r ->
-                            CompactStationReading(
-                                stationName = r.stationName,
-                                temperatureC = r.temperatureC,
-                                windSpeedMps = r.windSpeedMps,
-                                isWindHoldRisk = r.isWindHoldRisk
-                            )
-                        }
-                        is RegionalWeatherResult.Italy -> weather.snapshot.readings.firstOrNull()?.let { r ->
-                            CompactStationReading(
-                                stationName = r.stationName,
-                                temperatureC = r.temperatureC,
-                                windSpeedMps = r.windSpeedMps,
-                                isWindHoldRisk = r.isWindHoldRisk
-                            )
-                        }
-                        is RegionalWeatherResult.Poland -> weather.snapshot.stations.firstOrNull()?.let { r ->
-                            CompactStationReading(
-                                stationName = r.station.name,
-                                temperatureC = r.temperatureCelsius,
-                                windSpeedMps = r.windSpeedMs,
-                                isWindHoldRisk = r.isWindHoldRisk
-                            )
-                        }
-                        is RegionalWeatherResult.Slovenia -> weather.snapshot.stations.firstOrNull()?.let { r ->
-                            CompactStationReading(
-                                stationName = r.station.name,
-                                temperatureC = r.temperatureCelsius,
-                                windSpeedMps = r.windSpeedMs,
-                                isWindHoldRisk = r.isWindHoldRisk
-                            )
-                        }
-                        is RegionalWeatherResult.Croatia -> weather.snapshot.stations.firstOrNull()?.let { r ->
-                            CompactStationReading(
-                                stationName = r.station.name,
-                                temperatureC = r.temperatureC?.toFloat(),
-                                windSpeedMps = r.windSpeedMs?.toFloat(),
-                                isWindHoldRisk = r.isWindHoldRisk
-                            )
-                        }
-                        null -> null
                     }
                 }
-            }
 
-            val avalancheDeferred = resolvedCountry?.let { country ->
-                async {
-                    regionalMountainDataCoordinator.getAvalancheBulletin(
-                        country = country,
+                // 3. Official EAWS avalanche danger badge (updates independently)
+                launch {
+                    val avalanchePair = regionalMountainDataCoordinator.getAvalancheBulletin(
+                        country = resolvedCountry,
                         preset = matchedPreset,
                         latitude = effectiveLat,
                         longitude = effectiveLon,
@@ -544,38 +613,112 @@ class ResortLiveStatusViewModel @Inject constructor(
                             level to res.country
                         }
                     }
+                    if (loadGeneration.get() == generation && avalanchePair != null) {
+                        localState.update { current ->
+                            current.copy(
+                                avalancheDangerLevel = avalanchePair.first,
+                                avalancheCountry = avalanchePair.second
+                            )
+                        }
+                    }
                 }
             }
 
-            val shmuAlertsDeferred = if (resolvedCountry == ResortCountry.SK) {
-                async {
-                    regionalMountainDataCoordinator.getSlovakiaWeatherAlerts(
+            // 4. Slovak SHMÚ district weather warnings badge (updates independently)
+            if (resolvedCountry == ResortCountry.SK) {
+                launch {
+                    val shmuAlerts = regionalMountainDataCoordinator.getSlovakiaWeatherAlerts(
                         presetId = matchedPreset?.id,
                         latitude = effectiveLat,
                         longitude = effectiveLon,
                         forceRefresh = forceRefresh
                     )
+                    if (loadGeneration.get() == generation) {
+                        localState.update { current ->
+                            current.copy(shmuAlertsSnapshot = shmuAlerts)
+                        }
+                    }
                 }
-            } else {
-                null
-            }
-
-            val snap = statusDeferred.await()
-            val primaryStation = stationDeferred?.await()
-            val avalanchePair = avalancheDeferred?.await()
-            val shmuAlerts = shmuAlertsDeferred?.await()
-
-            localState.update {
-                it.copy(
-                    isLoading = false,
-                    snapshot = snap ?: it.snapshot,
-                    primaryStationReading = primaryStation,
-                    shmuAlertsSnapshot = shmuAlerts,
-                    avalancheDangerLevel = avalanchePair?.first,
-                    avalancheCountry = avalanchePair?.second
-                )
             }
         }
+    }
+
+    private fun extractCompactStationReading(
+        weather: RegionalWeatherResult?
+    ): CompactStationReading? = when (weather) {
+        is RegionalWeatherResult.Slovakia -> weather.snapshot.readings.firstOrNull()?.let { r ->
+            CompactStationReading(
+                stationName = r.stationName,
+                temperatureC = r.temperatureC,
+                windSpeedMps = r.windSpeedMps,
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+        is RegionalWeatherResult.Czechia -> weather.snapshot.readings.firstOrNull()?.let { r ->
+            CompactStationReading(
+                stationName = r.stationName,
+                temperatureC = r.temperatureC,
+                windSpeedMps = r.windSpeedMps,
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+        is RegionalWeatherResult.Austria -> weather.snapshot.readings.firstOrNull()?.let { r ->
+            CompactStationReading(
+                stationName = r.stationName,
+                temperatureC = r.temperatureC,
+                windSpeedMps = r.windSpeedMps,
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+        is RegionalWeatherResult.Germany -> weather.snapshot.readings.firstOrNull()?.let { r ->
+            CompactStationReading(
+                stationName = r.stationName,
+                temperatureC = r.temperatureC,
+                windSpeedMps = r.windSpeedMps,
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+        is RegionalWeatherResult.Switzerland -> weather.snapshot.readings.firstOrNull()?.let { r ->
+            CompactStationReading(
+                stationName = r.stationName,
+                temperatureC = r.temperatureC,
+                windSpeedMps = r.windSpeedMps,
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+        is RegionalWeatherResult.Italy -> weather.snapshot.readings.firstOrNull()?.let { r ->
+            CompactStationReading(
+                stationName = r.stationName,
+                temperatureC = r.temperatureC,
+                windSpeedMps = r.windSpeedMps,
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+        is RegionalWeatherResult.Poland -> weather.snapshot.stations.firstOrNull()?.let { r ->
+            CompactStationReading(
+                stationName = r.station.name,
+                temperatureC = r.temperatureCelsius,
+                windSpeedMps = r.windSpeedMs,
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+        is RegionalWeatherResult.Slovenia -> weather.snapshot.stations.firstOrNull()?.let { r ->
+            CompactStationReading(
+                stationName = r.station.name,
+                temperatureC = r.temperatureCelsius,
+                windSpeedMps = r.windSpeedMs,
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+        is RegionalWeatherResult.Croatia -> weather.snapshot.stations.firstOrNull()?.let { r ->
+            CompactStationReading(
+                stationName = r.station.name,
+                temperatureC = r.temperatureC?.toFloat(),
+                windSpeedMps = r.windSpeedMs?.toFloat(),
+                isWindHoldRisk = r.isWindHoldRisk
+            )
+        }
+        null -> null
     }
 
     fun onSelectCountryFilter(country: ResortCountry?) {

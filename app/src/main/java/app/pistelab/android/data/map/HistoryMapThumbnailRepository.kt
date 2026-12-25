@@ -27,6 +27,8 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
@@ -64,23 +66,53 @@ class HistoryMapThumbnailRepository @Inject constructor(
         .writeTimeout(4, TimeUnit.SECONDS)
         .build()
 
+    // Lock-free mirror of [memoryCache] so Main-thread getCachedThumbnail lookups never contend
+    // on LruCache's synchronized monitor while background IO threads insert or evict bitmaps.
+    private val fastMemoryLookup = ConcurrentHashMap<String, Bitmap>(64)
+
     private val memoryCache = object : LruCache<String, Bitmap>(MAX_MEMORY_CACHE_KB) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.allocationByteCount / 1024).coerceAtLeast(1)
+
+        override fun entryRemoved(
+            evicted: Boolean,
+            key: String,
+            oldValue: Bitmap,
+            newValue: Bitmap?
+        ) {
+            if (newValue == null) {
+                fastMemoryLookup.remove(key, oldValue)
+            }
+        }
     }
 
+    private fun cacheBitmapInMemory(key: String, bitmap: Bitmap) {
+        if (bitmap.isRecycled) return
+        fastMemoryLookup[key] = bitmap
+        memoryCache.put(key, bitmap)
+    }
+
+    private data class CachedOsmFeaturesEntry(
+        val fetchedAtEpochMs: Long,
+        val features: List<OsmFeature>
+    )
+
+    private val decodedOsmFeaturesCache = ConcurrentHashMap<String, CachedOsmFeaturesEntry>(8)
     private val inFlightLoads = ConcurrentHashMap<String, Deferred<Bitmap?>>()
+    private val legacyDirsPurged = AtomicBoolean(false)
+    private val diskPruneCounter = AtomicInteger(0)
 
     private val thumbsCacheDir: File by lazy {
-        purgeLegacyCartoCacheDirs()
+        purgeLegacyCartoCacheDirsOnce()
         File(context.cacheDir, THUMBS_CACHE_DIR_NAME).apply { mkdirs() }
     }
     private val rawTilesCacheDir: File by lazy {
-        purgeLegacyCartoCacheDirs()
+        purgeLegacyCartoCacheDirsOnce()
         File(context.cacheDir, RAW_TILES_CACHE_DIR_NAME).apply { mkdirs() }
     }
 
-    private fun purgeLegacyCartoCacheDirs() {
+    private fun purgeLegacyCartoCacheDirsOnce() {
+        if (!legacyDirsPurged.compareAndSet(false, true)) return
         runCatching {
             LEGACY_CACHE_DIR_NAMES.forEach { legacyDirName ->
                 File(context.cacheDir, legacyDirName).takeIf { it.exists() }?.deleteRecursively()
@@ -93,7 +125,7 @@ class HistoryMapThumbnailRepository @Inject constructor(
         isDarkTheme: Boolean
     ): Bitmap? {
         val key = viewport.cacheKey(isDarkTheme)
-        return memoryCache.get(key)?.takeIf { !it.isRecycled }
+        return fastMemoryLookup[key]?.takeIf { !it.isRecycled }
     }
 
     suspend fun loadCustomMapBitmap(
@@ -181,7 +213,7 @@ class HistoryMapThumbnailRepository @Inject constructor(
     ): Bitmap? {
         if (viewport.tiles.isEmpty()) return null
         val key = viewport.cacheKey(isDarkTheme)
-        memoryCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+        fastMemoryLookup[key]?.takeIf { !it.isRecycled }?.let { return it }
 
         return coroutineScope {
             val existing = inFlightLoads[key]
@@ -215,17 +247,23 @@ class HistoryMapThumbnailRepository @Inject constructor(
         viewport: HistoryMapViewportSpec,
         isDarkTheme: Boolean
     ): Bitmap? = withContext(ioDispatcher) {
-        val localOsmFeatures = loadLocalOsmFeatures(viewport)
-        val effectiveKey = if (localOsmFeatures.isNotEmpty()) "${cacheKey}_osm" else cacheKey
+        fastMemoryLookup[cacheKey]?.takeIf { !it.isRecycled }?.let { return@withContext it }
 
-        val diskFile = File(thumbsCacheDir, "${sha1Hex(effectiveKey)}.png")
-        if (diskFile.isFile && diskFile.length() > 0L) {
-            val decoded = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
-            if (decoded != null && !decoded.isRecycled) {
-                memoryCache.put(cacheKey, decoded)
-                return@withContext decoded
-            }
+        // Fast disk-cache probe BEFORE querying Room or parsing multi-MB GeoJSON payloads:
+        // prefer OSM-enriched thumbnail when present, otherwise plain raster+piste thumbnail.
+        val osmDiskFile = File(thumbsCacheDir, "${sha1Hex("${cacheKey}_osm")}.png")
+        decodeCachedThumbnailFile(osmDiskFile)?.let { decoded ->
+            cacheBitmapInMemory(cacheKey, decoded)
+            return@withContext decoded
         }
+        val baseDiskFile = File(thumbsCacheDir, "${sha1Hex(cacheKey)}.png")
+        decodeCachedThumbnailFile(baseDiskFile)?.let { decoded ->
+            cacheBitmapInMemory(cacheKey, decoded)
+            return@withContext decoded
+        }
+
+        val localOsmFeatures = loadLocalOsmFeatures(viewport)
+        val diskFile = if (localOsmFeatures.isNotEmpty()) osmDiskFile else baseDiskFile
 
         val shouldFetchPisteRasterOverlay = localOsmFeatures.isEmpty()
         val fetchedTiles = coroutineScope {
@@ -251,7 +289,7 @@ class HistoryMapThumbnailRepository @Inject constructor(
 
         val widthPx = HistoryMapThumbnailMath.DEFAULT_THUMBNAIL_WIDTH_PX
         val heightPx = HistoryMapThumbnailMath.DEFAULT_THUMBNAIL_HEIGHT_PX
-        val output = createBitmap(widthPx, heightPx)
+        val output = createBitmap(widthPx, heightPx, Bitmap.Config.RGB_565)
         val canvas = Canvas(output)
         canvas.drawColor(if (isDarkTheme) DARK_BASE_FILL_ARGB else LIGHT_BASE_FILL_ARGB)
 
@@ -296,16 +334,27 @@ class HistoryMapThumbnailRepository @Inject constructor(
             )
         }
 
-        memoryCache.put(cacheKey, output)
+        cacheBitmapInMemory(cacheKey, output)
 
         if (loadedCount == viewport.tiles.size) {
             runCatching {
                 writeBitmapAtomically(output, diskFile)
-                pruneDirectoryIfNeeded(thumbsCacheDir, MAX_DISK_THUMBNAILS)
+                maybePruneDirectory(thumbsCacheDir, MAX_DISK_THUMBNAILS)
             }
         }
 
         output
+    }
+
+    private fun decodeCachedThumbnailFile(file: File): Bitmap? {
+        if (!file.isFile || file.length() <= 0L) return null
+        val opts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.RGB_565
+            inScaled = false
+        }
+        return runCatching { BitmapFactory.decodeFile(file.absolutePath, opts) }
+            .getOrNull()
+            ?.takeIf { !it.isRecycled }
     }
 
     private suspend fun loadLocalOsmFeatures(viewport: HistoryMapViewportSpec): List<OsmFeature> {
@@ -318,7 +367,19 @@ class HistoryMapThumbnailRepository @Inject constructor(
                 maxLon = bbox.maxLon,
                 nowEpochMs = System.currentTimeMillis()
             ) ?: return emptyList()
-            overpassApiClient.decodeDatasetFromGeoJson(cache.geoJsonPayload).features
+            val memoized = decodedOsmFeaturesCache[cache.areaKey]
+            if (memoized != null && memoized.fetchedAtEpochMs == cache.fetchedAtEpochMs) {
+                return memoized.features
+            }
+            val decoded = overpassApiClient.decodeDatasetFromGeoJson(cache.geoJsonPayload).features
+            if (decodedOsmFeaturesCache.size >= MAX_CACHED_DECODED_OSM_AREAS) {
+                decodedOsmFeaturesCache.clear()
+            }
+            decodedOsmFeaturesCache[cache.areaKey] = CachedOsmFeaturesEntry(
+                fetchedAtEpochMs = cache.fetchedAtEpochMs,
+                features = decoded
+            )
+            decoded
         }.getOrDefault(emptyList())
     }
 
@@ -458,7 +519,7 @@ class HistoryMapThumbnailRepository @Inject constructor(
                         targetFile.writeBytes(bytes)
                         tmpFile.delete()
                     }
-                    pruneDirectoryIfNeeded(rawTilesCacheDir, MAX_DISK_RAW_TILES)
+                    maybePruneDirectory(rawTilesCacheDir, MAX_DISK_RAW_TILES)
                 }
                 bitmap
             }
@@ -478,6 +539,11 @@ class HistoryMapThumbnailRepository @Inject constructor(
             targetFile.delete()
             tmpFile.renameTo(targetFile)
         }
+    }
+
+    private fun maybePruneDirectory(dir: File, maxFiles: Int) {
+        if ((diskPruneCounter.incrementAndGet() and 0x0F) != 1) return
+        pruneDirectoryIfNeeded(dir, maxFiles)
     }
 
     private fun pruneDirectoryIfNeeded(dir: File, maxFiles: Int) {
@@ -512,7 +578,8 @@ class HistoryMapThumbnailRepository @Inject constructor(
         )
         private const val THUMBS_CACHE_DIR_NAME = "history_map_thumbs_v3"
         private const val RAW_TILES_CACHE_DIR_NAME = "history_map_tiles_v3"
-        private const val MAX_MEMORY_CACHE_KB = 6 * 1024 // ~6 MB (~24-30 ARGB thumbnails)
+        private const val MAX_MEMORY_CACHE_KB = 6 * 1024 // ~6 MB (~48-55 RGB_565 thumbnails)
+        private const val MAX_CACHED_DECODED_OSM_AREAS = 8
         private const val MAX_DISK_THUMBNAILS = 80
         private const val MAX_DISK_RAW_TILES = 360
         private const val PISTE_RASTER_OVERLAY_ALPHA = 185
@@ -534,13 +601,17 @@ class HistoryMapThumbnailRepository @Inject constructor(
         internal fun buildWaymarkedSlopesFallbackTileUrl(tile: HistoryMapTileCoord): String =
             "https://tile.waymarkedtrails.org/slopes/${tile.z}/${tile.x}/${tile.y}.png"
 
+        private val HEX_CHARS = "0123456789abcdef".toCharArray()
+
         private fun sha1Hex(input: String): String {
             val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(Charsets.UTF_8))
-            val sb = StringBuilder(digest.size * 2)
-            for (b in digest) {
-                sb.append(String.format("%02x", b))
+            val chars = CharArray(digest.size * 2)
+            for (i in digest.indices) {
+                val v = digest[i].toInt() and 0xFF
+                chars[i * 2] = HEX_CHARS[v ushr 4]
+                chars[i * 2 + 1] = HEX_CHARS[v and 0x0F]
             }
-            return sb.toString()
+            return String(chars)
         }
     }
 }

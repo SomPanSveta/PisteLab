@@ -19,6 +19,7 @@ import app.pistelab.android.data.sensor.EnduranceMonitor
 import app.pistelab.android.data.sensor.GnssConstellationCounts
 import app.pistelab.android.data.sensor.GnssStatusSnapshot
 import app.pistelab.android.data.sensor.GpsSignalQuality
+import app.pistelab.android.data.sensor.LiveTelemetrySnapshot
 import app.pistelab.android.data.sensor.LocationDataSource
 import app.pistelab.android.data.sensor.NetworkConnectionType
 import app.pistelab.android.data.sensor.NetworkStatusDataSource
@@ -29,6 +30,7 @@ import app.pistelab.android.data.sensor.UnfinishedSessionInfo
 import app.pistelab.android.data.wear.WearDataLayerBridge
 import app.pistelab.android.data.wear.WearWatchConnectionState
 import app.pistelab.android.di.DefaultDispatcher
+import app.pistelab.android.di.StartupPrewarmer
 import app.pistelab.android.domain.engine.AvalancheSlopeClassifier
 import app.pistelab.android.domain.engine.AvalancheSlopeTier
 import app.pistelab.android.domain.engine.EnduranceReason
@@ -45,6 +47,7 @@ import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.domain.model.SlopeUnit
 import app.pistelab.android.domain.model.SnowCondition
 import app.pistelab.android.domain.model.TrackPoint
+import app.pistelab.android.domain.model.UserPreferences
 import app.pistelab.android.domain.regional.RegionalResortCatalog
 import app.pistelab.android.domain.repository.GearRepository
 import app.pistelab.android.domain.repository.SkiSessionRepository
@@ -67,6 +70,7 @@ import app.pistelab.android.ui.i18n.UnitFormatter
 import app.pistelab.android.ui.i18n.asString
 import app.pistelab.android.ui.map.LiveUserLocationMarker
 import app.pistelab.android.ui.map.MapAnnotationPin
+import dagger.Lazy as DaggerLazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
@@ -88,12 +92,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -304,62 +310,75 @@ data class LiveTrackingUiState(
     }
 }
 
+private data class PreStartSlopeWeatherSnapshot(
+    val temperatureC: Float?,
+    val windSpeedMps: Float?,
+    val latitude: Double,
+    val longitude: Double,
+    val fetchedAtMs: Long
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LiveTrackingViewModel @Inject constructor(
     @param:ApplicationContext private val appContext: Context,
+    private val startupPrewarmer: StartupPrewarmer,
     private val trackingController: TrackingSessionController,
     private val locationDataSource: LocationDataSource,
-    private val barometerDataSource: BarometerDataSource,
+    private val barometerDataSource: DaggerLazy<BarometerDataSource>,
     private val networkStatusDataSource: NetworkStatusDataSource,
     private val wearDataLayerBridge: WearDataLayerBridge,
     private val userPreferencesRepository: UserPreferencesRepository,
-    private val skiSessionRepository: SkiSessionRepository,
-    gearRepository: GearRepository,
-    private val resortOfflineManager: ResortOfflineManager,
+    private val skiSessionRepository: DaggerLazy<SkiSessionRepository>,
+    private val gearRepository: GearRepository,
+    private val resortOfflineManager: DaggerLazy<ResortOfflineManager>,
     private val bleHeartRateDataSource: BleHeartRateDataSource,
     private val enduranceMonitor: EnduranceMonitor,
     private val groupLocationRepository: HttpGroupLocationRepository,
-    private val resortLiveStatusRepository: ResortLiveStatusRepository,
-    private val shmuWeatherRepository: ShmuWeatherRepository,
-    private val openMeteoApi: OpenMeteoApi,
+    private val resortLiveStatusRepository: DaggerLazy<ResortLiveStatusRepository>,
+    private val shmuWeatherRepository: DaggerLazy<ShmuWeatherRepository>,
+    private val openMeteoApi: DaggerLazy<OpenMeteoApi>,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
-    private val hasHardwareBarometer = barometerDataSource.isBarometerAvailable
+    private val hasHardwareBarometerFlow = MutableStateFlow(cachedHasHardwareBarometer ?: false)
+
+    @Volatile
+    private var offlineManagerTouched: Boolean = false
 
     private val isScreenResumedFlow = MutableStateFlow(false)
     private val isGpsDetailSheetOpenFlow = MutableStateFlow(false)
     private val isRefreshingDiagnosticsFlow = MutableStateFlow(false)
     private val hasLocationPermissionFlow = MutableStateFlow(locationDataSource.hasLocationPermission())
     private val hasFineLocationPermissionFlow = MutableStateFlow(locationDataSource.hasFineLocationPermission())
-    private val isGpsProviderEnabledFlow = MutableStateFlow(locationDataSource.isGpsProviderEnabled())
+    private val isGpsProviderEnabledFlow = MutableStateFlow(true)
     private val showPermissionBannerFlow = MutableStateFlow(false)
     private val viewModeFlow = MutableStateFlow(ActiveTrackingViewMode.HUD)
     private val selectedModeFlow = MutableStateFlow<SkiMode?>(null)
     private val selectedGearIdOverrideFlow = MutableStateFlow<String?>(null)
     private val isPocketLockedFlow = MutableStateFlow(false)
     private val mapCameraCenterFlow = MutableStateFlow<Pair<Double, Double>?>(null)
-    private val previewLocationFixFlow = MutableStateFlow<RawLocationFix?>(null)
+    private val previewLocationFixFlow = MutableStateFlow<RawLocationFix?>(
+        cachedPreviewLocationFix?.takeIf {
+            System.currentTimeMillis() - it.timestampEpochMs <= PREVIEW_FIX_CACHE_TTL_MS
+        }
+    )
     private val previewGnssStatusFlow = MutableStateFlow(GnssStatusSnapshot())
     private val previewPressureHpaFlow = MutableStateFlow<Float?>(null)
-    private val networkConnectionTypeFlow = MutableStateFlow(networkStatusDataSource.currentConnectionType())
+    private val networkConnectionTypeFlow = MutableStateFlow(NetworkConnectionType.OFFLINE)
     private val throttledMapPointsFlow = MutableStateFlow<List<TrackPoint>>(emptyList())
-    private val historicalMaxRunSpeedFlow = MutableStateFlow(0f)
+    private val historicalMaxRunSpeedFlow = MutableStateFlow(cachedHistoricalMaxRunSpeedMps)
     private val isFinalizingRecoveryFlow = MutableStateFlow(false)
-    private data class PreStartSlopeWeatherSnapshot(
-        val temperatureC: Float?,
-        val windSpeedMps: Float?,
-        val latitude: Double,
-        val longitude: Double,
-        val fetchedAtMs: Long
-    )
 
     private val chopokLinkAlertFlow = MutableStateFlow<ChopokLinkAlertUi?>(null)
-    private val preStartSlopeWeatherFlow = MutableStateFlow<PreStartSlopeWeatherSnapshot?>(null)
-    private val preStartNearestResortFlow = MutableStateFlow<PreStartNearestResortUi?>(null)
-    private var lastNearestResortPresetId: String? = null
-    private var lastNearestResortFetchMs: Long = 0L
+    private val preStartSlopeWeatherFlow = MutableStateFlow<PreStartSlopeWeatherSnapshot?>(
+        cachedSlopeWeatherSnapshot?.takeIf {
+            System.currentTimeMillis() - it.fetchedAtMs <= SLOPE_WEATHER_CACHE_TTL_MS
+        }
+    )
+    private val preStartNearestResortFlow = MutableStateFlow<PreStartNearestResortUi?>(cachedNearestResortUi)
+    private var lastNearestResortPresetId: String? = cachedNearestResortPresetId
+    private var lastNearestResortFetchMs: Long = cachedNearestResortFetchedAtMs
     private val dismissedChopokAlertKeysFlow = MutableStateFlow<Set<String>>(emptySet())
     private var chopokSessionHomeSide: ChopokSide? = null
     private var cachedJasnaLiveSnapshot: ResortLiveStatusSnapshot? = null
@@ -371,6 +390,7 @@ class LiveTrackingViewModel @Inject constructor(
     val events: Flow<LiveTrackingEvent> = _events.receiveAsFlow()
 
     init {
+        refreshHardwareAndSystemFlagsAsync()
         loadHistoricalMaxRunSpeed()
         observePassivePreviewLocationWhileIdleAndResumed()
         observePassivePreviewGnssWhileIdleAndResumed()
@@ -401,9 +421,10 @@ class LiveTrackingViewModel @Inject constructor(
                     }
                 }
             } else {
-                flow { emit(System.currentTimeMillis()) }
+                flowOf(System.currentTimeMillis())
             }
         }
+        .onStart { emit(System.currentTimeMillis()) }
 
     private data class LocalUiSlice(
         val hasPermission: Boolean,
@@ -462,6 +483,7 @@ class LiveTrackingViewModel @Inject constructor(
             }
             .distinctUntilChanged()
             .flowOn(defaultDispatcher)
+            .onStart { emit(LiveDayProfileSummary()) }
 
     private val localTelemetryFlow = combine(
         isPocketLockedFlow,
@@ -506,9 +528,10 @@ class LiveTrackingViewModel @Inject constructor(
             if (sessionId.isNullOrBlank()) {
                 flowOf(null)
             } else {
-                skiSessionRepository.observeSessionById(sessionId)
+                skiSessionRepository.get().observeSessionById(sessionId)
             }
         }
+        .onStart { emit(null) }
 
     private data class GroupOverlayState(
         val activeGroupRoomCode: String?,
@@ -578,9 +601,42 @@ class LiveTrackingViewModel @Inject constructor(
         RecoveryAndHardwareTuple(unfinished, finalizing, hrBpm, endurance, groupOverlay)
     }
 
+    private val fastPreferencesFlow: Flow<UserPreferences> =
+        if (startupPrewarmer.startupSnapshot.value != null) {
+            startupPrewarmer.latestPreferences
+        } else {
+            userPreferencesRepository.userPreferences.onStart {
+                emit(startupPrewarmer.latestPreferences.value)
+            }
+        }
+
+    private val fastGearItemsFlow: Flow<List<SkiGear>> =
+        if (startupPrewarmer.hasPrewarmedGears.value) {
+            startupPrewarmer.latestGears
+        } else {
+            gearRepository.gearItems.onStart {
+                emit(startupPrewarmer.latestGears.value)
+            }
+        }
+
+    private val offlineDownloadStateFlow: Flow<OfflineDownloadProgressState> =
+        isScreenResumedFlow
+            .flatMapLatest { resumed ->
+                if (resumed || offlineManagerTouched) {
+                    flow {
+                        offlineManagerTouched = true
+                        emitAll(resortOfflineManager.get().downloadState)
+                    }.flowOn(defaultDispatcher)
+                } else {
+                    flowOf(OfflineDownloadProgressState.Idle)
+                }
+            }
+            .onStart { emit(OfflineDownloadProgressState.Idle) }
+            .distinctUntilChanged()
+
     private val externalMetaFlow: Flow<ExternalMetaSlice> = combine(
-        gearRepository.gearItems,
-        resortOfflineManager.downloadState,
+        fastGearItemsFlow,
+        offlineDownloadStateFlow,
         pendingSummarySessionFlow,
         historicalMaxRunSpeedFlow,
         recoverySliceFlow
@@ -609,7 +665,8 @@ class LiveTrackingViewModel @Inject constructor(
         val bleHrState: BleHeartRateState,
         val isGpsProviderEnabled: Boolean,
         val hasFineLocationPermission: Boolean,
-        val isRefreshing: Boolean
+        val isRefreshing: Boolean,
+        val hasHardwareBarometer: Boolean
     )
 
     private data class DiagnosticsSensorsTuple(
@@ -623,7 +680,8 @@ class LiveTrackingViewModel @Inject constructor(
     private data class DiagnosticsFlagsTuple(
         val isGpsProviderEnabled: Boolean,
         val hasFineLocationPermission: Boolean,
-        val isRefreshing: Boolean
+        val isRefreshing: Boolean,
+        val hasHardwareBarometer: Boolean
     )
 
     private val diagnosticsSensorsFlow = combine(
@@ -639,9 +697,10 @@ class LiveTrackingViewModel @Inject constructor(
     private val diagnosticsFlagsFlow = combine(
         isGpsProviderEnabledFlow,
         hasFineLocationPermissionFlow,
-        isRefreshingDiagnosticsFlow
-    ) { gpsOn, finePerm, refreshing ->
-        DiagnosticsFlagsTuple(gpsOn, finePerm, refreshing)
+        isRefreshingDiagnosticsFlow,
+        hasHardwareBarometerFlow
+    ) { gpsOn, finePerm, refreshing, hasBaro ->
+        DiagnosticsFlagsTuple(gpsOn, finePerm, refreshing, hasBaro)
     }
 
     private val diagnosticsSliceFlow: Flow<DiagnosticsSlice> = combine(
@@ -656,20 +715,21 @@ class LiveTrackingViewModel @Inject constructor(
             bleHrState = sensors.bleHrState,
             isGpsProviderEnabled = flags.isGpsProviderEnabled,
             hasFineLocationPermission = flags.hasFineLocationPermission,
-            isRefreshing = flags.isRefreshing
+            isRefreshing = flags.isRefreshing,
+            hasHardwareBarometer = flags.hasHardwareBarometer
         )
     }
 
     val uiState: StateFlow<LiveTrackingUiState> = combine(
         trackingController.snapshot,
-        userPreferencesRepository.userPreferences,
+        fastPreferencesFlow,
         localUiSliceFlow,
         externalMetaFlow,
         diagnosticsSliceFlow
     ) { snap, prefs, local, ext, diag ->
         val measurement = prefs.measurementSystem
         val isIdle = snap.status == RecordingLifecycleStatus.IDLE_READY
-        val hasBaro = hasHardwareBarometer || snap.isSimulation
+        val hasBaro = diag.hasHardwareBarometer || snap.isSimulation
         val effectiveMode = if (isIdle) {
             local.selectedMode ?: prefs.defaultSkiMode
         } else {
@@ -1285,11 +1345,232 @@ class LiveTrackingViewModel @Inject constructor(
         .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = LiveTrackingUiState(
-            hasLocationPermission = hasLocationPermissionFlow.value,
-            hasBarometerSensor = hasHardwareBarometer
+        initialValue = buildInitialFrameUiState(
+            snap = trackingController.snapshot.value,
+            prefs = startupPrewarmer.latestPreferences.value,
+            gears = startupPrewarmer.latestGears.value,
+            previewFix = previewLocationFixFlow.value,
+            weather = preStartSlopeWeatherFlow.value,
+            nearestResort = preStartNearestResortFlow.value,
+            hasLocationPerm = hasLocationPermissionFlow.value,
+            hasBarometer = hasHardwareBarometerFlow.value
         )
     )
+
+    private fun buildInitialFrameUiState(
+        snap: LiveTelemetrySnapshot,
+        prefs: UserPreferences,
+        gears: List<SkiGear>,
+        previewFix: RawLocationFix?,
+        weather: PreStartSlopeWeatherSnapshot?,
+        nearestResort: PreStartNearestResortUi?,
+        hasLocationPerm: Boolean,
+        hasBarometer: Boolean
+    ): LiveTrackingUiState {
+        val measurement = prefs.measurementSystem
+        val isIdle = snap.status == RecordingLifecycleStatus.IDLE_READY
+        val hasBaro = hasBarometer || snap.isSimulation
+        val effectiveMode = if (isIdle) prefs.defaultSkiMode else snap.activeMode
+        val activeGear = if (isIdle) {
+            gears.firstOrNull { it.isDefault } ?: gears.firstOrNull()
+        } else {
+            gears.firstOrNull { it.id == snap.activeGearId }
+        }
+        val stateBadgeRes = when (snap.status) {
+            RecordingLifecycleStatus.IDLE_READY -> R.string.state_badge_ready
+            RecordingLifecycleStatus.PAUSED -> R.string.state_badge_paused
+            RecordingLifecycleStatus.SAVING -> R.string.state_badge_saving
+            RecordingLifecycleStatus.RECORDING -> if (snap.activityState == ActivityState.UNKNOWN) {
+                R.string.state_badge_ready
+            } else {
+                SkiModeUiMapper.activeStateBadgeResId(effectiveMode, snap.activityState)
+            }
+        }
+        val subtitleRes = when (snap.status) {
+            RecordingLifecycleStatus.IDLE_READY -> R.string.tracking_status_ready
+            RecordingLifecycleStatus.RECORDING -> R.string.tracking_status_recording
+            RecordingLifecycleStatus.PAUSED -> R.string.tracking_status_paused
+            RecordingLifecycleStatus.SAVING -> R.string.tracking_status_saving
+        }
+        val effectivePreview = if (isIdle) previewFix else null
+        val effectiveHasFix = if (isIdle) effectivePreview != null else snap.hasValidGpsFix
+        val effectiveHasAltitude = if (isIdle) {
+            effectivePreview?.hasAltitude == true
+        } else {
+            snap.currentAltitudeMeters != null
+        }
+        val effectiveAccuracyMeters = if (isIdle) {
+            effectivePreview?.horizontalAccuracyMeters
+        } else {
+            snap.horizontalAccuracyMeters
+        }
+        val effectiveGpsQuality = when {
+            snap.isSimulation -> GpsSignalQuality.SIMULATED
+            !hasLocationPerm || !effectiveHasFix -> GpsSignalQuality.SEARCHING
+            effectiveAccuracyMeters != null && effectiveAccuracyMeters <= 10f -> GpsSignalQuality.EXCELLENT
+            effectiveAccuracyMeters != null && effectiveAccuracyMeters <= 22f -> GpsSignalQuality.GOOD
+            else -> GpsSignalQuality.POOR
+        }
+        val sensorPillUi = when {
+            snap.isSimulation -> UiText.StringResource(R.string.gps_quality_simulated)
+            else -> when (effectiveGpsQuality) {
+                GpsSignalQuality.EXCELLENT -> UiText.StringResource(R.string.gps_quality_excellent)
+                GpsSignalQuality.GOOD -> UiText.StringResource(R.string.gps_quality_good)
+                GpsSignalQuality.POOR -> UiText.StringResource(R.string.gps_quality_poor)
+                GpsSignalQuality.SIMULATED -> UiText.StringResource(R.string.gps_quality_simulated)
+                GpsSignalQuality.SEARCHING -> UiText.StringResource(R.string.gps_quality_searching)
+            }
+        }
+        val nowMs = System.currentTimeMillis()
+        val totalElapsedMs = if (!isIdle && snap.sessionStartTimeEpochMs != null) {
+            (nowMs - snap.sessionStartTimeEpochMs).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        val effectiveAltMeters = if (isIdle) {
+            effectivePreview?.gpsAltitudeMeters ?: 0.0
+        } else {
+            snap.currentAltitudeMeters ?: 0.0
+        }
+        val effectiveSpeedMps = if (isIdle) {
+            effectivePreview?.speedMps ?: 0f
+        } else {
+            snap.currentSpeedMps
+        }
+        val minLiveSlopeSpeedMps = if (snap.activityState == ActivityState.SKINNING) 0.40f else 1.20f
+        val effectiveLiveSlopeDeg = if (
+            isIdle ||
+            snap.status == RecordingLifecycleStatus.PAUSED ||
+            snap.activityState == ActivityState.IDLE ||
+            snap.activityState == ActivityState.QUEUE ||
+            effectiveSpeedMps < minLiveSlopeSpeedMps
+        ) {
+            0f
+        } else {
+            snap.currentSlopeDeg
+        }
+        val liveUserMarker: LiveUserLocationMarker? = if (isIdle) {
+            effectivePreview?.let { fix ->
+                LiveUserLocationMarker(
+                    latitude = fix.latitude,
+                    longitude = fix.longitude,
+                    horizontalAccuracyMeters = fix.horizontalAccuracyMeters,
+                    bearingDeg = fix.bearingDeg,
+                    isMoving = fix.hasSpeed && fix.speedMps >= 0.9f
+                )
+            }
+        } else if (snap.latestLatitude != null && snap.latestLongitude != null) {
+            LiveUserLocationMarker(
+                latitude = snap.latestLatitude,
+                longitude = snap.latestLongitude,
+                horizontalAccuracyMeters = snap.horizontalAccuracyMeters,
+                bearingDeg = snap.latestBearingDeg,
+                isMoving = snap.currentSpeedMps >= 0.9f
+            )
+        } else {
+            null
+        }
+        val locale = UnitFormatter.activeAppLocale()
+        val showWeather = prefs.showWeatherInfo
+        return LiveTrackingUiState(
+            lifecycleStatus = snap.status,
+            viewMode = ActiveTrackingViewMode.HUD,
+            selectedSkiMode = effectiveMode,
+            availableGears = gears,
+            selectedGearId = activeGear?.id,
+            selectedGearName = activeGear?.name,
+            activityState = snap.activityState,
+            stateBadgeText = UiText.StringResource(stateBadgeRes),
+            statusSubtitle = UiText.StringResource(subtitleRes),
+            isSimulation = snap.isSimulation,
+            hasLocationPermission = hasLocationPerm,
+            hasBarometerSensor = hasBaro,
+            hasValidGpsFix = effectiveHasFix,
+            hasValidAltitudeFix = effectiveHasAltitude,
+            gpsQuality = effectiveGpsQuality,
+            sensorPillText = sensorPillUi,
+            heartRateBpm = snap.currentHeartRateBpm,
+            isHrSensorPaired = !prefs.pairedHrDeviceAddress.isNullOrBlank() || snap.currentHeartRateBpm != null,
+            isEnduranceModeActive = snap.enduranceStatus.isActive,
+            enduranceReason = snap.enduranceStatus.reason,
+            elapsedClockText = formatLiveClock(totalElapsedMs),
+            activeSkiTimeText = UnitFormatter.formatDuration(snap.accumulatedSkiDurationMs),
+            totalElapsedTimeText = UnitFormatter.formatDuration(totalElapsedMs),
+            ttsEnabled = prefs.ttsEnabled,
+            currentSpeed = UnitFormatter.formatLiveSpeed(
+                speedMps = effectiveSpeedMps,
+                preference = measurement
+            ),
+            maxSpeed = UnitFormatter.formatDetailSpeed(
+                speedMps = snap.maxSpeedMps,
+                preference = measurement
+            ),
+            altitude = UnitFormatter.formatAltitude(
+                meters = effectiveAltMeters,
+                preference = measurement
+            ),
+            verticalDrop = UnitFormatter.formatAltitude(
+                meters = snap.totalDescentMeters,
+                preference = measurement
+            ),
+            totalAscent = UnitFormatter.formatAltitude(
+                meters = snap.totalAscentMeters,
+                preference = measurement
+            ),
+            liveVam = UnitFormatter.formatVam(
+                vamMetersPerHour = 0.0,
+                preference = measurement
+            ),
+            skiDistance = UnitFormatter.formatDistance(
+                meters = snap.skiDistanceMeters,
+                preference = measurement
+            ),
+            slope = UnitFormatter.formatSlope(
+                slopeDegrees = effectiveLiveSlopeDeg,
+                slopeUnit = prefs.slopeUnit
+            ),
+            runCountNumber = snap.runCount,
+            runCountText = UiText.pluralResource(
+                R.plurals.runs_count,
+                snap.runCount,
+                snap.runCount
+            ),
+            hudContext = HudContextResolver.resolve(
+                status = snap.status,
+                activityState = snap.activityState,
+                mode = effectiveMode
+            ),
+            liveUserLocation = liveUserMarker,
+            liveReferenceMaxSpeedMps = snap.maxSpeedMps.coerceAtLeast(12f),
+            showSnowConditionSheet = snap.pendingSnowTagSessionId != null,
+            recentlySavedSessionId = snap.recentlySavedSessionId,
+            carDriveAlertStartTimestampMs = snap.carDriveAlertStartTimestampMs,
+            measurementSystem = measurement,
+            showWeatherInfo = showWeather,
+            slopeWeatherTemp = weather?.temperatureC?.takeIf { showWeather }?.let {
+                UnitFormatter.formatTemperature(it, measurement, locale)
+            },
+            slopeWeatherWind = weather?.windSpeedMps?.takeIf { showWeather }?.let {
+                UnitFormatter.formatLiveSpeed(it, measurement, locale)
+            },
+            isSlopeWeatherHighWind = showWeather &&
+                (weather?.windSpeedMps ?: 0f) >= SLOPE_WEATHER_HIGH_WIND_MPS,
+            preStartNearestResort = nearestResort
+        )
+    }
+
+    private fun refreshHardwareAndSystemFlagsAsync() {
+        viewModelScope.launch(defaultDispatcher) {
+            if (cachedHasHardwareBarometer == null) {
+                val available = runCatching { barometerDataSource.get().isBarometerAvailable }
+                    .getOrDefault(false)
+                cachedHasHardwareBarometer = available
+                hasHardwareBarometerFlow.value = available
+            }
+            isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
+            networkConnectionTypeFlow.value = networkStatusDataSource.currentConnectionType()
+        }
+    }
 
     private fun mergeLiveDayProfile(
         base: LiveDayProfileSummary,
@@ -1326,10 +1607,13 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     private fun loadHistoricalMaxRunSpeed() {
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
             runCatching {
-                skiSessionRepository.getMaxValidSkiRunSpeedMps() ?: 0f
-            }.onSuccess { historicalMaxRunSpeedFlow.value = it }
+                skiSessionRepository.get().getMaxValidSkiRunSpeedMps() ?: 0f
+            }.onSuccess {
+                cachedHistoricalMaxRunSpeedMps = it
+                historicalMaxRunSpeedFlow.value = it
+            }
         }
     }
 
@@ -1338,7 +1622,6 @@ class LiveTrackingViewModel @Inject constructor(
         val fine = trackingController.hasFineLocationPermission()
         hasLocationPermissionFlow.value = granted
         hasFineLocationPermissionFlow.value = fine
-        isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
         if (granted && fine) {
             showPermissionBannerFlow.value = false
         }
@@ -1349,7 +1632,6 @@ class LiveTrackingViewModel @Inject constructor(
         val fine = trackingController.hasFineLocationPermission()
         hasLocationPermissionFlow.value = trackingController.hasLocationPermission()
         hasFineLocationPermissionFlow.value = fine
-        isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
         if (fine) {
             showPermissionBannerFlow.value = false
         }
@@ -1357,36 +1639,45 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     fun onScreenResumedChanged(isResumed: Boolean) {
+        if (isScreenResumedFlow.value == isResumed) return
+        isScreenResumedFlow.value = isResumed
         if (isResumed) {
             hasLocationPermission()
-            networkConnectionTypeFlow.value = networkStatusDataSource.currentConnectionType()
-        } else {
-            resortOfflineManager.clearTransientDownloadBanner()
+            viewModelScope.launch(defaultDispatcher) {
+                isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
+                networkConnectionTypeFlow.value = networkStatusDataSource.currentConnectionType()
+            }
+        } else if (offlineManagerTouched) {
+            resortOfflineManager.get().clearTransientDownloadBanner()
         }
-        isScreenResumedFlow.value = isResumed
     }
 
     fun onGpsDetailSheetVisibilityChanged(isOpen: Boolean) {
         isGpsDetailSheetOpenFlow.value = isOpen
         if (isOpen) {
             hasLocationPermission()
-            networkConnectionTypeFlow.value = networkStatusDataSource.currentConnectionType()
+            viewModelScope.launch(defaultDispatcher) {
+                isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
+                networkConnectionTypeFlow.value = networkStatusDataSource.currentConnectionType()
+            }
             wearDataLayerBridge.refreshConnectedNodes()
         }
     }
 
     fun onRefreshGpsDiagnostics() {
         if (isRefreshingDiagnosticsFlow.value) return
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
             isRefreshingDiagnosticsFlow.value = true
             try {
                 hasLocationPermission()
+                isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
                 networkConnectionTypeFlow.value = networkStatusDataSource.currentConnectionType()
                 wearDataLayerBridge.refreshConnectedNodesSuspend()
                 if (trackingController.snapshot.value.status == RecordingLifecycleStatus.IDLE_READY &&
                     locationDataSource.hasLocationPermission()
                 ) {
                     locationDataSource.getFreshCurrentLocation()?.let { fresh ->
+                        cachedPreviewLocationFix = fresh
                         previewLocationFixFlow.value = fresh
                     }
                 }
@@ -1399,8 +1690,10 @@ class LiveTrackingViewModel @Inject constructor(
     fun onLocationPermissionGrantedForPreview() {
         hasLocationPermissionFlow.value = true
         hasFineLocationPermissionFlow.value = trackingController.hasFineLocationPermission()
-        isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
         showPermissionBannerFlow.value = false
+        viewModelScope.launch(defaultDispatcher) {
+            isGpsProviderEnabledFlow.value = locationDataSource.isGpsProviderEnabled()
+        }
     }
 
     fun onSelectViewMode(mode: ActiveTrackingViewMode) {
@@ -1436,7 +1729,8 @@ class LiveTrackingViewModel @Inject constructor(
         val target = mapCameraCenterFlow.value
             ?: uiState.value.liveUserLocation?.let { it.latitude to it.longitude }
             ?: (DEFAULT_ALPINE_CENTER_LAT to DEFAULT_ALPINE_CENTER_LON)
-        resortOfflineManager.downloadAreaAround(
+        offlineManagerTouched = true
+        resortOfflineManager.get().downloadAreaAround(
             centerLat = target.first,
             centerLon = target.second
         )
@@ -1499,9 +1793,9 @@ class LiveTrackingViewModel @Inject constructor(
     fun onSelectSnowCondition(condition: SnowCondition) {
         val pendingSessionId = trackingController.snapshot.value.pendingSnowTagSessionId
         if (!pendingSessionId.isNullOrBlank()) {
-            viewModelScope.launch {
+            viewModelScope.launch(defaultDispatcher) {
                 runCatching {
-                    skiSessionRepository.updateSnowCondition(pendingSessionId, condition)
+                    skiSessionRepository.get().updateSnowCondition(pendingSessionId, condition)
                 }
             }
         } else {
@@ -1544,7 +1838,7 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     private fun observeSessionStatusToResetPocketLock() {
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
             trackingController.snapshot.collect { snap ->
                 if (snap.status == RecordingLifecycleStatus.IDLE_READY ||
                     snap.status == RecordingLifecycleStatus.SAVING
@@ -1565,7 +1859,7 @@ class LiveTrackingViewModel @Inject constructor(
     )
 
     private fun observeDailyStatsForGroupLeaderboard() {
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
             val projectedSnapshotFlow = trackingController.snapshot
                 .map { snap ->
                     DailyLeaderboardSnapshotKey(
@@ -1585,7 +1879,7 @@ class LiveTrackingViewModel @Inject constructor(
                         flowOf(null)
                     } else {
                         combine(
-                            skiSessionRepository.observeAllSessions(),
+                            skiSessionRepository.get().observeAllSessions(),
                             projectedSnapshotFlow
                         ) { sessions, snap ->
                             val zone = ZoneId.systemDefault()
@@ -1617,11 +1911,11 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     private fun observePreStartSlopeWeather() {
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
             combine(
                 isScreenResumedFlow,
                 trackingController.snapshot.map { it.status == RecordingLifecycleStatus.IDLE_READY }.distinctUntilChanged(),
-                userPreferencesRepository.userPreferences.map { it.showWeatherInfo }.distinctUntilChanged(),
+                fastPreferencesFlow.map { it.showWeatherInfo }.distinctUntilChanged(),
                 previewLocationFixFlow,
                 mapCameraCenterFlow
             ) { resumed, isIdle, showWeather, fix, mapCenter ->
@@ -1644,7 +1938,7 @@ class LiveTrackingViewModel @Inject constructor(
                 if (!needsFetch) return@collect
 
                 val current = runCatching {
-                    openMeteoApi.getCurrentWeather(
+                    openMeteoApi.get().getCurrentWeather(
                         latitude = lat,
                         longitude = lon,
                         elevationMeters = altMeters
@@ -1652,24 +1946,26 @@ class LiveTrackingViewModel @Inject constructor(
                 }.getOrNull() ?: return@collect
 
                 if (current.temperatureC != null || current.windSpeedMps != null) {
-                    preStartSlopeWeatherFlow.value = PreStartSlopeWeatherSnapshot(
+                    val snapshot = PreStartSlopeWeatherSnapshot(
                         temperatureC = current.temperatureC,
                         windSpeedMps = current.windSpeedMps,
                         latitude = lat,
                         longitude = lon,
                         fetchedAtMs = nowMs
                     )
+                    cachedSlopeWeatherSnapshot = snapshot
+                    preStartSlopeWeatherFlow.value = snapshot
                 }
             }
         }
     }
 
     private fun observePreStartNearestResort() {
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
             combine(
                 isScreenResumedFlow,
                 trackingController.snapshot.map { it.status == RecordingLifecycleStatus.IDLE_READY }.distinctUntilChanged(),
-                userPreferencesRepository.userPreferences.map { it.showLiftStatus }.distinctUntilChanged(),
+                fastPreferencesFlow.map { it.showLiftStatus }.distinctUntilChanged(),
                 previewLocationFixFlow,
                 mapCameraCenterFlow
             ) { resumed, isIdle, showLiftStatus, fix, mapCenter ->
@@ -1692,6 +1988,8 @@ class LiveTrackingViewModel @Inject constructor(
                 } ?: return@collect
                 val distanceMeters = GeoMath.haversineDistanceMeters(lat, lon, nearest.latitude, nearest.longitude)
                 if (distanceMeters > NEAREST_RESORT_MAX_DISTANCE_METERS) {
+                    cachedNearestResortUi = null
+                    cachedNearestResortPresetId = null
                     preStartNearestResortFlow.value = null
                     return@collect
                 }
@@ -1699,20 +1997,25 @@ class LiveTrackingViewModel @Inject constructor(
                 val nowMs = System.currentTimeMillis()
                 val switchedPreset = lastNearestResortPresetId != nearest.id
                 if (switchedPreset) {
-                    preStartNearestResortFlow.value = PreStartNearestResortUi(
+                    val placeholder = PreStartNearestResortUi(
                         resortName = nearest.shortName,
                         openLiftsCount = null,
                         totalLiftsCount = null
                     )
+                    cachedNearestResortUi = placeholder
+                    preStartNearestResortFlow.value = placeholder
                 }
 
                 if (!showLiftStatus) {
-                    preStartNearestResortFlow.value = PreStartNearestResortUi(
+                    val resortOnly = PreStartNearestResortUi(
                         resortName = nearest.shortName,
                         openLiftsCount = null,
                         totalLiftsCount = null
                     )
                     lastNearestResortPresetId = nearest.id
+                    cachedNearestResortPresetId = nearest.id
+                    cachedNearestResortUi = resortOnly
+                    preStartNearestResortFlow.value = resortOnly
                     return@collect
                 }
 
@@ -1723,9 +2026,11 @@ class LiveTrackingViewModel @Inject constructor(
 
                 lastNearestResortPresetId = nearest.id
                 lastNearestResortFetchMs = nowMs
+                cachedNearestResortPresetId = nearest.id
+                cachedNearestResortFetchedAtMs = nowMs
 
                 val snap = runCatching {
-                    resortLiveStatusRepository.getLiveStatus(
+                    resortLiveStatusRepository.get().getLiveStatus(
                         resortName = nearest.name,
                         latitude = nearest.latitude,
                         longitude = nearest.longitude,
@@ -1733,12 +2038,14 @@ class LiveTrackingViewModel @Inject constructor(
                     )
                 }.getOrNull()
 
-                preStartNearestResortFlow.value = PreStartNearestResortUi(
+                val resolved = PreStartNearestResortUi(
                     resortName = nearest.shortName,
                     openLiftsCount = snap?.openLiftsCount?.takeIf { snap.totalLiftsCount > 0 },
                     totalLiftsCount = snap?.totalLiftsCount?.takeIf { it > 0 },
                     hasWindHold = (snap?.windHoldCount ?: 0) > 0
                 )
+                cachedNearestResortUi = resolved
+                preStartNearestResortFlow.value = resolved
             }
         }
     }
@@ -1761,6 +2068,7 @@ class LiveTrackingViewModel @Inject constructor(
                     }
                 }
                 .collect { fix ->
+                    cachedPreviewLocationFix = fix
                     previewLocationFixFlow.value = fix
                     val activeRoom = groupLocationRepository.activeRoomCode.value
                     if (!activeRoom.isNullOrBlank()) {
@@ -1802,17 +2110,18 @@ class LiveTrackingViewModel @Inject constructor(
 
     private fun observeSheetDiagnosticsWhileOpen() {
         // Stream live barometer pressure only while the GPS detail sheet is open in IDLE mode
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
             combine(
                 isGpsDetailSheetOpenFlow,
+                hasHardwareBarometerFlow,
                 trackingController.snapshot.map { it.status }.distinctUntilChanged()
-            ) { sheetOpen, status ->
-                sheetOpen && hasHardwareBarometer && status == RecordingLifecycleStatus.IDLE_READY
+            ) { sheetOpen, hasBaro, status ->
+                sheetOpen && hasBaro && status == RecordingLifecycleStatus.IDLE_READY
             }
                 .distinctUntilChanged()
                 .flatMapLatest { shouldCollectPressure ->
                     if (shouldCollectPressure) {
-                        barometerDataSource.observePressureHpa()
+                        barometerDataSource.get().observePressureHpa()
                     } else {
                         emptyFlow()
                     }
@@ -1823,7 +2132,7 @@ class LiveTrackingViewModel @Inject constructor(
         }
 
         // Stream live network connectivity while the GPS detail sheet is open
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
             isGpsDetailSheetOpenFlow
                 .flatMapLatest { sheetOpen ->
                     if (sheetOpen) {
@@ -1839,7 +2148,7 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     private fun observeThrottledLiveMapPointsWhileResumed() {
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
             var lastEmitTimeMs = 0L
             var lastEmittedPoint: TrackPoint? = null
 
@@ -1943,7 +2252,7 @@ class LiveTrackingViewModel @Inject constructor(
 
             combine(
                 positionFlow,
-                userPreferencesRepository.userPreferences,
+                fastPreferencesFlow,
                 dismissedChopokAlertKeysFlow
             ) { snap, prefs, dismissedKeys ->
                 Triple(snap, prefs, dismissedKeys)
@@ -1994,7 +2303,7 @@ class LiveTrackingViewModel @Inject constructor(
                     lastChopokRemoteFetchMs = nowMs
                     launch {
                         runCatching {
-                            resortLiveStatusRepository.getLiveStatus(
+                            resortLiveStatusRepository.get().getLiveStatus(
                                 resortName = JASNA_CANONICAL_NAME,
                                 latitude = lat,
                                 longitude = lon,
@@ -2004,7 +2313,7 @@ class LiveTrackingViewModel @Inject constructor(
                         }.onSuccess { cachedJasnaLiveSnapshot = it }
 
                         runCatching {
-                            shmuWeatherRepository.getStationsForResort(
+                            shmuWeatherRepository.get().getStationsForResort(
                                 latitude = lat,
                                 longitude = lon,
                                 forceRefresh = false
@@ -2032,7 +2341,7 @@ class LiveTrackingViewModel @Inject constructor(
                     homeSide = homeSide,
                     currentLat = lat,
                     currentLon = lon,
-                    snapshot = cachedJasnaLiveSnapshot ?: resortLiveStatusRepository.latestSnapshot.value,
+                    snapshot = cachedJasnaLiveSnapshot ?: resortLiveStatusRepository.get().latestSnapshot.value,
                     chopokWindMps = cachedChopokWindMps,
                     localMinutesOfDay = localBratislavaMinutesOfDay
                 )
@@ -2155,9 +2464,31 @@ class LiveTrackingViewModel @Inject constructor(
         private const val DEFAULT_ALPINE_CENTER_LAT = 48.9432
         private const val DEFAULT_ALPINE_CENTER_LON = 19.5912
         private const val SLOPE_WEATHER_CACHE_TTL_MS = 10 * 60_000L
+        private const val PREVIEW_FIX_CACHE_TTL_MS = 15 * 60_000L
         private const val SLOPE_WEATHER_MIN_MOVE_METERS = 2_000.0
         private const val SLOPE_WEATHER_HIGH_WIND_MPS = 12f
         private const val NEAREST_RESORT_MAX_DISTANCE_METERS = 250_000.0
+
+        @Volatile
+        private var cachedHasHardwareBarometer: Boolean? = null
+
+        @Volatile
+        private var cachedHistoricalMaxRunSpeedMps: Float = 0f
+
+        @Volatile
+        private var cachedPreviewLocationFix: RawLocationFix? = null
+
+        @Volatile
+        private var cachedSlopeWeatherSnapshot: PreStartSlopeWeatherSnapshot? = null
+
+        @Volatile
+        private var cachedNearestResortUi: PreStartNearestResortUi? = null
+
+        @Volatile
+        private var cachedNearestResortPresetId: String? = null
+
+        @Volatile
+        private var cachedNearestResortFetchedAtMs: Long = 0L
 
         internal fun formatLiveClock(elapsedMs: Long): String {
             val totalSec = (elapsedMs.coerceAtLeast(0L) / 1_000L).toInt()

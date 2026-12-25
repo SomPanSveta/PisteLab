@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.floatOrNull
@@ -118,6 +119,105 @@ class ResortLiveStatusRepository @Inject constructor(
     private val _matchedStatusFeatures = MutableStateFlow<List<MatchedOsmStatusFeature>>(emptyList())
     val matchedStatusFeatures: StateFlow<List<MatchedOsmStatusFeature>> = _matchedStatusFeatures.asStateFlow()
 
+    @Volatile
+    private var lastPublishedSnapshotRef: ResortLiveStatusSnapshot? = null
+
+    @Volatile
+    private var lastPublishedOsmSignature: String? = null
+
+    /**
+     * Lock-free 0 ms memory-cache peek for instant UI rendering before background revalidation.
+     */
+    fun peekMemoryLiveStatus(
+        resortName: String,
+        latitude: Double? = null,
+        longitude: Double? = null
+    ): ResortLiveStatusSnapshot? {
+        val trimmedInputName = resortName.trim()
+        val safeLat = latitude?.takeIf { it.isFinite() }
+        val safeLon = longitude?.takeIf { it.isFinite() }
+        val matchedPreset = RegionalResortCatalog.matchPreset(
+            resortName = trimmedInputName,
+            latitude = safeLat,
+            longitude = safeLon
+        )
+        val effectiveName = trimmedInputName.ifEmpty { matchedPreset?.name.orEmpty() }
+        val effectiveLat = safeLat ?: matchedPreset?.latitude
+        val effectiveLon = safeLon ?: matchedPreset?.longitude
+        val resolvedTarget = matchedPreset?.liveFeedTarget
+        if (effectiveName.isEmpty() && resolvedTarget == null && effectiveLat == null) return null
+        val cacheKey = buildCacheKey(
+            resortName = resolvedTarget?.canonicalName ?: effectiveName,
+            latitude = effectiveLat,
+            longitude = effectiveLon,
+            liveFeedTarget = resolvedTarget
+        )
+        val cached = memoryCache[cacheKey] ?: return null
+        val isStale = System.currentTimeMillis() - cached.fetchedAtEpochMs > CACHE_TTL_MS
+        return if (isStale && !cached.isStaleFromCache) {
+            cached.copy(isStaleFromCache = true)
+        } else {
+            cached
+        }
+    }
+
+    /**
+     * Returns any memory- or disk-cached [ResortLiveStatusSnapshot] immediately on [ioDispatcher]
+     * without network I/O (`isStaleFromCache = true` when older than [CACHE_TTL_MS]), enabling
+     * Stale-While-Revalidate screen rendering in milliseconds.
+     */
+    suspend fun getCachedLiveStatus(
+        resortName: String,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        publishToMapOverlay: Boolean = false
+    ): ResortLiveStatusSnapshot? = withContext(ioDispatcher) {
+        val nowMs = System.currentTimeMillis()
+        val trimmedInputName = resortName.trim()
+        val safeLat = latitude?.takeIf { it.isFinite() }
+        val safeLon = longitude?.takeIf { it.isFinite() }
+        val matchedPreset = RegionalResortCatalog.matchPreset(
+            resortName = trimmedInputName,
+            latitude = safeLat,
+            longitude = safeLon
+        )
+        val effectiveName = trimmedInputName.ifEmpty { matchedPreset?.name.orEmpty() }
+        val effectiveLat = safeLat ?: matchedPreset?.latitude
+        val effectiveLon = safeLon ?: matchedPreset?.longitude
+        val resolvedTarget = matchedPreset?.liveFeedTarget
+        if (effectiveName.isEmpty() && resolvedTarget == null && effectiveLat == null) {
+            return@withContext null
+        }
+
+        val cacheKey = buildCacheKey(
+            resortName = resolvedTarget?.canonicalName ?: effectiveName,
+            latitude = effectiveLat,
+            longitude = effectiveLon,
+            liveFeedTarget = resolvedTarget
+        )
+
+        val directCached = memoryCache[cacheKey] ?: readDiskCache(cacheKey)?.also { disk ->
+            memoryCache[cacheKey] = disk
+        } ?: when (resolvedTarget) {
+            is BuiltInLiveFeedTarget.SlovenianResort ->
+                sloveniaResortStatusRepository.getCachedStatus(resolvedTarget.key)
+            is BuiltInLiveFeedTarget.CroatianResort ->
+                croatiaResortStatusRepository.getCachedStatus(resolvedTarget.key)
+            else -> null
+        } ?: return@withContext null
+
+        val isStale = nowMs - directCached.fetchedAtEpochMs > CACHE_TTL_MS
+        val resolvedSnapshot = if (isStale && !directCached.isStaleFromCache) {
+            directCached.copy(isStaleFromCache = true)
+        } else {
+            directCached
+        }
+        if (publishToMapOverlay) {
+            publishSnapshot(resolvedSnapshot, effectiveLat, effectiveLon)
+        }
+        resolvedSnapshot
+    }
+
     suspend fun getLiveStatus(
         resortName: String,
         latitude: Double? = null,
@@ -126,7 +226,6 @@ class ResortLiveStatusRepository @Inject constructor(
         publishToMapOverlay: Boolean = true
     ): ResortLiveStatusSnapshot = withContext(ioDispatcher) {
         val nowMs = System.currentTimeMillis()
-        val prefs = liveStatusPreferencesRepository.preferences.first()
         val trimmedInputName = resortName.trim()
         var preloadedOverlappingCaches: List<OsmAreaCache>? = null
         val matchedRegionalPreset = RegionalResortCatalog.matchPreset(
@@ -218,8 +317,11 @@ class ResortLiveStatusRepository @Inject constructor(
                         forceRefresh = forceRefresh
                     )
                     if (builtInResult.isSuccess) {
+                        val windMps = summitWindDeferred?.let { deferred ->
+                            withTimeoutOrNull(SUMMIT_WIND_TIMEOUT_MS) { deferred.await() }
+                        } ?: staleFallback?.summitWindAdvisoryMps
                         val snapshot = builtInResult.getOrThrow().copy(
-                            summitWindAdvisoryMps = summitWindDeferred?.await(),
+                            summitWindAdvisoryMps = windMps,
                             centerLatitude = snapshotCenterLat,
                             centerLongitude = snapshotCenterLon
                         )
@@ -370,13 +472,21 @@ class ResortLiveStatusRepository @Inject constructor(
     ) {
         _latestSnapshot.value = snapshot
         if (snapshot.facilities.isEmpty()) {
+            lastPublishedSnapshotRef = snapshot
+            lastPublishedOsmSignature = ""
             _matchedStatusFeatures.value = emptyList()
             return
         }
         val caches = preloadedCaches
             ?: loadOverlappingCaches(snapshot.resortName, latitude, longitude, System.currentTimeMillis())
+        val osmSignature = buildOsmCachesSignature(caches)
+        if (lastPublishedSnapshotRef === snapshot && lastPublishedOsmSignature == osmSignature) {
+            return
+        }
         val mergedDataset = decodeMergedDataset(caches, snapshot.resortName)
         if (mergedDataset == null) {
+            lastPublishedSnapshotRef = snapshot
+            lastPublishedOsmSignature = osmSignature
             _matchedStatusFeatures.value = emptyList()
             return
         }
@@ -386,7 +496,21 @@ class ResortLiveStatusRepository @Inject constructor(
                 facilities = snapshot.facilities
             )
         }
+        lastPublishedSnapshotRef = snapshot
+        lastPublishedOsmSignature = osmSignature
         _matchedStatusFeatures.value = matched
+    }
+
+    private fun buildOsmCachesSignature(caches: List<OsmAreaCache>): String {
+        if (caches.isEmpty()) return ""
+        return buildString(caches.size * 32) {
+            for (cache in caches) {
+                append(cache.areaKey)
+                append('@')
+                append(cache.fetchedAtEpochMs)
+                append(';')
+            }
+        }
     }
 
     private suspend fun fetchBuiltInLiveTargetSnapshot(
@@ -1192,6 +1316,7 @@ class ResortLiveStatusRepository @Inject constructor(
     companion object {
         const val CACHE_TTL_MS: Long = 10L * 60L * 1_000L
         const val METADATA_CACHE_TTL_MS: Long = 6L * 60L * 60L * 1_000L
+        private const val SUMMIT_WIND_TIMEOUT_MS: Long = 3_500L
         private const val CACHE_DIR_NAME = "live_status_cache"
         private const val OSM_MATCH_RADIUS_METERS = 8_000.0
         private const val METERS_PER_DEGREE_LAT = 111_194.9266

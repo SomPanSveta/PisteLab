@@ -13,6 +13,7 @@ import app.pistelab.android.ui.map.SkiMapStyleBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.maplibre.android.geometry.LatLng
@@ -90,26 +92,50 @@ class ResortOfflineManager @Inject constructor(
     private val _downloadedPacks = MutableStateFlow<List<DownloadedResortPack>>(emptyList())
     val downloadedPacks: StateFlow<List<DownloadedResortPack>> = _downloadedPacks.asStateFlow()
 
-    fun refreshDownloadedPacks() {
+    @Volatile
+    private var hasLoadedPacksOnce = false
+    private val isRefreshingPacks = AtomicBoolean(false)
+
+    fun refreshDownloadedPacks(force: Boolean = false) {
+        if (!force && hasLoadedPacksOnce) return
+        if (!isRefreshingPacks.compareAndSet(false, true)) return
         scope.launch {
-            val manager = obtainOfflineManagerOnMain() ?: return@launch
-            val regions = listRegionsSuspend(manager)
-            val summaries = ArrayList<DownloadedResortPack>(regions.size)
-            for (region in regions) {
-                val meta = decodeMetadata(region.metadata)
-                val status = getRegionStatusSuspend(region)
-                summaries.add(
-                    DownloadedResortPack(
-                        regionId = region.id,
-                        name = meta?.name ?: defaultAreaTitle(0.0, 0.0),
-                        downloadedAtEpochMs = meta?.downloadedAtEpochMs ?: 0L,
-                        sizeBytes = status?.completedResourceSize ?: 0L,
-                        centerLat = meta?.centerLat,
-                        centerLon = meta?.centerLon
+            try {
+                if (!force) {
+                    // Let initial screen frames render before initializing MapLibre native manager
+                    yield()
+                }
+                val manager = obtainOfflineManagerOnMain() ?: return@launch
+                val regions = listRegionsSuspend(manager)
+                val rawEntries = ArrayList<Triple<Long, ByteArray?, Long>>(regions.size)
+                for (region in regions) {
+                    val status = getRegionStatusSuspend(region)
+                    rawEntries.add(
+                        Triple(
+                            region.id,
+                            region.metadata,
+                            status?.completedResourceSize ?: 0L
+                        )
                     )
-                )
+                }
+                val summaries = withContext(ioDispatcher) {
+                    rawEntries.map { (id, metadataBytes, sizeBytes) ->
+                        val meta = decodeMetadata(metadataBytes)
+                        DownloadedResortPack(
+                            regionId = id,
+                            name = meta?.name ?: defaultAreaTitle(0.0, 0.0),
+                            downloadedAtEpochMs = meta?.downloadedAtEpochMs ?: 0L,
+                            sizeBytes = sizeBytes,
+                            centerLat = meta?.centerLat,
+                            centerLon = meta?.centerLon
+                        )
+                    }.sortedByDescending { it.downloadedAtEpochMs }
+                }
+                _downloadedPacks.value = summaries
+                hasLoadedPacksOnce = true
+            } finally {
+                isRefreshingPacks.set(false)
             }
-            _downloadedPacks.value = summaries.sortedByDescending { it.downloadedAtEpochMs }
         }
     }
 
@@ -244,11 +270,11 @@ class ResortOfflineManager @Inject constructor(
                             // or consume the 12,000-tile offline quota.
                             offlineRegion.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
                                 override fun onDelete() {
-                                    refreshDownloadedPacks()
+                                    refreshDownloadedPacks(force = true)
                                 }
 
                                 override fun onError(error: String) {
-                                    refreshDownloadedPacks()
+                                    refreshDownloadedPacks(force = true)
                                 }
                             })
                         }
@@ -275,7 +301,7 @@ class ResortOfflineManager @Inject constructor(
                                     _downloadState.value = OfflineDownloadProgressState.Completed(
                                         label = initialTitle
                                     )
-                                    refreshDownloadedPacks()
+                                    refreshDownloadedPacks(force = true)
                                     return
                                 }
 
@@ -337,7 +363,7 @@ class ResortOfflineManager @Inject constructor(
                     }
                 })
             }
-            refreshDownloadedPacks()
+            refreshDownloadedPacks(force = true)
         }
     }
 

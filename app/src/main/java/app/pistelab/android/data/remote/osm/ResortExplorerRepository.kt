@@ -19,10 +19,15 @@ import app.pistelab.android.domain.season.SkiSeasonKey
 import app.pistelab.android.domain.regional.RegionalResortCatalog
 import java.time.ZoneId
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.cos
+import kotlin.math.roundToLong
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -50,6 +55,233 @@ class ResortExplorerRepository @Inject constructor(
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
 
+    private data class SessionDataVersion(
+        val endTimeEpochMs: Long?,
+        val runCount: Int,
+        val skiDistanceBits: Long,
+        val trimStartTimeMs: Long?,
+        val trimEndTimeMs: Long?
+    )
+
+    private data class CachedSessionTrackData(
+        val version: SessionDataVersion,
+        val segments: List<app.pistelab.android.domain.model.SessionSegment>,
+        val trackPoints: List<app.pistelab.android.domain.model.TrackPoint>
+    )
+
+    private data class ExplorerCacheKey(
+        val normalizedResort: String,
+        val latBucket: Long?,
+        val lonBucket: Long?,
+        val seasonStartYear: Int?
+    )
+
+    private data class CachedExplorerEntry(
+        val sessionsSignature: String,
+        val osmCachesSignature: String,
+        val result: ResortExplorerLoadResult
+    )
+
+    private val sessionTrackCache = ConcurrentHashMap<String, CachedSessionTrackData>()
+    private val explorerResultCache = ConcurrentHashMap<ExplorerCacheKey, CachedExplorerEntry>()
+
+    private fun buildExplorerCacheKey(
+        resortName: String,
+        centroid: GeoCentroid?,
+        selectedSeason: SkiSeasonKey?
+    ): ExplorerCacheKey {
+        val presetId = RegionalResortCatalog.matchPreset(
+            resortName = resortName,
+            latitude = centroid?.latitude,
+            longitude = centroid?.longitude
+        )?.id
+        val normName = presetId ?: resortName.trim().lowercase(Locale.ROOT)
+        val validCentroid = centroid?.takeIf { it.isValid() }
+        return ExplorerCacheKey(
+            normalizedResort = normName,
+            latBucket = validCentroid?.let { (it.latitude * 1_000.0).roundToLong() },
+            lonBucket = validCentroid?.let { (it.longitude * 1_000.0).roundToLong() },
+            seasonStartYear = selectedSeason?.startYear
+        )
+    }
+
+    private fun buildSessionsSignature(sessions: List<SkiSession>): String {
+        if (sessions.isEmpty()) return ""
+        return buildString(sessions.size * 48) {
+            for (s in sessions) {
+                append(s.id)
+                append(':')
+                append(s.endTimeEpochMs ?: -1L)
+                append(':')
+                append(s.runCount)
+                append(':')
+                append(s.trimStartTimeMs ?: -1L)
+                append(':')
+                append(s.trimEndTimeMs ?: -1L)
+                append(';')
+            }
+        }
+    }
+
+    private suspend fun buildValidOsmSignature(
+        centroid: GeoCentroid?,
+        radiusMeters: Double = RESORT_FETCH_RADIUS_METERS
+    ): String {
+        val nowMs = System.currentTimeMillis()
+        val validCaches = runCatching {
+            osmAreaCacheRepository.observeValidCaches(nowMs).first()
+        }.getOrDefault(emptyList())
+        if (validCaches.isEmpty()) return ""
+        val queryBox = centroid?.takeIf { it.isValid() }?.let {
+            buildPointBoundingBox(it.latitude, it.longitude, radiusMeters)
+        }
+        return buildString {
+            for (cache in validCaches) {
+                if (queryBox != null && !boxesOverlap(cache, queryBox)) continue
+                append(cache.areaKey)
+                append('@')
+                append(cache.fetchedAtEpochMs)
+                append(';')
+            }
+        }
+    }
+
+    /**
+     * Returns an instant cached [ResortExplorerLoadResult] (`second = true` when exact full spatial
+     * result is already memoized in memory; `second = false` when a fast `< 5 ms` segment-matched
+     * preview was built from cached OSM trails while full spatial `TrackPoint` matching runs in
+     * the background).
+     */
+    suspend fun loadFastPreviewIfAvailable(
+        resortName: String,
+        centroid: GeoCentroid? = null,
+        selectedSeason: SkiSeasonKey? = null
+    ): Pair<ResortExplorerLoadResult, Boolean>? = withContext(ioDispatcher) {
+        val allSessions = skiSessionRepository.observeAllSessions().first()
+        val matchingSessions = filterSessionsForResort(allSessions, resortName)
+        val resolvedCentroid = resolveCentroid(
+            resortName = resortName,
+            explicitCentroid = centroid,
+            resortSessions = matchingSessions
+        )
+        val cacheKey = buildExplorerCacheKey(resortName, resolvedCentroid, selectedSeason)
+        val sessionsSig = buildSessionsSignature(matchingSessions)
+        val osmSig = buildValidOsmSignature(resolvedCentroid)
+
+        explorerResultCache[cacheKey]
+            ?.takeIf { it.sessionsSignature == sessionsSig && it.osmCachesSignature == osmSig }
+            ?.let { return@withContext it.result to true }
+
+        val mergedDataset = loadMergedLocalOsmDataset(
+            resortName = resortName,
+            centroid = resolvedCentroid
+        ) ?: return@withContext null
+        if (mergedDataset.features.isEmpty()) return@withContext null
+
+        val zoneId = ZoneId.systemDefault()
+        val scopedSessionIds = if (selectedSeason == null) {
+            matchingSessions.mapTo(HashSet()) { it.id }
+        } else {
+            matchingSessions
+                .filter { SkiSeasonKey.fromEpochMillis(it.startTimeEpochMs, zoneId) == selectedSeason }
+                .mapTo(HashSet()) { it.id }
+        }
+
+        // If every scoped session's trackPoints are already cached (or there are 0 scoped sessions),
+        // let full loadResortExplorer compute the exact result directly in milliseconds.
+        val allTrackPointsWarm = matchingSessions.all { session ->
+            session.id !in scopedSessionIds || isSessionTrackCacheValid(session)
+        }
+        if (allTrackPointsWarm) return@withContext null
+
+        val fastSegmentInputs = coroutineScope {
+            matchingSessions.map { session ->
+                async {
+                    if (session.id in scopedSessionIds) {
+                        val cached = getValidCachedSessionData(session)
+                        val segments = cached?.segments
+                            ?: skiSessionRepository.getSegmentsForSession(session.id)
+                        ResortSessionInput(
+                            session = session,
+                            segments = segments,
+                            trackPoints = cached?.trackPoints.orEmpty()
+                        )
+                    } else {
+                        ResortSessionInput(
+                            session = session,
+                            segments = emptyList(),
+                            trackPoints = emptyList()
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val previewSummary = withContext(defaultDispatcher) {
+            ResortExplorerCalculator.compute(
+                resortName = resortName,
+                dataset = mergedDataset,
+                sessionInputs = fastSegmentInputs,
+                selectedSeason = selectedSeason,
+                zoneId = zoneId
+            )
+        }
+
+        ResortExplorerLoadResult(
+            summary = previewSummary,
+            dataset = mergedDataset,
+            resolvedCentroid = resolvedCentroid ?: deriveCentroidFromDataset(mergedDataset),
+            hasCachedOsmData = true,
+            osmFetchError = null
+        ) to false
+    }
+
+    private fun versionFor(session: SkiSession): SessionDataVersion = SessionDataVersion(
+        endTimeEpochMs = session.endTimeEpochMs,
+        runCount = session.runCount,
+        skiDistanceBits = session.skiDistanceMeters.toRawBits(),
+        trimStartTimeMs = session.trimStartTimeMs,
+        trimEndTimeMs = session.trimEndTimeMs
+    )
+
+    private fun getValidCachedSessionData(session: SkiSession): CachedSessionTrackData? {
+        val expected = versionFor(session)
+        return sessionTrackCache[session.id]?.takeIf { it.version == expected }
+    }
+
+    private fun isSessionTrackCacheValid(session: SkiSession): Boolean =
+        getValidCachedSessionData(session) != null
+
+    private suspend fun loadSessionInputCached(session: SkiSession): ResortSessionInput {
+        getValidCachedSessionData(session)?.let { cached ->
+            return ResortSessionInput(
+                session = session,
+                segments = cached.segments,
+                trackPoints = cached.trackPoints
+            )
+        }
+        val (segments, points) = coroutineScope {
+            val segDef = async { skiSessionRepository.getSegmentsForSession(session.id) }
+            val ptsDef = async { skiSessionRepository.getTrackPoints(session.id) }
+            segDef.await() to ptsDef.await()
+        }
+        if (!session.isRecording) {
+            if (sessionTrackCache.size >= MAX_CACHED_SESSION_TRACKS) {
+                sessionTrackCache.clear()
+            }
+            sessionTrackCache[session.id] = CachedSessionTrackData(
+                version = versionFor(session),
+                segments = segments,
+                trackPoints = points
+            )
+        }
+        return ResortSessionInput(
+            session = session,
+            segments = segments,
+            trackPoints = points
+        )
+    }
+
     /**
      * Loads merged local OSM features (or performs an explicit ~6 km Overpass fetch when
      * [forceRefreshOsm] is true) and computes full piste & lift completion for [resortName].
@@ -67,6 +299,15 @@ class ResortExplorerRepository @Inject constructor(
             explicitCentroid = centroid,
             resortSessions = matchingSessions
         )
+
+        val cacheKey = buildExplorerCacheKey(resortName, resolvedCentroid, selectedSeason)
+        val sessionsSig = buildSessionsSignature(matchingSessions)
+        if (!forceRefreshOsm) {
+            val osmSigBefore = buildValidOsmSignature(resolvedCentroid)
+            explorerResultCache[cacheKey]
+                ?.takeIf { it.sessionsSignature == sessionsSig && it.osmCachesSignature == osmSigBefore }
+                ?.let { return@withContext it.result }
+        }
 
         var fetchError: Throwable? = null
         if (forceRefreshOsm && resolvedCentroid != null) {
@@ -89,24 +330,22 @@ class ResortExplorerRepository @Inject constructor(
                 .mapTo(HashSet()) { it.id }
         }
 
-        // Load segments & track points only for sessions inside the active scope; keep empty
+        // Load segments & track points concurrently for sessions inside the active scope; keep empty
         // lists for out-of-scope sessions so `availableSeasons` remains complete and fast.
-        val sessionInputs = matchingSessions.map { session ->
-            if (session.id in scopedSessionIds) {
-                val segments = skiSessionRepository.getSegmentsForSession(session.id)
-                val points = skiSessionRepository.getTrackPoints(session.id)
-                ResortSessionInput(
-                    session = session,
-                    segments = segments,
-                    trackPoints = points
-                )
-            } else {
-                ResortSessionInput(
-                    session = session,
-                    segments = emptyList(),
-                    trackPoints = emptyList()
-                )
-            }
+        val sessionInputs = coroutineScope {
+            matchingSessions.map { session ->
+                async {
+                    if (session.id in scopedSessionIds) {
+                        loadSessionInputCached(session)
+                    } else {
+                        ResortSessionInput(
+                            session = session,
+                            segments = emptyList(),
+                            trackPoints = emptyList()
+                        )
+                    }
+                }
+            }.awaitAll()
         }
 
         val summary = withContext(defaultDispatcher) {
@@ -119,13 +358,24 @@ class ResortExplorerRepository @Inject constructor(
             )
         }
 
-        ResortExplorerLoadResult(
+        val finalResult = ResortExplorerLoadResult(
             summary = summary,
             dataset = mergedDataset,
             resolvedCentroid = resolvedCentroid ?: deriveCentroidFromDataset(mergedDataset),
             hasCachedOsmData = mergedDataset != null && mergedDataset.features.isNotEmpty(),
             osmFetchError = fetchError
         )
+        if (fetchError == null) {
+            if (explorerResultCache.size >= MAX_CACHED_EXPLORER_RESULTS) {
+                explorerResultCache.clear()
+            }
+            explorerResultCache[cacheKey] = CachedExplorerEntry(
+                sessionsSignature = sessionsSig,
+                osmCachesSignature = buildValidOsmSignature(resolvedCentroid),
+                result = finalResult
+            )
+        }
+        finalResult
     }
 
     /**
@@ -175,39 +425,80 @@ class ResortExplorerRepository @Inject constructor(
         centroid: GeoCentroid?,
         selectedSeason: SkiSeasonKey? = null
     ): ResortQuickCompletionBadge? = withContext(ioDispatcher) {
-        val mergedDataset = loadMergedLocalOsmDataset(
-            resortName = resortName,
-            centroid = centroid
-        ) ?: return@withContext null
-        if (mergedDataset.features.isEmpty()) return@withContext null
-
         val allSessions = skiSessionRepository.observeAllSessions().first()
         val matchingSessions = filterSessionsForResort(allSessions, resortName)
-        val zoneId = ZoneId.systemDefault()
-        val scopedSessions = if (selectedSeason == null) {
-            matchingSessions
+        val resolvedCentroid = resolveCentroid(
+            resortName = resortName,
+            explicitCentroid = centroid,
+            resortSessions = matchingSessions
+        )
+        val cacheKey = buildExplorerCacheKey(resortName, resolvedCentroid, selectedSeason)
+        val sessionsSig = buildSessionsSignature(matchingSessions)
+        val osmSig = buildValidOsmSignature(resolvedCentroid)
+
+        val cachedResult = explorerResultCache[cacheKey]
+            ?.takeIf { it.sessionsSignature == sessionsSig && it.osmCachesSignature == osmSig }
+            ?.result
+
+        val summary = if (cachedResult != null) {
+            cachedResult.summary
         } else {
-            matchingSessions.filter {
-                SkiSeasonKey.fromEpochMillis(it.startTimeEpochMs, zoneId) == selectedSeason
-            }
-        }
-
-        val inputs = scopedSessions.map { session ->
-            ResortSessionInput(
-                session = session,
-                segments = skiSessionRepository.getSegmentsForSession(session.id),
-                trackPoints = skiSessionRepository.getTrackPoints(session.id)
-            )
-        }
-
-        val summary = withContext(defaultDispatcher) {
-            ResortExplorerCalculator.compute(
+            val mergedDataset = loadMergedLocalOsmDataset(
                 resortName = resortName,
-                dataset = mergedDataset,
-                sessionInputs = inputs,
-                selectedSeason = selectedSeason,
-                zoneId = zoneId
+                centroid = resolvedCentroid
+            ) ?: return@withContext null
+            if (mergedDataset.features.isEmpty()) return@withContext null
+
+            val zoneId = ZoneId.systemDefault()
+            val scopedSessionIds = if (selectedSeason == null) {
+                matchingSessions.mapTo(HashSet()) { it.id }
+            } else {
+                matchingSessions.filter {
+                    SkiSeasonKey.fromEpochMillis(it.startTimeEpochMs, zoneId) == selectedSeason
+                }.mapTo(HashSet()) { it.id }
+            }
+
+            val inputs = coroutineScope {
+                matchingSessions.map { session ->
+                    async {
+                        if (session.id in scopedSessionIds) {
+                            loadSessionInputCached(session)
+                        } else {
+                            ResortSessionInput(
+                                session = session,
+                                segments = emptyList(),
+                                trackPoints = emptyList()
+                            )
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            val computed = withContext(defaultDispatcher) {
+                ResortExplorerCalculator.compute(
+                    resortName = resortName,
+                    dataset = mergedDataset,
+                    sessionInputs = inputs,
+                    selectedSeason = selectedSeason,
+                    zoneId = zoneId
+                )
+            }
+
+            if (explorerResultCache.size >= MAX_CACHED_EXPLORER_RESULTS) {
+                explorerResultCache.clear()
+            }
+            explorerResultCache[cacheKey] = CachedExplorerEntry(
+                sessionsSignature = sessionsSig,
+                osmCachesSignature = osmSig,
+                result = ResortExplorerLoadResult(
+                    summary = computed,
+                    dataset = mergedDataset,
+                    resolvedCentroid = resolvedCentroid ?: deriveCentroidFromDataset(mergedDataset),
+                    hasCachedOsmData = true,
+                    osmFetchError = null
+                )
             )
+            computed
         }
 
         if (summary.totalPistesCount <= 0) return@withContext null
@@ -344,5 +635,7 @@ class ResortExplorerRepository @Inject constructor(
     companion object {
         const val RESORT_FETCH_RADIUS_METERS = 6_000.0
         private const val METERS_PER_DEGREE_LAT = 111_194.9266
+        private const val MAX_CACHED_SESSION_TRACKS = 24
+        private const val MAX_CACHED_EXPLORER_RESULTS = 24
     }
 }

@@ -40,25 +40,31 @@ import app.pistelab.android.ui.i18n.UnitFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 object HistoryFilterEngine {
     fun extractResorts(sessions: List<SkiSession>): List<String> {
@@ -260,40 +266,66 @@ class HistoryViewModel @Inject constructor(
         )
 
     init {
-        // One-shot repair: older saved sessions stored the fragmented per-piste run count.
-        // Recompute the full top-to-bottom descent count once on launch without holding a permanent Room observer.
+        // Deferred, low-contention one-shot repair: older saved sessions stored fragmented
+        // per-piste run counts. Wait until initial History list & thumbnails settle, and check
+        // each completed session ID at most once per app process lifetime.
         viewModelScope.launch(defaultDispatcher) {
-            val sessions = runCatching { skiSessionRepository.observeAllSessions().first() }
+            val sessions = runCatching { allSessionsFlow.first() }
                 .getOrDefault(emptyList())
-            for (s in sessions) {
-                if (s.isRecording) continue
+            val candidates = sessions.filter { !it.isRecording && it.id !in verifiedRunCountSessionIds }
+            if (candidates.isEmpty()) return@launch
+
+            delay(DEFERRED_RUN_COUNT_REPAIR_DELAY_MS)
+            for (s in candidates) {
+                if (s.id in verifiedRunCountSessionIds) continue
+                yield()
                 runCatching {
                     val segments = skiSessionRepository.getSegmentsForSession(s.id)
-                    if (segments.isEmpty()) return@runCatching
-                    val full = RunGroupingEngine.groupIntoFullDescents(segments).size
-                    if (full != s.runCount) {
-                        val fresh = skiSessionRepository.getSessionById(s.id) ?: return@runCatching
-                        skiSessionRepository.upsertSession(fresh.copy(runCount = full))
+                    if (segments.isNotEmpty()) {
+                        val full = RunGroupingEngine.groupIntoFullDescents(segments).size
+                        if (full != s.runCount) {
+                            val fresh = skiSessionRepository.getSessionById(s.id)
+                            if (fresh != null && fresh.runCount != full) {
+                                skiSessionRepository.upsertSession(fresh.copy(runCount = full))
+                            }
+                        }
                     }
+                    verifiedRunCountSessionIds.add(s.id)
                 }
             }
         }
     }
 
+    // Decoupled background flows: emit cached/empty snapshot immediately so session cards and
+    // season KPIs render on Frame 1 without blocking on track_points or session_segments queries.
+    private val silhouettesFlow: Flow<Map<String, List<SessionSilhouetteSample>>> =
+        skiSessionRepository.observeAllSessionSilhouettePoints()
+            .onEach { latestSilhouettesSnapshot = it }
+            .onStart { emit(latestSilhouettesSnapshot) }
+            .distinctUntilChanged()
+
     private val allValidRunsFlow: Flow<List<SessionSegment>> = allSessionsFlow
         .mapLatest { skiSessionRepository.getAllValidSkiRuns() }
+        .onEach { latestValidRunsSnapshot = it }
+        .onStart { emit(latestValidRunsSnapshot) }
+        .distinctUntilChanged()
+        .flowOn(defaultDispatcher)
+
+    private val gearsFlow: Flow<List<SkiGear>> = gearRepository.gearItems
+        .onStart { emit(emptyList()) }
+        .distinctUntilChanged()
 
     val uiState: StateFlow<HistoryUiState> = combine(
         combine(
             allSessionsFlow,
-            skiSessionRepository.observeAllSessionSilhouettePoints(),
+            silhouettesFlow,
             allValidRunsFlow
         ) { sessions, silhouettes, validRuns ->
             Triple(sessions, silhouettes, validRuns)
         },
         combine(
             userPreferencesRepository.userPreferences,
-            gearRepository.gearItems
+            gearsFlow
         ) { prefs, gears ->
             prefs to gears
         },
@@ -484,7 +516,10 @@ class HistoryViewModel @Inject constructor(
             }
 
             val samples = silhouettesBySession[session.id].orEmpty()
-            val silhouette = TrackSilhouetteBuilder.build(
+            val silhouette = TrackSilhouetteBuilder.getOrBuild(
+                sessionId = session.id,
+                trimStartTimeMs = session.trimStartTimeMs,
+                trimEndTimeMs = session.trimEndTimeMs,
                 samples = samples,
                 referenceMaxSpeedMps = session.maxSpeedMps
             )
@@ -770,6 +805,7 @@ class HistoryViewModel @Inject constructor(
     fun onConfirmDeleteSession() {
         val targetId = localControlsFlow.value.pendingDeleteId ?: return
         localControlsFlow.update { it.copy(pendingDeleteId = null) }
+        verifiedRunCountSessionIds.remove(targetId)
         viewModelScope.launch {
             skiSessionRepository.deleteSession(targetId)
         }
@@ -1174,5 +1210,17 @@ class HistoryViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    companion object {
+        private const val DEFERRED_RUN_COUNT_REPAIR_DELAY_MS = 900L
+        private val verifiedRunCountSessionIds: MutableSet<String> =
+            ConcurrentHashMap.newKeySet()
+
+        @Volatile
+        private var latestSilhouettesSnapshot: Map<String, List<SessionSilhouetteSample>> = emptyMap()
+
+        @Volatile
+        private var latestValidRunsSnapshot: List<SessionSegment> = emptyList()
     }
 }

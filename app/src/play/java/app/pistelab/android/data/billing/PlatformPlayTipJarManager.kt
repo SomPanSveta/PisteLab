@@ -21,6 +21,7 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,6 +39,8 @@ import kotlinx.coroutines.launch
 /**
  * Production Google Play Billing Library v8 Tip Jar manager for the `play` flavor.
  *
+ * - Lazily builds [BillingClient] off the main thread only when [startOrRefresh] or [launchPurchase]
+ *   is requested so cold app startup never touches Google Play Billing IPC.
  * - Queries localized prices for `tip_coffee`, `tip_beer`, and `tip_skipass`.
  * - Launches native Play Billing purchase flows.
  * - Immediately consumes completed purchases via `consumeAsync` so users can tip repeatedly.
@@ -50,7 +53,13 @@ class PlatformPlayTipJarManager @Inject constructor(
     @IoDispatcher ioDispatcher: CoroutineDispatcher
 ) : PlayTipJarManager, PurchasesUpdatedListener {
 
+    private val appContext: Context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val clientLock = Any()
+    private val isConnecting = AtomicBoolean(false)
+
+    @Volatile
+    private var billingClientInstance: BillingClient? = null
 
     private val _state = MutableStateFlow(
         TipJarState(
@@ -66,47 +75,67 @@ class PlatformPlayTipJarManager @Inject constructor(
 
     private val productDetailsMap = ConcurrentHashMap<TipJarProductId, ProductDetails>()
 
-    private val billingClient: BillingClient = BillingClient.newBuilder(context)
-        .setListener(this)
-        .enablePendingPurchases(
-            PendingPurchasesParams.newBuilder()
-                .enableOneTimeProducts()
+    private fun obtainBillingClient(): BillingClient {
+        billingClientInstance?.let { return it }
+        return synchronized(clientLock) {
+            billingClientInstance ?: BillingClient.newBuilder(appContext)
+                .setListener(this)
+                .enablePendingPurchases(
+                    PendingPurchasesParams.newBuilder()
+                        .enableOneTimeProducts()
+                        .build()
+                )
                 .build()
-        )
-        .build()
+                .also { billingClientInstance = it }
+        }
+    }
 
     override fun startOrRefresh() {
-        if (billingClient.isReady) {
-            queryTipJarProducts()
-            reconcileUnconsumedPurchases()
-            return
-        }
-        _state.update { it.copy(isLoading = true) }
-        billingClient.startConnection(object : BillingClientStateListener {
-            override fun onBillingSetupFinished(billingResult: BillingResult) {
-                if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                    _state.update { it.copy(isStoreReady = true) }
-                    queryTipJarProducts()
-                    reconcileUnconsumedPurchases()
-                } else {
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            isStoreReady = false
-                        )
+        scope.launch {
+            val client = obtainBillingClient()
+            if (client.isReady) {
+                queryTipJarProducts(client)
+                reconcileUnconsumedPurchases(client)
+                return@launch
+            }
+            if (!isConnecting.compareAndSet(false, true)) {
+                return@launch
+            }
+            _state.update { it.copy(isLoading = true) }
+            runCatching {
+                client.startConnection(object : BillingClientStateListener {
+                    override fun onBillingSetupFinished(billingResult: BillingResult) {
+                        isConnecting.set(false)
+                        if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                            _state.update { it.copy(isStoreReady = true) }
+                            queryTipJarProducts(client)
+                            reconcileUnconsumedPurchases(client)
+                        } else {
+                            _state.update {
+                                it.copy(
+                                    isLoading = false,
+                                    isStoreReady = false
+                                )
+                            }
+                        }
                     }
-                }
-            }
 
-            override fun onBillingServiceDisconnected() {
-                _state.update { it.copy(isStoreReady = false, isLoading = false) }
+                    override fun onBillingServiceDisconnected() {
+                        isConnecting.set(false)
+                        _state.update { it.copy(isStoreReady = false, isLoading = false) }
+                    }
+                })
+            }.onFailure {
+                isConnecting.set(false)
+                _state.update { it.copy(isLoading = false, isStoreReady = false) }
             }
-        })
+        }
     }
 
     override fun launchPurchase(activity: Activity, productId: TipJarProductId) {
+        val client = billingClientInstance
         val details = productDetailsMap[productId]
-        if (!billingClient.isReady || details == null) {
+        if (client == null || !client.isReady || details == null) {
             startOrRefresh()
             _events.tryEmit(TipJarPurchaseEvent.PurchaseFailed)
             return
@@ -119,7 +148,7 @@ class PlatformPlayTipJarManager @Inject constructor(
             .build()
 
         _state.update { it.copy(activePurchaseProductId = productId) }
-        val result = billingClient.launchBillingFlow(activity, flowParams)
+        val result = client.launchBillingFlow(activity, flowParams)
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
             _state.update { it.copy(activePurchaseProductId = null) }
             _events.tryEmit(TipJarPurchaseEvent.PurchaseFailed)
@@ -131,10 +160,13 @@ class PlatformPlayTipJarManager @Inject constructor(
         purchases: MutableList<Purchase>?
     ) {
         _state.update { it.copy(activePurchaseProductId = null) }
+        val client = billingClientInstance
         when (billingResult.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
-                purchases.orEmpty().forEach { purchase ->
-                    handlePurchase(purchase, emitThankYou = true)
+                if (client != null) {
+                    purchases.orEmpty().forEach { purchase ->
+                        handlePurchase(client, purchase, emitThankYou = true)
+                    }
                 }
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> {
@@ -146,7 +178,7 @@ class PlatformPlayTipJarManager @Inject constructor(
         }
     }
 
-    private fun queryTipJarProducts() {
+    private fun queryTipJarProducts(client: BillingClient) {
         val productList = TipJarProductId.entries.map { item ->
             QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(item.productId)
@@ -157,7 +189,7 @@ class PlatformPlayTipJarManager @Inject constructor(
             .setProductList(productList)
             .build()
 
-        billingClient.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
+        client.queryProductDetailsAsync(params) { billingResult, queryProductDetailsResult ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                 productDetailsMap.clear()
                 queryProductDetailsResult.productDetailsList.forEach { details ->
@@ -187,20 +219,24 @@ class PlatformPlayTipJarManager @Inject constructor(
         }
     }
 
-    private fun reconcileUnconsumedPurchases() {
+    private fun reconcileUnconsumedPurchases(client: BillingClient) {
         val params = QueryPurchasesParams.newBuilder()
             .setProductType(BillingClient.ProductType.INAPP)
             .build()
-        billingClient.queryPurchasesAsync(params) { billingResult, purchases ->
+        client.queryPurchasesAsync(params) { billingResult, purchases ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                 purchases.forEach { purchase ->
-                    handlePurchase(purchase, emitThankYou = false)
+                    handlePurchase(client, purchase, emitThankYou = false)
                 }
             }
         }
     }
 
-    private fun handlePurchase(purchase: Purchase, emitThankYou: Boolean) {
+    private fun handlePurchase(
+        client: BillingClient,
+        purchase: Purchase,
+        emitThankYou: Boolean
+    ) {
         when (purchase.purchaseState) {
             Purchase.PurchaseState.PURCHASED -> {
                 val matchedId = purchase.products
@@ -209,7 +245,7 @@ class PlatformPlayTipJarManager @Inject constructor(
                 val consumeParams = ConsumeParams.newBuilder()
                     .setPurchaseToken(purchase.purchaseToken)
                     .build()
-                billingClient.consumeAsync(consumeParams) { consumeResult, _ ->
+                client.consumeAsync(consumeParams) { consumeResult, _ ->
                     if (consumeResult.responseCode == BillingClient.BillingResponseCode.OK) {
                         scope.launch {
                             userPreferencesRepository.setIsSupporter(true)

@@ -250,7 +250,9 @@ class SnowForecastViewModel @Inject constructor(
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
-    private val availableResortsFlow = MutableStateFlow<List<FavoriteResort>>(emptyList())
+    private val availableResortsFlow = MutableStateFlow(
+        snowForecastRepository.peekAvailableResorts()
+    )
     private val controlsFlow = MutableStateFlow(ForecastScreenControls())
     private val searchFlow = MutableStateFlow(SearchSheetControls())
     private val regionalLiveFlow = MutableStateFlow(RegionalLivePanelState())
@@ -263,9 +265,13 @@ class SnowForecastViewModel @Inject constructor(
     private var webcamRefreshJob: Job? = null
     private var searchJob: Job? = null
     private var pendingInitialGeocodeJob: Job? = null
+    @Volatile
     private var appliedInitialKey: String? = null
+    @Volatile
     private var pendingInitialResortName: String? = null
+    @Volatile
     private var hasReceivedAvailableResorts = false
+    @Volatile
     private var hasAttemptedAutoSelect = false
 
     val uiState: StateFlow<SnowForecastUiState> = combine(
@@ -297,7 +303,26 @@ class SnowForecastViewModel @Inject constructor(
 
     init {
         snowForecastRepository.refreshOfflinePacks()
-        viewModelScope.launch {
+        val warmResorts = availableResortsFlow.value
+        if (warmResorts.isNotEmpty()) {
+            hasReceivedAvailableResorts = true
+            hasAttemptedAutoSelect = true
+            val first = warmResorts.first()
+            val warmForecast = snowForecastRepository.peekMemoryForecast(first)
+            if (warmForecast != null) {
+                controlsFlow.value = ForecastScreenControls(
+                    selectedResort = first.copy(
+                        summitElevationMeters = first.summitElevationMeters
+                            ?: warmForecast.summitElevationMeters
+                    ),
+                    forecast = warmForecast,
+                    isLoadingForecast = false,
+                    isRefreshing = warmForecast.isStale
+                )
+            }
+            selectResortAndFetch(first, forceRefresh = false)
+        }
+        viewModelScope.launch(defaultDispatcher) {
             snowForecastRepository.observeAvailableResorts().collect { resorts ->
                 hasReceivedAvailableResorts = true
                 availableResortsFlow.value = resorts
@@ -311,7 +336,11 @@ class SnowForecastViewModel @Inject constructor(
                     if (matchedByName != null) {
                         selectResortAndFetch(matchedByName, forceRefresh = false)
                     } else {
-                        resolveInitialResortByNameFallback(pendingName, resorts)
+                        resolveInitialResortByNameFallback(
+                            targetName = pendingName,
+                            currentResorts = resorts,
+                            expectedKey = appliedInitialKey
+                        )
                     }
                     return@collect
                 }
@@ -354,18 +383,24 @@ class SnowForecastViewModel @Inject constructor(
             if (appliedInitialKey == nameKey) return
             appliedInitialKey = nameKey
             pendingInitialGeocodeJob?.cancel()
-            val currentResorts = availableResortsFlow.value
-            val matchedByName = findResortByName(currentResorts, cleanName)
-            if (matchedByName != null) {
-                pendingInitialResortName = null
-                hasAttemptedAutoSelect = true
-                selectResortAndFetch(matchedByName, forceRefresh = false)
-            } else if (hasReceivedAvailableResorts) {
-                pendingInitialResortName = null
-                hasAttemptedAutoSelect = true
-                resolveInitialResortByNameFallback(cleanName, currentResorts)
-            } else {
-                pendingInitialResortName = cleanName
+            pendingInitialGeocodeJob = viewModelScope.launch(defaultDispatcher) {
+                val currentResorts = availableResortsFlow.value
+                val matchedByName = findResortByName(currentResorts, cleanName)
+                if (matchedByName != null) {
+                    pendingInitialResortName = null
+                    hasAttemptedAutoSelect = true
+                    selectResortAndFetch(matchedByName, forceRefresh = false)
+                } else if (hasReceivedAvailableResorts) {
+                    pendingInitialResortName = null
+                    hasAttemptedAutoSelect = true
+                    resolveInitialResortByNameFallback(
+                        targetName = cleanName,
+                        currentResorts = currentResorts,
+                        expectedKey = nameKey
+                    )
+                } else {
+                    pendingInitialResortName = cleanName
+                }
             }
             return
         }
@@ -397,14 +432,16 @@ class SnowForecastViewModel @Inject constructor(
             source = ResortSource.SEARCH
         )
 
-        val matchedExisting = availableResortsFlow.value.firstOrNull { existing ->
-            SnowForecastRepository.areSameResort(existing, candidate)
-        }
-        if (matchedExisting != null) {
-            selectResortAndFetch(matchedExisting, forceRefresh = false)
-        } else {
-            controlsFlow.update { it.copy(transientResort = candidate) }
-            selectResortAndFetch(candidate, forceRefresh = false)
+        pendingInitialGeocodeJob = viewModelScope.launch(defaultDispatcher) {
+            val matchedExisting = availableResortsFlow.value.firstOrNull { existing ->
+                SnowForecastRepository.areSameResort(existing, candidate)
+            }
+            if (matchedExisting != null) {
+                selectResortAndFetch(matchedExisting, forceRefresh = false)
+            } else {
+                controlsFlow.update { it.copy(transientResort = candidate) }
+                selectResortAndFetch(candidate, forceRefresh = false)
+            }
         }
     }
 
@@ -437,8 +474,8 @@ class SnowForecastViewModel @Inject constructor(
             )?.id
 
     private fun recordRecentPresetIfMatched(resort: FavoriteResort) {
-        val presetId = resolveMatchedPresetId(resort) ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
+            val presetId = resolveMatchedPresetId(resort) ?: return@launch
             liveStatusPreferencesRepository.recordRecentPreset(presetId)
         }
     }
@@ -473,16 +510,17 @@ class SnowForecastViewModel @Inject constructor(
 
     private fun resolveInitialResortByNameFallback(
         targetName: String,
-        currentResorts: List<FavoriteResort>
+        currentResorts: List<FavoriteResort>,
+        expectedKey: String?
     ) {
         pendingInitialGeocodeJob?.cancel()
-        pendingInitialGeocodeJob = viewModelScope.launch {
+        pendingInitialGeocodeJob = viewModelScope.launch(defaultDispatcher) {
             controlsFlow.update { it.copy(isLoadingForecast = true, hasLoadError = false) }
             val geocoded = runCatching {
                 snowForecastRepository.searchResorts(targetName).getOrNull()
             }.getOrNull().orEmpty()
 
-            if (controlsFlow.value.selectedResort != null) return@launch
+            if (appliedInitialKey != expectedKey) return@launch
 
             val bestGeocoded = findResortByName(geocoded, targetName) ?: geocoded.firstOrNull()
             if (bestGeocoded != null) {
@@ -543,8 +581,8 @@ class SnowForecastViewModel @Inject constructor(
 
     fun onTogglePinResort(resort: FavoriteResort) {
         if (resort.source == ResortSource.CURRENT_LOCATION) return
-        val matchedPresetId = resolveMatchedPresetId(resort)
-        viewModelScope.launch {
+        viewModelScope.launch(defaultDispatcher) {
+            val matchedPresetId = resolveMatchedPresetId(resort)
             if (resort.isPinned) {
                 snowForecastRepository.unpinFavoriteResort(resort.id)
                 if (matchedPresetId != null) {
@@ -735,7 +773,7 @@ class SnowForecastViewModel @Inject constructor(
         forceRefresh: Boolean
     ) {
         forecastLoadJob?.cancel()
-        forecastLoadJob = viewModelScope.launch {
+        forecastLoadJob = viewModelScope.launch(defaultDispatcher) {
             fetchForecastInternal(resort, forceRefresh = forceRefresh)
         }
     }
@@ -745,26 +783,78 @@ class SnowForecastViewModel @Inject constructor(
         forceRefresh: Boolean
     ) {
         val switchingResort = controlsFlow.value.selectedResort?.id != resort.id
-        controlsFlow.update { current ->
-            current.copy(
-                selectedResort = resort,
-                forecast = if (switchingResort) null else current.forecast,
-                isLoadingForecast = switchingResort || current.forecast == null,
-                isRefreshing = forceRefresh,
-                hasLoadError = false,
-                selectedDayIndex = if (switchingResort) 0 else current.selectedDayIndex
-            )
-        }
+        val memCached = snowForecastRepository.peekMemoryForecast(resort)
 
-        launchRegionalLiveFetch(
-            resort = resort,
-            switchingResort = switchingResort,
-            forceRefresh = forceRefresh
-        )
+        if (memCached != null) {
+            val enrichedResort = resort.copy(
+                summitElevationMeters = resort.summitElevationMeters
+                    ?: memCached.summitElevationMeters
+            )
+            controlsFlow.update { current ->
+                val baseIdx = if (switchingResort) 0 else current.selectedDayIndex
+                val clampedIdx = baseIdx.coerceIn(0, (memCached.days.lastIndex).coerceAtLeast(0))
+                current.copy(
+                    selectedResort = enrichedResort,
+                    forecast = memCached,
+                    isLoadingForecast = false,
+                    isRefreshing = forceRefresh || memCached.isStale,
+                    hasLoadError = false,
+                    selectedDayIndex = clampedIdx
+                )
+            }
+            launchRegionalLiveFetch(
+                resort = enrichedResort,
+                switchingResort = switchingResort,
+                forceRefresh = forceRefresh
+            )
+            if (!forceRefresh && !memCached.isStale) {
+                return
+            }
+        } else {
+            controlsFlow.update { current ->
+                current.copy(
+                    selectedResort = resort,
+                    forecast = if (switchingResort) null else current.forecast,
+                    isLoadingForecast = switchingResort || current.forecast == null,
+                    isRefreshing = forceRefresh,
+                    hasLoadError = false,
+                    selectedDayIndex = if (switchingResort) 0 else current.selectedDayIndex
+                )
+            }
+            launchRegionalLiveFetch(
+                resort = resort,
+                switchingResort = switchingResort,
+                forceRefresh = forceRefresh
+            )
+
+            // Instant Stale-While-Revalidate disk-cache emission before network wait
+            val diskCached = snowForecastRepository.getCachedForecast(resort)
+            if (diskCached != null) {
+                val enrichedResort = resort.copy(
+                    summitElevationMeters = resort.summitElevationMeters
+                        ?: diskCached.summitElevationMeters
+                )
+                controlsFlow.update { current ->
+                    val clampedIdx = current.selectedDayIndex
+                        .coerceIn(0, (diskCached.days.lastIndex).coerceAtLeast(0))
+                    current.copy(
+                        selectedResort = enrichedResort,
+                        forecast = diskCached,
+                        isLoadingForecast = false,
+                        isRefreshing = forceRefresh || diskCached.isStale,
+                        hasLoadError = false,
+                        selectedDayIndex = clampedIdx
+                    )
+                }
+                if (!forceRefresh && !diskCached.isStale) {
+                    return
+                }
+            }
+        }
 
         val result = snowForecastRepository.getForecast(
             resort = resort,
-            forceRefresh = forceRefresh
+            forceRefresh = forceRefresh || memCached?.isStale == true
         )
         result.fold(
             onSuccess = { loaded ->
@@ -803,57 +893,130 @@ class SnowForecastViewModel @Inject constructor(
     ) {
         regionalLiveJob?.cancel()
         webcamRefreshJob?.cancel()
-        val matchedPreset = RegionalResortCatalog.findById(resort.id)
-            ?: RegionalResortCatalog.matchPreset(
-                resortName = resort.name,
+        val appLocale = UnitFormatter.activeAppLocale()
+        val appLangTag = appLocale.toLanguageTag()
+
+        regionalLiveJob = viewModelScope.launch(defaultDispatcher) {
+            val matchedPreset = RegionalResortCatalog.findById(resort.id)
+                ?: RegionalResortCatalog.matchPreset(
+                    resortName = resort.name,
+                    latitude = resort.latitude,
+                    longitude = resort.longitude
+                )
+            val country = RegionalResortCatalog.resolveMountainCountry(
+                preset = matchedPreset,
                 latitude = resort.latitude,
-                longitude = resort.longitude
+                longitude = resort.longitude,
+                countryCodeHint = resort.countryCode
             )
-        val country = RegionalResortCatalog.resolveMountainCountry(
-            preset = matchedPreset,
-            latitude = resort.latitude,
-            longitude = resort.longitude,
-            countryCodeHint = resort.countryCode
-        )
 
-        if (matchedPreset == null && country == null) {
-            regionalLiveFlow.value = RegionalLivePanelState()
-            return
-        }
+            if (matchedPreset == null && country == null) {
+                regionalLiveFlow.value = RegionalLivePanelState()
+                return@launch
+            }
 
-        val targetKey = matchedPreset?.id
-            ?: String.format(Locale.US, "coord_%s_%.2f_%.2f", country?.isoCode.orEmpty(), resort.latitude, resort.longitude)
+            val targetKey = matchedPreset?.id
+                ?: String.format(
+                    Locale.US,
+                    "coord_%s_%.2f_%.2f",
+                    country?.isoCode.orEmpty(),
+                    resort.latitude,
+                    resort.longitude
+                )
 
-        regionalLiveFlow.update { previous ->
-            val keepExisting = !switchingResort && previous.targetKey == targetKey
-            if (keepExisting) {
-                previous.copy(isLoadingWebcams = matchedPreset?.webcams?.isNotEmpty() == true)
-            } else {
-                RegionalLivePanelState(
-                    targetKey = targetKey,
-                    country = country,
-                    matchedPreset = matchedPreset,
-                    isLoadingWebcams = matchedPreset?.webcams?.isNotEmpty() == true
+            val memLiveSnap = matchedPreset?.liveFeedTarget?.let {
+                resortLiveStatusRepository.peekMemoryLiveStatus(
+                    resortName = matchedPreset.name,
+                    latitude = matchedPreset.latitude,
+                    longitude = matchedPreset.longitude
                 )
             }
-        }
+            val memWeather = country?.let { c ->
+                regionalMountainDataCoordinator.peekCachedWeatherStations(
+                    country = c,
+                    preset = matchedPreset,
+                    latitude = resort.latitude,
+                    longitude = resort.longitude
+                )
+            }
+            val memAvalanche = country?.let { c ->
+                regionalMountainDataCoordinator.peekCachedAvalancheBulletin(
+                    country = c,
+                    preset = matchedPreset,
+                    latitude = resort.latitude,
+                    longitude = resort.longitude,
+                    languageTag = appLangTag
+                )
+            }
+            val memAlerts = if (country == ResortCountry.SK) {
+                regionalMountainDataCoordinator.peekCachedSlovakiaWeatherAlerts(
+                    presetId = matchedPreset?.id,
+                    latitude = resort.latitude,
+                    longitude = resort.longitude
+                )
+            } else {
+                null
+            }
 
-        val appLocale = UnitFormatter.activeAppLocale()
-        regionalLiveJob = viewModelScope.launch {
+            regionalLiveFlow.update { previous ->
+                val keepExisting = !switchingResort && previous.targetKey == targetKey
+                if (keepExisting) {
+                    previous.copy(
+                        liveStatusSnapshot = previous.liveStatusSnapshot ?: memLiveSnap,
+                        weatherResult = previous.weatherResult ?: memWeather,
+                        avalancheResult = previous.avalancheResult ?: memAvalanche,
+                        shmuAlertsSnapshot = previous.shmuAlertsSnapshot ?: memAlerts,
+                        isLoadingWebcams = matchedPreset?.webcams?.isNotEmpty() == true &&
+                            previous.webcamBitmaps.isEmpty()
+                    )
+                } else {
+                    RegionalLivePanelState(
+                        targetKey = targetKey,
+                        country = country,
+                        matchedPreset = matchedPreset,
+                        liveStatusSnapshot = memLiveSnap,
+                        weatherResult = memWeather,
+                        shmuAlertsSnapshot = memAlerts,
+                        avalancheResult = memAvalanche,
+                        isLoadingWebcams = matchedPreset?.webcams?.isNotEmpty() == true
+                    )
+                }
+            }
+
             val prefs = runCatching { userPreferencesRepository.userPreferences.first() }.getOrNull()
             val allowLiveFacilities = forceRefresh || prefs == null || prefs.showLiftStatus || prefs.showPisteStatus
             val allowWeather = forceRefresh || prefs == null || prefs.showWeatherInfo
             val allowAvalanche = forceRefresh || prefs == null || prefs.showAvalancheInfo
 
-            // 1. Built-in live lifts/slopes/snow/wait status (keep map overlay untouched)
+            // 1. Built-in live lifts/slopes/snow/wait status (cache-first Stale-While-Revalidate)
             if (matchedPreset?.liveFeedTarget != null && allowLiveFacilities) {
                 launch {
+                    val cachedSnap = memLiveSnap ?: runCatching {
+                        resortLiveStatusRepository.getCachedLiveStatus(
+                            resortName = matchedPreset.name,
+                            latitude = matchedPreset.latitude,
+                            longitude = matchedPreset.longitude,
+                            publishToMapOverlay = false
+                        )
+                    }.getOrNull()
+                    if (cachedSnap != null) {
+                        regionalLiveFlow.update { current ->
+                            if (current.targetKey == targetKey) {
+                                current.copy(liveStatusSnapshot = cachedSnap)
+                            } else {
+                                current
+                            }
+                        }
+                        if (!forceRefresh && !cachedSnap.isStaleFromCache) {
+                            return@launch
+                        }
+                    }
                     val liveSnap = runCatching {
                         resortLiveStatusRepository.getLiveStatus(
                             resortName = matchedPreset.name,
                             latitude = matchedPreset.latitude,
                             longitude = matchedPreset.longitude,
-                            forceRefresh = forceRefresh,
+                            forceRefresh = forceRefresh || cachedSnap?.isStaleFromCache == true,
                             publishToMapOverlay = false
                         )
                     }.getOrNull()
@@ -890,7 +1053,7 @@ class SnowForecastViewModel @Inject constructor(
                             preset = matchedPreset,
                             latitude = resort.latitude,
                             longitude = resort.longitude,
-                            languageTag = appLocale.toLanguageTag(),
+                            languageTag = appLangTag,
                             forceRefresh = forceRefresh
                         )
                         if (avalancheResult != null) {
@@ -915,9 +1078,27 @@ class SnowForecastViewModel @Inject constructor(
                 }
             }
 
-            // 3. Live webcam previews
+            // 3. Live webcam previews (emit memory/disk cached bitmaps immediately, revalidate stale)
             if (matchedPreset != null && matchedPreset.webcams.isNotEmpty()) {
                 launch {
+                    if (!forceRefresh) {
+                        val (cachedBitmaps, hasMissingOrStale) = loadCachedWebcamsForPreset(matchedPreset)
+                        if (cachedBitmaps.values.any { it != null }) {
+                            regionalLiveFlow.update { current ->
+                                if (current.targetKey == targetKey && current.matchedPreset?.id == matchedPreset.id) {
+                                    current.copy(
+                                        webcamBitmaps = cachedBitmaps,
+                                        isLoadingWebcams = false
+                                    )
+                                } else {
+                                    current
+                                }
+                            }
+                        }
+                        if (!hasMissingOrStale) {
+                            return@launch
+                        }
+                    }
                     val bitmaps = loadWebcamsForPreset(matchedPreset, forceRefresh = forceRefresh)
                     regionalLiveFlow.update { current ->
                         if (current.targetKey == targetKey && current.matchedPreset?.id == matchedPreset.id) {
@@ -929,6 +1110,28 @@ class SnowForecastViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun loadCachedWebcamsForPreset(
+        preset: RegionalSkiResortPreset
+    ): Pair<Map<String, Bitmap?>, Boolean> = coroutineScope {
+        val entries = preset.webcams.map { cam ->
+            async {
+                cam.id to webcamPreviewRepository.getCachedPreviewBitmap(cam)
+            }
+        }.awaitAll()
+        val bitmaps = LinkedHashMap<String, Bitmap?>(entries.size)
+        var anyMissingOrStale = false
+        for ((id, cachedPair) in entries) {
+            if (cachedPair == null) {
+                bitmaps[id] = null
+                anyMissingOrStale = true
+            } else {
+                bitmaps[id] = cachedPair.first
+                if (cachedPair.second) anyMissingOrStale = true
+            }
+        }
+        bitmaps to anyMissingOrStale
     }
 
     private suspend fun loadWebcamsForPreset(
@@ -982,10 +1185,7 @@ class SnowForecastViewModel @Inject constructor(
         val selected = controls.selectedResort
         val isGpsSelected = selected?.source == ResortSource.CURRENT_LOCATION
 
-        val localePresetOrder = RegionalResortCatalog
-            .orderedPresetsForLocale(locale.toLanguageTag())
-            .withIndex()
-            .associate { it.value.id to it.index }
+        val localePresetOrder = RegionalResortCatalog.localePresetOrderIndex(locale.toLanguageTag())
 
         val pinnedPresetIdSet = liveStatusPrefs.pinnedPresetIds.toSet()
         val pinnedOrderMap = liveStatusPrefs.pinnedPresetIds
@@ -1134,10 +1334,11 @@ class SnowForecastViewModel @Inject constructor(
             )
         }.orEmpty()
 
-        val pinnedIds = availableResorts.filter { it.isPinned }.mapTo(HashSet()) { it.id }
+        val pinnedResortsOnly = availableResorts.filter { it.isPinned }
+        val pinnedIds = pinnedResortsOnly.mapTo(HashSet()) { it.id }
         val searchResultsUi = search.rawResults.map { item ->
-            val isPinnedNow = item.id in pinnedIds || availableResorts.any { existing ->
-                existing.isPinned && SnowForecastRepository.areSameResort(existing, item)
+            val isPinnedNow = item.id in pinnedIds || pinnedResortsOnly.any { existing ->
+                SnowForecastRepository.areSameResort(existing, item)
             }
             val elevationFormatted = item.summitElevationMeters?.let { elev ->
                 UnitFormatter.formatAltitude(elev.toDouble(), measurementSystem, locale)

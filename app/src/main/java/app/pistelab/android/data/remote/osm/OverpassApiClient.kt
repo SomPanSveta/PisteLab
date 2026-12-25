@@ -154,11 +154,39 @@ class OverpassApiClient(
         val polyline: List<GeoCoordinate>
     )
 
+    private data class GeoJsonDigestKey(
+        val length: Int,
+        val hash: Int,
+        val head: String,
+        val tail: String
+    )
+
     private val richTagExtrasLock = Any()
     private val richTagExtrasCache = object : LinkedHashMap<String, RichOsmTagExtras>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RichOsmTagExtras>?): Boolean =
             size > 4_096
     }
+
+    private val decodedGeoJsonLock = Any()
+    private val decodedDatasetCache =
+        object : LinkedHashMap<GeoJsonDigestKey, OsmAreaDataset>(16, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<GeoJsonDigestKey, OsmAreaDataset>?
+            ): Boolean = size > MAX_DECODED_DATASET_CACHE_ENTRIES
+        }
+    private val extractedStatusesCache =
+        object : LinkedHashMap<Pair<GeoJsonDigestKey, String>, List<LiveFacilityStatus>>(16, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<Pair<GeoJsonDigestKey, String>, List<LiveFacilityStatus>>?
+            ): Boolean = size > MAX_DECODED_DATASET_CACHE_ENTRIES
+        }
+
+    private fun buildDigestKey(payload: String): GeoJsonDigestKey = GeoJsonDigestKey(
+        length = payload.length,
+        hash = payload.hashCode(),
+        head = payload.take(64),
+        tail = payload.takeLast(64)
+    )
 
     suspend fun fetchAreaDataset(bbox: GeoBoundingBox): Result<OsmAreaDataset> =
         withContext(ioDispatcher) {
@@ -401,7 +429,13 @@ class OverpassApiClient(
     }
 
     fun isGeoJsonPisteNamesEnriched(geoJsonPayload: String): Boolean {
-        if (geoJsonPayload.isBlank()) return false
+        if (geoJsonPayload.isBlank() || !geoJsonPayload.contains(PROP_PISTE_NAMES_ENRICHED)) {
+            return false
+        }
+        val headerSample = geoJsonPayload.take(256)
+        if (ENRICHED_TRUE_HEADER_REGEX.containsMatchIn(headerSample)) {
+            return true
+        }
         return runCatching {
             val root = json.parseToJsonElement(geoJsonPayload).jsonObject
             root[PROP_PISTE_NAMES_ENRICHED]?.jsonPrimitive?.content?.equals("true", ignoreCase = true) == true
@@ -409,6 +443,14 @@ class OverpassApiClient(
     }
 
     fun decodeDatasetFromGeoJson(geoJsonPayload: String): OsmAreaDataset {
+        if (geoJsonPayload.isBlank()) {
+            return OsmAreaDataset(resortName = null, features = emptyList())
+        }
+        val digestKey = buildDigestKey(geoJsonPayload)
+        synchronized(decodedGeoJsonLock) {
+            decodedDatasetCache[digestKey]?.let { return it }
+        }
+
         val root = json.parseToJsonElement(geoJsonPayload).jsonObject
         val resortName = root["resortName"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
         val featuresArray = root["features"]?.jsonArray ?: JsonArray(emptyList())
@@ -494,7 +536,11 @@ class OverpassApiClient(
         return OsmAreaDataset(
             resortName = resortName,
             features = features
-        )
+        ).also { decoded ->
+            synchronized(decodedGeoJsonLock) {
+                decodedDatasetCache[digestKey] = decoded
+            }
+        }
     }
 
     /**
@@ -507,6 +553,19 @@ class OverpassApiClient(
         sourceName: String = "OpenStreetMap"
     ): List<LiveFacilityStatus> {
         if (geoJsonPayload.isBlank()) return emptyList()
+        val cacheKey = buildDigestKey(geoJsonPayload) to sourceName
+        synchronized(decodedGeoJsonLock) {
+            extractedStatusesCache[cacheKey]?.let { return it }
+        }
+        if (!geoJsonPayload.contains("piste:status") &&
+            !geoJsonPayload.contains("aerialway:status") &&
+            !geoJsonPayload.contains("disused:")
+        ) {
+            synchronized(decodedGeoJsonLock) {
+                extractedStatusesCache[cacheKey] = emptyList()
+            }
+            return emptyList()
+        }
         val root = runCatching { json.parseToJsonElement(geoJsonPayload).jsonObject }.getOrNull()
             ?: return emptyList()
         val featuresArray = root["features"]?.jsonArray ?: return emptyList()
@@ -565,7 +624,11 @@ class OverpassApiClient(
                 )
             )
         }
-        return statuses
+        return statuses.also { built ->
+            synchronized(decodedGeoJsonLock) {
+                extractedStatusesCache[cacheKey] = built
+            }
+        }
     }
 
     internal fun parseOverpassResponse(
@@ -864,6 +927,8 @@ class OverpassApiClient(
 
     companion object {
         private const val PROP_PISTE_NAMES_ENRICHED = "pisteNamesEnriched"
+        private const val MAX_DECODED_DATASET_CACHE_ENTRIES = 12
+        private val ENRICHED_TRUE_HEADER_REGEX = Regex(""""pisteNamesEnriched"\s*:\s*true""")
 
         internal fun combineRefAndName(ref: String?, name: String?): String? {
             val cleanRef = ref?.trim()?.takeIf { it.isNotEmpty() }

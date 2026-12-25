@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 data class LiveStatusPreferences(
     val showStatusOverlayOnMap: Boolean = true,
@@ -31,6 +32,11 @@ class LiveStatusPreferencesRepository @Inject constructor(
         val RECENT_PRESET_IDS = stringPreferencesKey("live_status_recent_preset_ids")
     }
 
+    @Volatile
+    private var latestPreferences: LiveStatusPreferences? = null
+
+    fun peekPreferences(): LiveStatusPreferences? = latestPreferences
+
     val preferences: Flow<LiveStatusPreferences> = dataStore.data
         .catch { err ->
             if (err is IOException) {
@@ -47,6 +53,7 @@ class LiveStatusPreferencesRepository @Inject constructor(
             )
         }
         .distinctUntilChanged()
+        .onEach { latestPreferences = it }
 
     suspend fun setShowStatusOverlayOnMap(enabled: Boolean) {
         dataStore.edit { prefs ->

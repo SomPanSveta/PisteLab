@@ -19,6 +19,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -37,16 +38,29 @@ class SessionPhotoRepository @Inject constructor(
     private val json: Json,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
+    private val listSerializer = ListSerializer(SessionPhotoPin.serializer())
+    private val pinsCache = ConcurrentHashMap<String, List<SessionPhotoPin>>()
+
     private val photosDir: File by lazy {
         File(context.filesDir, PHOTOS_DIR_NAME).apply { mkdirs() }
     }
 
-    suspend fun getPinsForSession(sessionId: String): List<SessionPhotoPin> = withContext(ioDispatcher) {
-        val file = sidecarFile(sessionId)
-        if (!file.isFile || file.length() == 0L) return@withContext emptyList()
-        runCatching {
-            json.decodeFromString(ListSerializer(SessionPhotoPin.serializer()), file.readText(Charsets.UTF_8))
-        }.getOrDefault(emptyList())
+    suspend fun getPinsForSession(sessionId: String): List<SessionPhotoPin> {
+        if (sessionId.isBlank()) return emptyList()
+        pinsCache[sessionId]?.let { return it }
+        return withContext(ioDispatcher) {
+            pinsCache[sessionId]?.let { return@withContext it }
+            val file = sidecarFile(sessionId)
+            val loaded = if (!file.isFile || file.length() == 0L) {
+                emptyList()
+            } else {
+                runCatching {
+                    json.decodeFromString(listSerializer, file.readText(Charsets.UTF_8))
+                }.getOrDefault(emptyList())
+            }
+            pinsCache[sessionId] = loaded
+            loaded
+        }
     }
 
     suspend fun attachPickedPhotos(
@@ -167,6 +181,7 @@ class SessionPhotoRepository @Inject constructor(
         }
         for (sourceId in sourceSessionIds) {
             if (sourceId != targetSessionId) {
+                pinsCache.remove(sourceId)
                 runCatching { sidecarFile(sourceId).delete() }
             }
         }
@@ -228,19 +243,20 @@ class SessionPhotoRepository @Inject constructor(
     }
 
     private fun savePins(sessionId: String, pins: List<SessionPhotoPin>) {
+        pinsCache[sessionId] = pins
         val file = sidecarFile(sessionId)
         runCatching {
             if (pins.isEmpty()) {
                 file.delete()
             } else {
-                val payload = json.encodeToString(ListSerializer(SessionPhotoPin.serializer()), pins)
+                val payload = json.encodeToString(listSerializer, pins)
                 file.writeText(payload, Charsets.UTF_8)
             }
         }
     }
 
     private fun sidecarFile(sessionId: String): File {
-        val safeName = sessionId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val safeName = sessionId.replace(SAFE_FILE_NAME_REGEX, "_")
         return File(photosDir, "$safeName.json")
     }
 
@@ -248,6 +264,7 @@ class SessionPhotoRepository @Inject constructor(
         private const val PHOTOS_DIR_NAME = "session_photos"
         private const val GALLERY_WINDOW_MARGIN_MS = 15L * 60L * 1_000L
         private const val MAX_AUTO_SCAN_PHOTOS = 40
+        private val SAFE_FILE_NAME_REGEX = Regex("[^A-Za-z0-9._-]")
         private val EXIF_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
     }
 }

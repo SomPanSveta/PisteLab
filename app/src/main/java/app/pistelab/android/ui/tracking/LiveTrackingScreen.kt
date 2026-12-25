@@ -55,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -127,8 +128,18 @@ fun LiveTrackingScreen(
         }
     }
 
-    // Pause passive preview GPS & live map GeoJSON updates whenever screen is not RESUMED
-    DisposableEffect(lifecycleOwner, viewModel) {
+    // Defer passive preview GPS/GNSS listener registration until after Frame 1 commits so KPIs and
+    // glove controls render immediately; pause updates whenever screen leaves RESUMED.
+    var isInitialFrameCommitted by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        isInitialFrameCommitted = true
+    }
+
+    DisposableEffect(lifecycleOwner, viewModel, isInitialFrameCommitted) {
+        if (!isInitialFrameCommitted) {
+            return@DisposableEffect onDispose { }
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> viewModel.onScreenResumedChanged(true)

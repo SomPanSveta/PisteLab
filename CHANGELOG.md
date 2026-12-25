@@ -3,6 +3,22 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.34.1] - 2026-12-25
+
+### Changed
+- **Cold/Warm App Startup & Frame-1 UI Boot Optimizations (`PisteLabApp`, `MainActivity`, `StartupPrewarmer`, `MapLibreInitializer`, `PisteLabNavHost`, `HealthConnectManager`, `PlatformPlayTipJarManager`, `LiveTrackingViewModel`, `LiveTrackingScreen`)**:
+  - Eliminated synchronous main-thread disk I/O, DataStore blocking reads, `PackageManager` IPC, TTS engine binding, `WorkManager` database initialization, Play Billing client construction, and MapLibre native library loading from `Application.onCreate` and `MainActivity.onCreate`.
+  - Added `StartupPrewarmer` to pre-warm `UserPreferences`, onboarding route resolution, Gear Locker snapshots, barometer availability, and MapLibre HTTP/PMTiles/offline style caches in parallel on `Dispatchers.IO`, while deferring crash recovery, OSM auto-sync, enrichment/backup sweeps, and GitHub release ETag checks until after Frame 1 commits.
+  - Built synchronous Frame-1 `LiveTrackingUiState` from pre-warmed preferences, gear snapshots, and cached preview telemetry while deferring passive preview GPS/GNSS callbacks and moving nearest-resort, slope-weather, and historical speed lookups onto background dispatchers.
+- **Regional Resort Catalog, Snow Forecast, Live Status & Resort Explorer Loading Speed (`RegionalResortCatalog`, `LiveStatusFeatureMatcher`, `SnowForecastRepository`, `SnowForecastViewModel`, `ResortLiveStatusRepository`, `ResortLiveStatusSheet`, `OverpassApiClient`, `ResortExplorerRepository`, `ResortExplorerViewModel`)**:
+  - Converted `RegionalResortCatalog` (156 Central European resorts) to thread-safe `PUBLICATION` lazy properties with pre-computed normalized search indexes, O(1) exact-match/ID maps, locale-sorted preset caches, and latitude bounding-box pre-filters, alongside reusable `PreparedFacilitiesIndex` lookup tables in `LiveStatusFeatureMatcher`.
+  - Decoupled `SnowForecastRepository.observeAvailableResorts()` from `track_points` silhouette scans and added stale-while-revalidate memory + disk cache-first rendering across Snow Forecast, decoded webcam preview bitmaps (`WebcamPreviewRepository`), and Resort Live Status (`CachedBatchHttpLoader`, `ResortLiveStatusViewModel`) with decoupled station, avalanche, and SHMÚ warning updates.
+  - Added digest-keyed decoded `OsmAreaDataset` LRU caching in `OverpassApiClient` and two-stage fast preview + shared session track caching in `ResortExplorerRepository` / `ResortExplorerViewModel`.
+- **History, Session Detail, Season Passport & Room Cache Latency (`TrackPointDao`, `RoomSkiSessionRepository`, `RoomOsmAreaCacheRepository`, `HistoryMapThumbnailRepository`, `HistoryViewModel`, `TrackSilhouetteBuilder`, `SessionDetailViewModel`, `ElevationSpeedProfileChart`, `SeasonPassportViewModel`)**:
+  - Decoupled initial `HistoryUiState` rendering from track-point silhouette and Personal Best queries, added strided untrimmed silhouette SQL queries with early top-8 batch emission and `TrackSilhouetteBuilder` caching, deferred startup `runCount` verification, and made `HistoryMapThumbnailRepository` main-thread lookups lock-free with `RGB_565` fast disk-cache probing prior to Room/GeoJSON reads.
+  - Loaded session photo pins and day notes concurrently with in-memory sidecar caches, decoupled initial `SessionDetailUiState` header/KPI rendering from `TrackPoint` analytics, unified point telemetry into a single linear scan, lazy-computed run elevation profiles on expansion, and reduced `buildProfileSamples` allocations from `O(N)` to `O(maxSamples)`.
+  - Unified `SeasonPassportCalculator` passes into a single shared background snapshot flow with cached session centroids, parallelized resort badge completion, and instant warm re-entry.
+
 ## [0.34.0] - 2026-12-24
 
 ### Added

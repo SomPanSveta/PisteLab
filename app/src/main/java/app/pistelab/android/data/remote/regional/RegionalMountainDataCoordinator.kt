@@ -51,6 +51,7 @@ import app.pistelab.android.domain.switzerland.SwissAvalancheRegion
 import app.pistelab.android.domain.switzerland.SwissStationsAndWebcams
 import app.pistelab.android.domain.switzerland.SwitzerlandStationsSnapshot
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -155,6 +156,88 @@ class RegionalMountainDataCoordinator @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
 
+    private data class TimedCacheEntry<T>(
+        val value: T,
+        val cachedAtEpochMs: Long
+    )
+
+    private val weatherMemoryCache = ConcurrentHashMap<String, TimedCacheEntry<RegionalWeatherResult>>()
+    private val avalancheMemoryCache = ConcurrentHashMap<String, TimedCacheEntry<RegionalAvalancheResult>>()
+    private val shmuAlertsMemoryCache = ConcurrentHashMap<String, TimedCacheEntry<ShmuAlertsSnapshot>>()
+
+    private fun buildLocationCacheKey(
+        prefix: String,
+        presetId: String?,
+        latitude: Double?,
+        longitude: Double?,
+        extra: String = ""
+    ): String {
+        val locPart = presetId ?: if (latitude != null && longitude != null && latitude.isFinite() && longitude.isFinite()) {
+            String.format(Locale.US, "%.2f_%.2f", latitude, longitude)
+        } else {
+            "unknown"
+        }
+        return "$prefix|$locPart|$extra"
+    }
+
+    /**
+     * Lock-free 0 ms memory peek for cached official mountain station readings across screens.
+     */
+    fun peekCachedWeatherStations(
+        country: ResortCountry,
+        preset: RegionalSkiResortPreset? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        maxCount: Int = 3
+    ): RegionalWeatherResult? {
+        val key = buildLocationCacheKey(
+            prefix = "wx_${country.isoCode}",
+            presetId = preset?.id,
+            latitude = latitude ?: preset?.latitude,
+            longitude = longitude ?: preset?.longitude,
+            extra = maxCount.toString()
+        )
+        return weatherMemoryCache[key]?.value
+    }
+
+    /**
+     * Lock-free 0 ms memory peek for cached EAWS avalanche bulletins across screens.
+     */
+    fun peekCachedAvalancheBulletin(
+        country: ResortCountry,
+        preset: RegionalSkiResortPreset? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        languageTag: String = Locale.getDefault().toLanguageTag()
+    ): RegionalAvalancheResult? {
+        val langPrefix = languageTag.trim().lowercase(Locale.ROOT).take(2)
+        val key = buildLocationCacheKey(
+            prefix = "av_${country.isoCode}",
+            presetId = preset?.id,
+            latitude = latitude ?: preset?.latitude,
+            longitude = longitude ?: preset?.longitude,
+            extra = langPrefix
+        )
+        return avalancheMemoryCache[key]?.value
+    }
+
+    /**
+     * Lock-free 0 ms memory peek for cached SHMÚ weather alerts across screens.
+     */
+    fun peekCachedSlovakiaWeatherAlerts(
+        presetId: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null
+    ): ShmuAlertsSnapshot? {
+        val key = buildLocationCacheKey(
+            prefix = "shmu_alerts",
+            presetId = presetId,
+            latitude = latitude,
+            longitude = longitude
+        )
+        return shmuAlertsMemoryCache[key]?.value
+    }
+
     /**
      * Fetches real-time official mountain weather stations for [country], returning `null` when
      * outside station coverage or when no readings could be loaded.
@@ -169,7 +252,20 @@ class RegionalMountainDataCoordinator @Inject constructor(
     ): RegionalWeatherResult? = withContext(ioDispatcher) {
         val effectiveLat = latitude ?: preset?.latitude
         val effectiveLon = longitude ?: preset?.longitude
-        when (country) {
+        val memKey = buildLocationCacheKey(
+            prefix = "wx_${country.isoCode}",
+            presetId = preset?.id,
+            latitude = effectiveLat,
+            longitude = effectiveLon,
+            extra = maxCount.toString()
+        )
+        val nowMs = System.currentTimeMillis()
+        if (!forceRefresh) {
+            weatherMemoryCache[memKey]
+                ?.takeIf { nowMs - it.cachedAtEpochMs <= WEATHER_MEM_TTL_MS }
+                ?.let { return@withContext it.value }
+        }
+        val loaded = when (country) {
             ResortCountry.SK -> {
                 shmuWeatherRepository.getStationsForResort(
                     preset = preset?.slovakPreset,
@@ -303,6 +399,13 @@ class RegionalMountainDataCoordinator @Inject constructor(
                     ?.let(RegionalWeatherResult::Croatia)
             }
         }
+        if (loaded != null) {
+            if (weatherMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {
+                weatherMemoryCache.clear()
+            }
+            weatherMemoryCache[memKey] = TimedCacheEntry(loaded, System.currentTimeMillis())
+        }
+        loaded
     }
 
     /**
@@ -319,7 +422,21 @@ class RegionalMountainDataCoordinator @Inject constructor(
     ): RegionalAvalancheResult? = withContext(ioDispatcher) {
         val effectiveLat = latitude ?: preset?.latitude
         val effectiveLon = longitude ?: preset?.longitude
-        when (country) {
+        val langPrefix = languageTag.trim().lowercase(Locale.ROOT).take(2)
+        val memKey = buildLocationCacheKey(
+            prefix = "av_${country.isoCode}",
+            presetId = preset?.id,
+            latitude = effectiveLat,
+            longitude = effectiveLon,
+            extra = langPrefix
+        )
+        val nowMs = System.currentTimeMillis()
+        if (!forceRefresh) {
+            avalancheMemoryCache[memKey]
+                ?.takeIf { nowMs - it.cachedAtEpochMs <= AVALANCHE_MEM_TTL_MS }
+                ?.let { return@withContext it.value }
+        }
+        val loaded = when (country) {
             ResortCountry.SK -> {
                 val region = SlovakResortCatalog.resolveAvalancheRegion(
                     preset = preset?.slovakPreset,
@@ -484,6 +601,13 @@ class RegionalMountainDataCoordinator @Inject constructor(
             // Croatia publishes no official daily EAWS / CAAMLv6 avalanche bulletin.
             ResortCountry.HR -> null
         }
+        if (loaded != null) {
+            if (avalancheMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {
+                avalancheMemoryCache.clear()
+            }
+            avalancheMemoryCache[memKey] = TimedCacheEntry(loaded, System.currentTimeMillis())
+        }
+        loaded
     }
 
     /**
@@ -497,11 +621,35 @@ class RegionalMountainDataCoordinator @Inject constructor(
         longitude: Double? = null,
         forceRefresh: Boolean = false
     ): ShmuAlertsSnapshot? = withContext(ioDispatcher) {
-        shmuAlertsRepository.getAlertsForResort(
+        val memKey = buildLocationCacheKey(
+            prefix = "shmu_alerts",
+            presetId = presetId,
+            latitude = latitude,
+            longitude = longitude
+        )
+        val nowMs = System.currentTimeMillis()
+        if (!forceRefresh) {
+            shmuAlertsMemoryCache[memKey]
+                ?.takeIf { nowMs - it.cachedAtEpochMs <= WEATHER_MEM_TTL_MS }
+                ?.let { return@withContext it.value }
+        }
+        val loaded = shmuAlertsRepository.getAlertsForResort(
             presetId = presetId,
             latitude = latitude,
             longitude = longitude,
             forceRefresh = forceRefresh
         ).getOrNull()?.takeIf { it.alerts.isNotEmpty() }
+        if (loaded != null) {
+            shmuAlertsMemoryCache[memKey] = TimedCacheEntry(loaded, System.currentTimeMillis())
+        } else if (forceRefresh) {
+            shmuAlertsMemoryCache.remove(memKey)
+        }
+        loaded
+    }
+
+    companion object {
+        private const val WEATHER_MEM_TTL_MS = 5L * 60L * 1_000L
+        private const val AVALANCHE_MEM_TTL_MS = 15L * 60L * 1_000L
+        private const val MAX_COORDINATOR_CACHE_ENTRIES = 64
     }
 }
