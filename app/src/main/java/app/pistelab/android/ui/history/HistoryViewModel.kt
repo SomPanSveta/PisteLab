@@ -172,6 +172,7 @@ data class PendingEditMetadataUi(
 
 @Immutable
 data class HistoryUiState(
+    val isInitialLoading: Boolean = true,
     val title: UiText = UiText.StringResource(R.string.history_screen_title),
     val totalSessionsText: UiText = UiText.pluralResource(R.plurals.sessions_count, 0, 0),
     val isImportingGpx: Boolean = false,
@@ -586,6 +587,7 @@ class HistoryViewModel @Inject constructor(
         val hasEffectiveListFilter = hasActiveFilter && completedSessions.isNotEmpty()
 
         return HistoryUiState(
+            isInitialLoading = false,
             title = UiText.StringResource(R.string.history_screen_title),
             totalSessionsText = UiText.pluralResource(
                 R.plurals.sessions_count,

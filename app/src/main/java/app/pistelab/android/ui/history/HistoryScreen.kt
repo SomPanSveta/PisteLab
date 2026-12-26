@@ -395,7 +395,7 @@ fun HistoryScreen(
                 }
             }
 
-            if (state.sessions.isEmpty()) {
+            if (!state.isInitialLoading && state.sessions.isEmpty()) {
                 item(key = "empty_state") {
                     BentoCard(
                         modifier = Modifier.padding(top = 4.dp),

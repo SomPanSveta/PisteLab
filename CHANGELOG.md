@@ -3,6 +3,14 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.34.2] - 2026-12-25
+
+### Fixed
+- **Bottom-Bar Tab Switching Layout Jump (`PisteLabNavHost`, `SnowForecastScreen`, `HistoryViewModel`, `HistoryScreen`)**:
+  - Removed `SnowForecastRoute` from `isEdgeToEdgeTopScreen` in `PisteLabAppScaffold` and zeroed nested `Scaffold`/`TopAppBar` window insets in `SnowForecastScreen` so all 4 bottom navigation tabs share identical top/bottom padding bounds without shifting vertically by the status-bar height during tab switches.
+  - Guarded `NavigationBarItem` clicks with `if (!selected)` to avoid redundant navigation on active-tab re-taps.
+  - Added `HistoryUiState.isInitialLoading` so `HistoryScreen` no longer flashes the empty-state card on Frame 1 before Room emits recorded sessions.
+
 ## [0.34.1] - 2026-12-25
 
 ### Changed

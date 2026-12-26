@@ -124,8 +124,7 @@ fun PisteLabAppScaffold(
         currentDestination?.hasRoute(ResortExplorerRoute::class) == true ||
         currentDestination?.hasRoute(OnboardingRoute::class) == true
     val isEdgeToEdgeTopScreen = currentDestination?.hasRoute(SessionDetailRoute::class) == true ||
-        currentDestination?.hasRoute(RunReplayRoute::class) == true ||
-        currentDestination?.hasRoute(SnowForecastRoute::class) == true
+        currentDestination?.hasRoute(RunReplayRoute::class) == true
 
     if (openSosEvents != null) {
         LaunchedEffect(openSosEvents) {
@@ -168,12 +167,14 @@ fun PisteLabAppScaffold(
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                                if (!selected) {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
                                 }
                             },
                             icon = {
