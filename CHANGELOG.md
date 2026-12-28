@@ -3,6 +3,14 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.34.3] - 2026-12-28
+
+### Fixed
+- **Startup Crash (`NullPointerException` in `CombineKt` / `LiveTrackingViewModel`)**:
+  - Moved `LiveTrackingViewModel`'s `init` block below all `Flow` property declarations (`fastPreferencesFlow`, `fastGearItemsFlow`, `offlineDownloadStateFlow`, `uiState`) so background coroutines launched on `defaultDispatcher` (specifically `observeChopokLinkGuard()`) can no longer race with `<init>` and pass a `null` `fastPreferencesFlow` into `combine(...)` on cold start.
+- **CI Crash Symbol Archiving (`.github/workflows/release-apk.yml`)**:
+  - Archived `app/build/outputs/mapping/githubRelease/mapping.txt` into the GitHub Actions build artifacts (`mapping-github-v*.txt`) for instant deobfuscation of GitHub release APK stack traces.
+
 ## [0.34.2] - 2026-12-25
 
 ### Fixed

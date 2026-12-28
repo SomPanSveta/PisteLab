@@ -168,6 +168,9 @@ jobs:
             "$KS_ALIAS"
 
           rm -f "$KS_FILE" "$ALIGNED_RELEASE" "$ALIGNED_WEAR_RELEASE"
+          if [[ -f "app/build/outputs/mapping/githubRelease/mapping.txt" ]]; then
+            cp "app/build/outputs/mapping/githubRelease/mapping.txt" "${OUT_DIR}/mapping-github-${TAG}.txt"
+          fi
           "$APKSIGNER" verify --print-certs "$RELEASE_OUT"
           "$APKSIGNER" verify --print-certs "$WEAR_RELEASE_OUT"
           jarsigner -verify "$PLAY_RELEASE_AAB_OUT"

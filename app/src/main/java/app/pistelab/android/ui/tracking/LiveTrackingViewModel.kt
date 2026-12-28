@@ -389,20 +389,6 @@ class LiveTrackingViewModel @Inject constructor(
     private val _events = Channel<LiveTrackingEvent>(capacity = Channel.BUFFERED)
     val events: Flow<LiveTrackingEvent> = _events.receiveAsFlow()
 
-    init {
-        refreshHardwareAndSystemFlagsAsync()
-        loadHistoricalMaxRunSpeed()
-        observePassivePreviewLocationWhileIdleAndResumed()
-        observePassivePreviewGnssWhileIdleAndResumed()
-        observeSheetDiagnosticsWhileOpen()
-        observeThrottledLiveMapPointsWhileResumed()
-        observeDailyStatsForGroupLeaderboard()
-        observeSessionStatusToResetPocketLock()
-        observeChopokLinkGuard()
-        observePreStartSlopeWeather()
-        observePreStartNearestResort()
-    }
-
     private val elapsedClockTickFlow: Flow<Long> = combine(
         trackingController.snapshot.map { it.status }.distinctUntilChanged(),
         isGpsDetailSheetOpenFlow
@@ -1356,6 +1342,23 @@ class LiveTrackingViewModel @Inject constructor(
             hasBarometer = hasHardwareBarometerFlow.value
         )
     )
+
+    // Keep init strictly below all Flow property declarations so background coroutines
+    // launched on defaultDispatcher (e.g. observeChopokLinkGuard -> fastPreferencesFlow)
+    // can never observe an uninitialized (null) Flow reference during construction.
+    init {
+        refreshHardwareAndSystemFlagsAsync()
+        loadHistoricalMaxRunSpeed()
+        observePassivePreviewLocationWhileIdleAndResumed()
+        observePassivePreviewGnssWhileIdleAndResumed()
+        observeSheetDiagnosticsWhileOpen()
+        observeThrottledLiveMapPointsWhileResumed()
+        observeDailyStatsForGroupLeaderboard()
+        observeSessionStatusToResetPocketLock()
+        observeChopokLinkGuard()
+        observePreStartSlopeWeather()
+        observePreStartNearestResort()
+    }
 
     private fun buildInitialFrameUiState(
         snap: LiveTelemetrySnapshot,

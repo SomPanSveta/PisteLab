@@ -52,8 +52,8 @@ android {
         applicationId = "app.pistelab.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 68
-        versionName = "0.34.2"
+        versionCode = 69
+        versionName = "0.34.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
