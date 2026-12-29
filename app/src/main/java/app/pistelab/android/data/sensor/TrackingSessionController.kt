@@ -52,6 +52,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1376,6 +1377,9 @@ class TrackingSessionController @Inject constructor(
             hasBarometerSamples = hasBarometerSamples
         )
         backgroundScope.launch {
+            // Allow foreground service teardown, sensor unregistration, UI sheet render,
+            // and GC to settle before kicking off Health Connect sync.
+            delay(POST_SAVE_ENRICHMENT_DELAY_MS)
             healthConnectManager.autoSyncSessionIfEnabled(finalSession.id)
         }
     }
@@ -1385,8 +1389,11 @@ class TrackingSessionController @Inject constructor(
         @Suppress("UNUSED_PARAMETER") classifiedPoints: List<TrackPoint>,
         @Suppress("UNUSED_PARAMETER") hasBarometerSamples: Boolean
     ) {
-        // 1. Immediate serialized enrichment (weather + DEM + OSM behind per-session mutex)
+        // 1. Deferred serialized enrichment (weather + DEM + OSM behind per-session mutex)
+        //    so long sessions do not trigger a second full-track Room read/write and Overpass
+        //    query on the exact millisecond foreground sensors and UI are tearing down.
         backgroundScope.launch {
+            delay(POST_SAVE_ENRICHMENT_DELAY_MS)
             val fullyEnriched = runCatching {
                 sessionEnrichmentCoordinator.enrichSession(sessionId)
             }.getOrDefault(false)
@@ -1772,5 +1779,6 @@ class TrackingSessionController @Inject constructor(
         private const val LIVE_OSM_RELOAD_DISTANCE_METERS = 2_000.0
         private const val LIVE_OSM_RETRY_COOLDOWN_MS = 60_000L
         private const val WATCH_HR_STALENESS_MS = 15_000L
+        private const val POST_SAVE_ENRICHMENT_DELAY_MS = 3_000L
     }
 }

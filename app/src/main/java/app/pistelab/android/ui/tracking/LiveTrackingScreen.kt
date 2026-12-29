@@ -42,6 +42,9 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -69,6 +72,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -77,7 +81,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pistelab.android.R
 import app.pistelab.android.data.sensor.RecordingLifecycleStatus
 import app.pistelab.android.domain.model.SkiMode
+import app.pistelab.android.ui.detail.StravaWebUploadGuideDialog
 import app.pistelab.android.ui.i18n.asString
+import app.pistelab.android.ui.settings.launchStravaCustomTab
 import app.pistelab.android.ui.map.SkiMapFullscreenDialog
 import app.pistelab.android.ui.status.ResortLiveStatusSheet
 import app.pistelab.android.ui.theme.BorderSubtle
@@ -107,6 +113,13 @@ fun LiveTrackingScreen(
     var showPreStartGearSheet by rememberSaveable { mutableStateOf(false) }
     var showGpsDetailSheet by rememberSaveable { mutableStateOf(false) }
     var showLiveStatusSheet by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val safStravaGpxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        viewModel.onSafStravaGpxCreated(uri)
+    }
 
     LaunchedEffect(showGpsDetailSheet) {
         viewModel.onGpsDetailSheetVisibilityChanged(showGpsDetailSheet)
@@ -118,11 +131,26 @@ fun LiveTrackingScreen(
         }
     }
 
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, context) {
         viewModel.events.collect { event ->
             when (event) {
                 is LiveTrackingEvent.OpenRecoveredSessionDetail -> {
                     onOpenSessionDetail(event.sessionId, false)
+                }
+                is LiveTrackingEvent.LaunchSafCreateGpxDocument -> {
+                    runCatching { safStravaGpxLauncher.launch(event.suggestedFileName) }
+                }
+                is LiveTrackingEvent.OpenExternalUrl -> {
+                    if (event.preferCustomTab) {
+                        launchStravaCustomTab(context, event.url)
+                    } else {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, event.url.toUri()))
+                        }
+                    }
+                }
+                is LiveTrackingEvent.ShowSnackbar -> {
+                    snackbarHostState.showSnackbar(event.message.asString(context))
                 }
             }
         }
@@ -331,6 +359,19 @@ fun LiveTrackingScreen(
                 }
             )
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                containerColor = SurfaceElevated,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 
     if (showLiveStatusSheet) {
@@ -415,10 +456,15 @@ fun LiveTrackingScreen(
         ) {
             PostSessionSummaryAndSnowSheet(
                 summary = state.postSessionSummary,
+                stravaState = state.postSessionStrava,
                 options = state.snowConditionOptions,
                 onSelectSnow = { condition ->
                     GloveHapticsHelper.tickAction(context)
                     viewModel.onSelectSnowCondition(condition)
+                },
+                onExportToStrava = { sessionId ->
+                    GloveHapticsHelper.tickAction(context)
+                    viewModel.onQuickExportToStrava(sessionId)
                 },
                 onOpenDetail = { sessionId, openSkiCard ->
                     GloveHapticsHelper.tickAction(context)
@@ -428,6 +474,19 @@ fun LiveTrackingScreen(
                 onDismiss = viewModel::onSkipSnowCondition
             )
         }
+    }
+
+    val activeWebDialog = state.postSessionStrava.webUploadDialog
+    if (activeWebDialog != null) {
+        StravaWebUploadGuideDialog(
+            dialog = activeWebDialog,
+            skipGuideEnabled = state.stravaWebSkipGuide,
+            onToggleSkipGuide = viewModel::onToggleStravaWebSkipGuide,
+            onOpenStravaUpload = viewModel::onLaunchStravaWebUploaderFromDialog,
+            onRecopyDescription = viewModel::onRecopyStravaWebDescriptionFromDialog,
+            onMarkUploaded = viewModel::onConfirmManualStravaUploaded,
+            onDismiss = viewModel::onDismissStravaWebUploadDialog
+        )
     }
 
     val recoveryPrompt = state.unfinishedSessionPrompt

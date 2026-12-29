@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -61,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -86,6 +88,7 @@ import app.pistelab.android.ui.theme.BorderSubtle
 import app.pistelab.android.ui.theme.GlacierCyan
 import app.pistelab.android.ui.theme.OnGlacierCyan
 import app.pistelab.android.ui.theme.PisteLabDimens
+import app.pistelab.android.ui.theme.RescueRed
 import app.pistelab.android.ui.theme.SignalAmber
 import app.pistelab.android.ui.theme.SurfaceCard
 import app.pistelab.android.ui.theme.SurfaceElevated
@@ -218,8 +221,10 @@ internal fun SavedSessionTransitionCard(
 @Composable
 internal fun PostSessionSummaryAndSnowSheet(
     summary: PostSessionSummaryUi?,
+    stravaState: PostSessionStravaUiState,
     options: List<SnowConditionOptionUi>,
     onSelectSnow: (SnowCondition) -> Unit,
+    onExportToStrava: (String) -> Unit,
     onOpenDetail: (String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -384,6 +389,68 @@ internal fun PostSessionSummaryAndSnowSheet(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            val stravaOrange = Color(0xFFFC4C02)
+            val isUploaded = summary.isUploadedToStrava
+            val stravaAccent = if (isUploaded) AlpineGreen else stravaOrange
+            OutlinedButton(
+                onClick = { onExportToStrava(summary.sessionId) },
+                enabled = !stravaState.isBusy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp),
+                shape = RoundedCornerShape(PisteLabDimens.CardCornerRadius),
+                border = BorderStroke(1.2.dp, stravaAccent.copy(alpha = 0.85f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = stravaAccent.copy(alpha = 0.14f),
+                    contentColor = stravaAccent
+                )
+            ) {
+                if (stravaState.isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = stravaAccent
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (isUploaded) {
+                            Icons.Outlined.CheckCircle
+                        } else {
+                            Icons.Outlined.CloudUpload
+                        },
+                        contentDescription = null,
+                        tint = stravaAccent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        stravaState.isBusy -> {
+                            stravaState.statusText?.asString()
+                                ?: stringResource(R.string.export_strava_progress_generating)
+                        }
+                        isUploaded -> stringResource(R.string.export_strava_open_activity)
+                        else -> stringResource(R.string.session_action_upload_to_strava)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = stravaAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (stravaState.errorText != null) {
+                Text(
+                    text = stravaState.errorText.asString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = RescueRed,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

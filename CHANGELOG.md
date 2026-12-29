@@ -3,6 +3,19 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.35.0] - 2026-12-29
+
+### Added
+- **1-Click Strava Export Immediately After Saving an Activity (`PostSessionSummaryAndSnowSheet`, `LiveTrackingViewModel`, `LiveTrackingScreen`)**:
+  - Added a prominent 1-tap **Upload to Strava** button directly inside the post-session summary sheet shown right after finishing and saving a ski day.
+  - When Strava Direct OAuth API is connected, 1 tap uploads the clean GPX track straight to Strava with live inline progress and switches the button to **Open on Strava** upon completion.
+  - When Direct API is not connected, 1 tap launches the free Assisted Strava Web GPX upload (saves the clean GPX, copies the localized ski summary to clipboard, and opens Strava's upload page).
+
+### Changed
+- **Safer Post-Save Resource Teardown & Cross-Country Enrichment Guard (`TrackingSessionController`, `SessionEnrichmentCoordinator`)**:
+  - Added a 3-second settle delay after saving an activity before launching online weather/DEM/OSM enrichment and Health Connect auto-sync so foreground service teardown, sensor unregistration, UI summary rendering, and GC complete cleanly without double RAM/SQLite spikes.
+  - Skipped automatic alpine OSM piste-difficulty matching for flat/rolling Nordic disciplines (`CROSS_COUNTRY`, `SNOWSHOE`) to avoid oversized Overpass bounding-box queries on long cross-country loops.
+
 ## [0.34.3] - 2026-12-28
 
 ### Fixed

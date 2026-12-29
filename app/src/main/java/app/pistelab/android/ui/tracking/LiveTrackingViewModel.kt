@@ -1,6 +1,7 @@
 package app.pistelab.android.ui.tracking
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,6 +11,14 @@ import app.pistelab.android.data.remote.offline.OfflineDownloadProgressState
 import app.pistelab.android.data.remote.offline.ResortOfflineManager
 import app.pistelab.android.data.remote.slovakia.ShmuWeatherRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
+import app.pistelab.android.data.remote.strava.PreparedStravaWebUpload
+import app.pistelab.android.data.remote.strava.StravaAuthManager
+import app.pistelab.android.data.remote.strava.StravaUploadError
+import app.pistelab.android.data.remote.strava.StravaUploadManager
+import app.pistelab.android.data.remote.strava.StravaUploadOutcome
+import app.pistelab.android.data.remote.strava.StravaUploadProgress
+import app.pistelab.android.data.remote.strava.StravaWebUploadCoordinator
+import app.pistelab.android.data.remote.strava.StravaWebUploadPrepOutcome
 import app.pistelab.android.data.remote.weather.OpenMeteoApi
 import app.pistelab.android.data.sensor.BarometerDataSource
 import app.pistelab.android.data.sensor.BleHeartRateDataSource
@@ -38,6 +47,7 @@ import app.pistelab.android.domain.engine.EnduranceStatus
 import app.pistelab.android.domain.engine.GeoMath
 import app.pistelab.android.domain.engine.LiveDayProfileSummary
 import app.pistelab.android.domain.engine.LiveElevationProfileCalculator
+import app.pistelab.android.domain.export.GpxExportMode
 import app.pistelab.android.domain.group.GroupLeaderboardCalculator
 import app.pistelab.android.domain.group.GroupMeetupPin
 import app.pistelab.android.domain.model.ActivityState
@@ -58,6 +68,8 @@ import app.pistelab.android.domain.slovakia.ChopokLinkAlert
 import app.pistelab.android.domain.slovakia.ChopokLinkGuard
 import app.pistelab.android.domain.slovakia.ChopokSide
 import app.pistelab.android.domain.status.ResortLiveStatusSnapshot
+import app.pistelab.android.ui.detail.StravaWebDialogPhase
+import app.pistelab.android.ui.detail.StravaWebUploadDialogUi
 import app.pistelab.android.ui.group.GroupMeetupBannerUi
 import app.pistelab.android.ui.group.buildMeetupBannerUi
 import app.pistelab.android.ui.group.buildMeetupMapPin
@@ -94,6 +106,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -102,6 +115,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class ActiveTrackingViewMode {
@@ -167,7 +181,19 @@ data class PostSessionSummaryUi(
     val verticalDrop: FormattedQuantity,
     val maxSpeed: FormattedQuantity,
     val runsCountText: UiText,
-    val selectedSnowCondition: SnowCondition?
+    val selectedSnowCondition: SnowCondition?,
+    val isUploadedToStrava: Boolean = false,
+    val isDirectStravaActivity: Boolean = false,
+    val stravaTargetUrl: String? = null
+)
+
+@Immutable
+data class PostSessionStravaUiState(
+    val isBusy: Boolean = false,
+    val statusText: UiText? = null,
+    val errorText: UiText? = null,
+    val webUploadDialog: StravaWebUploadDialogUi? = null,
+    val webUploadTargetSessionId: String? = null
 )
 
 @Immutable
@@ -205,6 +231,9 @@ data class PreStartNearestResortUi(
 
 sealed interface LiveTrackingEvent {
     data class OpenRecoveredSessionDetail(val sessionId: String) : LiveTrackingEvent
+    data class LaunchSafCreateGpxDocument(val suggestedFileName: String) : LiveTrackingEvent
+    data class OpenExternalUrl(val url: String, val preferCustomTab: Boolean = true) : LiveTrackingEvent
+    data class ShowSnackbar(val message: UiText) : LiveTrackingEvent
 }
 
 @Immutable
@@ -270,6 +299,8 @@ data class LiveTrackingUiState(
     val groupMeetupBanner: GroupMeetupBannerUi? = null,
     val showSnowConditionSheet: Boolean = false,
     val postSessionSummary: PostSessionSummaryUi? = null,
+    val postSessionStrava: PostSessionStravaUiState = PostSessionStravaUiState(),
+    val stravaWebSkipGuide: Boolean = false,
     val recentlySavedSessionId: String? = null,
     val carDriveAlertStartTimestampMs: Long? = null,
     val chopokLinkAlert: ChopokLinkAlertUi? = null,
@@ -338,6 +369,9 @@ class LiveTrackingViewModel @Inject constructor(
     private val resortLiveStatusRepository: DaggerLazy<ResortLiveStatusRepository>,
     private val shmuWeatherRepository: DaggerLazy<ShmuWeatherRepository>,
     private val openMeteoApi: DaggerLazy<OpenMeteoApi>,
+    private val stravaAuthManager: DaggerLazy<StravaAuthManager>,
+    private val stravaUploadManager: DaggerLazy<StravaUploadManager>,
+    private val stravaWebUploadCoordinator: DaggerLazy<StravaWebUploadCoordinator>,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
@@ -380,6 +414,8 @@ class LiveTrackingViewModel @Inject constructor(
     private var lastNearestResortPresetId: String? = cachedNearestResortPresetId
     private var lastNearestResortFetchMs: Long = cachedNearestResortFetchedAtMs
     private val dismissedChopokAlertKeysFlow = MutableStateFlow<Set<String>>(emptySet())
+    private val postSessionStravaFlow = MutableStateFlow(PostSessionStravaUiState())
+    private var pendingSafStravaUpload: Pair<String, StravaWebUploadPrepOutcome.RequiresSafDocument>? = null
     private var chopokSessionHomeSide: ChopokSide? = null
     private var cachedJasnaLiveSnapshot: ResortLiveStatusSnapshot? = null
     private var cachedChopokWindMps: Float? = null
@@ -932,6 +968,7 @@ class LiveTrackingViewModel @Inject constructor(
         val postSessionSummaryUi = snap.pendingSnowTagSessionId?.let { pendingId ->
             val saved = ext.pendingSummarySession
             if (saved != null) {
+                val stravaId = saved.stravaActivityId
                 PostSessionSummaryUi(
                     sessionId = saved.id,
                     cleanDistance = UnitFormatter.formatDistance(
@@ -951,7 +988,11 @@ class LiveTrackingViewModel @Inject constructor(
                         saved.runCount,
                         saved.runCount
                     ),
-                    selectedSnowCondition = saved.snowCondition
+                    selectedSnowCondition = saved.snowCondition,
+                    isUploadedToStrava = stravaId != null,
+                    isDirectStravaActivity = stravaId != null &&
+                        stravaId != StravaWebUploadCoordinator.STRAVA_MANUAL_UPLOAD_ID,
+                    stravaTargetUrl = stravaId?.let { StravaWebUploadCoordinator.resolveStravaTargetUrl(it) }
                 )
             } else {
                 PostSessionSummaryUi(
@@ -1298,6 +1339,7 @@ class LiveTrackingViewModel @Inject constructor(
             ),
             showSnowConditionSheet = snap.pendingSnowTagSessionId != null,
             postSessionSummary = postSessionSummaryUi,
+            stravaWebSkipGuide = prefs.stravaWebSkipGuide,
             recentlySavedSessionId = snap.recentlySavedSessionId,
             carDriveAlertStartTimestampMs = snap.carDriveAlertStartTimestampMs,
             unfinishedSessionPrompt = unfinishedPromptUi,
@@ -1326,6 +1368,9 @@ class LiveTrackingViewModel @Inject constructor(
         }
         .combine(preStartNearestResortFlow) { state, nearestResort ->
             state.copy(preStartNearestResort = nearestResort)
+        }
+        .combine(postSessionStravaFlow) { state, stravaState ->
+            state.copy(postSessionStrava = stravaState)
         }
         .flowOn(defaultDispatcher)
         .stateIn(
@@ -1807,12 +1852,287 @@ class LiveTrackingViewModel @Inject constructor(
     }
 
     fun onSkipSnowCondition() {
+        postSessionStravaFlow.update {
+            it.copy(errorText = null, statusText = null)
+        }
         trackingController.dismissSnowConditionPrompt()
     }
 
     fun onClosePostSessionSummaryAndOpenDetail() {
+        postSessionStravaFlow.update {
+            it.copy(errorText = null, statusText = null)
+        }
         trackingController.dismissSnowConditionPrompt()
         trackingController.dismissRecentlySavedSessionBanner()
+    }
+
+    /**
+     * 1-click Strava export directly from the post-save summary sheet:
+     * - Already uploaded -> opens the activity on Strava immediately.
+     * - Direct Strava OAuth API connected -> uploads directly via API with inline progress.
+     * - Otherwise -> runs the free Assisted Strava Web GPX upload (saves clean GPX, copies
+     *   localized summary to clipboard, and opens Strava upload page).
+     */
+    fun onQuickExportToStrava(sessionId: String) {
+        if (sessionId.isBlank() || postSessionStravaFlow.value.isBusy) return
+        viewModelScope.launch(defaultDispatcher) {
+            val repo = skiSessionRepository.get()
+            val session = repo.getSessionById(sessionId) ?: return@launch
+            val existingStravaId = session.stravaActivityId
+            if (existingStravaId != null) {
+                val targetUrl = StravaWebUploadCoordinator.resolveStravaTargetUrl(existingStravaId)
+                if (!targetUrl.isNullOrBlank()) {
+                    val useCustomTab = existingStravaId == StravaWebUploadCoordinator.STRAVA_MANUAL_UPLOAD_ID
+                    _events.trySend(
+                        LiveTrackingEvent.OpenExternalUrl(
+                            url = targetUrl,
+                            preferCustomTab = useCustomTab
+                        )
+                    )
+                }
+                return@launch
+            }
+
+            postSessionStravaFlow.update {
+                it.copy(
+                    isBusy = true,
+                    statusText = UiText.StringResource(R.string.export_strava_progress_generating),
+                    errorText = null
+                )
+            }
+
+            val points = repo.getTrackPoints(sessionId)
+            val segments = repo.getSegmentsForSession(sessionId)
+            val prefs = userPreferencesRepository.userPreferences.first()
+            val isDirectApiConnected = runCatching {
+                stravaAuthManager.get().connectionState.first().isConnected
+            }.getOrDefault(false)
+
+            if (isDirectApiConnected) {
+                val outcome = stravaUploadManager.get().uploadSession(
+                    session = session,
+                    points = points,
+                    segments = segments,
+                    mode = GpxExportMode.FULL_DAY,
+                    preferences = prefs,
+                    onProgress = { progress ->
+                        val statusUi = when (progress) {
+                            StravaUploadProgress.GeneratingGpx -> UiText.StringResource(
+                                R.string.export_strava_progress_generating
+                            )
+                            StravaUploadProgress.UploadingGpx -> UiText.StringResource(
+                                R.string.export_strava_progress_uploading
+                            )
+                            is StravaUploadProgress.PollingStatus -> UiText.StringResource(
+                                resId = R.string.export_strava_progress_polling,
+                                args = listOf(progress.attempt, progress.maxAttempts)
+                            )
+                        }
+                        postSessionStravaFlow.update { it.copy(statusText = statusUi) }
+                    }
+                )
+                when (outcome) {
+                    is StravaUploadOutcome.Success -> {
+                        postSessionStravaFlow.update {
+                            it.copy(isBusy = false, statusText = null, errorText = null)
+                        }
+                        _events.trySend(
+                            LiveTrackingEvent.ShowSnackbar(
+                                UiText.StringResource(R.string.export_strava_uploaded_status)
+                            )
+                        )
+                    }
+                    is StravaUploadOutcome.Failure -> {
+                        postSessionStravaFlow.update {
+                            it.copy(
+                                isBusy = false,
+                                statusText = null,
+                                errorText = mapStravaUploadError(outcome.error)
+                            )
+                        }
+                    }
+                }
+            } else {
+                when (
+                    val outcome = stravaWebUploadCoordinator.get().prepareAssistedWebUpload(
+                        session = session,
+                        points = points,
+                        segments = segments,
+                        mode = GpxExportMode.FULL_DAY,
+                        preferences = prefs
+                    )
+                ) {
+                    is StravaWebUploadPrepOutcome.Ready -> {
+                        presentPreparedStravaWebUpload(sessionId, outcome.prepared)
+                    }
+                    is StravaWebUploadPrepOutcome.RequiresSafDocument -> {
+                        pendingSafStravaUpload = sessionId to outcome
+                        postSessionStravaFlow.update {
+                            it.copy(isBusy = false, statusText = null, errorText = null)
+                        }
+                        _events.trySend(
+                            LiveTrackingEvent.LaunchSafCreateGpxDocument(outcome.payload.fileName)
+                        )
+                    }
+                    StravaWebUploadPrepOutcome.EmptyTrack -> {
+                        postSessionStravaFlow.update {
+                            it.copy(
+                                isBusy = false,
+                                statusText = null,
+                                errorText = UiText.StringResource(R.string.export_error_empty_track)
+                            )
+                        }
+                    }
+                    StravaWebUploadPrepOutcome.PayloadTooLarge -> {
+                        postSessionStravaFlow.update {
+                            it.copy(
+                                isBusy = false,
+                                statusText = null,
+                                errorText = UiText.StringResource(R.string.export_error_payload_too_large)
+                            )
+                        }
+                    }
+                    StravaWebUploadPrepOutcome.SaveFailed -> {
+                        postSessionStravaFlow.update {
+                            it.copy(
+                                isBusy = false,
+                                statusText = null,
+                                errorText = UiText.StringResource(R.string.export_downloads_save_failed)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun onSafStravaGpxCreated(uri: Uri?) {
+        val pending = pendingSafStravaUpload
+        pendingSafStravaUpload = null
+        if (uri == null || pending == null) return
+        val (targetSessionId, req) = pending
+        viewModelScope.launch(defaultDispatcher) {
+            when (val res = stravaWebUploadCoordinator.get().completeSafWebUpload(uri, req)) {
+                is StravaWebUploadPrepOutcome.Ready -> {
+                    presentPreparedStravaWebUpload(targetSessionId, res.prepared)
+                }
+                else -> {
+                    _events.trySend(
+                        LiveTrackingEvent.ShowSnackbar(
+                            UiText.StringResource(R.string.export_downloads_save_failed)
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun presentPreparedStravaWebUpload(
+        sessionId: String,
+        prepared: PreparedStravaWebUpload
+    ) {
+        val initialPhase = if (prepared.skipGuideAndOpenDirectly) {
+            StravaWebDialogPhase.AWAITING_CONFIRMATION
+        } else {
+            StravaWebDialogPhase.PRE_LAUNCH_GUIDE
+        }
+        postSessionStravaFlow.update {
+            it.copy(
+                isBusy = false,
+                statusText = null,
+                errorText = null,
+                webUploadTargetSessionId = sessionId,
+                webUploadDialog = StravaWebUploadDialogUi(
+                    phase = initialPhase,
+                    savedDisplayPath = prepared.savedGpx.displayPath,
+                    copiedDescription = prepared.copiedDescription,
+                    uploadUrl = prepared.uploadUrl
+                )
+            )
+        }
+        if (prepared.skipGuideAndOpenDirectly) {
+            _events.trySend(
+                LiveTrackingEvent.OpenExternalUrl(
+                    url = prepared.uploadUrl,
+                    preferCustomTab = true
+                )
+            )
+        }
+    }
+
+    fun onToggleStravaWebSkipGuide(enabled: Boolean) {
+        viewModelScope.launch(defaultDispatcher) {
+            userPreferencesRepository.setStravaWebSkipGuide(enabled)
+        }
+    }
+
+    fun onLaunchStravaWebUploaderFromDialog() {
+        val currentDialog = postSessionStravaFlow.value.webUploadDialog ?: return
+        postSessionStravaFlow.update {
+            it.copy(
+                webUploadDialog = currentDialog.copy(
+                    phase = StravaWebDialogPhase.AWAITING_CONFIRMATION
+                )
+            )
+        }
+        _events.trySend(
+            LiveTrackingEvent.OpenExternalUrl(
+                url = currentDialog.uploadUrl,
+                preferCustomTab = true
+            )
+        )
+    }
+
+    fun onRecopyStravaWebDescriptionFromDialog() {
+        val currentDialog = postSessionStravaFlow.value.webUploadDialog ?: return
+        stravaWebUploadCoordinator.get().recopySummaryToClipboard(currentDialog.copiedDescription)
+        _events.trySend(
+            LiveTrackingEvent.ShowSnackbar(
+                UiText.StringResource(R.string.export_strava_web_copied_check)
+            )
+        )
+    }
+
+    fun onConfirmManualStravaUploaded() {
+        val targetId = postSessionStravaFlow.value.webUploadTargetSessionId ?: return
+        postSessionStravaFlow.update {
+            it.copy(webUploadDialog = null, webUploadTargetSessionId = null)
+        }
+        viewModelScope.launch(defaultDispatcher) {
+            stravaWebUploadCoordinator.get().markSessionUploadedManually(targetId)
+            _events.trySend(
+                LiveTrackingEvent.ShowSnackbar(
+                    UiText.StringResource(R.string.export_strava_marked_uploaded_snackbar)
+                )
+            )
+        }
+    }
+
+    fun onDismissStravaWebUploadDialog() {
+        postSessionStravaFlow.update {
+            it.copy(webUploadDialog = null, webUploadTargetSessionId = null)
+        }
+    }
+
+    private fun mapStravaUploadError(error: StravaUploadError): UiText = when (error) {
+        StravaUploadError.MissingCredentials -> UiText.StringResource(R.string.settings_strava_missing_keys_note)
+        StravaUploadError.Unauthorized -> UiText.StringResource(R.string.export_error_unauthorized)
+        StravaUploadError.NetworkOffline -> UiText.StringResource(R.string.export_error_offline)
+        StravaUploadError.RateLimited -> UiText.StringResource(R.string.export_error_rate_limited)
+        StravaUploadError.EmptyTrack -> UiText.StringResource(R.string.export_error_empty_track)
+        is StravaUploadError.DuplicateActivity -> UiText.StringResource(R.string.export_error_duplicate)
+        is StravaUploadError.ProcessingTimeout -> UiText.StringResource(R.string.export_error_timeout)
+        is StravaUploadError.ProcessingFailed -> {
+            val msg = error.serverMessage?.trim()?.takeIf { it.isNotEmpty() }
+            if (msg != null) {
+                UiText.StringResource(
+                    resId = R.string.export_error_processing_failed_detail,
+                    args = listOf(msg)
+                )
+            } else {
+                UiText.StringResource(R.string.export_error_processing_failed)
+            }
+        }
     }
 
     fun onDismissSavedSessionBanner() {

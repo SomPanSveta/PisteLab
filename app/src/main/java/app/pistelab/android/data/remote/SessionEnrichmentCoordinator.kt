@@ -127,13 +127,16 @@ class SessionEnrichmentCoordinator @Inject constructor(
                 }
             }
 
-            // 4. OSM Piste & Lift matching (safe now that segment UUIDs are finalized)
+            // 4. OSM Piste & Lift matching (safe now that segment UUIDs are finalized).
+            // Skip automatic alpine piste matching for flat/rolling Nordic disciplines
+            // (CROSS_COUNTRY, SNOWSHOE) so long 15-30 km loops do not fire huge Overpass queries.
             val latestSession = skiSessionRepository.getSessionById(sessionId) ?: return@withLock true
             val latestSegments = skiSessionRepository.getSegmentsForSession(sessionId)
             val skiDifficulties = latestSegments
                 .filter { it.type == SegmentType.SKIING && it.runNumber != null }
                 .map { it.pisteDifficulty }
             val needsOsm = !latestSession.isRecording &&
+                !latestSession.mode.isContinuousEndurance &&
                 OsmAutoMatchPolicy.needsMatching(skiDifficulties)
             if (needsOsm) {
                 val osmResult = osmPisteMatchingService.matchSession(sessionId)
@@ -165,7 +168,8 @@ class SessionEnrichmentCoordinator @Inject constructor(
             val skiDifficulties = segments
                 .filter { it.type == SegmentType.SKIING && it.runNumber != null }
                 .map { it.pisteDifficulty }
-            val needsOsm = OsmAutoMatchPolicy.needsMatching(skiDifficulties)
+            val needsOsm = !session.mode.isContinuousEndurance &&
+                OsmAutoMatchPolicy.needsMatching(skiDifficulties)
             if (missingWeather || needsOsm) {
                 candidates.add(session.id)
             }
