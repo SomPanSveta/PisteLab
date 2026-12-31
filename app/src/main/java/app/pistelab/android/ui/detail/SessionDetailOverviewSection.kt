@@ -79,6 +79,8 @@ import app.pistelab.android.domain.model.SessionPhotoPin
 import app.pistelab.android.domain.model.SkiMode
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
+import app.pistelab.android.ui.components.PisteDistributionBentoCard
+import app.pistelab.android.ui.components.PisteDistributionUi
 import app.pistelab.android.ui.components.BentoKpiMetric
 import app.pistelab.android.ui.i18n.SkiModeUiMapper
 import app.pistelab.android.ui.i18n.UnitFormatter
@@ -812,7 +814,7 @@ private fun EfficiencyStateItem(
 
 @Composable
 internal fun CompactOsmBentoCard(
-    breakdown: List<DifficultyBreakdownItemUi>,
+    distribution: PisteDistributionUi?,
     matchedLiftsText: String?,
     isMatchingOsm: Boolean,
     osmStatusText: String?,
@@ -820,7 +822,7 @@ internal fun CompactOsmBentoCard(
     onMatchOsmClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (breakdown.isEmpty()) {
+    if (distribution == null || distribution.isEmpty) {
         // Slim 1-row interactive CTA bar when not yet OSM-matched
         BentoCard(
             modifier = modifier,
@@ -889,121 +891,16 @@ internal fun CompactOsmBentoCard(
         return
     }
 
-    // Full regional difficulty breakdown once matched
-    BentoCard(modifier = modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.detail_difficulty_card_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                IconButton(
-                    onClick = onMatchOsmClick,
-                    enabled = !isMatchingOsm,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    if (isMatchingOsm) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = GlacierCyan
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = stringResource(R.string.detail_osm_match_action),
-                            tint = GlacierCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(12.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceElevated),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                breakdown.forEach { item ->
-                    if (item.fraction > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .weight(item.fraction.coerceAtLeast(0.02f))
-                                .fillMaxHeight()
-                                .background(
-                                    adaptPisteColorForSurface(
-                                        item.visualSpec.chartColor,
-                                        LocalPisteLabPalette.current.isDark
-                                    )
-                                )
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                breakdown.forEach { item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            PisteShapeMarker(
-                                spec = item.visualSpec,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Text(
-                                text = item.visualSpec.label.asString(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Text(
-                            text = stringResource(
-                                R.string.detail_time_percent_format,
-                                item.distance.toUiText().asString(),
-                                item.percentage
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            if (!matchedLiftsText.isNullOrBlank()) {
-                BentoHairlineDivider()
-                Text(
-                    text = matchedLiftsText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    // Full OLED donut + per-difficulty speed & distance breakdown once matched
+    PisteDistributionBentoCard(
+        distribution = distribution,
+        title = stringResource(R.string.detail_difficulty_card_title),
+        isRefreshing = isMatchingOsm,
+        onRefreshClick = onMatchOsmClick,
+        refreshContentDescription = stringResource(R.string.detail_osm_match_action),
+        footerText = matchedLiftsText,
+        modifier = modifier
+    )
 }
 
 @Composable

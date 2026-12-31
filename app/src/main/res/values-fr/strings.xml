@@ -1612,4 +1612,5 @@
     <string name="day_note_preset_bluebird">Grand ciel bleu</string>
     <string name="day_note_preset_first_tracks">Premières traces</string>
     <string name="day_note_preset_groomers">Pistes fraîchement damées</string>
+    <string name="piste_distribution_dist_avg_format">%1$s • %2$s moy.</string>
 </resources>

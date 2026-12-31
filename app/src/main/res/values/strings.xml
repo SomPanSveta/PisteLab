@@ -1624,4 +1624,6 @@
     <string name="day_note_preset_bluebird">Bluebird day</string>
     <string name="day_note_preset_first_tracks">First tracks</string>
     <string name="day_note_preset_groomers">Fresh groomers</string>
+    <string name="piste_distribution_percent_format" translatable="false" tools:ignore="PluralsCandidate">%1$d%%</string>
+    <string name="piste_distribution_dist_avg_format">%1$s • %2$s avg</string>
 </resources>

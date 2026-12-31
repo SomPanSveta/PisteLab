@@ -1627,4 +1627,5 @@
     <string name="day_note_preset_bluebird">Sončen dan</string>
     <string name="day_note_preset_first_tracks">Prva sled</string>
     <string name="day_note_preset_groomers">Svež rebrast sneg</string>
+    <string name="piste_distribution_dist_avg_format">%1$s • %2$s povpr.</string>
 </resources>

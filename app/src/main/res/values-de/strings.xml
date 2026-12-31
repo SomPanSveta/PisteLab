@@ -1599,4 +1599,5 @@
     <string name="day_note_preset_bluebird">Kaiserwetter</string>
     <string name="day_note_preset_first_tracks">Erste Spur</string>
     <string name="day_note_preset_groomers">Frische Pisten</string>
+    <string name="piste_distribution_dist_avg_format">%1$s • %2$s Ø</string>
 </resources>

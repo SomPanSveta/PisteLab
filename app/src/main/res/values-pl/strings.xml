@@ -1625,4 +1625,5 @@
     <string name="day_note_preset_bluebird">Lampa na stoku</string>
     <string name="day_note_preset_first_tracks">Pierwszy ślad</string>
     <string name="day_note_preset_groomers">Świeży sztruks</string>
+    <string name="piste_distribution_dist_avg_format">%1$s • %2$s śr.</string>
 </resources>

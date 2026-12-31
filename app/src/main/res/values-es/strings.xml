@@ -1612,4 +1612,5 @@
     <string name="day_note_preset_bluebird">Día de cielo azul</string>
     <string name="day_note_preset_first_tracks">Primeras huellas</string>
     <string name="day_note_preset_groomers">Pistas recién pisadas</string>
+    <string name="piste_distribution_dist_avg_format">%1$s • %2$s med.</string>
 </resources>

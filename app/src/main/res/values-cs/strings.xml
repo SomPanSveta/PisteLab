@@ -1625,4 +1625,5 @@
     <string name="day_note_preset_bluebird">Azuro na svahu</string>
     <string name="day_note_preset_first_tracks">První stopa</string>
     <string name="day_note_preset_groomers">Čerstvý manšestr</string>
+    <string name="piste_distribution_dist_avg_format">%1$s • %2$s prům.</string>
 </resources>

@@ -36,6 +36,7 @@ import app.pistelab.android.domain.engine.HeartRateZone
 import app.pistelab.android.domain.engine.HeartRateZoneCalculator
 import app.pistelab.android.domain.engine.HeartRateZonesSummary
 import app.pistelab.android.domain.engine.MetricsCalculator
+import app.pistelab.android.domain.engine.PisteDifficultyStatsCalculator
 import app.pistelab.android.domain.engine.PisteLeaderboardCalculator
 import app.pistelab.android.domain.engine.RunGroupingEngine
 import app.pistelab.android.domain.engine.TrimProcessor
@@ -59,6 +60,8 @@ import app.pistelab.android.domain.repository.UserPreferencesRepository
 import app.pistelab.android.ui.history.HistoryFilterEngine
 import app.pistelab.android.ui.history.TrackSilhouetteBuilder
 import app.pistelab.android.ui.history.TrackSilhouetteUi
+import app.pistelab.android.ui.components.PisteDistributionUi
+import app.pistelab.android.ui.components.toUi
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.PisteDifficultyMapper
 import app.pistelab.android.ui.i18n.PisteVisualSpec
@@ -136,15 +139,6 @@ sealed interface SessionDetailEvent {
     data class ShowSnackbar(val message: UiText) : SessionDetailEvent
     data object NavigateBackAfterDelete : SessionDetailEvent
 }
-
-@Immutable
-data class DifficultyBreakdownItemUi(
-    val key: String,
-    val visualSpec: PisteVisualSpec,
-    val distance: FormattedQuantity,
-    val fraction: Float,
-    val percentage: Int
-)
 
 @Immutable
 data class PisteDaySummaryUi(
@@ -300,7 +294,7 @@ data class SessionDetailUiState(
     val dayAvgTurnDurationFormatted: String? = null,
     val maxLateralGFormatted: String? = null,
     val maxLateralGSubText: UiText? = null,
-    val difficultyBreakdown: List<DifficultyBreakdownItemUi> = emptyList(),
+    val pisteDistribution: PisteDistributionUi? = null,
     val topPistes: List<PisteDaySummaryUi> = emptyList(),
     val topLifts: List<LiftDaySummaryUi> = emptyList(),
     val matchedLiftsText: UiText? = null,
@@ -896,7 +890,7 @@ class SessionDetailViewModel @Inject constructor(
         val runItems: List<RunDetailItemUi> = emptyList(),
         val fullDescentItems: List<RunDetailItemUi> = emptyList(),
         val canExportSkiingOnly: Boolean = false,
-        val difficultyItems: List<DifficultyBreakdownItemUi> = emptyList(),
+        val pisteDistribution: PisteDistributionUi? = null,
         val matchedLiftsUi: UiText? = null,
         val totalTurnsNum: Int? = null,
         val totalTurnsUi: UiText? = null,
@@ -1148,11 +1142,13 @@ class SessionDetailViewModel @Inject constructor(
             )
         }
 
-        val difficultyItems = buildDifficultyBreakdown(
-            easyMeters = session.easyDistanceMeters,
-            intermediateMeters = session.intermediateDistanceMeters,
-            advancedMeters = session.advancedDistanceMeters,
-            freerideMeters = session.freerideDistanceMeters,
+        val pisteDistributionUi = PisteDifficultyStatsCalculator.compute(
+            segments = validSkiRuns,
+            fallbackEasyMeters = session.easyDistanceMeters,
+            fallbackIntermediateMeters = session.intermediateDistanceMeters,
+            fallbackAdvancedMeters = session.advancedDistanceMeters,
+            fallbackFreerideMeters = session.freerideDistanceMeters
+        ).toUi(
             measurement = measurement,
             schemePreference = prefs.pisteColorScheme,
             latitude = firstPt?.latitude,
@@ -1385,7 +1381,7 @@ class SessionDetailViewModel @Inject constructor(
             runItems = runItems,
             fullDescentItems = fullDescentItems,
             canExportSkiingOnly = canExportSkiingOnly,
-            difficultyItems = difficultyItems,
+            pisteDistribution = pisteDistributionUi,
             matchedLiftsUi = matchedLiftsUi,
             totalTurnsNum = totalTurnsNum,
             totalTurnsUi = totalTurnsUi,
@@ -1612,7 +1608,7 @@ class SessionDetailViewModel @Inject constructor(
             dayAvgTurnDurationFormatted = analytics.dayAvgTurnDurFormatted,
             maxLateralGFormatted = analytics.peakGFormatted,
             maxLateralGSubText = analytics.maxLateralGSubUi,
-            difficultyBreakdown = analytics.difficultyItems,
+            pisteDistribution = analytics.pisteDistribution,
             topPistes = analytics.topPistesUi,
             topLifts = analytics.topLiftsUi,
             matchedLiftsText = analytics.matchedLiftsUi,
@@ -2359,46 +2355,6 @@ class SessionDetailViewModel @Inject constructor(
             resId = R.string.detail_osm_debug_error_format,
             args = listOf(base, debugDetail)
         )
-    }
-
-    private fun buildDifficultyBreakdown(
-        easyMeters: Double,
-        intermediateMeters: Double,
-        advancedMeters: Double,
-        freerideMeters: Double,
-        measurement: MeasurementSystem,
-        schemePreference: PisteColorScheme,
-        latitude: Double?,
-        longitude: Double?
-    ): List<DifficultyBreakdownItemUi> {
-        val rawBuckets = listOf(
-            "easy" to easyMeters,
-            "intermediate" to intermediateMeters,
-            "advanced" to advancedMeters,
-            "freeride" to freerideMeters
-        ).filter { (_, meters) -> meters > 1.0 }
-
-        val totalClassified = rawBuckets.sumOf { it.second }
-        if (totalClassified <= 1.0) return emptyList()
-
-        return rawBuckets.map { (rawTag, meters) ->
-            val frac = (meters / totalClassified).toFloat().coerceIn(0f, 1f)
-            DifficultyBreakdownItemUi(
-                key = rawTag,
-                visualSpec = PisteDifficultyMapper.map(
-                    rawOsmTag = rawTag,
-                    schemePreference = schemePreference,
-                    latitude = latitude,
-                    longitude = longitude
-                ),
-                distance = UnitFormatter.formatDistance(
-                    meters = meters,
-                    preference = measurement
-                ),
-                fraction = frac,
-                percentage = (frac * 100f).roundToInt()
-            )
-        }
     }
 
     private fun buildSignalQualityFromScan(

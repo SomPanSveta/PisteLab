@@ -10,8 +10,11 @@ import app.pistelab.android.data.export.SeasonCardGenerator
 import app.pistelab.android.data.export.SeasonCardRenderSpec
 import app.pistelab.android.data.remote.osm.ResortExplorerRepository
 import app.pistelab.android.di.DefaultDispatcher
+import app.pistelab.android.domain.engine.PisteDifficultyDistribution
+import app.pistelab.android.domain.engine.PisteDifficultyStatsCalculator
 import app.pistelab.android.domain.export.EncodedGpxPayload
 import app.pistelab.android.domain.model.MeasurementSystem
+import app.pistelab.android.domain.model.PisteColorScheme
 import app.pistelab.android.domain.model.ResolvedMeasurementSystem
 import app.pistelab.android.domain.model.SkiGear
 import app.pistelab.android.domain.model.SkiSession
@@ -26,6 +29,8 @@ import app.pistelab.android.domain.season.SeasonCsvExporter
 import app.pistelab.android.domain.season.SeasonPassportCalculator
 import app.pistelab.android.domain.season.SeasonPassportReport
 import app.pistelab.android.domain.season.SkiSeasonKey
+import app.pistelab.android.ui.components.PisteDistributionUi
+import app.pistelab.android.ui.components.toUi
 import app.pistelab.android.ui.i18n.FormattedQuantity
 import app.pistelab.android.ui.i18n.UiText
 import app.pistelab.android.ui.i18n.UnitFormatter
@@ -146,6 +151,7 @@ data class SeasonPassportUiState(
     val maxSpeed: FormattedQuantity = UnitFormatter.formatDetailSpeed(0f, MeasurementSystem.METRIC),
     val activeSkiDurationText: UiText = UnitFormatter.formatDuration(0L),
     val comparison: SeasonComparisonUi? = null,
+    val pisteDistribution: PisteDistributionUi? = null,
     val chartUnitResId: Int = R.string.unit_km,
     val monthlyBars: List<MonthlyBarItemUi> = emptyList(),
     val resortPassports: List<ResortPassportItemUi> = emptyList(),
@@ -193,7 +199,8 @@ class SeasonPassportViewModel @Inject constructor(
 
     private data class ComputedPassportSnapshot(
         val resolvedSeason: SkiSeasonKey?,
-        val report: SeasonPassportReport
+        val report: SeasonPassportReport,
+        val pisteDistribution: PisteDifficultyDistribution
     )
 
     private val silhouettesFlow: Flow<Map<String, List<SessionSilhouetteSample>>> =
@@ -220,9 +227,25 @@ class SeasonPassportViewModel @Inject constructor(
             sessionCentroids = centroidsBySession,
             fallbackEpochMs = fallbackEpochMs
         )
+        val seasonSessionIds = report.sessions.mapTo(HashSet(report.sessions.size)) { it.id }
+        val seasonRuns = if (seasonSessionIds.isNotEmpty()) {
+            runCatching { skiSessionRepository.getAllValidSkiRuns() }
+                .getOrDefault(emptyList())
+                .filter { it.sessionId in seasonSessionIds }
+        } else {
+            emptyList()
+        }
+        val pisteDistribution = PisteDifficultyStatsCalculator.compute(
+            segments = seasonRuns,
+            fallbackEasyMeters = report.sessions.sumOf { it.easyDistanceMeters },
+            fallbackIntermediateMeters = report.sessions.sumOf { it.intermediateDistanceMeters },
+            fallbackAdvancedMeters = report.sessions.sumOf { it.advancedDistanceMeters },
+            fallbackFreerideMeters = report.sessions.sumOf { it.freerideDistanceMeters }
+        )
         ComputedPassportSnapshot(
             resolvedSeason = resolvedSeason,
-            report = report
+            report = report,
+            pisteDistribution = pisteDistribution
         )
     }
         .distinctUntilChanged()
@@ -291,7 +314,9 @@ class SeasonPassportViewModel @Inject constructor(
         buildUiState(
             resolvedSeason = snapshot.resolvedSeason,
             report = snapshot.report,
+            pisteDistribution = snapshot.pisteDistribution,
             measurement = prefs.measurementSystem,
+            pisteColorScheme = prefs.pisteColorScheme,
             controls = controls,
             quickCompletionBadges = quickBadges
         )
@@ -466,7 +491,9 @@ class SeasonPassportViewModel @Inject constructor(
     private fun buildUiState(
         resolvedSeason: SkiSeasonKey?,
         report: SeasonPassportReport,
+        pisteDistribution: PisteDifficultyDistribution,
         measurement: MeasurementSystem,
+        pisteColorScheme: PisteColorScheme,
         controls: LocalPassportControls,
         quickCompletionBadges: Map<String, ResortQuickCompletionBadge>
     ): SeasonPassportUiState {
@@ -603,6 +630,14 @@ class SeasonPassportViewModel @Inject constructor(
             UiText.StringResource(R.string.season_passport_all_seasons)
         }
 
+        val primaryCentroid = report.resortPassports.firstOrNull()?.centroid
+        val pisteDistributionUi = pisteDistribution.toUi(
+            measurement = measurement,
+            schemePreference = pisteColorScheme,
+            latitude = primaryCentroid?.latitude,
+            longitude = primaryCentroid?.longitude
+        )
+
         return SeasonPassportUiState(
             seasonOptions = seasonOptions,
             selectedSeasonTitle = titleText,
@@ -618,6 +653,7 @@ class SeasonPassportViewModel @Inject constructor(
             maxSpeed = UnitFormatter.formatDetailSpeed(report.maxSpeedMps, measurement, locale),
             activeSkiDurationText = UnitFormatter.formatDuration(report.activeSkiDurationMs),
             comparison = comparisonUi,
+            pisteDistribution = pisteDistributionUi,
             chartUnitResId = chartUnitResId,
             monthlyBars = monthlyBars,
             resortPassports = resortPassportsUi,

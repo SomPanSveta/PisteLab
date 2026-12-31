@@ -88,6 +88,7 @@ import app.pistelab.android.data.export.SeasonCardRenderSpec
 import app.pistelab.android.data.export.SkiCardGenerator
 import app.pistelab.android.data.export.SkiCardMetricSlot
 import app.pistelab.android.domain.season.SeasonCardSupport
+import app.pistelab.android.ui.components.PisteDistributionBentoCard
 import app.pistelab.android.ui.components.BentoCard
 import app.pistelab.android.ui.components.BentoHairlineDivider
 import app.pistelab.android.ui.components.BentoKpiMetric
@@ -265,6 +266,16 @@ fun SeasonPassportScreen(
 
             item(key = "season_summary_and_comparison") {
                 SeasonSummaryAndComparisonCard(state = state)
+            }
+
+            val seasonDistribution = state.pisteDistribution
+            if (seasonDistribution != null && !seasonDistribution.isEmpty) {
+                item(key = "season_piste_distribution") {
+                    PisteDistributionBentoCard(
+                        distribution = seasonDistribution,
+                        title = stringResource(R.string.detail_difficulty_card_title)
+                    )
+                }
             }
 
             item(key = "monthly_clean_distance_chart") {

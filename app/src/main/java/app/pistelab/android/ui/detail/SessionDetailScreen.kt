@@ -363,7 +363,7 @@ fun SessionDetailScreen(
                                 if (state.activeTrackPoints.isNotEmpty()) {
                                     item(key = "tab_overview_osm") {
                                         CompactOsmBentoCard(
-                                            breakdown = state.difficultyBreakdown,
+                                            distribution = state.pisteDistribution,
                                             matchedLiftsText = state.matchedLiftsText?.asString(),
                                             isMatchingOsm = state.isMatchingOsm,
                                             osmStatusText = state.osmMatchStatusText?.asString(),

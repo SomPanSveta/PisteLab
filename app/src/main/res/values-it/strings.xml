@@ -1612,4 +1612,5 @@
     <string name="day_note_preset_bluebird">Giornata spettacolare</string>
     <string name="day_note_preset_first_tracks">Prime tracce</string>
     <string name="day_note_preset_groomers">Piste appena battute</string>
+    <string name="piste_distribution_dist_avg_format">%1$s • %2$s media</string>
 </resources>

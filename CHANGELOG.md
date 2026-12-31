@@ -3,6 +3,14 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.36.0] - 2026-12-31
+
+### Added
+- **OLED Piste Difficulty Distribution Donut Card (`PisteDifficultyStatsCalculator`, `PisteDistributionCard`, `SessionDetailScreen`, `SeasonPassportScreen`)**:
+  - Upgraded the Day Detail difficulty breakdown into a high-contrast OLED circular donut chart displaying total classified ski distance in the center, regional piste difficulty markers (EU / North America / Japan), distance, duration-weighted average speed, peak speed, and share percentage for every piste color.
+  - Added the same full-season / all-seasons Piste Distribution Donut Card to the Season Passport screen so skiers can see their distance, average speed, and top speed per piste difficulty across the entire season.
+  - Added pure-Kotlin `PisteDifficultyStatsCalculator` unit tests and localized speed/distance formatting across all 12 app languages.
+
 ## [0.35.0] - 2026-12-29
 
 ### Added
