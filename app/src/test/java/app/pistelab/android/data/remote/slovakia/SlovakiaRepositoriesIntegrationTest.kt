@@ -10,6 +10,7 @@ import app.pistelab.android.data.remote.croatia.CroatiaResortStatusRepository
 import app.pistelab.android.data.remote.france.FranceResortStatusRepository
 import app.pistelab.android.data.remote.norway.NorwayResortStatusRepository
 import app.pistelab.android.data.remote.slovenia.SloveniaResortStatusRepository
+import app.pistelab.android.data.remote.sweden.SwedenResortStatusRepository
 import app.pistelab.android.data.remote.status.LiveStatusPreferencesRepository
 import app.pistelab.android.data.remote.status.ResortLiveStatusRepository
 import app.pistelab.android.data.remote.weather.SnowForecastRepository
@@ -342,6 +343,7 @@ class SlovakiaRepositoriesIntegrationTest {
         val croatiaStatusRepo = CroatiaResortStatusRepository(isolatedContext, client, json, Dispatchers.IO)
         val franceStatusRepo = FranceResortStatusRepository(isolatedContext, client, json, Dispatchers.IO)
         val norwayStatusRepo = NorwayResortStatusRepository(isolatedContext, client, json, Dispatchers.IO)
+        val swedenStatusRepo = SwedenResortStatusRepository(isolatedContext, client, json, Dispatchers.IO)
 
         val repo1 = ResortLiveStatusRepository(
             context = isolatedContext,
@@ -353,6 +355,7 @@ class SlovakiaRepositoriesIntegrationTest {
             croatiaResortStatusRepository = croatiaStatusRepo,
             franceResortStatusRepository = franceStatusRepo,
             norwayResortStatusRepository = norwayStatusRepo,
+            swedenResortStatusRepository = swedenStatusRepo,
             json = json,
             ioDispatcher = Dispatchers.IO,
             defaultDispatcher = Dispatchers.Default
@@ -408,6 +411,7 @@ class SlovakiaRepositoriesIntegrationTest {
             croatiaResortStatusRepository = croatiaStatusRepo,
             franceResortStatusRepository = franceStatusRepo,
             norwayResortStatusRepository = norwayStatusRepo,
+            swedenResortStatusRepository = swedenStatusRepo,
             json = json,
             ioDispatcher = Dispatchers.IO,
             defaultDispatcher = Dispatchers.Default

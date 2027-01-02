@@ -36,6 +36,8 @@ import app.pistelab.android.domain.slovenia.SlovenianResortCatalog
 import app.pistelab.android.domain.slovenia.SlovenianSkiResortPreset
 import app.pistelab.android.domain.slovenia.SlovenianStationsAndWebcams
 import app.pistelab.android.domain.status.BuiltInLiveFeedTarget
+import app.pistelab.android.domain.sweden.SwedishResortCatalog
+import app.pistelab.android.domain.sweden.SwedishResortPreset
 import app.pistelab.android.domain.switzerland.SwissAvalancheCatalog
 import app.pistelab.android.domain.switzerland.SwissResortCatalog
 import app.pistelab.android.domain.switzerland.SwissSkiResortPreset
@@ -60,7 +62,8 @@ enum class ResortCountry(val isoCode: String) {
     SI("SI"),
     HR("HR"),
     FR("FR"),
-    NO("NO");
+    NO("NO"),
+    SE("SE");
 
     companion object {
         private val BY_ISO_CODE: Map<String, ResortCountry> =
@@ -104,7 +107,8 @@ data class RegionalSkiResortPreset(
     val slovenianPreset: SlovenianSkiResortPreset? = null,
     val croatianPreset: CroatianResortPreset? = null,
     val frenchPreset: FrenchResortPreset? = null,
-    val norwegianPreset: NorwegianResortPreset? = null
+    val norwegianPreset: NorwegianResortPreset? = null,
+    val swedishPreset: SwedishResortPreset? = null
 ) {
     private val cachedFavoriteResort: FavoriteResort by lazy(LazyThreadSafetyMode.PUBLICATION) {
         when {
@@ -119,6 +123,7 @@ data class RegionalSkiResortPreset(
             croatianPreset != null -> croatianPreset.toFavoriteResort()
             frenchPreset != null -> frenchPreset.toFavoriteResort()
             norwegianPreset != null -> norwegianPreset.toFavoriteResort()
+            swedishPreset != null -> swedishPreset.toFavoriteResort()
             else -> FavoriteResort(
                 id = id,
                 name = name,
@@ -361,6 +366,24 @@ data class RegionalSkiResortPreset(
                 aliases = preset.aliases,
                 norwegianPreset = preset
             )
+
+        fun fromSweden(preset: SwedishResortPreset): RegionalSkiResortPreset =
+            RegionalSkiResortPreset(
+                id = preset.id,
+                country = ResortCountry.SE,
+                name = preset.name,
+                shortName = preset.shortName,
+                mountainRange = preset.mountainRange,
+                latitude = preset.latitude,
+                longitude = preset.longitude,
+                summitElevationMeters = preset.summitElevationMeters,
+                baseElevationMeters = preset.baseElevationMeters,
+                matchRadiusMeters = preset.matchRadiusMeters,
+                liveFeedTarget = BuiltInLiveFeedTarget.SwedishResort(preset.resortKey),
+                webcams = preset.webcams,
+                aliases = preset.aliases,
+                swedishPreset = preset
+            )
     }
 }
 
@@ -427,8 +450,12 @@ object RegionalResortCatalog {
         NorwegianResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromNorway)
     }
 
+    val SE_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        SwedishResortCatalog.ALL_PRESETS.map(RegionalSkiResortPreset::fromSweden)
+    }
+
     val ALL_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        SK_PRESETS + CZ_PRESETS + AT_PRESETS + DE_PRESETS + CH_PRESETS + IT_PRESETS + PL_PRESETS + SI_PRESETS + HR_PRESETS + FR_PRESETS + NO_PRESETS
+        SK_PRESETS + CZ_PRESETS + AT_PRESETS + DE_PRESETS + CH_PRESETS + IT_PRESETS + PL_PRESETS + SI_PRESETS + HR_PRESETS + FR_PRESETS + NO_PRESETS + SE_PRESETS
     }
 
     val LIVE_FEED_PRESETS: List<RegionalSkiResortPreset> by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -547,19 +574,35 @@ object RegionalResortCatalog {
         ResortCountry.HR -> HR_PRESETS
         ResortCountry.FR -> FR_PRESETS
         ResortCountry.NO -> NO_PRESETS
+        ResortCountry.SE -> SE_PRESETS
         null -> ALL_PRESETS
     }
 
     /**
-     * Returns the locale-prioritized country order across all 11 supported European countries.
+     * Returns the locale-prioritized country order across all 12 supported European countries.
      */
     fun countryOrderForLocale(languageTag: String): List<ResortCountry> {
         val norm = languageTag.trim().replace('_', '-').lowercase(Locale.ROOT)
         return when {
+            norm == "sv" || norm.startsWith("sv-") -> listOf(
+                ResortCountry.SE,
+                ResortCountry.NO,
+                ResortCountry.AT,
+                ResortCountry.FR,
+                ResortCountry.CH,
+                ResortCountry.IT,
+                ResortCountry.DE,
+                ResortCountry.SK,
+                ResortCountry.CZ,
+                ResortCountry.PL,
+                ResortCountry.SI,
+                ResortCountry.HR
+            )
             norm == "nb" || norm.startsWith("nb-") ||
                 norm == "nn" || norm.startsWith("nn-") ||
                 norm == "no" || norm.startsWith("no-") -> listOf(
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.AT,
                 ResortCountry.FR,
                 ResortCountry.CH,
@@ -578,6 +621,7 @@ object RegionalResortCatalog {
                 ResortCountry.IT,
                 ResortCountry.FR,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SK,
                 ResortCountry.CZ,
                 ResortCountry.DE,
@@ -591,6 +635,7 @@ object RegionalResortCatalog {
                 ResortCountry.IT,
                 ResortCountry.FR,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SK,
                 ResortCountry.CZ,
                 ResortCountry.DE,
@@ -605,6 +650,7 @@ object RegionalResortCatalog {
                 ResortCountry.IT,
                 ResortCountry.FR,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SI,
                 ResortCountry.HR,
                 ResortCountry.DE,
@@ -619,6 +665,7 @@ object RegionalResortCatalog {
                 ResortCountry.AT,
                 ResortCountry.DE,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SI,
                 ResortCountry.HR,
                 ResortCountry.SK,
@@ -632,6 +679,7 @@ object RegionalResortCatalog {
                 ResortCountry.AT,
                 ResortCountry.DE,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SI,
                 ResortCountry.HR,
                 ResortCountry.SK,
@@ -647,6 +695,7 @@ object RegionalResortCatalog {
                 ResortCountry.AT,
                 ResortCountry.DE,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SK,
                 ResortCountry.CZ,
                 ResortCountry.PL
@@ -660,6 +709,7 @@ object RegionalResortCatalog {
                 ResortCountry.FR,
                 ResortCountry.DE,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SK,
                 ResortCountry.CZ,
                 ResortCountry.PL
@@ -671,6 +721,7 @@ object RegionalResortCatalog {
                 ResortCountry.IT,
                 ResortCountry.FR,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SI,
                 ResortCountry.HR,
                 ResortCountry.SK,
@@ -685,6 +736,7 @@ object RegionalResortCatalog {
                 ResortCountry.IT,
                 ResortCountry.FR,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SI,
                 ResortCountry.HR,
                 ResortCountry.DE,
@@ -698,6 +750,7 @@ object RegionalResortCatalog {
                 ResortCountry.IT,
                 ResortCountry.FR,
                 ResortCountry.NO,
+                ResortCountry.SE,
                 ResortCountry.SI,
                 ResortCountry.HR,
                 ResortCountry.DE,
@@ -916,6 +969,9 @@ object RegionalResortCatalog {
         if (NorwegianResortCatalog.isInNorwegianMountains(latitude, longitude)) {
             candidates.add(ResortCountry.NO)
         }
+        if (SwedishResortCatalog.isInSwedishMountains(latitude, longitude)) {
+            candidates.add(ResortCountry.SE)
+        }
 
         return when (candidates.size) {
             0 -> null
@@ -980,6 +1036,10 @@ object RegionalResortCatalog {
             longitude = longitude
         )
         ResortCountry.NO -> NorwegianResortCatalog.nearestResortDistanceMeters(
+            latitude = latitude,
+            longitude = longitude
+        )
+        ResortCountry.SE -> SwedishResortCatalog.nearestResortDistanceMeters(
             latitude = latitude,
             longitude = longitude
         )

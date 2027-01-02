@@ -1470,6 +1470,7 @@
     <string name="regional_country_filter_hr">クロアチア</string>
     <string name="regional_country_filter_fr">フランス</string>
     <string name="regional_country_filter_no">ノルウェー</string>
+    <string name="regional_country_filter_se">スウェーデン</string>
     <string name="no_avalanche_section_title">ノルウェー雪崩速報</string>
     <string name="no_avalanche_source_attribution">公式デイリーレポート · Varsom / NVE (EAWS)</string>
     <string name="no_avalanche_expand_details">Varsomの公式詳細を表示</string>

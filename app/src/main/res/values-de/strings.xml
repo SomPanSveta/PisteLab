@@ -1483,6 +1483,7 @@
     <string name="regional_country_filter_hr">Kroatien</string>
     <string name="regional_country_filter_fr">Frankreich</string>
     <string name="regional_country_filter_no">Norwegen</string>
+    <string name="regional_country_filter_se">Schweden</string>
     <string name="no_avalanche_section_title">Norwegischer Lawinenbericht</string>
     <string name="no_avalanche_source_attribution">Offizielles Tagesbulletin · Varsom / NVE (EAWS)</string>
     <string name="no_avalanche_expand_details">Offizielle Varsom-Details anzeigen</string>

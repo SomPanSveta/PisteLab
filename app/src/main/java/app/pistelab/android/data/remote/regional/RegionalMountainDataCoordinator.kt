@@ -407,6 +407,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
 
             // Norwegian resorts use Open-Meteo 10-day snow forecasts + NVE Varsom EAWS avalanche bulletins.
             ResortCountry.NO -> null
+
+            // Swedish resorts use Open-Meteo 10-day snow forecasts.
+            ResortCountry.SE -> null
         }
         if (loaded != null) {
             if (weatherMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {
@@ -628,6 +631,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
                     )
                 }
             }
+
+            // Lavinprognoser.se publishes no public unauthenticated CAAMLv6/JSON endpoint.
+            ResortCountry.SE -> null
         }
         if (loaded != null) {
             if (avalancheMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {

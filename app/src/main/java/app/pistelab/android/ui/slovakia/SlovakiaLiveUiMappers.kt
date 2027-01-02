@@ -1423,6 +1423,7 @@ object SlovakiaLiveUiMappers {
             isStale = result.isStale,
             locale = locale
         )
+        ResortCountry.SE -> null
     }
 
     fun mapNorwayAvalancheBulletin(

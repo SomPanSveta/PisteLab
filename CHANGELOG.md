@@ -3,6 +3,14 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.39.0] - 2027-01-02
+
+### Added
+- **Sweden Live Pack (`SE` — 18 Flagship Ski Resorts)**:
+  - Expanded PisteLab's regional catalog from 11 countries (196 resorts) to **12 European countries (214 resorts, 213 built-in live feeds)** — completing full Scandinavian coverage alongside Norway by adding 18 iconic Swedish resorts: Åre, Sälen (Lindvallen / Högfjället & Tandådalen / Hundfjället), Idre Fjäll, Vemdalen (Vemdalsskalet, Klövsjö / Storhogna & Björnrike), Tänndalen (Funäsfjällen), Ramundberget, Stöten i Sälen, Kläppen Ski Resort, Branäs, Hemavan, Tärnaby, Riksgränsen, Romme Alpin, Lofsdalen, and Kåbdalis.
+  - Added pure-Kotlin `SwedishResortCatalog`, `SwedishLiveFeedParser`, and `SwedenResortStatusRepository` backed by the single-request SkiResort.info `livedatalist.json` batch feed (15-minute memory/disk cache) plus 20 binary-verified HTTPS live JPEG webcams and automatic 10-day Open-Meteo snow forecasts.
+  - Added `ResortCountry.SE` country filter chip localized across all 12 app languages (`en`, `sk`, `cs`, `pl`, `sl`, `hr`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`), prioritizing Sweden first for `sv` / `sv-SE` locales, plus unit tests in `SwedishLivePackTest` and `RegionalResortCatalogTest`.
+
 ## [0.38.0] - 2027-01-02
 
 ### Added

@@ -1478,6 +1478,7 @@
     <string name="regional_country_filter_hr">Hrvatska</string>
     <string name="regional_country_filter_fr">Francuska</string>
     <string name="regional_country_filter_no">Norveška</string>
+    <string name="regional_country_filter_se">Švedska</string>
     <string name="no_avalanche_section_title">Norveško izvješće o lavinama</string>
     <string name="no_avalanche_source_attribution">Službeni dnevni bilten · Varsom / NVE (EAWS)</string>
     <string name="no_avalanche_expand_details">Prikaži službene detalje Varsom</string>

@@ -1470,6 +1470,7 @@
     <string name="regional_country_filter_hr">克罗地亚</string>
     <string name="regional_country_filter_fr">法国</string>
     <string name="regional_country_filter_no">挪威</string>
+    <string name="regional_country_filter_se">瑞典</string>
     <string name="no_avalanche_section_title">挪威雪崩公报</string>
     <string name="no_avalanche_source_attribution">官方每日公报 · Varsom / NVE (EAWS)</string>
     <string name="no_avalanche_expand_details">显示 Varsom 官方详情</string>

@@ -1496,6 +1496,7 @@
     <string name="regional_country_filter_hr">Croacia</string>
     <string name="regional_country_filter_fr">Francia</string>
     <string name="regional_country_filter_no">Noruega</string>
+    <string name="regional_country_filter_se">Suecia</string>
     <string name="no_avalanche_section_title">Boletín de aludes de Noruega</string>
     <string name="no_avalanche_source_attribution">Boletín diario oficial · Varsom / NVE (EAWS)</string>
     <string name="no_avalanche_expand_details">Mostrar detalles oficiales de Varsom</string>
