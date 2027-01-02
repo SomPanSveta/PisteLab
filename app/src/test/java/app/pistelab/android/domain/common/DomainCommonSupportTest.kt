@@ -34,6 +34,10 @@ class DomainCommonSupportTest {
                 needleNorm = "tatr"
             )
         )
+        assertEquals(
+            "ニセコ グラン ヒラフ 白馬八方尾根",
+            TextNormalizer.normalizeAlphanumeric("ニセコ グラン・ヒラフ 白馬八方尾根")
+        )
     }
 
     @Test

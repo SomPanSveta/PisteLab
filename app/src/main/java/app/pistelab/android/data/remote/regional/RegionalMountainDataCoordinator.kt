@@ -413,6 +413,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
 
             // Spanish resorts use Open-Meteo 10-day snow forecasts.
             ResortCountry.ES -> null
+
+            // Japanese resorts use Open-Meteo 10-day snow forecasts.
+            ResortCountry.JP -> null
         }
         if (loaded != null) {
             if (weatherMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {
@@ -625,6 +628,7 @@ class RegionalMountainDataCoordinator @Inject constructor(
                 norwayAvalancheRepository.getBulletinForLocation(
                     latitude = lat,
                     longitude = lon,
+                    appLanguageTag = languageTag,
                     forceRefresh = forceRefresh
                 ).getOrNull()?.let { res ->
                     RegionalAvalancheResult(
@@ -640,6 +644,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
 
             // AEMET avalanche bulletins require API keys.
             ResortCountry.ES -> null
+
+            // Japan does not publish a unified unauthenticated EAWS CAAMLv6 avalanche feed.
+            ResortCountry.JP -> null
         }
         if (loaded != null) {
             if (avalancheMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {

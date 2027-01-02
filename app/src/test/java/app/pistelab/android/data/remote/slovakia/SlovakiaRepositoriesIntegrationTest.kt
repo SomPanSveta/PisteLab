@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.pistelab.android.data.remote.osm.OverpassApiClient
 import app.pistelab.android.data.remote.croatia.CroatiaResortStatusRepository
 import app.pistelab.android.data.remote.france.FranceResortStatusRepository
+import app.pistelab.android.data.remote.japan.JapanResortStatusRepository
 import app.pistelab.android.data.remote.norway.NorwayResortStatusRepository
 import app.pistelab.android.data.remote.slovenia.SloveniaResortStatusRepository
 import app.pistelab.android.data.remote.spain.SpainResortStatusRepository
@@ -346,6 +347,7 @@ class SlovakiaRepositoriesIntegrationTest {
         val norwayStatusRepo = NorwayResortStatusRepository(isolatedContext, client, json, Dispatchers.IO)
         val swedenStatusRepo = SwedenResortStatusRepository(isolatedContext, client, json, Dispatchers.IO)
         val spainStatusRepo = SpainResortStatusRepository(isolatedContext, client, json, Dispatchers.IO)
+        val japanStatusRepo = JapanResortStatusRepository(isolatedContext, client, json, Dispatchers.IO)
 
         val repo1 = ResortLiveStatusRepository(
             context = isolatedContext,
@@ -359,6 +361,7 @@ class SlovakiaRepositoriesIntegrationTest {
             norwayResortStatusRepository = norwayStatusRepo,
             swedenResortStatusRepository = swedenStatusRepo,
             spainResortStatusRepository = spainStatusRepo,
+            japanResortStatusRepository = japanStatusRepo,
             json = json,
             ioDispatcher = Dispatchers.IO,
             defaultDispatcher = Dispatchers.Default
@@ -416,6 +419,7 @@ class SlovakiaRepositoriesIntegrationTest {
             norwayResortStatusRepository = norwayStatusRepo,
             swedenResortStatusRepository = swedenStatusRepo,
             spainResortStatusRepository = spainStatusRepo,
+            japanResortStatusRepository = japanStatusRepo,
             json = json,
             ioDispatcher = Dispatchers.IO,
             defaultDispatcher = Dispatchers.Default

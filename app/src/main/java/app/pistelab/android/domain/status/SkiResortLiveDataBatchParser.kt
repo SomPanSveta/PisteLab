@@ -140,7 +140,8 @@ object SkiResortLiveDataBatchParser {
         val norm = rawQuality?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
         return when {
             norm.contains("pulver") || norm.contains("powder") || norm.contains("prsic") ||
-                norm.contains("pršič") || norm.contains("puder") || norm.contains("suh") ->
+                norm.contains("pršič") || norm.contains("puder") || norm.contains("suh") ||
+                norm.contains("neuschnee") || norm.contains("new snow") || norm.contains("fresh") ->
                 SnowConditionGrade.VERY_GOOD
             norm.contains("griffig") || norm.contains("packed") || norm.contains("hard") ||
                 norm.contains("kunstschnee") || norm.contains("machine") || norm.contains("utaban") ||

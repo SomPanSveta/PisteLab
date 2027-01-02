@@ -1425,6 +1425,7 @@ object SlovakiaLiveUiMappers {
         )
         ResortCountry.SE -> null
         ResortCountry.ES -> null
+        ResortCountry.JP -> null
     }
 
     fun mapNorwayAvalancheBulletin(

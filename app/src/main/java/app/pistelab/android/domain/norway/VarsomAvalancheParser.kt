@@ -40,6 +40,18 @@ object VarsomAvalancheParser {
         CompassAspect.NW
     )
 
+    fun resolveVarsomLang(appLanguageTag: String?): Pair<Int, String> {
+        val norm = appLanguageTag?.trim()?.replace('_', '-')?.lowercase(Locale.ROOT).orEmpty()
+        return if (norm == "nb" || norm.startsWith("nb-") ||
+            norm == "nn" || norm.startsWith("nn-") ||
+            norm == "no" || norm.startsWith("no-")
+        ) {
+            1 to "nb"
+        } else {
+            2 to "en"
+        }
+    }
+
     /**
      * Parses a Varsom `Detail` JSON array and returns the first rated daily bulletin (danger 1..5).
      */
@@ -99,8 +111,18 @@ object VarsomAvalancheParser {
             }.orEmpty()
 
             val highlights = obj.stringField("MainText")?.trim()?.takeIf { it.isNotEmpty() }
-            val activityComment = obj.stringField("AvalancheDanger")?.trim()?.takeIf { it.isNotEmpty() }
-            val snowpackComment = obj.stringField("SnowSurface")?.trim()?.takeIf { it.isNotEmpty() }
+            val rawDanger = obj.stringField("AvalancheDanger")?.trim()?.takeIf { it.isNotEmpty() }
+            val rawSnowSurface = obj.stringField("SnowSurface")?.trim()?.takeIf { it.isNotEmpty() }
+            val activityComment = if (languageCode == "nb") {
+                rawDanger?.takeIf { it != highlights }
+            } else {
+                null
+            }
+            val snowpackComment = if (languageCode == "nb") {
+                rawSnowSurface
+            } else {
+                null
+            }
 
             val validFromMs = parseOsloTimestamp(obj.stringField("ValidFrom"))
             val validToMs = parseOsloTimestamp(obj.stringField("ValidTo"))

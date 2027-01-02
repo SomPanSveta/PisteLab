@@ -1510,6 +1510,7 @@
     <string name="regional_country_filter_no">Norway</string>
     <string name="regional_country_filter_se">Sweden</string>
     <string name="regional_country_filter_es">Spain</string>
+    <string name="regional_country_filter_jp">Japan</string>
     <string name="no_avalanche_section_title">Norwegian Avalanche Bulletin</string>
     <string name="no_avalanche_source_attribution">Official daily bulletin · Varsom / NVE (EAWS)</string>
     <string name="no_avalanche_expand_details">Show official Varsom details</string>

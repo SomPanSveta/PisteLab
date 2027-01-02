@@ -10,6 +10,7 @@ import app.pistelab.android.domain.status.SnowConditionGrade
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -98,6 +99,9 @@ class NorwegianLivePackTest {
             ResortCountry.NO,
             RegionalResortCatalog.resolveMountainCountry(latitude = 68.4386, longitude = 17.4608)
         )
+        assertNull(
+            RegionalResortCatalog.resolveMountainCountry(latitude = 67.804, longitude = 24.808)
+        ) // Levi, Finland
         assertFalse(NorwegianResortCatalog.isInNorwegianMountains(51.5074, -0.1278)) // London
     }
 
@@ -216,7 +220,18 @@ class NorwegianLivePackTest {
             "Fresh wind-drifted snow slabs are easy to trigger in leeward slopes.",
             bulletin.highlights
         )
+        assertNull(bulletin.activityComment)
+        assertNull(bulletin.snowpackComment)
         assertNotNull(bulletin.validFromEpochMs)
         assertNotNull(bulletin.validUntilEpochMs)
+
+        val nbBulletin = VarsomAvalancheParser.parseDetailJson(sampleVarsomJson, languageCode = "nb").getOrThrow()
+        assertEquals("Considerable avalanche danger above 900 m.", nbBulletin.activityComment)
+        assertEquals("Wind-affected crust on exposed ridges.", nbBulletin.snowpackComment)
+
+        assertEquals(1 to "nb", VarsomAvalancheParser.resolveVarsomLang("nb-NO"))
+        assertEquals(1 to "nb", VarsomAvalancheParser.resolveVarsomLang("nn"))
+        assertEquals(2 to "en", VarsomAvalancheParser.resolveVarsomLang("en-US"))
+        assertEquals(2 to "en", VarsomAvalancheParser.resolveVarsomLang("sk-SK"))
     }
 }

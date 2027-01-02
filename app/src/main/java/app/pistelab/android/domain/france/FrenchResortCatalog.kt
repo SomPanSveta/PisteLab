@@ -807,7 +807,8 @@ object FrenchResortCatalog {
         }
         val inFrenchAlps = latitude in 44.0..46.4 && longitude in 5.7..7.3
         val inFrenchPyrenees = latitude in 42.5..43.2 && longitude in -0.6..1.8
-        return inFrenchAlps || inFrenchPyrenees
+        if (!inFrenchAlps && !inFrenchPyrenees) return false
+        return nearestResortDistanceMeters(latitude, longitude) <= 85_000.0
     }
 
     fun nearestResortDistanceMeters(latitude: Double, longitude: Double): Double {

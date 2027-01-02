@@ -3,6 +3,21 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.41.0] - 2027-01-02
+
+### Added
+- **Japan Live Pack (`JP` — 18 Flagship Hokkaido, Nagano, Niigata & Tohoku Ski Resorts)**:
+  - Expanded PisteLab's regional catalog from 13 countries (229 resorts) to **14 countries across Europe & Asia (247 resorts, 246 built-in live feeds)** by adding 18 iconic Japanese ski resorts: Niseko United, Hakuba Happo-One, Shiga Kogen Mountain Resort, Rusutsu Resort, Furano Ski Resort, Nozawa Onsen, Zao Onsen, Kiroro Snow World, Hoshino Resorts Tomamu, Naeba (Mt. Naeba), Tsugaike Mountain Resort (Hakuba), Hakuba Cortina, Myoko Suginohara, Appi Kogen, Geto Kogen, Sahoro Resort, Kamui Ski Links, and Daisetsuzan Kurodake.
+  - Added pure-Kotlin `JapaneseResortCatalog` (with native Japanese Kanji/Katakana aliases), `JapaneseLiveFeedParser`, and `JapanResortStatusRepository` backed by the single-request SkiResort.info `livedatalist.json` batch feed (15-minute memory/disk cache) plus 20 binary-verified HTTPS live JPEG webcams across 13 resorts and automatic 10-day Open-Meteo snow forecasts.
+  - Added `ResortCountry.JP` country filter chip localized across all 12 app languages (`en`, `sk`, `cs`, `pl`, `sl`, `hr`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`), prioritizing Japan first for `ja` / `ja-JP` and `zh` / `zh-CN` locales, plus unit tests in `JapaneseLivePackTest` and `RegionalResortCatalogTest`.
+
+### Fixed
+- **Unicode/Japanese Resort Search, Live Snow Quality & Regional Guard Hardening (`FR`/`NO`/`SE`/`ES`/`JP`)**:
+  - Updated `TextNormalizer` to preserve Unicode letters/digits (`[^\p{L}\p{N}]+`) and NFC-recompose voiced Kana marks so Japanese Kanji/Katakana queries work in `RegionalResortCatalog.searchPresets` and `matchPreset`.
+  - Mapped `"Neuschnee"` / `"new snow"` / `"fresh"` in `SkiResortLiveDataBatchParser` to `SnowConditionGrade.VERY_GOOD` (fixing missing grade badges for live Japanese feeds).
+  - Added language routing (`nb`/`nn`/`no` vs `en`) and duplicate-text suppression in `VarsomAvalancheParser`, `NorwayAvalancheRepository`, and `RegionalMountainDataCoordinator` so English Varsom bulletins no longer show Norwegian fallback paragraphs alongside English `MainText`.
+  - Added 85 km nearest-resort proximity guards to `isInFrenchMountains`, `isInNorwegianMountains`, `isInSwedishMountains`, `isInSpanishMountains`, and `isInJapaneseMountains` so neighboring foreign resorts (e.g. Levi, Finland) are not misclassified.
+
 ## [0.40.0] - 2027-01-02
 
 ### Added

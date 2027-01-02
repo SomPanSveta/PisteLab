@@ -66,13 +66,15 @@ class NorwayAvalancheRepository @Inject constructor(
     suspend fun getBulletinForLocation(
         latitude: Double,
         longitude: Double,
+        appLanguageTag: String = Locale.getDefault().toLanguageTag(),
         forceRefresh: Boolean = false
     ): Result<NorwayRegionalBulletinResult> = withContext(ioDispatcher) {
         if (!latitude.isFinite() || !longitude.isFinite()) {
             return@withContext Result.failure(IllegalArgumentException("Non-finite coordinates"))
         }
 
-        val cellKey = String.format(Locale.US, "%.1f_%.1f", latitude, longitude)
+        val (langKey, langCode) = VarsomAvalancheParser.resolveVarsomLang(appLanguageTag)
+        val cellKey = String.format(Locale.US, "%.1f_%.1f_%s", latitude, longitude, langCode)
         val nowMs = System.currentTimeMillis()
         if (!forceRefresh) {
             memoryCache[cellKey]
@@ -124,11 +126,11 @@ class NorwayAvalancheRepository @Inject constructor(
                 .format(DateTimeFormatter.ISO_LOCAL_DATE)
             val latStr = String.format(Locale.US, "%.4f", latitude)
             val lonStr = String.format(Locale.US, "%.4f", longitude)
-            val url = "$VARSOM_BASE_URL/$latStr/$lonStr/2/$dateStr/$dateStr"
+            val url = "$VARSOM_BASE_URL/$latStr/$lonStr/$langKey/$dateStr/$dateStr"
 
             val rawBody = fetchText(url)
             if (rawBody != null) {
-                val parsed = VarsomAvalancheParser.parseDetailJson(rawBody, languageCode = "en")
+                val parsed = VarsomAvalancheParser.parseDetailJson(rawBody, languageCode = langCode)
                 if (parsed.isSuccess) {
                     val bulletin = parsed.getOrThrow()
                     val fresh = CachedNorwayBulletin(

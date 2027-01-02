@@ -685,7 +685,8 @@ object NorwegianResortCatalog {
         }
         val inSouthernNorway = latitude in 58.5..64.0 && longitude in 4.8..12.8
         val inNorthernNorway = latitude in 64.0..71.2 && longitude in 10.0..30.0
-        return inSouthernNorway || inNorthernNorway
+        if (!inSouthernNorway && !inNorthernNorway) return false
+        return nearestResortDistanceMeters(latitude, longitude) <= 85_000.0
     }
 
     fun nearestResortDistanceMeters(latitude: Double, longitude: Double): Double {

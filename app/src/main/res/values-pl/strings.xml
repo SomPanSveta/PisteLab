@@ -1511,6 +1511,7 @@
     <string name="regional_country_filter_no">Norwegia</string>
     <string name="regional_country_filter_se">Szwecja</string>
     <string name="regional_country_filter_es">Hiszpania</string>
+    <string name="regional_country_filter_jp">Japonia</string>
     <string name="no_avalanche_section_title">Norweski komunikat lawinowy</string>
     <string name="no_avalanche_source_attribution">Oficjalny dzienny biuletyn · Varsom / NVE (EAWS)</string>
     <string name="no_avalanche_expand_details">Pokaż oficjalne szczegóły Varsom</string>

@@ -637,7 +637,8 @@ object SpanishResortCatalog {
         val inSpanishPyrenees = latitude in 42.0..42.88 && longitude in -0.8..2.5
         val inCantabrianIberian = latitude in 42.1..43.25 && longitude in -5.8..-2.6
         val inSierraNevada = latitude in 36.9..37.25 && longitude in -3.6..-3.1
-        return inSpanishPyrenees || inCantabrianIberian || inSierraNevada
+        if (!inSpanishPyrenees && !inCantabrianIberian && !inSierraNevada) return false
+        return nearestResortDistanceMeters(latitude, longitude) <= 85_000.0
     }
 
     fun nearestResortDistanceMeters(latitude: Double, longitude: Double): Double {

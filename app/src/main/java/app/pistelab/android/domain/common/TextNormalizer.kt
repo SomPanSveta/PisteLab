@@ -11,7 +11,7 @@ import java.util.Locale
 object TextNormalizer {
 
     private val DIACRITICS_REGEX = Regex("""\p{InCombiningDiacriticalMarks}+""")
-    private val NON_ALPHANUM_REGEX = Regex("""[^a-z0-9]+""")
+    private val NON_ALPHANUM_REGEX = Regex("""[^\p{L}\p{N}]+""")
 
     /**
      * Transliterates European Latin letters that Unicode NFD does not decompose (`ß`, `ł`, `đ`,
@@ -24,7 +24,8 @@ object TextNormalizer {
             if (lowercase) raw.lowercase(Locale.ROOT) else raw
         )
         val decomposed = Normalizer.normalize(prepared, Normalizer.Form.NFD)
-        return DIACRITICS_REGEX.replace(decomposed, "")
+        val withoutLatinDiacritics = DIACRITICS_REGEX.replace(decomposed, "")
+        return Normalizer.normalize(withoutLatinDiacritics, Normalizer.Form.NFC)
     }
 
     /**

@@ -1498,6 +1498,7 @@
     <string name="regional_country_filter_no">Norvegia</string>
     <string name="regional_country_filter_se">Svezia</string>
     <string name="regional_country_filter_es">Spagna</string>
+    <string name="regional_country_filter_jp">Giappone</string>
     <string name="no_avalanche_section_title">Bollettino valanghe Norvegia</string>
     <string name="no_avalanche_source_attribution">Bollettino giornaliero ufficiale · Varsom / NVE (EAWS)</string>
     <string name="no_avalanche_expand_details">Mostra dettagli ufficiali Varsom</string>
