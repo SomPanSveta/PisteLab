@@ -9,6 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/) and follows t
 - **Public Google Play Launch Links & 3D Studio Showcase Screenshots (`README.md`, `docs/index.html`, `docs/i18n.js`, `docs/screenshots/promo/`)**:
   - Added official Google Play badges, primary download CTA, structured data (`softwareVersion: 0.36.0`), and updated install/FAQ guidance across all 10 landing-page languages following public Google Play release across 178 countries.
   - Generated 6 studio-grade `1080x1920` 3D smartphone showcase cards (EN & SK) for Google Play Store and upgraded the GitHub Pages website & `README.md` to a 3×2 showcase gallery with automatic EN/SK switching.
+  - Fixed recursive screenshot staging (`cp -r`) in `.github/workflows/pages.yml` so `docs/screenshots/promo/` deploys cleanly to GitHub Pages.
 
 ## [0.36.0] - 2026-12-31
 

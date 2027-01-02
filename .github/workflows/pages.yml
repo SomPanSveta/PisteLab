@@ -49,7 +49,7 @@ jobs:
           cp docs/favicon.svg _site/favicon.svg
           cp docs/google*.html _site/
           cp docs/group/index.html _site/group/index.html
-          cp docs/screenshots/* _site/screenshots/
+          cp -r docs/screenshots/* _site/screenshots/
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
