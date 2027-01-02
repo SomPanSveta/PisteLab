@@ -9,6 +9,7 @@ import app.pistelab.android.data.remote.germany.GermanyAvalancheRepository
 import app.pistelab.android.data.remote.germany.GermanyWeatherRepository
 import app.pistelab.android.data.remote.italy.ItalyAvalancheRepository
 import app.pistelab.android.data.remote.italy.ItalyWeatherRepository
+import app.pistelab.android.data.remote.norway.NorwayAvalancheRepository
 import app.pistelab.android.data.remote.poland.PolandAvalancheRepository
 import app.pistelab.android.data.remote.poland.PolandWeatherRepository
 import app.pistelab.android.data.remote.slovakia.HzsAvalancheRepository
@@ -153,6 +154,7 @@ class RegionalMountainDataCoordinator @Inject constructor(
     private val italyAvalancheRepository: ItalyAvalancheRepository,
     private val polandAvalancheRepository: PolandAvalancheRepository,
     private val sloveniaAvalancheRepository: SloveniaAvalancheRepository,
+    private val norwayAvalancheRepository: NorwayAvalancheRepository,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
 
@@ -402,6 +404,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
             // Météo-France live Nivose/SYNOP mountain APIs require authenticated portal keys;
             // French resorts use Open-Meteo 10-day snow forecasts without fabricating station rows.
             ResortCountry.FR -> null
+
+            // Norwegian resorts use Open-Meteo 10-day snow forecasts + NVE Varsom EAWS avalanche bulletins.
+            ResortCountry.NO -> null
         }
         if (loaded != null) {
             if (weatherMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {
@@ -607,6 +612,22 @@ class RegionalMountainDataCoordinator @Inject constructor(
 
             // Météo-France BERA avalanche XML requires authenticated portal API keys.
             ResortCountry.FR -> null
+
+            ResortCountry.NO -> {
+                val lat = effectiveLat ?: return@withContext null
+                val lon = effectiveLon ?: return@withContext null
+                norwayAvalancheRepository.getBulletinForLocation(
+                    latitude = lat,
+                    longitude = lon,
+                    forceRefresh = forceRefresh
+                ).getOrNull()?.let { res ->
+                    RegionalAvalancheResult(
+                        country = ResortCountry.NO,
+                        bulletin = res.bulletin,
+                        isStale = res.isStale
+                    )
+                }
+            }
         }
         if (loaded != null) {
             if (avalancheMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {

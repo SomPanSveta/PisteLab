@@ -1510,6 +1510,12 @@
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <string name="regional_country_filter_hr">Hrvaška</string>
     <string name="regional_country_filter_fr">Francija</string>
+    <string name="regional_country_filter_no">Norveška</string>
+    <string name="no_avalanche_section_title">Norveško plazovno poročilo</string>
+    <string name="no_avalanche_source_attribution">Uradni dnevni bilten · Varsom / NVE (EAWS)</string>
+    <string name="no_avalanche_expand_details">Prikaži uradne podrobnosti Varsom</string>
+    <string name="no_avalanche_open_portal_action">Odpri uradni plazovni portal Varsom</string>
+    <string name="no_avalanche_compact_badge">Varsom %1$d/5</string>
     <string name="hr_weather_section_title">Hrvaške gorske postaje (V živo)</string>
     <string name="hr_weather_source_attribution">Gorski podatki v živo · DHMZ</string>
     <!-- Slovakia Pro Pack: SHMÚ District Warnings, Precipitation Radar, Lift Queue & Chopok Link Guard -->

@@ -3,6 +3,15 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.38.0] - 2027-01-02
+
+### Added
+- **Norway Live Pack (`NO` — 20 Flagship Ski Resorts + Official NVE Varsom EAWS Avalanche Bulletins)**:
+  - Expanded PisteLab's regional catalog from 10 countries (176 resorts) to **11 European countries (196 resorts, 195 built-in live feeds)** by adding 20 iconic Norwegian resorts from Telemark & Hallingdal to the Western Fjords and Arctic Narvik: Trysil, Hemsedal, Hafjell, Kvitfjell, Voss Resort, Geilo, Myrkdalen, Hovden, Skeikampen, Gausta – Rjukan, Skimore Oslo – Tryvann, Oppdal, Beitostølen, Strandafjellet, Bjorli, Vrådal Panorama, Narvikfjellet, Norefjell, Rauland Skisenter, and Røldal.
+  - Added official **NVE Varsom (`api01.nve.no`)** EAWS daily avalanche warning integration (`VarsomAvalancheParser`, `NorwayAvalancheRepository`) with zero API keys required — delivering EAWS 1–5 danger levels, avalanche problem types, 8-sector compass rose dangerous aspects, elevation thresholds, official highlights, snowpack notes, and 1-hour memory/disk caching with stale-cache fallback.
+  - Added pure-Kotlin `NorwegianResortCatalog`, `NorwegianLiveFeedParser`, and `NorwayResortStatusRepository` backed by the single-request SkiResort.info `livedatalist.json` batch feed (15-minute cache) plus 18 binary-verified HTTPS live JPEG webcams and automatic 10-day Open-Meteo snow forecasts.
+  - Added `ResortCountry.NO` filter chip and Varsom avalanche UI labels localized across all 12 app languages (`en`, `sk`, `cs`, `pl`, `sl`, `hr`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`), plus comprehensive unit tests in `NorwegianLivePackTest` and `RegionalResortCatalogTest`.
+
 ## [0.37.0] - 2027-01-02
 
 ### Added

@@ -32,6 +32,7 @@ import app.pistelab.android.domain.italy.ItalianAvalancheScope
 import app.pistelab.android.domain.italy.ItalyStationReading
 import app.pistelab.android.domain.italy.ItalyStationsSnapshot
 import app.pistelab.android.domain.italy.ItalyWeatherSource
+import app.pistelab.android.domain.norway.VarsomAvalancheParser
 import app.pistelab.android.domain.poland.ImgwStationReading
 import app.pistelab.android.domain.poland.PolandStationsSnapshot
 import app.pistelab.android.domain.poland.PolishAvalancheCatalog
@@ -1416,6 +1417,58 @@ object SlovakiaLiveUiMappers {
         )
         ResortCountry.HR -> null
         ResortCountry.FR -> null
+        ResortCountry.NO -> mapNorwayAvalancheBulletin(
+            bulletin = result.bulletin,
+            measurementSystem = measurementSystem,
+            isStale = result.isStale,
+            locale = locale
+        )
+    }
+
+    fun mapNorwayAvalancheBulletin(
+        bulletin: RegionalAvalancheBulletin,
+        measurementSystem: MeasurementSystem,
+        isStale: Boolean = false,
+        locale: Locale = Locale.getDefault()
+    ): HzsAvalancheCardUi {
+        val regionLabel = if (!bulletin.regionName.isNullOrBlank()) {
+            UiText.DynamicString(bulletin.regionName)
+        } else {
+            UiText.DynamicString(bulletin.regionCode)
+        }
+
+        val ratingUis = mapElevationRatings(
+            ratings = bulletin.ratings,
+            measurementSystem = measurementSystem,
+            locale = locale
+        )
+        val problemUis = bulletin.problems
+            .map { it.type }
+            .distinct()
+            .map { UiText.StringResource(avalancheProblemLabelRes(it)) }
+
+        return HzsAvalancheCardUi(
+            regionCode = bulletin.regionCode,
+            regionLabel = regionLabel,
+            maxDangerLevel = bulletin.maxDangerLevel,
+            dangerLabel = UiText.StringResource(eawsDangerLabelRes(bulletin.maxDangerLevel)),
+            ratings = ratingUis,
+            problemLabels = problemUis,
+            dangerousAspects = bulletin.allDangerousAspects,
+            tendency = bulletin.tendency,
+            tendencyLabel = tendencyLabelRes(bulletin.tendency)?.let { UiText.StringResource(it) },
+            tendencyComment = bulletin.tendencyComment,
+            highlights = bulletin.highlights,
+            activityComment = bulletin.activityComment,
+            snowpackComment = bulletin.snowpackComment,
+            validUntilEpochMs = bulletin.validUntilEpochMs,
+            isStale = isStale,
+            sectionTitle = UiText.StringResource(R.string.no_avalanche_section_title),
+            sourceAttribution = UiText.StringResource(R.string.no_avalanche_source_attribution),
+            expandDetailsLabel = UiText.StringResource(R.string.no_avalanche_expand_details),
+            openPortalLabel = UiText.StringResource(R.string.no_avalanche_open_portal_action),
+            portalUrl = VarsomAvalancheParser.VARSOM_PORTAL_URL
+        )
     }
 
     private fun mapElevationRatings(

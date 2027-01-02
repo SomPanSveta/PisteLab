@@ -1495,6 +1495,12 @@
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <string name="regional_country_filter_hr">Croazia</string>
     <string name="regional_country_filter_fr">Francia</string>
+    <string name="regional_country_filter_no">Norvegia</string>
+    <string name="no_avalanche_section_title">Bollettino valanghe Norvegia</string>
+    <string name="no_avalanche_source_attribution">Bollettino giornaliero ufficiale · Varsom / NVE (EAWS)</string>
+    <string name="no_avalanche_expand_details">Mostra dettagli ufficiali Varsom</string>
+    <string name="no_avalanche_open_portal_action">Apri portale valanghe Varsom</string>
+    <string name="no_avalanche_compact_badge">Varsom %1$d/5</string>
     <string name="hr_weather_section_title">Stazioni montane croate (Live)</string>
     <string name="hr_weather_source_attribution">Dati montani in tempo reale · DHMZ</string>
     <!-- Slovakia Pro Pack -->

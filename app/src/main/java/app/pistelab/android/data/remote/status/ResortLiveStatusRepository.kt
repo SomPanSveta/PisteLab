@@ -4,6 +4,7 @@ import android.content.Context
 import app.pistelab.android.data.remote.osm.OverpassApiClient
 import app.pistelab.android.data.remote.croatia.CroatiaResortStatusRepository
 import app.pistelab.android.data.remote.france.FranceResortStatusRepository
+import app.pistelab.android.data.remote.norway.NorwayResortStatusRepository
 import app.pistelab.android.data.remote.slovenia.SloveniaResortStatusRepository
 import app.pistelab.android.data.remote.weather.OpenMeteoApi
 import app.pistelab.android.di.DefaultDispatcher
@@ -90,6 +91,7 @@ class ResortLiveStatusRepository @Inject constructor(
     private val sloveniaResortStatusRepository: SloveniaResortStatusRepository,
     private val croatiaResortStatusRepository: CroatiaResortStatusRepository,
     private val franceResortStatusRepository: FranceResortStatusRepository,
+    private val norwayResortStatusRepository: NorwayResortStatusRepository,
     private val json: Json,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @param:DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
@@ -207,6 +209,8 @@ class ResortLiveStatusRepository @Inject constructor(
                 croatiaResortStatusRepository.getCachedStatus(resolvedTarget.key)
             is BuiltInLiveFeedTarget.FrenchResort ->
                 franceResortStatusRepository.getCachedStatus(resolvedTarget.key)
+            is BuiltInLiveFeedTarget.NorwegianResort ->
+                norwayResortStatusRepository.getCachedStatus(resolvedTarget.key)
             else -> null
         } ?: return@withContext null
 
@@ -539,6 +543,10 @@ class ResortLiveStatusRepository @Inject constructor(
             forceRefresh = forceRefresh
         )
         is BuiltInLiveFeedTarget.FrenchResort -> franceResortStatusRepository.getStatus(
+            key = target.key,
+            forceRefresh = forceRefresh
+        )
+        is BuiltInLiveFeedTarget.NorwegianResort -> norwayResortStatusRepository.getStatus(
             key = target.key,
             forceRefresh = forceRefresh
         )

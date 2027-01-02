@@ -1508,6 +1508,12 @@
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <string name="regional_country_filter_hr">Chorvátsko</string>
     <string name="regional_country_filter_fr">Francúzsko</string>
+    <string name="regional_country_filter_no">Nórsko</string>
+    <string name="no_avalanche_section_title">Nórska lavínová výstraha</string>
+    <string name="no_avalanche_source_attribution">Oficiálny denný bulletin · Varsom / NVE (EAWS)</string>
+    <string name="no_avalanche_expand_details">Zobraziť oficiálne detaily Varsom</string>
+    <string name="no_avalanche_open_portal_action">Otvoriť oficiálny lavínový portál Varsom</string>
+    <string name="no_avalanche_compact_badge">Varsom %1$d/5</string>
     <string name="hr_weather_section_title">Chorvátske horské stanice (Live)</string>
     <string name="hr_weather_source_attribution">Aktuálne horské dáta · DHMZ</string>
     <!-- Slovakia Pro Pack: SHMÚ výstrahy, zrážkový radar, čakacie doby a Chopok Link Guard -->

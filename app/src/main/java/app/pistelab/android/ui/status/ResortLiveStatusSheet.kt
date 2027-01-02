@@ -332,6 +332,7 @@ class ResortLiveStatusViewModel @Inject constructor(
                 ResortCountry.IT -> R.string.it_avalanche_compact_badge
                 ResortCountry.PL -> R.string.pl_avalanche_compact_badge
                 ResortCountry.SI -> R.string.si_avalanche_compact_badge
+                ResortCountry.NO -> R.string.no_avalanche_compact_badge
                 else -> R.string.hzs_compact_badge_format
             }
             UiText.StringResource(badgeRes, listOf(level))

@@ -1508,6 +1508,12 @@
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <string name="regional_country_filter_hr">Chorvatsko</string>
     <string name="regional_country_filter_fr">Francie</string>
+    <string name="regional_country_filter_no">Norsko</string>
+    <string name="no_avalanche_section_title">Norská lavinová výstraha</string>
+    <string name="no_avalanche_source_attribution">Oficiální denní bulletin · Varsom / NVE (EAWS)</string>
+    <string name="no_avalanche_expand_details">Zobrazit oficiální detaily Varsom</string>
+    <string name="no_avalanche_open_portal_action">Otevřít oficiální lavinový portál Varsom</string>
+    <string name="no_avalanche_compact_badge">Varsom %1$d/5</string>
     <string name="hr_weather_section_title">Chorvatské horské stanice (Live)</string>
     <string name="hr_weather_source_attribution">Aktuální horská data · DHMZ</string>
     <!-- Slovakia Pro Pack -->
