@@ -1510,6 +1510,7 @@
     <string name="regional_country_filter_fr">Francúzsko</string>
     <string name="regional_country_filter_no">Nórsko</string>
     <string name="regional_country_filter_se">Švédsko</string>
+    <string name="regional_country_filter_es">Španielsko</string>
     <string name="no_avalanche_section_title">Nórska lavínová výstraha</string>
     <string name="no_avalanche_source_attribution">Oficiálny denný bulletin · Varsom / NVE (EAWS)</string>
     <string name="no_avalanche_expand_details">Zobraziť oficiálne detaily Varsom</string>

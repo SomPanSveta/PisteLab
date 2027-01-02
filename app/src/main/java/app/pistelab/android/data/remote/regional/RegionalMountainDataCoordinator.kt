@@ -410,6 +410,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
 
             // Swedish resorts use Open-Meteo 10-day snow forecasts.
             ResortCountry.SE -> null
+
+            // Spanish resorts use Open-Meteo 10-day snow forecasts.
+            ResortCountry.ES -> null
         }
         if (loaded != null) {
             if (weatherMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {
@@ -634,6 +637,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
 
             // Lavinprognoser.se publishes no public unauthenticated CAAMLv6/JSON endpoint.
             ResortCountry.SE -> null
+
+            // AEMET avalanche bulletins require API keys.
+            ResortCountry.ES -> null
         }
         if (loaded != null) {
             if (avalancheMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {

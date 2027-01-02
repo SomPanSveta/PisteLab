@@ -3,6 +3,14 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.40.0] - 2027-01-02
+
+### Added
+- **Spain Live Pack (`ES` — 15 Flagship Pyrenees, Sierra Nevada & Cantabrian Ski Resorts)**:
+  - Expanded PisteLab's regional catalog from 12 countries (214 resorts) to **13 European countries (229 resorts, 228 built-in live feeds)** by adding 15 flagship Spanish resorts: Baqueira Beret, Aramón Formigal, Aramón Panticosa, La Molina – Masella (Alp 2500), Sierra Nevada – Pradollano, Aramón Cerler, Candanchú, Astún, Port Ainé, Port del Comte, Valdezcaray, Alto Campoo, Vallter 2000, Vall de Núria, and Fuentes de Invierno.
+  - Added pure-Kotlin `SpanishResortCatalog`, `SpanishLiveFeedParser`, and `SpainResortStatusRepository` backed by the single-request SkiResort.info `livedatalist.json` batch feed (15-minute memory/disk cache) plus 24 binary-verified HTTPS live JPEG webcams across 13 resorts and automatic 10-day Open-Meteo snow forecasts.
+  - Added `ResortCountry.ES` country filter chip localized across all 12 app languages (`en`, `sk`, `cs`, `pl`, `sl`, `hr`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`), prioritizing Spain first for `es` / `es-ES` locales, plus unit tests in `SpanishLivePackTest` and `RegionalResortCatalogTest`.
+
 ## [0.39.0] - 2027-01-02
 
 ### Added
