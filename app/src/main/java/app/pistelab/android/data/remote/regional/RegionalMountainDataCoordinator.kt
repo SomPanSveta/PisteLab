@@ -398,6 +398,10 @@ class RegionalMountainDataCoordinator @Inject constructor(
                     ?.takeIf { it.stations.isNotEmpty() }
                     ?.let(RegionalWeatherResult::Croatia)
             }
+
+            // Météo-France live Nivose/SYNOP mountain APIs require authenticated portal keys;
+            // French resorts use Open-Meteo 10-day snow forecasts without fabricating station rows.
+            ResortCountry.FR -> null
         }
         if (loaded != null) {
             if (weatherMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {
@@ -600,6 +604,9 @@ class RegionalMountainDataCoordinator @Inject constructor(
 
             // Croatia publishes no official daily EAWS / CAAMLv6 avalanche bulletin.
             ResortCountry.HR -> null
+
+            // Météo-France BERA avalanche XML requires authenticated portal API keys.
+            ResortCountry.FR -> null
         }
         if (loaded != null) {
             if (avalancheMemoryCache.size >= MAX_COORDINATOR_CACHE_ENTRIES) {

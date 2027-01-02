@@ -1507,6 +1507,7 @@
     <string name="si_avalanche_open_portal_action">Otwórz oficjalny portal lawinowy ARSO</string>
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <string name="regional_country_filter_hr">Chorwacja</string>
+    <string name="regional_country_filter_fr">Francja</string>
     <string name="hr_weather_section_title">Chorwackie stacje górskie (Live)</string>
     <string name="hr_weather_source_attribution">Dane górskie na żywo · DHMZ</string>
     <!-- Slovakia Pro Pack -->

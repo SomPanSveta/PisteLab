@@ -1509,6 +1509,7 @@
     <string name="si_avalanche_open_portal_action">Odpri uradni plazovni portal ARSO</string>
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <string name="regional_country_filter_hr">Hrvaška</string>
+    <string name="regional_country_filter_fr">Francija</string>
     <string name="hr_weather_section_title">Hrvaške gorske postaje (V živo)</string>
     <string name="hr_weather_source_attribution">Gorski podatki v živo · DHMZ</string>
     <!-- Slovakia Pro Pack: SHMÚ District Warnings, Precipitation Radar, Lift Queue & Chopok Link Guard -->

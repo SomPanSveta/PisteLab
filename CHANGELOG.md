@@ -3,11 +3,18 @@
 All notable changes to **PisteLab** are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
 
-## [Unreleased]
+## [0.37.0] - 2027-01-02
+
+### Added
+- **France Live Pack (`FR` — 20 Flagship Alpine & Pyrenean Ski Resorts)**:
+  - Expanded PisteLab's regional catalog from 9 countries (156 resorts) to **10 European countries (176 resorts, 175 built-in live feeds)** by adding 20 iconic French resorts: Les 3 Vallées (Val Thorens / Méribel / Courchevel), Tignes – Val d'Isère, La Plagne, Les Arcs, Portes du Soleil (Avoriaz / Morzine), Alpe d'Huez, Les 2 Alpes, Chamonix – Mont-Blanc, Serre Chevalier, Le Grand Massif (Flaine), Megève – Saint-Gervais, La Clusaz – Manigod, Les Sybelles, Val Cenis, Vars – Risoul, Galibier-Thabor (Valloire / Valmeinier), Chamrousse, Isola 2000, Grand Tourmalet, and Saint-Lary-Soulan.
+  - Added pure-Kotlin `FrenchResortCatalog`, `FrenchLiveFeedParser`, and `FranceResortStatusRepository` backed by the single-request SkiResort.info `livedatalist.json` batch feed (15-minute memory/disk cache) for live open/closed lift counts, slope km, snow depths (SI meters), and snow quality grades.
+  - Added 33 binary-verified HTTPS live JPEG webcams across 19/20 French resorts (`trinum.com` and official resort feeds) plus full Open-Meteo 10-day snow forecasts.
+  - Added `ResortCountry.FR` country filter chip localized across all 12 app languages (`en`, `sk`, `cs`, `pl`, `sl`, `hr`, `de`, `fr`, `it`, `es`, `ja`, `zh-CN`), prioritizing France first for `fr` / `fr-FR` locales, plus unit tests in `FrenchLivePackTest` and `RegionalResortCatalogTest`.
 
 ### Changed
 - **Public Google Play Launch Links & 3D Studio Showcase Screenshots (`README.md`, `docs/index.html`, `docs/i18n.js`, `docs/screenshots/promo/`)**:
-  - Added official Google Play badges, primary download CTA, structured data (`softwareVersion: 0.36.0`), and updated install/FAQ guidance across all 10 landing-page languages following public Google Play release across 178 countries.
+  - Added official Google Play badges, primary download CTA, structured data, and updated install/FAQ guidance across all 10 landing-page languages following public Google Play release across 178 countries.
   - Generated 6 studio-grade `1080x1920` 3D smartphone showcase cards (EN & SK) for Google Play Store and upgraded the GitHub Pages website & `README.md` to a 3×2 showcase gallery with automatic EN/SK switching.
   - Fixed recursive screenshot staging (`cp -r`) in `.github/workflows/pages.yml` so `docs/screenshots/promo/` deploys cleanly to GitHub Pages.
 

@@ -1415,6 +1415,7 @@ object SlovakiaLiveUiMappers {
             locale = locale
         )
         ResortCountry.HR -> null
+        ResortCountry.FR -> null
     }
 
     private fun mapElevationRatings(

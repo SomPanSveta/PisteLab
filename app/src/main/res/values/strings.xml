@@ -1506,6 +1506,7 @@
     <string name="si_avalanche_open_portal_action">Open official ARSO avalanche portal</string>
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <string name="regional_country_filter_hr">Croatia</string>
+    <string name="regional_country_filter_fr">France</string>
     <string name="hr_weather_section_title">Croatian Mountain Stations (Live)</string>
     <string name="hr_weather_source_attribution">Real-time mountain data · DHMZ</string>
     <!-- Slovakia Pro Pack: SHMÚ District Warnings, Precipitation Radar, Lift Queue & Chopok Link Guard -->

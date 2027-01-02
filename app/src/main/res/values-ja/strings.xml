@@ -1468,6 +1468,7 @@
     <string name="si_avalanche_open_portal_action">公式 ARSO 雪崩ポータルを開く</string>
     <string name="si_avalanche_compact_badge">ARSO %1$d/5</string>
     <string name="regional_country_filter_hr">クロアチア</string>
+    <string name="regional_country_filter_fr">フランス</string>
     <string name="hr_weather_section_title">クロアチア山岳観測所（ライブ）</string>
     <string name="hr_weather_source_attribution">リアルタイム山岳データ · DHMZ</string>
     <!-- Slovakia Pro Pack -->
