@@ -43,8 +43,9 @@
         "applicationCategory": "SportsApplication",
         "operatingSystem": "Android 8.0+",
         "url": "https://sompansveta.github.io/PisteLab/",
+        "installUrl": "https://play.google.com/store/apps/details?id=app.pistelab.android",
         "downloadUrl": "https://github.com/SomPanSveta/PisteLab/releases/latest",
-        "softwareVersion": "0.30.0",
+        "softwareVersion": "0.36.0",
         "description": "Free, ad-free Android ski and winter sports tracker for 6 disciplines (Alpine Skiing, Snowboard, Telemark, Ski Touring, Cross-Country, Snowshoeing) with 1-tap glove-friendly start, clean Map Layers controls, offline 2D/3D ski maps, animated precipitation radar, lift queue wait times, instant search with favorites across 156 resorts (155 with live lift status), 10-day snow forecast, mountain weather, avalanche bulletins and 300+ webcams across Slovakia, Czechia, Austria, Germany, Switzerland, Italy, Poland, Slovenia and Croatia, 12 languages, Wear OS watch recording, automatic cloud backup, turn analytics, Ghost Mode, 3D video replay, Strava/GPX/FIT export, and private live ski groups.",
         "offers": {
           "@type": "Offer",
@@ -125,10 +126,10 @@
           },
           {
             "@type": "Question",
-            "name": "How do updates work without Google Play?",
+            "name": "Where can I download PisteLab and how do updates work?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "PisteLab checks for new versions automatically and lets you update in one tap directly inside the app, or you can add it to Obtainium for background updates."
+              "text": "PisteLab is officially available on Google Play with automatic updates. If you prefer installing directly without Google Play, the GitHub APK includes a built-in 1-tap updater and supports Obtainium."
             }
           }
         ]
@@ -559,11 +560,11 @@
       line-height: 1.6;
     }
 
-    /* 4 Screenshot Showcase Grid */
+    /* 6-Card Studio Promo Showcase Grid */
     .shots-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 18px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 22px;
     }
 
     @media (max-width: 980px) {
@@ -584,65 +585,36 @@
     }
 
     .shot-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      transition: border-color 0.2s ease, transform 0.2s ease;
+      background: #061020;
+      border: 1px solid rgba(0, 229, 255, 0.16);
+      border-radius: 22px;
+      padding: 0;
+      overflow: hidden;
+      display: block;
+      cursor: zoom-in;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      transition: border-color 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease;
     }
 
     .shot-card:hover {
-      border-color: var(--border-bright);
-      transform: translateY(-3px);
+      border-color: rgba(0, 229, 255, 0.52);
+      transform: translateY(-4px);
+      box-shadow: 0 22px 48px rgba(0, 229, 255, 0.14), 0 14px 36px rgba(0, 0, 0, 0.6);
     }
 
     .phone-frame {
       position: relative;
-      border-radius: 16px;
+      width: 100%;
+      aspect-ratio: 9 / 16;
       overflow: hidden;
-      background: #000;
-      border: 1px solid #223040;
-      aspect-ratio: 9 / 19;
-      cursor: zoom-in;
+      background: #061020;
     }
 
     .phone-frame img {
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: top center;
       display: block;
-    }
-
-    .shot-badge {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      padding: 4px 9px;
-      border-radius: 8px;
-      font-size: 11px;
-      font-weight: 800;
-      background: rgba(0, 0, 0, 0.78);
-      border: 1px solid rgba(0, 229, 255, 0.4);
-      color: var(--cyan);
-      backdrop-filter: blur(6px);
-    }
-
-    .shot-card h3 {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 750;
-      color: var(--text);
-    }
-
-    .shot-card p {
-      margin: 0;
-      font-size: 13.5px;
-      color: var(--muted);
-      line-height: 1.45;
     }
 
     /* Features Showcase */
@@ -1278,8 +1250,15 @@
         </p>
 
         <div class="cta-group">
-          <a id="downloadApkBtn" class="btn btn-primary" href="https://github.com/SomPanSveta/PisteLab/releases/latest">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=app.pistelab.android" target="_blank" rel="noopener noreferrer">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M3.609 1.814L13.792 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.335V3.149c0-.523.229-.993.609-1.335zm11.244 11.244l2.742 2.742-11.236 6.462 8.494-9.204zm3.816-2.196l2.31 1.329c.695.4.695 1.218 0 1.618l-2.31 1.329-2.976-2.976 2.976-1.3zM6.359 1.738l11.236 6.462-2.742 2.742-8.494-9.204z"/>
+            </svg>
+            <span data-i18n="cta_play">Get it on Google Play</span>
+          </a>
+
+          <a id="downloadApkBtn" class="btn btn-secondary" href="https://github.com/SomPanSveta/PisteLab/releases/latest">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
@@ -1327,39 +1306,39 @@
 
         <div class="shots-grid">
           <article class="shot-card">
-            <div class="phone-frame" data-lightbox="screenshots/01-live-tracking-map.jpg" data-caption-key="shot1_title">
-              <span class="shot-badge">2D / 3D</span>
-              <img src="screenshots/01-live-tracking-map.jpg" width="510" height="1024" alt="PisteLab 2D and 3D ski map with pistes and live tracking" loading="eager" decoding="async" />
+            <div class="phone-frame" data-promo-id="01-live-tracking-map" data-lightbox="screenshots/promo/en/01-live-tracking-map.png" data-caption-key="shot1_title">
+              <img src="screenshots/promo/en/01-live-tracking-map.png" width="1080" height="1920" alt="PisteLab 2D and 3D offline ski map and live tracking" loading="eager" decoding="async" />
             </div>
-            <h3 data-i18n="shot1_title">2D / 3D Ski Map</h3>
-            <p data-i18n="shot1_desc">Ski pistes and lifts even offline, 3D terrain view, live friends on the map, and a quick SOS button.</p>
           </article>
 
           <article class="shot-card">
-            <div class="phone-frame" data-lightbox="screenshots/04-run-detail-turn-technique.jpg" data-caption-key="shot2_title">
-              <span class="shot-badge">IMU</span>
-              <img src="screenshots/04-run-detail-turn-technique.jpg" width="495" height="1024" alt="PisteLab turn technique analytics with turn symmetry and lateral G-force" loading="eager" decoding="async" />
+            <div class="phone-frame" data-promo-id="02-session-overview-efficiency" data-lightbox="screenshots/promo/en/02-session-overview-efficiency.png" data-caption-key="shot4_title">
+              <img src="screenshots/promo/en/02-session-overview-efficiency.png" width="1080" height="1920" alt="PisteLab ski day overview with speed track, day efficiency, and 1-click Strava" loading="eager" decoding="async" />
             </div>
-            <h3 data-i18n="shot2_title">Turn Analytics</h3>
-            <p data-i18n="shot2_desc">Carved turn count, left/right turn symmetry, average turn duration, and peak lateral G-force for every run.</p>
           </article>
 
           <article class="shot-card">
-            <div class="phone-frame" data-lightbox="screenshots/05-ghost-run-comparison.jpg" data-caption-key="shot3_title">
-              <span class="shot-badge">Ghost</span>
-              <img src="screenshots/05-ghost-run-comparison.jpg" width="495" height="1024" alt="PisteLab Ghost Run Comparison showing speed by elevation" loading="eager" decoding="async" />
+            <div class="phone-frame" data-promo-id="03-snow-forecast-morning-brief" data-lightbox="screenshots/promo/en/03-snow-forecast-morning-brief.png" data-caption-key="feat2_title">
+              <img src="screenshots/promo/en/03-snow-forecast-morning-brief.png" width="1080" height="1920" alt="PisteLab 10-day snow forecast, morning brief, and live resort status across 156 resorts" loading="eager" decoding="async" />
             </div>
-            <h3 data-i18n="shot3_title">Ghost Mode</h3>
-            <p data-i18n="shot3_desc">Compare any two runs on the same piste side by side and immediately see where you were faster.</p>
           </article>
 
           <article class="shot-card">
-            <div class="phone-frame" data-lightbox="screenshots/02-session-overview-efficiency.jpg" data-caption-key="shot4_title">
-              <span class="shot-badge" data-i18n="shot4_badge">Profile</span>
-              <img src="screenshots/02-session-overview-efficiency.jpg" width="494" height="1024" alt="PisteLab ski day overview with speed track, weather, and day efficiency" loading="eager" decoding="async" />
+            <div class="phone-frame" data-promo-id="04-top-pistes-and-lifts" data-lightbox="screenshots/promo/en/04-top-pistes-and-lifts.png" data-caption-key="feat_sk_title">
+              <img src="screenshots/promo/en/04-top-pistes-and-lifts.png" width="1080" height="1920" alt="PisteLab top pistes and automatic lift queue wait times" loading="lazy" decoding="async" />
             </div>
-            <h3 data-i18n="shot4_title">Run &amp; Day Profile</h3>
-            <p data-i18n="shot4_desc">Speed-colored track, automatic Skiing / Lift / Break split, mountain weather, and 1-tap Strava export.</p>
+          </article>
+
+          <article class="shot-card">
+            <div class="phone-frame" data-promo-id="05-run-detail-turn-technique" data-lightbox="screenshots/promo/en/05-run-detail-turn-technique.png" data-caption-key="shot2_title">
+              <img src="screenshots/promo/en/05-run-detail-turn-technique.png" width="1080" height="1920" alt="PisteLab turn technique analytics with turn symmetry and peak lateral G-force" loading="lazy" decoding="async" />
+            </div>
+          </article>
+
+          <article class="shot-card">
+            <div class="phone-frame" data-promo-id="06-ghost-run-comparison" data-lightbox="screenshots/promo/en/06-ghost-run-comparison.png" data-caption-key="shot3_title">
+              <img src="screenshots/promo/en/06-ghost-run-comparison.png" width="1080" height="1920" alt="PisteLab Ghost Mode run comparison on a 5 m elevation grid" loading="lazy" decoding="async" />
+            </div>
           </article>
         </div>
       </div>
@@ -1486,7 +1465,7 @@
               </svg>
               <span data-i18n="install_title">Android Install in 2 Steps</span>
             </h3>
-            <p data-i18n="install_sub">PisteLab installs directly from GitHub in under 30 seconds – no registration or Play Store required:</p>
+            <p data-i18n="install_sub">Install directly from Google Play (recommended), or grab the standalone APK from GitHub in under 30 seconds:</p>
 
             <ol class="steps">
               <li class="step">
@@ -1614,9 +1593,9 @@
           </details>
 
           <details class="faq-item">
-            <summary data-i18n="faq5_q">How do updates work without Google Play?</summary>
+            <summary data-i18n="faq5_q">Where can I download PisteLab and how do updates work?</summary>
             <div class="faq-body" data-i18n-html="faq5_a">
-              <p>PisteLab automatically checks for new versions on startup and lets you update in one tap directly inside the app. You can also add it to Obtainium for background updates.</p>
+              <p>PisteLab is officially available on <strong>Google Play</strong> with automatic updates. If you prefer installing directly without Google Play, the GitHub APK automatically checks for new versions on startup for 1-tap updates, and also supports Obtainium.</p>
             </div>
           </details>
         </div>
@@ -1651,6 +1630,7 @@
         <span data-i18n="footer_tagline">PisteLab · Precision Android Ski &amp; Ski-Touring Telemetry</span>
       </div>
       <div class="footer-links">
+        <a href="https://play.google.com/store/apps/details?id=app.pistelab.android" target="_blank" rel="noopener noreferrer">Google Play</a>
         <a href="https://github.com/SomPanSveta/PisteLab" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://github.com/SomPanSveta/PisteLab/releases" target="_blank" rel="noopener noreferrer" data-i18n="footer_releases">Releases</a>
         <a href="https://github.com/SomPanSveta/PisteLab/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
@@ -1669,7 +1649,7 @@
     </div>
   </div>
 
-  <script src="i18n.js?v=12"></script>
+  <script src="i18n.js?v=13"></script>
   <script>
     (function () {
       var LANGUAGES = window.PISTELAB_LANGUAGES || [];
@@ -1806,6 +1786,17 @@
         document.querySelectorAll("[data-i18n-html]").forEach(function (el) {
           var key = el.getAttribute("data-i18n-html");
           if (dict[key]) el.innerHTML = applyTypographyHtml(dict[key], lang);
+        });
+
+        var promoLocale = (lang === "sk" || lang === "cs") ? "sk" : "en";
+        document.querySelectorAll("[data-promo-id]").forEach(function (frame) {
+          var promoId = frame.getAttribute("data-promo-id");
+          var promoSrc = "screenshots/promo/" + promoLocale + "/" + promoId + ".png";
+          frame.setAttribute("data-lightbox", promoSrc);
+          var img = frame.querySelector("img");
+          if (img && img.getAttribute("src") !== promoSrc) {
+            img.src = promoSrc;
+          }
         });
 
         updateLangTrigger();
